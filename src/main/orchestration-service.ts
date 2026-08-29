@@ -12,10 +12,14 @@ import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWrite
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
 import { enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
+import { bounded, record, redact, text } from './redaction'
+import { commandEvidenceFrom } from './evidence-service'
+import { parseReviewDecision } from './review-service'
+import { assembleAgentPrompt } from './prompt-assembler'
 
 const projectId = 'project-calculator'
 
-export interface CodexRunHandle {
+export interface RunHandle {
   id: string
   runId: string
   executionId: string
@@ -38,13 +42,13 @@ interface ActiveRun {
   planGoal?: string
 }
 
-export interface CodexRunService {
-  start(taskId: string, prompt: string): Promise<CodexRunHandle>
-  resume(taskId: string): Promise<CodexRunHandle>
-  consult(taskId: string, agentIds: string[]): Promise<CodexRunHandle[]>
-  startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<CodexRunHandle[]>
-  coordinate(): Promise<CodexRunHandle[]>
-  proposePlan(goal: string): Promise<CodexRunHandle>
+export interface OrchestrationService {
+  start(taskId: string, prompt: string): Promise<RunHandle>
+  resume(taskId: string): Promise<RunHandle>
+  consult(taskId: string, agentIds: string[]): Promise<RunHandle[]>
+  startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<RunHandle[]>
+  coordinate(): Promise<RunHandle[]>
+  proposePlan(goal: string): Promise<RunHandle>
   reconcile(): Promise<number>
   cancel(runId: string): Promise<void>
   available(): boolean
@@ -52,13 +56,6 @@ export interface CodexRunService {
   shutdown(): Promise<void>
 }
 
-const text = (value: unknown, fallback = ''): string => typeof value === 'string' ? value : fallback
-const bounded = (value: string, max = 8_000): string => value.length > max ? `${value.slice(0, max)}…` : value
-const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {}
-const redact = (value: string): string => value
-  .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_API_KEY]')
-  .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
-  .replace(/\b(password|token|secret|api[_-]?key)=([^\s&]+)/gi, '$1=[REDACTED]')
 
 export async function recordWorkspaceSelection(bus: EventBus, workspacePath: string): Promise<void> {
   if (typeof workspacePath !== 'string' || !workspacePath.trim() || !isAbsolute(workspacePath)) throw new Error('Workspace path must be absolute.')
@@ -68,13 +65,18 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
   })
 }
 
-/** Main-process owner of Codex and the Dev -> Reviewer execution chain. */
-export function registerCodexRunService(bus: EventBus, defaultWorkspace: string): CodexRunService {
+/**
+ * Dono, no processo Main, da cadeia Dev -> Reviewer -> gate humano.
+ *
+ * Resolve o adapter pelo registry e coordena execucoes sem conhecer qual CLI
+ * roda por baixo: argv, streaming e sessao sao problema do adapter.
+ */
+export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string): OrchestrationService {
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
   const outputEffects = new Map<string, Promise<void>>()
-  let coordinationPromise: Promise<CodexRunHandle[]> | undefined
+  let coordinationPromise: Promise<RunHandle[]> | undefined
 
   const restoreWorkspace = async (): Promise<string> => {
     const persisted = projectEvents(await bus.list(projectId)).projects[projectId]?.workspacePath
@@ -101,31 +103,12 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
         taskId: run?.taskId, threadId: run ? `task:${run.taskId}` : output.runId, act: 'inform',
         runId: output.runId, sequence: output.sequence, parsed: output.parsed, parseError: output.parseError, truncated: output.truncated
       })
-      const parsed = record(output.parsed)
-      const item = record(parsed.item)
-      if (parsed.type === 'item.completed' && item.type === 'command_execution' && run) {
-        const command = redact(text(item.command, 'comando não informado'))
-        const content = redact(bounded(text(item.aggregated_output, output.text), 32_000))
-        await emitForRun(output.runId, 'evidence.recorded', agentId, { evidence: {
-          id: `evidence:${output.runId}:command:${output.sequence ?? randomUUID()}`,
-          projectId: run.projectId, taskId: run.taskId, executionId: output.runId,
-          kind: /(^|\s)(test|vitest|jest|pytest|cargo test|go test|npm test|pnpm test|yarn test)(\s|$)/i.test(command) ? 'test' : 'log',
-          label: 'Comando executado', command, content, createdAt: new Date().toISOString()
-        } })
+      if (run) {
+        const evidence = commandEvidenceFrom(output, { projectId: run.projectId, taskId: run.taskId })
+        if (evidence) await emitForRun(output.runId, 'evidence.recorded', agentId, { evidence })
       }
     }).catch(() => undefined)
     outputEffects.set(output.runId, effect)
-  }
-
-  const parseReviewDecision = (message: string, fallback: string): { approved: boolean; notes: string } => {
-    try {
-      const match = message.match(/\{[\s\S]*\}/)
-      const parsed = match ? JSON.parse(match[0]) as Record<string, unknown> : undefined
-      if (parsed && typeof parsed.approved === 'boolean' && typeof parsed.notes === 'string' && parsed.notes.trim()) {
-        return { approved: parsed.approved, notes: bounded(parsed.notes.trim()) }
-      }
-    } catch { /* malformed reviewer output is a rejection, never an approval */ }
-    return { approved: false, notes: `Revisão sem decisão estruturada: ${fallback}` }
   }
 
   const createExecution = (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionWorkspace: PreparedWorkspace, attempt: number, parentExecutionId?: string, commitSha?: string, model?: string, specialistId?: string, specialistVersion?: string): Execution => ({
@@ -136,27 +119,8 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     ...(parentExecutionId ? { parentExecutionId } : {})
   })
 
-  const withSharedContext = async (taskId: string, agentId: string, prompt: string): Promise<string> => {
-    if (await shouldCompactTaskMemory(bus, taskId, agentId)) await compactTaskMemory(bus, taskId)
-    const state = projectEvents(await bus.list(projectId))
-    const allContexts = Object.values(state.contexts)
-      .filter((context) => context.taskId === taskId && context.audienceIds.includes(agentId))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    const latestMemory = allContexts.filter((context) => context.kind === 'memory_summary').at(-1)
-    const contexts = latestMemory ? [latestMemory, ...allContexts.filter((context) => context.kind !== 'memory_summary' && context.createdAt > latestMemory.createdAt)] : allContexts
-    const messages = Object.values(state.messages)
-      .filter((message) => message.taskId === taskId && message.to === agentId && message.executionId === undefined && (!latestMemory || message.occurredAt > latestMemory.createdAt))
-      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
-    const sections = [prompt]
-    const mission = state.agents[agentId]?.mission
-    if (mission) sections.push(`MISSÃO DESTE ESPECIALISTA:\n${mission}`)
-    if (contexts.length) sections.push(`CONTEXTO COMPARTILHADO E PERSISTIDO PARA ESTE AGENTE:\n${contexts.map((context) => `- [${context.kind}] ${context.content}`).join('\n')}`)
-    if (messages.length) sections.push(`MENSAGENS DA INBOX DESTE AGENTE:\n${messages.map((message) => `- [${message.act}] de ${message.from}: ${message.body}`).join('\n')}`)
-    return sections.join('\n\n')
-  }
-
-  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<CodexRunHandle> => {
-    if (closed) throw new Error('Codex service is shutting down.')
+  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
+    if (closed) throw new Error('O orquestrador está sendo encerrado.')
     if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('taskId is required.')
     if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('prompt is required.')
     const state = projectEvents(await bus.list(projectId))
@@ -182,7 +146,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
       throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
     }
-    if (!runtime.isAvailable(executionWorkspace.path)) throw new Error('Codex CLI não foi encontrado neste computador.')
+    if (!runtime.isAvailable(executionWorkspace.path)) throw new Error(`O provider ${runtime.provider} não está disponível neste computador.`)
     const correlationId = executionId
     const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
     activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace })
@@ -199,7 +163,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     } else {
       await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
     }
-    const effectivePrompt = await withSharedContext(taskId, agentId, prompt)
+    const effectivePrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
     const limits = await getResourceLimits(bus)
     const spec: RunSpec = {
       runId: executionId, taskId, provider: 'codex-cli', prompt: effectivePrompt,
@@ -211,7 +175,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
 
-  const startReview = async (taskId: string, subjectExecutionId: string, implementationSummary: string, reviewerAgentId: string): Promise<CodexRunHandle> => {
+  const startReview = async (taskId: string, subjectExecutionId: string, implementationSummary: string, reviewerAgentId: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     const criteria = task?.acceptanceCriteria?.map((item) => `- ${item}`).join('\n') || '- Verifique o objetivo da tarefa.'
@@ -345,7 +309,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
         }
       } else {
         const agentId = run?.agentId ?? 'system'
-        const reason = bounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `Codex encerrou com código ${exit.code ?? 'desconhecido'}`))
+        const reason = bounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `O provider encerrou com código ${exit.code ?? 'desconhecido'}`))
         const eventType = status === 'cancelled' ? 'execution.cancelled' : status === 'timed_out' ? 'execution.timed_out' : 'execution.failed'
         await emitForRun(exit.runId, eventType, agentId, { taskId, reason, finishedAt, ...telemetry })
         if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
@@ -359,7 +323,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
   // nunca um runtime concreto. Marco 4 troca o literal por provider do agente.
   const registry = createDefaultRuntimeRegistry()
   const runtime = registry.create('codex-cli', { cwd: defaultWorkspace, onOutput, onExit })
-  const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<CodexRunHandle> => {
+  const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
@@ -369,7 +333,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true })
     return startExecution(taskId, prompt, 'implementation', task.assigneeId, undefined, resourcesPreflighted, resumeThreadId)
   }
-  const resume = async (taskId: string): Promise<CodexRunHandle> => {
+  const resume = async (taskId: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
@@ -377,7 +341,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     if (!previous?.providerThreadId) return start(taskId, 'Retomar a missão a partir do histórico persistido, validar a causa da falha e concluir a entrega.')
     return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, previous.providerThreadId)
   }
-  const consult = async (taskId: string, rawAgentIds: string[]): Promise<CodexRunHandle[]> => {
+  const consult = async (taskId: string, rawAgentIds: string[]): Promise<RunHandle[]> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
@@ -402,7 +366,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     ].filter(Boolean).join('\n\n')
     return Promise.all(agentIds.map((agentId) => startExecution(taskId, prompt, 'consultation', agentId, undefined, true)))
   }
-  const startBatch = async (rawItems: Array<{ taskId: string; prompt: string }>): Promise<CodexRunHandle[]> => {
+  const startBatch = async (rawItems: Array<{ taskId: string; prompt: string }>): Promise<RunHandle[]> => {
     const items = Array.isArray(rawItems) ? rawItems : []
     if (!items.length) throw new Error('Nenhuma tarefa pronta foi selecionada para o lote.')
     if (new Set(items.map((item) => item.taskId)).size !== items.length) throw new Error('O lote contém tarefas duplicadas.')
@@ -422,14 +386,14 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     if (items.length > 1 && !(await detectGitRoot(workspace))) throw new Error('Dispatch em lote exige um workspace Git para isolar cada escritor em seu próprio worktree.')
     return Promise.all(items.map((item) => start(item.taskId, item.prompt, true)))
   }
-  const coordinate = async (): Promise<CodexRunHandle[]> => {
+  const coordinate = async (): Promise<RunHandle[]> => {
     if (closed) return []
     if (coordinationPromise) return coordinationPromise
     const pending = (async () => {
       const state = projectEvents(await bus.list(projectId))
       if (state.policies[`policy:${projectId}`]?.rules.implementation !== 'allow') return []
       if (!state.projects[projectId]?.workspacePath) return []
-      const handles: CodexRunHandle[] = []
+      const handles: RunHandle[] = []
       const candidates = Object.values(state.tasks).filter((task) => task.status === 'queued' || task.status === 'failed')
       for (const candidate of candidates) {
         const latest = projectEvents(await bus.list(projectId))
@@ -456,8 +420,8 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     if (event.projectId !== projectId) return
     if (event.type === 'task.queued' || event.type === 'plan.applied') void coordinate()
   })
-  const proposePlan = async (rawGoal: string): Promise<CodexRunHandle> => {
-    if (closed) throw new Error('Codex service is shutting down.')
+  const proposePlan = async (rawGoal: string): Promise<RunHandle> => {
+    if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const goal = typeof rawGoal === 'string' ? rawGoal.trim() : ''
     if (!goal) throw new Error('Descreva o objetivo que o Maestro deve decompor.')
     await evaluatePolicy(bus, { action: 'planning', actorId: 'human', resourceId: projectId, humanConfirmed: true })
@@ -467,7 +431,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
     await restoreWorkspace()
-    if (!runtime.isAvailable(workspace)) throw new Error('Codex CLI não foi encontrado neste computador.')
+    if (!runtime.isAvailable(workspace)) throw new Error(`O provider ${runtime.provider} não está disponível neste computador.`)
     const planId = randomUUID()
     const executionId = randomUUID()
     const planTaskId = `plan:${planId}`
@@ -517,13 +481,13 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     return interrupted.length
   }
 
-  const service: CodexRunService = {
+  const service: OrchestrationService = {
     start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel, available: () => runtime.isAvailable(workspace), availability: () => runtime.checkAvailability(workspace),
     shutdown: async () => { if (closed) return; closed = true; unsubscribeCoordination(); await runtime.shutdown(); activeRuns.clear() }
   }
 
   ipcMain.handle('mirante:workspace:choose', async () => {
-    if (closed) throw new Error('Codex service is shutting down.')
+    if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     if (!result.canceled && result.filePaths[0]) {
       workspace = result.filePaths[0]
@@ -532,15 +496,15 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     return result.canceled ? null : workspace
   })
   ipcMain.handle('mirante:workspace:current', () => restoreWorkspace())
-  ipcMain.handle('mirante:codex:available', () => service.available())
-  ipcMain.handle('mirante:codex:availability', () => service.availability())
-  ipcMain.handle('mirante:codex:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
-  ipcMain.handle('mirante:codex:resume', (_event, taskId: string) => service.resume(taskId))
-  ipcMain.handle('mirante:codex:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))
-  ipcMain.handle('mirante:codex:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => service.startBatch(items))
-  ipcMain.handle('mirante:codex:propose-plan', (_event, goal: string) => service.proposePlan(goal))
-  ipcMain.handle('mirante:codex:run', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
-  ipcMain.handle('mirante:codex:cancel', (_event, runId: string) => service.cancel(runId))
+  ipcMain.handle('mirante:runtime:available', () => service.available())
+  ipcMain.handle('mirante:runtime:availability', () => service.availability())
+  ipcMain.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
+  ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => service.resume(taskId))
+  ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))
+  ipcMain.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => service.startBatch(items))
+  ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => service.proposePlan(goal))
+  ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
+  ipcMain.handle('mirante:runtime:cancel', (_event, runId: string) => service.cancel(runId))
   ipcMain.handle('mirante:execution:cancel', (_event, runId: string) => service.cancel(runId))
   return service
 }

@@ -32,7 +32,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
-import { recordWorkspaceSelection, registerCodexRunService } from '../../src/main/codex-run-service'
+import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
 
@@ -41,7 +41,7 @@ const taskId = 'task-calculator'
 
 async function settle(ms = 10) { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
-describe('Codex Dev -> Reviewer orchestration', () => {
+describe('Dev -> Reviewer orchestration', () => {
   it('creates a linked reviewer execution, evidence and the approval gate', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
@@ -49,7 +49,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await recordWorkspaceSelection(bus, '/workspace')
     await shareTaskContext(bus, { taskId, content: 'Use componentes acessíveis.', audienceIds: ['dev', 'reviewer'] })
     await sendOperatorMessage(bus, { taskId, to: 'dev', act: 'request', body: 'Inclua navegação por teclado.' })
-    const service = registerCodexRunService(bus, '/workspace')
+    const service = registerOrchestrationService(bus, '/workspace')
     const implementation = await service.start(taskId, 'implement calculator')
     const runtime = runtimeInstances[0]
 
@@ -85,7 +85,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
-    const service = registerCodexRunService(bus, '/workspace')
+    const service = registerOrchestrationService(bus, '/workspace')
     const implementation = await service.start(taskId, 'implement calculator')
     const runtime = runtimeInstances[0]
     runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', finalMessage: 'Implementação.' })
@@ -104,7 +104,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     const first = await service.start(taskId, 'first attempt')
     const runtime = runtimeInstances[0]
     runtime.options.onExit?.({ runId: first.executionId, taskId, code: 1, status: 'failed', error: 'failed attempt' })
@@ -125,7 +125,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const reviewer = await createAgent(bus, { name: 'Accessibility Reviewer', role: 'reviewer', mission: 'Revise WCAG sem editar.' })
     await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
     const task = await createTask(bus, { title: 'Login', objective: 'Criar login', acceptanceCriteria: ['Acessível'], assigneeId: developer.agentId })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     const implementation = await service.start(task.taskId, 'build login')
     const runtime = runtimeInstances[0]
     expect(projectEvents(await bus.list(projectId)).executions[implementation.id].agentId).toBe(developer.agentId)
@@ -153,7 +153,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const security = await createAgent(bus, { name: 'Security', role: 'reviewer', mission: 'Analisar riscos.' })
     const task = await createTask(bus, { title: 'Login', objective: 'Criar login seguro', acceptanceCriteria: ['Fluxo acessível'], assigneeId: owner.agentId })
     await shareTaskContext(bus, { taskId: task.taskId, content: 'Sem dependências externas.', audienceIds: [ux.agentId, security.agentId] })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
 
     const handles = await service.consult(task.taskId, [ux.agentId, security.agentId])
     const runtime = runtimeInstances[0]
@@ -183,7 +183,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await recordWorkspaceSelection(bus, '/workspace-without-git')
     const first = await createTask(bus, { title: 'A', objective: 'Implementar A', acceptanceCriteria: ['A pronta'] })
     const second = await createTask(bus, { title: 'B', objective: 'Implementar B', acceptanceCriteria: ['B pronta'] })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     await service.start(first.taskId, 'implementar A')
     await expect(service.start(second.taskId, 'implementar B')).rejects.toThrow('não é Git')
     expect(runtimeInstances[0].starts).toHaveLength(1)
@@ -197,7 +197,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await recordWorkspaceSelection(bus, '/workspace-without-git')
     const first = await createTask(bus, { title: 'A', objective: 'Implementar A', acceptanceCriteria: ['A pronta'] })
     const second = await createTask(bus, { title: 'B', objective: 'Implementar B', acceptanceCriteria: ['B pronta'] })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     await expect(service.startBatch([
       { taskId: first.taskId, prompt: 'implementar A' }, { taskId: second.taskId, prompt: 'implementar B' }
     ])).rejects.toThrow('exige um workspace Git')
@@ -222,7 +222,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
     await createConnection(bus, { sourceId: reviewer.agentId, targetId: 'human', kind: 'approves' })
     const task = await createTask(bus, { title: 'Entrega isolada', objective: 'Criar ISOLATED.md', acceptanceCriteria: ['Arquivo existe'], assigneeId: developer.agentId })
-    const service = registerCodexRunService(bus, repository)
+    const service = registerOrchestrationService(bus, repository)
     try {
       const implementation = await service.start(task.taskId, 'criar arquivo')
       const runtime = runtimeInstances[0]
@@ -264,7 +264,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace')
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     const handle = await service.proposePlan('Criar um portal acessível')
     const runtime = runtimeInstances[0]
     expect(runtime.starts[0].mode).toBe('read-only')
@@ -297,7 +297,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
       { id: 'interrupted-task-started', type: 'task.started', projectId, actorId: 'dev', correlationId: execution.id, occurredAt, payload: { taskId } }
     ]
     for (const event of events) await bus.publish(event)
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     expect(await service.reconcile()).toBe(1)
     const afterFirst = await bus.list(projectId)
     const state = projectEvents(afterFirst)
@@ -318,7 +318,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     for (let index = 0; index < 13; index += 1) {
       await shareTaskContext(bus, { taskId, content: `Contexto longo ${index}`, audienceIds: ['dev', 'reviewer'] })
     }
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     await service.start(taskId, 'implementar com memória')
     const prompt = runtimeInstances[0].starts[0].prompt
     expect(prompt).toContain('[memory_summary]')
@@ -334,7 +334,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
     await configurePolicy(bus, { implementation: 'deny' })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     await expect(service.start(taskId, 'não deve iniciar')).rejects.toThrow('Negado')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     expect(Object.values(projectEvents(await bus.list(projectId)).policyDecisions)).toContainEqual(expect.objectContaining({ action: 'implementation', allowed: false }))
@@ -347,7 +347,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
     await configurePolicy(bus, {}, { timeoutMinutes: 7, maxConcurrentExecutions: 1, consecutiveFailureLimit: 3 })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     await service.start(taskId, 'executar com limite')
     expect(runtimeInstances[0].starts[0].timeoutMs).toBe(7 * 60_000)
     await service.shutdown()
@@ -359,7 +359,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await configurePolicy(batchBus, {}, { maxConcurrentExecutions: 1 })
     const first = await createTask(batchBus, { title: 'A', objective: 'A', acceptanceCriteria: ['A'] })
     const second = await createTask(batchBus, { title: 'B', objective: 'B', acceptanceCriteria: ['B'] })
-    const batchService = registerCodexRunService(batchBus, '/fallback')
+    const batchService = registerOrchestrationService(batchBus, '/fallback')
     await expect(batchService.startBatch([{ taskId: first.taskId, prompt: 'A' }, { taskId: second.taskId, prompt: 'B' }])).rejects.toThrow('execuções simultâneas')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     await batchService.shutdown()
@@ -371,7 +371,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace')
     await configurePolicy(bus, { implementation: 'allow' })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     const task = await createTask(bus, { title: 'Missão automática', objective: 'Despachar pelo Maestro', acceptanceCriteria: ['Run iniciado'] })
     await settle(50)
     expect(runtimeInstances[0].starts).toHaveLength(1)
@@ -389,7 +389,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await bus.publish({ id: 'resume-started', type: 'execution.started', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:01Z', payload: { executionId: 'resume-run', taskId, startedAt: '2026-08-27T10:00:01Z' } })
     await bus.publish({ id: 'resume-failed', type: 'execution.failed', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:02Z', payload: { executionId: 'resume-run', taskId, reason: 'falhou', finishedAt: '2026-08-27T10:00:02Z', providerThreadId: 'thread-previous', usage: { outputBytes: 10, outputLines: 1 } } })
     await bus.publish({ id: 'resume-task-failed', type: 'task.failed', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:02Z', payload: { taskId, reason: 'falhou' } })
-    const service = registerCodexRunService(bus, '/fallback')
+    const service = registerOrchestrationService(bus, '/fallback')
     const handle = await service.resume(taskId)
     expect(handle.taskId).toBe(taskId)
     expect(runtimeInstances[0].starts[0].resumeSessionId).toBe('thread-previous')

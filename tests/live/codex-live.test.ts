@@ -9,7 +9,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDia
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
-import { recordWorkspaceSelection, registerCodexRunService } from '../../src/main/codex-run-service'
+import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import { buildTaskPrompt } from '../../src/renderer/src/actions'
 
 const enabled = process.env.RUN_LIVE_CODEX === '1'
@@ -74,7 +74,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
     await bootstrapProject(bus)
     await configureProject(bus, { name: 'Portal mínimo', goal: 'Planejar uma página estática acessível' })
     await recordWorkspaceSelection(bus, workspace)
-    const service = registerCodexRunService(bus, workspace)
+    const service = registerOrchestrationService(bus, workspace)
     try {
       await service.proposePlan('Proponha exatamente uma tarefa pequena, um developer e um reviewer para criar uma página HTML acessível.')
       const { state, plan } = await waitForPlan(bus)
@@ -103,7 +103,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
     const quality = await createAgent(bus, { name: 'Quality', role: 'reviewer', mission: 'Identificar riscos de qualidade.' })
     const { taskId } = await createTask(bus, { title: 'Planejar entrega', objective: 'Avaliar um workspace vazio', acceptanceCriteria: ['Apontar um próximo passo'], assigneeId: developer.agentId })
     await shareTaskContext(bus, { taskId, content: 'O workspace está vazio; não invente arquivos existentes.', audienceIds: [architecture.agentId, quality.agentId] })
-    const service = registerCodexRunService(bus, workspace)
+    const service = registerOrchestrationService(bus, workspace)
     try {
       await service.consult(taskId, [architecture.agentId, quality.agentId])
       const state = await waitForConsultations(bus, 2)
@@ -141,7 +141,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
       taskId, content: 'Não altere arquivos fora do workspace selecionado.', audienceIds: [developer.agentId, reviewer.agentId]
     })
     await sendOperatorMessage(bus, { taskId, to: developer.agentId, act: 'request', body: 'Mantenha a entrega mínima e verificável.' })
-    const service = registerCodexRunService(bus, workspace)
+    const service = registerOrchestrationService(bus, workspace)
     const task = projectEvents(await bus.list(projectId)).tasks[taskId]
 
     try {

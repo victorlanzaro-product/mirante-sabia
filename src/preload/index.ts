@@ -30,15 +30,15 @@ const bridge: MiranteBridge = {
     current: () => ipcRenderer.invoke('mirante:workspace:current')
   },
   codex: {
-    available: () => ipcRenderer.invoke('mirante:codex:available'),
-    availability: () => ipcRenderer.invoke('mirante:codex:availability'),
-    start: (taskId, prompt) => ipcRenderer.invoke('mirante:codex:start', taskId, prompt),
-    resume: (taskId) => ipcRenderer.invoke('mirante:codex:resume', taskId),
-    consult: (taskId, agentIds) => ipcRenderer.invoke('mirante:codex:consult', taskId, agentIds),
-    startBatch: (items) => ipcRenderer.invoke('mirante:codex:start-batch', items),
-    proposePlan: (goal) => ipcRenderer.invoke('mirante:codex:propose-plan', goal),
-    run: (taskId, prompt) => ipcRenderer.invoke('mirante:codex:run', taskId, prompt),
-    cancel: (runId) => ipcRenderer.invoke('mirante:codex:cancel', runId)
+    available: () => ipcRenderer.invoke('mirante:runtime:available'),
+    availability: () => ipcRenderer.invoke('mirante:runtime:availability'),
+    start: (taskId, prompt) => ipcRenderer.invoke('mirante:runtime:start', taskId, prompt),
+    resume: (taskId) => ipcRenderer.invoke('mirante:runtime:resume', taskId),
+    consult: (taskId, agentIds) => ipcRenderer.invoke('mirante:runtime:consult', taskId, agentIds),
+    startBatch: (items) => ipcRenderer.invoke('mirante:runtime:start-batch', items),
+    proposePlan: (goal) => ipcRenderer.invoke('mirante:runtime:propose-plan', goal),
+    run: (taskId, prompt) => ipcRenderer.invoke('mirante:runtime:run', taskId, prompt),
+    cancel: (runId) => ipcRenderer.invoke('mirante:runtime:cancel', runId)
   }
 }
 contextBridge.exposeInMainWorld('mirante', bridge)

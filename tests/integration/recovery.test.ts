@@ -11,7 +11,7 @@ import { EventBus } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, createTask, decideHumanApproval, decidePlanProposal, sendOperatorMessage, submitReviewDecision } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
-import { recordWorkspaceSelection } from '../../src/main/codex-run-service'
+import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
 import { SqliteEventRepository } from '../../src/infrastructure/sqlite/event-repository'
 import type { DomainEvent, Evidence, Execution } from '../../src/shared/domain'
 

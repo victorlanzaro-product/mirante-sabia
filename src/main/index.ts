@@ -2,10 +2,10 @@ import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
-import { registerCodexRunService, type CodexRunService } from './codex-run-service'
+import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
 import { registerCommandService } from './command-service'
 
-let codexRunService: CodexRunService | undefined
+let orchestrationService: OrchestrationService | undefined
 let shuttingDown = false
 
 const createWindow = () => {
@@ -21,17 +21,17 @@ const createWindow = () => {
 app.whenReady().then(async () => {
   const eventBus = await registerEventService(app.getPath('userData'))
   registerCommandService(eventBus)
-  codexRunService = registerCodexRunService(eventBus, process.cwd())
-  await codexRunService.reconcile()
-  void codexRunService.coordinate()
+  orchestrationService = registerOrchestrationService(eventBus, process.cwd())
+  await orchestrationService.reconcile()
+  void orchestrationService.coordinate()
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
 })
 
 app.on('before-quit', (event) => {
-  if (shuttingDown || !codexRunService) return
+  if (shuttingDown || !orchestrationService) return
   event.preventDefault()
   shuttingDown = true
-  void codexRunService.shutdown().catch(() => undefined).finally(() => app.quit())
+  void orchestrationService.shutdown().catch(() => undefined).finally(() => app.quit())
 })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
