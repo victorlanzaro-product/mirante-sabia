@@ -1,0 +1,64 @@
+import type { Agent, DomainEvent, Execution, Project, Task } from '../../shared/domain'
+
+const projectId = 'project-demo-office'
+const timestamp = (index: number) => `2026-08-28T10:${String(Math.floor(index / 60)).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}.000Z`
+
+function demoEvent(index: number, type: DomainEvent['type'], actorId: string, payload: unknown): DomainEvent {
+  return { id: `demo-event-${index}`, type, projectId, actorId, correlationId: `demo-correlation-${index}`, occurredAt: timestamp(index), payload: payload as Record<string, unknown> }
+}
+
+function demoAgent(index: number): Agent {
+  const roles: Agent['role'][] = ['developer', 'reviewer', 'developer', 'reviewer', 'developer', 'developer', 'reviewer', 'developer', 'reviewer', 'developer', 'reviewer']
+  const role = roles[index - 1] ?? 'developer'
+  const status: Agent['status'] = index === 1 ? 'working' : index === 2 ? 'reviewing' : index === 3 ? 'blocked' : index === 4 ? 'working' : index === 5 ? 'waiting' : 'idle'
+  return { id: `demo-agent-${index}`, projectId, name: `${role === 'reviewer' ? 'Reviewer' : 'Specialist'} ${index}`, role, runtime: 'codex-cli', status, model: index % 2 ? 'modelo-de-exemplo' : undefined, mission: `Responsável pelo eixo ${index}` }
+}
+
+function demoMaestro(): Agent {
+  return {
+    id: 'maestro',
+    projectId,
+    name: 'Maestro',
+    role: 'maestro',
+    runtime: 'codex-cli',
+    status: 'working',
+    model: 'modelo-alternativo',
+    mission: 'Orquestrar objetivos, delegacoes e gates humanos'
+  }
+}
+
+function demoTask(index: number, assigneeId: string): Task {
+  const statuses: Task['status'][] = ['in_progress', 'in_review', 'in_progress', 'awaiting_human', 'failed', 'completed', 'in_progress', 'queued', 'in_progress', 'queued', 'in_progress']
+  const status = statuses[index - 1] ?? 'queued'
+  return {
+    id: `demo-task-${index}`, projectId, title: ['API de autenticação', 'Revisar layout do Floor', 'Pipeline de dados', 'Aprovação de release', 'Auditar permissões', 'Documentar API', 'Testes de integração', 'Consolidar evidências', 'Refinar acessibilidade', 'Mapear riscos', 'Preparar entrega'][index - 1] ?? `Missão ${index}`,
+    objective: 'Entregar resultado verificável para o projeto', acceptanceCriteria: ['Critério operacional passa'], dependencyIds: [], assigneeId,
+    status, artifactIds: [], executionIds: status === 'queued' ? [] : [`demo-run-${index}`], currentExecutionId: status === 'queued' ? undefined : `demo-run-${index}`,
+    createdAt: timestamp(20 + index), updatedAt: timestamp(30 + index)
+  }
+}
+
+function demoExecution(index: number, taskId: string, agentId: string, kind: Execution['kind'] = 'implementation'): Execution {
+  // Keep the first implementation in "starting" so visual QA can assert the
+  // delegation pulse while the agent is being routed from the Maestro room.
+  const status: Execution['status'] = index === 1 ? 'starting' : 'running'
+  return { id: `demo-run-${index}`, projectId, taskId, kind, agentId, provider: 'codex-cli', model: index % 2 ? 'modelo-de-exemplo' : undefined, status, attempt: 1, startedAt: timestamp(35 + index) }
+}
+
+/** In-memory only fixture used for visual QA. It never reaches the SQLite event repository. */
+export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[] {
+  const count = requestedCount === 12 ? 11 : 5
+  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Floor / Squad 12' : 'Floor / Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0) }
+  const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMaestro() })]
+  for (let index = 1; index <= count; index += 1) events.push(demoEvent(index + 1, 'agent.created', 'maestro', { agent: demoAgent(index) }))
+  const tasks = Array.from({ length: count }, (_, index) => demoTask(index + 1, `demo-agent-${index + 1}`))
+  tasks.forEach((task, index) => events.push(demoEvent(20 + index, 'task.created', 'maestro', { task })))
+  // The first specialist works, the second reviews in a room, the third is blocked,
+  // and the fourth carries a secondary consultation without being cloned.
+  events.push(demoEvent(50, 'execution.created', 'demo-agent-1', { execution: demoExecution(1, tasks[0].id, 'demo-agent-1') }))
+  events.push(demoEvent(51, 'execution.created', 'demo-agent-2', { execution: demoExecution(2, tasks[1].id, 'demo-agent-2', 'review') }))
+  events.push(demoEvent(52, 'agent.status.changed', 'human', { agentId: 'demo-agent-3', status: 'blocked' }))
+  if (count >= 5) events.push(demoEvent(53, 'execution.created', 'demo-agent-4', { execution: demoExecution(4, tasks[3].id, 'demo-agent-4') }))
+  if (count >= 5) events.push(demoEvent(54, 'execution.created', 'demo-agent-4', { execution: demoExecution(5, tasks[0].id, 'demo-agent-4', 'consultation') }))
+  return events
+}

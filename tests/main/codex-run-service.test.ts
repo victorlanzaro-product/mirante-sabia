@@ -1,0 +1,397 @@
+import { describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
+
+const runtimeInstances: Array<{ options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }; starts: Array<{ taskId: string; prompt: string; options: { sandbox?: string; cwd?: string; timeoutMs?: number; resumeThreadId?: string; model?: string } }> }> = []
+
+vi.mock('../../src/runtimes/codex/runtime', () => ({
+  CodexRuntime: class FakeCodexRuntime {
+    readonly options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }
+    readonly starts: Array<{ taskId: string; prompt: string; options: { sandbox?: string; cwd?: string; timeoutMs?: number; resumeThreadId?: string; model?: string } }> = []
+    constructor(options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }) {
+      this.options = options
+      runtimeInstances.push(this)
+    }
+    isAvailable() { return true }
+    async checkAvailability() { return { available: true } }
+    async start(taskId: string, prompt: string, options: { runId?: string; sandbox?: string; cwd?: string; timeoutMs?: number; resumeThreadId?: string; model?: string }) {
+      this.starts.push({ taskId, prompt, options })
+      return { id: options.runId ?? 'run', taskId, status: 'running' as const, startedAt: '2026-01-01T00:00:00.000Z', pid: 123 }
+    }
+    async cancel() {}
+    async shutdown() {}
+  }
+}))
+
+import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
+import { projectEvents } from '../../src/core/projector'
+import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { recordWorkspaceSelection, registerCodexRunService } from '../../src/main/codex-run-service'
+import type { DomainEvent, Execution } from '../../src/shared/domain'
+import { configurePolicy } from '../../src/main/policy-service'
+
+const projectId = 'project-calculator'
+const taskId = 'task-calculator'
+
+async function settle(ms = 10) { await new Promise((resolve) => setTimeout(resolve, ms)) }
+
+describe('Codex Dev -> Reviewer orchestration', () => {
+  it('creates a linked reviewer execution, evidence and the approval gate', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await shareTaskContext(bus, { taskId, content: 'Use componentes acessíveis.', audienceIds: ['dev', 'reviewer'] })
+    await sendOperatorMessage(bus, { taskId, to: 'dev', act: 'request', body: 'Inclua navegação por teclado.' })
+    const service = registerCodexRunService(bus, '/workspace')
+    const implementation = await service.start(taskId, 'implement calculator')
+    const runtime = runtimeInstances[0]
+
+    runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', providerThreadId: 'thread-dev', outputBytes: 2048, outputLines: 12, usage: { inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 }, finalMessage: 'Implementação concluída.' })
+    await settle()
+    expect(runtime.starts).toHaveLength(2)
+    expect(runtime.starts[0].options.sandbox).toBe('workspace-write')
+    expect(runtime.starts[1].options.sandbox).toBe('read-only')
+    expect(runtime.starts[0].prompt).toContain('Use componentes acessíveis.')
+    expect(runtime.starts[0].prompt).toContain('[request] de human: Inclua navegação por teclado.')
+    expect(runtime.starts[1].prompt).toContain('[implementation_summary] Implementação concluída.')
+
+    const afterDev = projectEvents(await bus.list(projectId))
+    expect(Object.values(afterDev.messages)).toContainEqual(expect.objectContaining({ from: 'dev', to: 'reviewer', act: 'done' }))
+    const review = Object.values(afterDev.executions).find((item) => item.kind === 'review')
+    expect(review).toBeDefined()
+    expect(review?.parentExecutionId).toBe(implementation.executionId)
+    expect(afterDev.tasks[taskId].status).toBe('in_review')
+    expect(afterDev.executions[implementation.executionId]).toMatchObject({ providerThreadId: 'thread-dev', usage: { outputBytes: 2048, outputLines: 12, inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 } })
+
+    runtime.options.onExit?.({ runId: review!.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Critérios atendidos."}' })
+    await settle()
+    const final = projectEvents(await bus.list(projectId))
+    expect(Object.values(final.evidence)).toHaveLength(2)
+    expect(final.tasks[taskId].status).toBe('awaiting_human')
+    expect(Object.values(final.approvals)).toHaveLength(1)
+    expect(final.executions[review!.id].result?.evidenceIds).toHaveLength(1)
+    await service.shutdown()
+  })
+
+  it('routes an explicit reviewer rejection back to queued rework', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    const service = registerCodexRunService(bus, '/workspace')
+    const implementation = await service.start(taskId, 'implement calculator')
+    const runtime = runtimeInstances[0]
+    runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', finalMessage: 'Implementação.' })
+    await settle()
+    const review = projectEvents(await bus.list(projectId)).executions
+    const reviewExecution = Object.values(review).find((item) => item.kind === 'review')!
+    runtime.options.onExit?.({ runId: reviewExecution.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":false,"notes":"Faltam testes."}' })
+    await settle()
+    expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('queued')
+    expect(projectEvents(await bus.list(projectId)).approvals).toEqual({})
+    await service.shutdown()
+  })
+
+  it('requeues a failed task before starting a retry', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    const service = registerCodexRunService(bus, '/fallback')
+    const first = await service.start(taskId, 'first attempt')
+    const runtime = runtimeInstances[0]
+    runtime.options.onExit?.({ runId: first.executionId, taskId, code: 1, status: 'failed', error: 'failed attempt' })
+    await settle()
+    expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('failed')
+    await service.start(taskId, 'retry attempt')
+    expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('in_progress')
+    expect(runtime.starts.at(-1)?.prompt).toContain('retry attempt')
+    await service.shutdown()
+  })
+
+  it('dispatches to the task assignee and reviewer connected on the canvas', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace')
+    const developer = await createAgent(bus, { name: 'Frontend', role: 'developer', mission: 'Implemente UI acessível.', model: 'modelo-de-exemplo' })
+    const reviewer = await createAgent(bus, { name: 'Accessibility Reviewer', role: 'reviewer', mission: 'Revise WCAG sem editar.' })
+    await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
+    const task = await createTask(bus, { title: 'Login', objective: 'Criar login', acceptanceCriteria: ['Acessível'], assigneeId: developer.agentId })
+    const service = registerCodexRunService(bus, '/fallback')
+    const implementation = await service.start(task.taskId, 'build login')
+    const runtime = runtimeInstances[0]
+    expect(projectEvents(await bus.list(projectId)).executions[implementation.id].agentId).toBe(developer.agentId)
+    expect(projectEvents(await bus.list(projectId)).executions[implementation.id].model).toBe('modelo-de-exemplo')
+    expect(projectEvents(await bus.list(projectId)).executions[implementation.id]).toMatchObject({ specialistId: `specialist:${developer.agentId}`, specialistVersion: '1.0.0' })
+    expect(runtime.starts[0].options.model).toBe('modelo-de-exemplo')
+    expect(runtime.starts[0].prompt).toContain('MISSÃO DESTE ESPECIALISTA:\nImplemente UI acessível.')
+    runtime.options.onExit?.({ runId: implementation.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Login entregue.' })
+    await settle()
+    const state = projectEvents(await bus.list(projectId))
+    const review = Object.values(state.executions).find((execution) => execution.kind === 'review')!
+    expect(review.agentId).toBe(reviewer.agentId)
+    expect(runtime.starts[1].prompt).toContain('MISSÃO DESTE ESPECIALISTA:\nRevise WCAG sem editar.')
+    expect(Object.values(state.messages)).toContainEqual(expect.objectContaining({ from: developer.agentId, to: reviewer.agentId, act: 'done' }))
+    await service.shutdown()
+  })
+
+  it('consults multiple specialists in parallel and shares their summaries with the responsible developer', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace')
+    const owner = await createAgent(bus, { name: 'Delivery Dev', role: 'developer', mission: 'Consolidar a entrega.' })
+    const ux = await createAgent(bus, { name: 'UX', role: 'reviewer', mission: 'Analisar usabilidade.' })
+    const security = await createAgent(bus, { name: 'Security', role: 'reviewer', mission: 'Analisar riscos.' })
+    const task = await createTask(bus, { title: 'Login', objective: 'Criar login seguro', acceptanceCriteria: ['Fluxo acessível'], assigneeId: owner.agentId })
+    await shareTaskContext(bus, { taskId: task.taskId, content: 'Sem dependências externas.', audienceIds: [ux.agentId, security.agentId] })
+    const service = registerCodexRunService(bus, '/fallback')
+
+    const handles = await service.consult(task.taskId, [ux.agentId, security.agentId])
+    const runtime = runtimeInstances[0]
+    expect(handles).toHaveLength(2)
+    expect(runtime.starts).toHaveLength(2)
+    expect(runtime.starts.every((start) => start.options.sandbox === 'read-only')).toBe(true)
+    expect(runtime.starts.every((start) => start.prompt.includes('Sem dependências externas.'))).toBe(true)
+    expect(projectEvents(await bus.list(projectId)).tasks[task.taskId].status).toBe('queued')
+    await expect(service.start(task.taskId, 'implementar antes das consultas')).rejects.toThrow('Aguarde as consultas')
+
+    runtime.options.onExit?.({ runId: handles[0].id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Recomendação de UX.' })
+    runtime.options.onExit?.({ runId: handles[1].id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Recomendação de segurança.' })
+    await settle()
+    const state = projectEvents(await bus.list(projectId))
+    const summaries = Object.values(state.contexts).filter((context) => context.kind === 'consultation_summary')
+    expect(summaries).toHaveLength(2)
+    expect(summaries.every((context) => context.audienceIds.includes(owner.agentId))).toBe(true)
+    expect(Object.values(state.messages).filter((message) => message.to === owner.agentId && message.act === 'done')).toHaveLength(2)
+    expect(state.tasks[task.taskId].status).toBe('queued')
+    await service.shutdown()
+  })
+
+  it('rejects concurrent writers in a non-Git workspace', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace-without-git')
+    const first = await createTask(bus, { title: 'A', objective: 'Implementar A', acceptanceCriteria: ['A pronta'] })
+    const second = await createTask(bus, { title: 'B', objective: 'Implementar B', acceptanceCriteria: ['B pronta'] })
+    const service = registerCodexRunService(bus, '/fallback')
+    await service.start(first.taskId, 'implementar A')
+    await expect(service.start(second.taskId, 'implementar B')).rejects.toThrow('não é Git')
+    expect(runtimeInstances[0].starts).toHaveLength(1)
+    await service.shutdown()
+  })
+
+  it('preflights a non-Git batch without starting a partial dispatch', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace-without-git')
+    const first = await createTask(bus, { title: 'A', objective: 'Implementar A', acceptanceCriteria: ['A pronta'] })
+    const second = await createTask(bus, { title: 'B', objective: 'Implementar B', acceptanceCriteria: ['B pronta'] })
+    const service = registerCodexRunService(bus, '/fallback')
+    await expect(service.startBatch([
+      { taskId: first.taskId, prompt: 'implementar A' }, { taskId: second.taskId, prompt: 'implementar B' }
+    ])).rejects.toThrow('exige um workspace Git')
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+    expect(projectEvents(await bus.list(projectId)).tasks[first.taskId].status).toBe('queued')
+    expect(projectEvents(await bus.list(projectId)).tasks[second.taskId].status).toBe('queued')
+    await service.shutdown()
+  })
+
+  it('runs implementation and review in one isolated worktree, then integrates only after human approval', async () => {
+    runtimeInstances.length = 0
+    const repository = mkdtempSync(join(tmpdir(), 'maestri-service-git-'))
+    execFileSync('git', ['-C', repository, 'init'])
+    writeFileSync(join(repository, 'README.md'), 'base\n')
+    execFileSync('git', ['-C', repository, 'add', 'README.md'])
+    execFileSync('git', ['-C', repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base'])
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, repository)
+    const developer = await createAgent(bus, { name: 'Isolated Dev', role: 'developer', mission: 'Implementar isoladamente.' })
+    const reviewer = await createAgent(bus, { name: 'Isolated Reviewer', role: 'reviewer', mission: 'Revisar o worktree da entrega.' })
+    await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
+    await createConnection(bus, { sourceId: reviewer.agentId, targetId: 'human', kind: 'approves' })
+    const task = await createTask(bus, { title: 'Entrega isolada', objective: 'Criar ISOLATED.md', acceptanceCriteria: ['Arquivo existe'], assigneeId: developer.agentId })
+    const service = registerCodexRunService(bus, repository)
+    try {
+      const implementation = await service.start(task.taskId, 'criar arquivo')
+      const runtime = runtimeInstances[0]
+      const isolatedPath = runtime.starts[0].options.cwd!
+      expect(isolatedPath).not.toBe(repository)
+      writeFileSync(join(isolatedPath, 'ISOLATED.md'), 'isolated\n')
+      runtime.options.onOutput?.({ runId: implementation.id, stream: 'stdout', text: 'command', sequence: 7, parsed: {
+        type: 'item.completed', item: { type: 'command_execution', command: 'npm test token=super-secret-value', aggregated_output: '1 test passed' }
+      } })
+      runtime.options.onExit?.({ runId: implementation.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Arquivo criado.' })
+      await settle(500)
+      const afterDev = projectEvents(await bus.list(projectId))
+      const implementationState = afterDev.executions[implementation.id]
+      const review = Object.values(afterDev.executions).find((execution) => execution.kind === 'review')!
+      expect(implementationState).toMatchObject({ isolation: 'git_worktree', commitSha: expect.stringMatching(/^[a-f0-9]{40}$/) })
+      const implementationEvidence = Object.values(afterDev.evidence).filter((item) => item.executionId === implementation.id)
+      expect(implementationEvidence).toContainEqual(expect.objectContaining({ kind: 'file', label: expect.stringContaining('Diff Git'), content: expect.stringContaining('ISOLATED.md') }))
+      expect(implementationEvidence).toContainEqual(expect.objectContaining({ kind: 'test', command: 'npm test token=[REDACTED]', content: '1 test passed' }))
+      expect(implementationState.result?.evidenceIds).toEqual(expect.arrayContaining(implementationEvidence.map((item) => item.id)))
+      expect(runtime.starts[1].options.cwd).toBe(isolatedPath)
+      expect(() => readFileSync(join(repository, 'ISOLATED.md'))).toThrow()
+
+      runtime.options.onExit?.({ runId: review.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Entrega válida."}' })
+      await settle()
+      const pending = Object.values(projectEvents(await bus.list(projectId)).approvals).find((approval) => approval.status === 'pending')!
+      await decideHumanApproval(bus, { approvalId: pending.id, approved: true })
+      const final = projectEvents(await bus.list(projectId))
+      expect(readFileSync(join(repository, 'ISOLATED.md'), 'utf8')).toBe('isolated\n')
+      expect(final.executions[implementation.id].integratedAt).toBeDefined()
+      expect(final.tasks[task.taskId].status).toBe('completed')
+    } finally {
+      await service.shutdown()
+      rmSync(repository, { recursive: true, force: true })
+    }
+  })
+
+  it('runs the Maestro read-only and persists a proposal without applying it', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace')
+    const service = registerCodexRunService(bus, '/fallback')
+    const handle = await service.proposePlan('Criar um portal acessível')
+    const runtime = runtimeInstances[0]
+    expect(runtime.starts[0].options.sandbox).toBe('read-only')
+    expect(runtime.starts[0].prompt).toContain('Objetivo desta operação: Criar um portal acessível')
+    runtime.options.onExit?.({ runId: handle.id, taskId: handle.taskId, code: 0, status: 'succeeded', finalMessage: JSON.stringify({
+      summary: 'Portal dividido em uma tarefa.',
+      specialists: [
+        { key: 'frontend', name: 'Frontend', role: 'developer', mission: 'Construir a interface.' },
+        { key: 'frontend_review', name: 'Frontend Reviewer', role: 'reviewer', mission: 'Revisar acessibilidade.' }
+      ],
+      tasks: [{ key: 'portal', title: 'Criar portal', objective: 'Entregar portal', acceptanceCriteria: ['Portal acessível'], developerKey: 'frontend', reviewerKey: 'frontend_review', dependencyKeys: [] }]
+    }) })
+    await settle()
+    const state = projectEvents(await bus.list(projectId))
+    expect(Object.values(state.plans)).toContainEqual(expect.objectContaining({ status: 'proposed', goal: 'Criar um portal acessível' }))
+    expect(Object.values(state.tasks)).toHaveLength(0)
+    expect(Object.values(state.agents)).toHaveLength(4)
+    expect(state.agents.maestro.status).toBe('waiting')
+    await service.shutdown()
+  })
+
+  it('reconciles interrupted executions exactly once and preserves recovery memory', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const occurredAt = new Date().toISOString()
+    const execution: Execution = { id: 'interrupted-run', projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'running', attempt: 1, workspacePath: '/recoverable', baseWorkspacePath: '/workspace', isolation: 'git_worktree' }
+    const events: DomainEvent[] = [
+      { id: 'interrupted-created', type: 'execution.created', projectId, actorId: 'dev', correlationId: execution.id, occurredAt, payload: { execution } },
+      { id: 'interrupted-task-started', type: 'task.started', projectId, actorId: 'dev', correlationId: execution.id, occurredAt, payload: { taskId } }
+    ]
+    for (const event of events) await bus.publish(event)
+    const service = registerCodexRunService(bus, '/fallback')
+    expect(await service.reconcile()).toBe(1)
+    const afterFirst = await bus.list(projectId)
+    const state = projectEvents(afterFirst)
+    expect(state.executions[execution.id]).toMatchObject({ status: 'failed', workspacePath: '/recoverable' })
+    expect(state.tasks[taskId].status).toBe('failed')
+    expect(state.agents.dev.status).toBe('waiting')
+    expect(Object.values(state.contexts)).toContainEqual(expect.objectContaining({ kind: 'memory_summary', taskId }))
+    expect(await service.reconcile()).toBe(0)
+    expect(await bus.list(projectId)).toHaveLength(afterFirst.length)
+    await service.shutdown()
+  })
+
+  it('automatically replaces long raw context history with the latest condensed memory in the prompt', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    for (let index = 0; index < 13; index += 1) {
+      await shareTaskContext(bus, { taskId, content: `Contexto longo ${index}`, audienceIds: ['dev', 'reviewer'] })
+    }
+    const service = registerCodexRunService(bus, '/fallback')
+    await service.start(taskId, 'implementar com memória')
+    const prompt = runtimeInstances[0].starts[0].prompt
+    expect(prompt).toContain('[memory_summary]')
+    expect(prompt.match(/CONTEXTO COMPARTILHADO E PERSISTIDO/g)).toHaveLength(1)
+    expect(prompt.match(/\[memory_summary\]/g)).toHaveLength(1)
+    expect(Object.values(projectEvents(await bus.list(projectId)).contexts).filter((context) => context.kind === 'memory_summary')).toHaveLength(1)
+    await service.shutdown()
+  })
+
+  it('does not launch Codex when project policy denies implementation', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await configurePolicy(bus, { implementation: 'deny' })
+    const service = registerCodexRunService(bus, '/fallback')
+    await expect(service.start(taskId, 'não deve iniciar')).rejects.toThrow('Negado')
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+    expect(Object.values(projectEvents(await bus.list(projectId)).policyDecisions)).toContainEqual(expect.objectContaining({ action: 'implementation', allowed: false }))
+    await service.shutdown()
+  })
+
+  it('propagates the configured timeout and atomically rejects a batch above the concurrency limit', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await configurePolicy(bus, {}, { timeoutMinutes: 7, maxConcurrentExecutions: 1, consecutiveFailureLimit: 3 })
+    const service = registerCodexRunService(bus, '/fallback')
+    await service.start(taskId, 'executar com limite')
+    expect(runtimeInstances[0].starts[0].options.timeoutMs).toBe(7 * 60_000)
+    await service.shutdown()
+
+    runtimeInstances.length = 0
+    const batchBus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(batchBus)
+    await recordWorkspaceSelection(batchBus, '/workspace')
+    await configurePolicy(batchBus, {}, { maxConcurrentExecutions: 1 })
+    const first = await createTask(batchBus, { title: 'A', objective: 'A', acceptanceCriteria: ['A'] })
+    const second = await createTask(batchBus, { title: 'B', objective: 'B', acceptanceCriteria: ['B'] })
+    const batchService = registerCodexRunService(batchBus, '/fallback')
+    await expect(batchService.startBatch([{ taskId: first.taskId, prompt: 'A' }, { taskId: second.taskId, prompt: 'B' }])).rejects.toThrow('execuções simultâneas')
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+    await batchService.shutdown()
+  })
+
+  it('coordinates queued missions automatically only when implementation policy is allow', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace')
+    await configurePolicy(bus, { implementation: 'allow' })
+    const service = registerCodexRunService(bus, '/fallback')
+    const task = await createTask(bus, { title: 'Missão automática', objective: 'Despachar pelo Maestro', acceptanceCriteria: ['Run iniciado'] })
+    await settle(50)
+    expect(runtimeInstances[0].starts).toHaveLength(1)
+    expect(runtimeInstances[0].starts[0].taskId).toBe(task.taskId)
+    expect(runtimeInstances[0].starts[0].prompt).toContain('O Maestro delegou esta missão automaticamente')
+    await service.shutdown()
+  })
+
+  it('resumes the latest failed provider session as a new attempt', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await bus.publish({ id: 'resume-created', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:00Z', payload: { execution: { id: 'resume-run', projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'queued', attempt: 1, providerThreadId: 'thread-previous', workspacePath: '/workspace', isolation: 'shared' } } })
+    await bus.publish({ id: 'resume-started', type: 'execution.started', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:01Z', payload: { executionId: 'resume-run', taskId, startedAt: '2026-08-27T10:00:01Z' } })
+    await bus.publish({ id: 'resume-failed', type: 'execution.failed', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:02Z', payload: { executionId: 'resume-run', taskId, reason: 'falhou', finishedAt: '2026-08-27T10:00:02Z', providerThreadId: 'thread-previous', usage: { outputBytes: 10, outputLines: 1 } } })
+    await bus.publish({ id: 'resume-task-failed', type: 'task.failed', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:02Z', payload: { taskId, reason: 'falhou' } })
+    const service = registerCodexRunService(bus, '/fallback')
+    const handle = await service.resume(taskId)
+    expect(handle.taskId).toBe(taskId)
+    expect(runtimeInstances[0].starts[0].options.resumeThreadId).toBe('thread-previous')
+    expect(runtimeInstances[0].starts[0].prompt).toContain('Retome a sessão anterior')
+    await service.shutdown()
+  })
+})

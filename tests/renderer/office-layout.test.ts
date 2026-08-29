@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { findOfficeRoute, pointInOffice, restPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
+
+const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
+const command = { kind: 'inspect' as const, label: 'Inspecionar', enabled: true }
+const agent = (overrides: Partial<OfficeAgent> = {}): OfficeAgent => ({
+  id: 'dev', name: 'Dev', role: 'developer', visualState: 'working', zone: 'hot-desk', destinationId: 'station-task',
+  taskId: 'task', taskLabel: 'Tarefa', executionId: 'run', appearance, secondaryConsultations: 0, commands: [command], ...overrides
+})
+const scene = (officeAgent: OfficeAgent): OfficeSceneModel => ({
+  agents: [officeAgent],
+  stations: [{ id: 'station-task', slot: 0, taskId: 'task', taskLabel: 'Tarefa', status: 'in_progress', occupantAgentId: 'dev', executionId: 'run', alert: 'none' }],
+  rooms: [], summary: { working: 1, blocked: 0, activeTasks: 1 }
+})
+
+describe('Pixel Office safe layout', () => {
+  it('keeps twelve modular station slots inside the complete office view', () => {
+    for (let slot = 0; slot < 12; slot += 1) {
+      expect(pointInOffice(stationPosition({ slot }))).toBe(true)
+      expect(pointInOffice(stationSeatPosition({ slot }))).toBe(true)
+    }
+  })
+
+  it('packs the maximum idle roster into the rest area without leaving the room', () => {
+    for (let index = 0; index < 6; index += 1) expect(pointInOffice(restPosition(index))).toBe(true)
+    expect(restPosition(5).y).toBeLessThan(500)
+  })
+
+  it('routes delegation through the orchestrator visitor point and declared corridors', () => {
+    const worker = agent()
+    const model = scene(worker)
+    const target = targetForAgent(worker, model, 0)
+    const route = findOfficeRoute({ x: 72, y: 446 }, target, worker, true)
+    expect(route).toContainEqual({ x: 292, y: 132 })
+    expect(route.at(-1)).toEqual(target)
+    expect(route.every(pointInOffice)).toBe(true)
+  })
+
+  it('does not route the orchestrator outside the private office', () => {
+    const maestro = agent({ id: 'maestro', role: 'maestro', visualState: 'orchestrating', zone: 'orchestrator-office', destinationId: 'orchestrator-desk' })
+    expect(findOfficeRoute({ x: 142, y: 112 }, { x: 142, y: 112 }, maestro, true)).toEqual([{ x: 142, y: 112 }])
+  })
+})

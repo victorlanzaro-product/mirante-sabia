@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest'
+import type { DomainEvent, Execution, Project, Task } from '../../src/shared/domain'
+import { emptyProjection, projectEvents } from '../../src/core/projector'
+
+const base = { projectId: 'project-a', actorId: 'maestro', correlationId: 'run-a', occurredAt: '2026-08-23T12:00:00.000Z' }
+const event = (id: string, type: DomainEvent['type'], payload: Record<string, unknown>, actorId = base.actorId): DomainEvent => ({
+  id, type, ...base, actorId, payload,
+})
+
+const project: Project = { id: 'project-a', name: 'Project A', goal: 'Ship A', status: 'active', createdAt: base.occurredAt }
+const task: Task = {
+  id: 'task-a', projectId: project.id, title: 'Implement A', objective: 'Implement A', acceptanceCriteria: ['tests pass'],
+  dependencyIds: [], assigneeId: 'dev', status: 'draft', artifactIds: [], executionIds: [], createdAt: base.occurredAt, updatedAt: base.occurredAt,
+}
+const execution: Execution = {
+  id: 'execution-a', projectId: project.id, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli',
+  status: 'queued', attempt: 1,
+}
+
+describe('projectEvents', () => {
+  it('projects entities and the implementation lifecycle', () => {
+    const events = [
+      event('project', 'project.created', { project }),
+      event('agent', 'agent.created', { agent: { id: 'dev', projectId: project.id, name: 'Dev', role: 'developer', runtime: 'codex-cli', model: 'modelo-de-exemplo', status: 'idle' } }),
+      event('task', 'task.created', { task }),
+      event('queued', 'task.queued', { taskId: task.id }),
+      event('execution-created', 'execution.created', { execution }),
+      event('starting', 'execution.starting', { executionId: execution.id, taskId: task.id }),
+      event('started', 'execution.started', { executionId: execution.id, taskId: task.id }),
+      event('succeeded', 'execution.succeeded', { executionId: execution.id, taskId: task.id, summary: 'done', usage: { outputBytes: 2048, outputLines: 3, inputTokens: 120, cachedInputTokens: 20, outputTokens: 45, estimatedCostUsd: 0.0123 } }),
+      event('completed', 'task.completed', { taskId: task.id }),
+      event('review', 'review.requested', { taskId: task.id, reviewerId: 'reviewer' }),
+    ]
+
+    const projection = projectEvents(events)
+    expect(projection.projects[project.id]).toEqual(project)
+    expect(projection.tasks[task.id].status).toBe('in_review')
+    expect(projection.tasks[task.id].executionIds).toEqual([execution.id])
+    expect(projection.executions[execution.id]).toMatchObject({ status: 'succeeded', result: { summary: 'done' }, usage: { outputBytes: 2048, outputLines: 3, inputTokens: 120, cachedInputTokens: 20, outputTokens: 45, estimatedCostUsd: 0.0123 } })
+    expect(projection.agents.dev.model).toBe('modelo-de-exemplo')
+    expect(projection.events).toHaveLength(events.length)
+  })
+
+  it('persists the selected workspace in the project projection', () => {
+    const projection = projectEvents([
+      event('project', 'project.created', { project }),
+      event('workspace', 'project.workspace.selected', { workspacePath: '/workspace/example' }, 'human')
+    ])
+    expect(projection.projects[project.id].workspacePath).toBe('/workspace/example')
+  })
+
+  it('applies operator project configuration', () => {
+    const projection = projectEvents([
+      event('project', 'project.created', { project }),
+      event('configured', 'project.configured', { name: 'Projeto real', goal: 'Entregar valor real' }, 'human')
+    ])
+    expect(projection.projects[project.id]).toMatchObject({ name: 'Projeto real', goal: 'Entregar valor real' })
+  })
+
+  it('replays every declared connection kind without collapsing its semantics', () => {
+    const connections = [
+      { id: 'delegates:maestro:dev', projectId: project.id, sourceId: 'maestro', targetId: 'dev', kind: 'delegates' as const },
+      { id: 'review-route:dev', projectId: project.id, sourceId: 'dev', targetId: 'reviewer', kind: 'reviews' as const },
+      { id: 'approves:reviewer:human', projectId: project.id, sourceId: 'reviewer', targetId: 'human', kind: 'approves' as const }
+    ]
+    const projection = projectEvents([
+      event('delegation', 'connection.created', { connection: connections[0] }),
+      event('review-route', 'connection.created', { connection: connections[1] }),
+      event('approval-route', 'connection.created', { connection: connections[2] })
+    ])
+    expect(Object.values(projection.connections)).toEqual(expect.arrayContaining(connections))
+  })
+
+  it('replays versioned specialist definitions and agent references', () => {
+    const specialist = { id: 'specialist:dev', projectId: project.id, version: '1.2.0', name: 'Dev', role: 'developer' as const, mission: 'Implementar com evidências.', provider: 'codex-cli' as const, model: 'modelo-de-exemplo', createdAt: base.occurredAt }
+    const projection = projectEvents([
+      event('specialist', 'specialist.registered', { specialist }),
+      event('agent', 'agent.created', { agent: { id: 'dev', projectId: project.id, name: 'Dev', role: 'developer', runtime: 'codex-cli', specialistId: specialist.id, specialistVersion: specialist.version, status: 'idle' } })
+    ])
+    expect(projection.specialists[specialist.id]).toEqual(specialist)
+    expect(projection.agents.dev).toMatchObject({ specialistId: specialist.id, specialistVersion: '1.2.0' })
+  })
+
+  it('deduplicates event IDs during replay', () => {
+    const created = event('task', 'task.created', { task })
+    const projection = projectEvents([created, created])
+    expect(projection.events).toHaveLength(1)
+    expect(Object.keys(projection.tasks)).toEqual([task.id])
+  })
+
+  it('ignores malformed entity payloads without crashing replay', () => {
+    const projection = projectEvents([
+      event('bad-task', 'task.created', {}),
+      event('bad-execution', 'execution.created', { execution: { id: 'only-id' } }),
+      event('bad-message', 'message.sent', { from: 'dev' }),
+    ])
+    expect(projection.events).toHaveLength(3)
+    expect(projection.seenEventIds).toEqual({ 'bad-task': true, 'bad-execution': true, 'bad-message': true })
+    expect(projection.tasks).toEqual({})
+    expect(projection.executions).toEqual({})
+    expect(projection.messages).toEqual({})
+  })
+
+  it('records evidence on its execution result', () => {
+    const projection = projectEvents([
+      event('task', 'task.created', { task }),
+      event('execution-created', 'execution.created', { execution }),
+      event('evidence', 'evidence.recorded', {
+        evidence: { id: 'evidence-a', projectId: project.id, taskId: task.id, executionId: execution.id, kind: 'test', label: 'unit tests', command: 'npm test', createdAt: base.occurredAt },
+      }),
+    ])
+    expect(projection.evidence['evidence-a']).toBeDefined()
+    expect(projection.executions[execution.id].result?.evidenceIds).toEqual(['evidence-a'])
+  })
+
+  it('replays a contextual envelope with causal metadata', () => {
+    const projection = projectEvents([event('context', 'context.shared', { context: {
+      id: 'context-a', projectId: project.id, taskId: task.id, sourceAgentId: 'human', kind: 'operator_instruction',
+      content: 'Preserve a API pública.', audienceIds: ['dev', 'reviewer'], evidenceIds: [], createdAt: base.occurredAt
+    } })])
+    expect(projection.contexts['context-a']).toMatchObject({ taskId: task.id, sourceAgentId: 'human', kind: 'operator_instruction' })
+  })
+
+  it('projects an addressed threaded agent message', () => {
+    const projection = projectEvents([event('message', 'message.sent', {
+      taskId: task.id, threadId: 'thread-a', from: 'human', to: 'dev', act: 'request', body: 'Revise o contrato.'
+    }, 'human')])
+    expect(projection.messages.message).toMatchObject({ taskId: task.id, threadId: 'thread-a', from: 'human', to: 'dev', act: 'request' })
+  })
+
+  it('associates evidence that was recorded before its execution event', () => {
+    const projection = projectEvents([
+      event('task', 'task.created', { task }),
+      event('evidence', 'evidence.recorded', {
+        evidence: { id: 'evidence-a', projectId: project.id, taskId: task.id, executionId: execution.id, kind: 'test', label: 'unit tests', createdAt: base.occurredAt },
+      }),
+      event('execution-created', 'execution.created', { execution }),
+    ])
+    expect(projection.executions[execution.id].result?.evidenceIds).toEqual(['evidence-a'])
+  })
+
+  it('does not complete a task without a pending approval', () => {
+    const awaitingTask = { ...task, status: 'awaiting_human' as const }
+    const projection = projectEvents([
+      event('task', 'task.created', { task: awaitingTask }),
+      event('grant', 'approval.granted', { approvalId: 'missing', taskId: task.id }),
+    ])
+    expect(projection.tasks[task.id].status).toBe('awaiting_human')
+  })
+
+  it('updates the task timestamp when a transition is applied', () => {
+    const later = '2026-08-23T13:00:00.000Z'
+    const projection = projectEvents([
+      event('task', 'task.created', { task }),
+      { ...event('queued', 'task.queued', { taskId: task.id }), occurredAt: later },
+    ])
+    expect(projection.tasks[task.id].updatedAt).toBe(later)
+  })
+
+  it('replays repeated failure facts without crashing startup', () => {
+    const queuedTask = { ...task, status: 'queued' as const }
+    const projection = projectEvents([
+      event('task', 'task.created', { task: queuedTask }),
+      event('failed-runtime', 'task.failed', { taskId: task.id, reason: 'runtime failed' }),
+      event('failed-compat', 'task.failed', { taskId: task.id, reason: 'same failure' }),
+    ])
+    expect(projection.tasks[task.id].status).toBe('failed')
+    expect(projection.events).toHaveLength(3)
+  })
+
+  it('keeps replaying after an impossible legacy transition', () => {
+    const failedTask = { ...task, status: 'failed' as const }
+    const projection = projectEvents([
+      event('task', 'task.created', { task: failedTask }),
+      event('legacy-start', 'task.started', { taskId: task.id }),
+      event('message', 'message.sent', { from: 'dev', to: 'maestro', body: 'still replayed' }),
+    ])
+    expect(projection.tasks[task.id].status).toBe('failed')
+    expect(Object.values(projection.messages)[0].body).toBe('still replayed')
+    expect(projection.events).toHaveLength(3)
+  })
+})

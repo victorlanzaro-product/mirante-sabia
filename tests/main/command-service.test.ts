@@ -1,0 +1,292 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
+import { projectEvents } from '../../src/core/projector'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, sendOperatorMessage, shareTaskContext, submitReviewDecision } from '../../src/main/command-service'
+import { parsePlanProposal } from '../../src/main/plan'
+import { configurePolicy } from '../../src/main/policy-service'
+import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
+
+const projectId = 'project-calculator'
+
+async function emit(bus: EventBus, event: DomainEvent) { await bus.publish(event) }
+
+describe('command service', () => {
+  it('starts a fresh installation without a demo task and accepts project configuration', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    let state = projectEvents(await bus.list(projectId))
+    expect(Object.values(state.tasks)).toHaveLength(0)
+    expect(state.projects[projectId].name).toBe('Meu projeto')
+    await configureProject(bus, { name: 'Portal do cliente', goal: 'Automatizar o atendimento com segurança' })
+    state = projectEvents(await bus.list(projectId))
+    expect(state.projects[projectId]).toMatchObject({ name: 'Portal do cliente', goal: 'Automatizar o atendimento com segurança' })
+  })
+
+  it('creates a real queued task from operator input', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const result = await createTask(bus, {
+      title: 'Criar autenticação', objective: 'Permitir login seguro', scope: 'src/auth',
+      acceptanceCriteria: ['Login válido funciona', 'Testes passam']
+    })
+    const created = projectEvents(await bus.list(projectId)).tasks[result.taskId]
+    expect(created).toMatchObject({ title: 'Criar autenticação', objective: 'Permitir login seguro', scope: 'src/auth', status: 'queued', assigneeId: 'dev' })
+  })
+
+  it('creates specialists and uses a configurable review route', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const frontend = await createAgent(bus, { name: 'Frontend', role: 'developer', mission: 'Construir interfaces acessíveis.', model: 'modelo-de-exemplo' })
+    const uxReviewer = await createAgent(bus, { name: 'UX Reviewer', role: 'reviewer', mission: 'Validar acessibilidade e clareza.' })
+    const route = await createConnection(bus, { sourceId: frontend.agentId, targetId: uxReviewer.agentId, kind: 'reviews' })
+    const delegation = await createConnection(bus, { sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })
+    const approval = await createConnection(bus, { sourceId: uxReviewer.agentId, targetId: 'human', kind: 'approves' })
+    const created = await createTask(bus, {
+      title: 'Tela de acesso', objective: 'Criar login', acceptanceCriteria: ['Fluxo acessível'], assigneeId: frontend.agentId
+    })
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.agents[frontend.agentId]).toMatchObject({ name: 'Frontend', role: 'developer', mission: 'Construir interfaces acessíveis.', model: 'modelo-de-exemplo' })
+    expect(Object.values(state.specialists)).toContainEqual(expect.objectContaining({ name: 'Frontend', version: '1.0.0', model: 'modelo-de-exemplo' }))
+    expect(state.connections[route.connectionId]).toMatchObject({ sourceId: frontend.agentId, targetId: uxReviewer.agentId, kind: 'reviews' })
+    expect(state.connections[delegation.connectionId]).toMatchObject({ sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })
+    expect(state.connections[approval.connectionId]).toMatchObject({ sourceId: uxReviewer.agentId, targetId: 'human', kind: 'approves' })
+    expect(state.tasks[created.taskId].assigneeId).toBe(frontend.agentId)
+    await expect(createConnection(bus, { sourceId: uxReviewer.agentId, targetId: frontend.agentId, kind: 'reviews' })).rejects.toThrow('Review route must connect')
+    await expect(createConnection(bus, { sourceId: 'dev', targetId: 'human', kind: 'delegates' })).rejects.toThrow('Delegation must connect')
+    await expect(createConnection(bus, { sourceId: frontend.agentId, targetId: 'human', kind: 'approves' })).rejects.toThrow('Approval route must connect')
+    await expect(createConnection(bus, { sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })).resolves.toEqual({ connectionId: delegation.connectionId })
+  })
+
+  it('lets the Maestro delegation choose the developer when a task has no explicit assignee', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const specialist = await createAgent(bus, { name: 'Delegated Frontend', role: 'developer', mission: 'Construir a interface.' })
+    await createConnection(bus, { sourceId: 'maestro', targetId: specialist.agentId, kind: 'delegates' })
+    const task = await createTask(bus, { title: 'Missão delegada', objective: 'Usar a rota do Canvas', acceptanceCriteria: ['Rota aplicada'] })
+    expect(projectEvents(await bus.list(projectId)).tasks[task.taskId].assigneeId).toBe(specialist.agentId)
+  })
+
+  it('rejects unsafe or oversized model identifiers', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await expect(createAgent(bus, { name: 'Invalid', role: 'developer', mission: 'test', model: 'model with spaces' })).rejects.toThrow('model must not contain whitespace')
+    await expect(createAgent(bus, { name: 'Too long', role: 'developer', mission: 'test', model: 'x'.repeat(121) })).rejects.toThrow('at most 120')
+  })
+
+  it('persists validated context for an explicit agent audience', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const context = await shareTaskContext(bus, {
+      taskId: 'task-calculator', content: 'Use TypeScript estrito.', audienceIds: ['dev', 'reviewer']
+    })
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.contexts[context.id]).toMatchObject({
+      taskId: 'task-calculator', sourceAgentId: 'human', kind: 'operator_instruction',
+      content: 'Use TypeScript estrito.', audienceIds: ['dev', 'reviewer']
+    })
+    await expect(shareTaskContext(bus, {
+      taskId: 'task-calculator', content: 'segredo', audienceIds: ['missing']
+    })).rejects.toThrow('Audience agent does not exist')
+  })
+
+  it('derives the developer and connected reviewer as Context Pack recipients', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const context = await shareTaskContext(bus, { taskId: 'task-calculator', content: 'Decisão de arquitetura.', audienceIds: [] })
+    expect(context.audienceIds).toEqual(['dev', 'reviewer'])
+  })
+
+  it('sends a validated operator message to an agent inbox', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const { messageId } = await sendOperatorMessage(bus, {
+      taskId: 'task-calculator', to: 'dev', act: 'request', body: 'Inclua testes de teclado.'
+    })
+    expect(projectEvents(await bus.list(projectId)).messages[messageId]).toMatchObject({
+      taskId: 'task-calculator', threadId: 'task:task-calculator', from: 'human', to: 'dev', act: 'request', body: 'Inclua testes de teclado.'
+    })
+    await expect(sendOperatorMessage(bus, {
+      taskId: 'task-calculator', to: 'missing', body: 'não entregue'
+    })).rejects.toThrow('Recipient agent does not exist')
+  })
+
+  it('bootstraps the operational entities exactly once', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const first = await bus.list(projectId)
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const second = await bus.list(projectId)
+    const projection = projectEvents(second)
+
+    expect(second).toHaveLength(first.length)
+    expect(Object.keys(projection.projects)).toEqual([projectId])
+    expect(Object.keys(projection.agents)).toHaveLength(4)
+    expect(projection.tasks['task-calculator'].status).toBe('queued')
+    expect(Object.keys(projection.connections)).toHaveLength(3)
+  })
+
+  it('rejects a decision when no approval is pending', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await expect(decideHumanApproval(bus, { approvalId: 'missing', approved: true })).rejects.toThrow('Approval is not pending')
+  })
+
+  it('accepts review only for a succeeded reviewer execution linked to the implementation', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const occurredAt = new Date().toISOString()
+    const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
+    const implementation: Execution = { id: 'implementation-a', projectId, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1 }
+    const review: Execution = { id: 'review-a', projectId, taskId: task.id, kind: 'review', agentId: 'reviewer', provider: 'codex-cli', status: 'succeeded', attempt: 1, parentExecutionId: implementation.id }
+    task.status = 'in_review'
+    await emit(bus, { id: 'task-in-review', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'test', occurredAt, payload: { task } })
+    await emit(bus, { id: 'implementation', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'test', occurredAt, payload: { execution: implementation } })
+    await emit(bus, { id: 'review', type: 'execution.created', projectId, actorId: 'reviewer', correlationId: 'test', occurredAt, payload: { execution: review } })
+
+    await expect(submitReviewDecision(bus, {
+      taskId: task.id, reviewExecutionId: review.id, subjectExecutionId: 'wrong', approved: true, notes: 'ok'
+    })).rejects.toThrow('Implementation execution has not succeeded')
+
+    await submitReviewDecision(bus, {
+      taskId: task.id, reviewExecutionId: review.id, subjectExecutionId: implementation.id, approved: true, notes: 'Critérios atendidos.'
+    })
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.tasks[task.id].status).toBe('awaiting_human')
+    expect(Object.values(state.approvals)).toHaveLength(1)
+    expect(Object.values(state.approvals)[0].executionId).toBe(implementation.id)
+  })
+
+  it('does not open an approval gate when the reviewer has no human approval route', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const reviewer = await createAgent(bus, { name: 'Unrouted Reviewer', role: 'reviewer', mission: 'Revisar sem rota de aprovação.' })
+    await createConnection(bus, { sourceId: 'dev', targetId: reviewer.agentId, kind: 'reviews' })
+    const created = await createTask(bus, { title: 'Entrega sem gate', objective: 'Validar uma rota incompleta', acceptanceCriteria: ['Erro explícito'] })
+    const occurredAt = new Date().toISOString()
+    const state = projectEvents(await bus.list(projectId))
+    const task = { ...state.tasks[created.taskId], status: 'in_review' as const }
+    const implementation: Execution = { id: 'implementation-unrouted', projectId, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1 }
+    const review: Execution = { id: 'review-unrouted', projectId, taskId: task.id, kind: 'review', agentId: reviewer.agentId, provider: 'codex-cli', status: 'succeeded', attempt: 1, parentExecutionId: implementation.id }
+    await emit(bus, { id: 'task-unrouted', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'unrouted', occurredAt, payload: { task } })
+    await emit(bus, { id: 'implementation-unrouted', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'unrouted', occurredAt, payload: { execution: implementation } })
+    await emit(bus, { id: 'review-unrouted', type: 'execution.created', projectId, actorId: reviewer.agentId, correlationId: 'unrouted', occurredAt, payload: { execution: review } })
+    await expect(submitReviewDecision(bus, {
+      taskId: task.id, reviewExecutionId: review.id, subjectExecutionId: implementation.id, approved: true, notes: 'Pronto.'
+    })).rejects.toThrow('no approval route')
+    expect(Object.values(projectEvents(await bus.list(projectId)).approvals)).toHaveLength(0)
+  })
+
+  it('shares rejected review feedback back to the developer', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const occurredAt = new Date().toISOString()
+    const task = { ...projectEvents(await bus.list(projectId)).tasks['task-calculator'], status: 'in_review' as const }
+    const implementation: Execution = { id: 'implementation-b', projectId, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1 }
+    const review: Execution = { id: 'review-b', projectId, taskId: task.id, kind: 'review', agentId: 'reviewer', provider: 'codex-cli', status: 'succeeded', attempt: 1, parentExecutionId: implementation.id }
+    await emit(bus, { id: 'task-review-b', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'test-b', occurredAt, payload: { task } })
+    await emit(bus, { id: 'implementation-b', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'test-b', occurredAt, payload: { execution: implementation } })
+    await emit(bus, { id: 'review-b', type: 'execution.created', projectId, actorId: 'reviewer', correlationId: 'test-b', occurredAt, payload: { execution: review } })
+    await submitReviewDecision(bus, { taskId: task.id, reviewExecutionId: review.id, subjectExecutionId: implementation.id, approved: false, notes: 'Adicione testes.', evidenceIds: ['evidence-b'] })
+    const contexts = Object.values(projectEvents(await bus.list(projectId)).contexts)
+    expect(contexts).toContainEqual(expect.objectContaining({ kind: 'review_feedback', content: 'Adicione testes.', audienceIds: ['dev'], executionId: review.id }))
+  })
+
+  it('completes only a task with a matching pending approval', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const occurredAt = new Date().toISOString()
+    const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
+    task.status = 'in_review'
+    await emit(bus, { id: 'task-review', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'test', occurredAt, payload: { task } })
+    const approval: Approval = { id: 'approval-a', projectId, taskId: task.id, executionId: 'execution-a', status: 'pending', requestedBy: 'maestro', requestedAt: occurredAt }
+    await emit(bus, { id: 'approval', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'test', occurredAt, payload: { approval } })
+
+    await decideHumanApproval(bus, { approvalId: approval.id, approved: true })
+    const projection = projectEvents(await bus.list(projectId))
+    expect(projection.tasks[task.id].status).toBe('completed')
+    expect(projection.approvals[approval.id].status).toBe('granted')
+  })
+
+  it('keeps dependent tasks blocked and unlocks them with prerequisite context after approval', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const prerequisite = await createTask(bus, { title: 'Definir API', objective: 'Definir contrato', acceptanceCriteria: ['Contrato aprovado'] })
+    const dependent = await createTask(bus, {
+      title: 'Construir UI', objective: 'Consumir o contrato', acceptanceCriteria: ['Tela integrada'], dependencyIds: [prerequisite.taskId]
+    })
+    let state = projectEvents(await bus.list(projectId))
+    expect(state.tasks[dependent.taskId]).toMatchObject({ status: 'draft', dependencyIds: [prerequisite.taskId] })
+
+    const occurredAt = new Date().toISOString()
+    const readyForApproval = { ...state.tasks[prerequisite.taskId], status: 'in_review' as const }
+    const implementation: Execution = {
+      id: 'dag-implementation', projectId, taskId: prerequisite.taskId, kind: 'implementation', agentId: 'dev', provider: 'codex-cli',
+      status: 'succeeded', attempt: 1, result: { summary: 'Contrato GET /profile definido.', evidenceIds: ['contract-evidence'] }
+    }
+    await emit(bus, { id: 'dag-task-review', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'dag', occurredAt, payload: { task: readyForApproval } })
+    await emit(bus, { id: 'dag-execution', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'dag', occurredAt, payload: { execution: implementation } })
+    const approval: Approval = { id: 'dag-approval', projectId, taskId: prerequisite.taskId, executionId: implementation.id, status: 'pending', requestedBy: 'maestro', requestedAt: occurredAt }
+    await emit(bus, { id: 'dag-approval-requested', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'dag', occurredAt, payload: { approval } })
+
+    await decideHumanApproval(bus, { approvalId: approval.id, approved: true })
+    state = projectEvents(await bus.list(projectId))
+    expect(state.tasks[prerequisite.taskId].status).toBe('completed')
+    expect(state.tasks[dependent.taskId].status).toBe('queued')
+    expect(Object.values(state.contexts)).toContainEqual(expect.objectContaining({
+      taskId: dependent.taskId, kind: 'decision', content: expect.stringContaining('Contrato GET /profile definido.'), audienceIds: ['dev', 'reviewer']
+    }))
+    expect(Object.values(state.messages)).toContainEqual(expect.objectContaining({ from: 'maestro', to: 'dev', taskId: dependent.taskId, act: 'request' }))
+  })
+
+  it('applies a pending Maestro proposal only after the human decision', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'API antes da interface.',
+      specialists: [
+        { key: 'dev', name: 'Planned Dev', role: 'developer', mission: 'Implementar o plano.' },
+        { key: 'review', name: 'Planned Reviewer', role: 'reviewer', mission: 'Revisar o plano.' }
+      ],
+      tasks: [
+        { key: 'api', title: 'API', objective: 'Criar API', acceptanceCriteria: ['API pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] },
+        { key: 'ui', title: 'UI', objective: 'Criar UI', acceptanceCriteria: ['UI pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: ['api'] }
+      ]
+    }), { id: 'plan-test', projectId, goal: 'Criar produto', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'plan-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: 'plan-test', occurredAt: plan.createdAt, payload: { plan } })
+    expect(Object.values(projectEvents(await bus.list(projectId)).tasks)).toHaveLength(0)
+    await decidePlanProposal(bus, { planId: plan.id, approved: true })
+    const state = projectEvents(await bus.list(projectId))
+    const plannedTasks = Object.values(state.tasks)
+    expect(state.plans[plan.id].status).toBe('applied')
+    expect(Object.values(state.agents).filter((agent) => agent.id.startsWith('plan-agent:'))).toHaveLength(2)
+    expect(plannedTasks).toHaveLength(2)
+    expect(plannedTasks.find((task) => task.title === 'API')).toMatchObject({ status: 'queued', dependencyIds: [] })
+    expect(plannedTasks.find((task) => task.title === 'UI')).toMatchObject({ status: 'draft', dependencyIds: ['plan-task:plan-test:api'] })
+    const plannedDev = Object.values(state.agents).find((agent) => agent.name === 'Planned Dev')!
+    const plannedReviewer = Object.values(state.agents).find((agent) => agent.name === 'Planned Reviewer')!
+    expect(Object.values(state.connections)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceId: 'maestro', targetId: plannedDev.id, kind: 'delegates' }),
+      expect.objectContaining({ sourceId: plannedDev.id, targetId: plannedReviewer.id, kind: 'reviews' }),
+      expect.objectContaining({ sourceId: plannedReviewer.id, targetId: 'human', kind: 'approves' })
+    ]))
+  })
+
+  it('keeps a proposed plan untouched when project policy denies application', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Plano bloqueado.',
+      specialists: [{ key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' }, { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }],
+      tasks: [{ key: 'task', title: 'Tarefa', objective: 'Entregar', acceptanceCriteria: ['Pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }]
+    }), { id: 'denied-plan', projectId, goal: 'Entrega', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'denied-plan-event', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+    await configurePolicy(bus, { plan_apply: 'deny' })
+    await expect(decidePlanProposal(bus, { planId: plan.id, approved: true })).rejects.toThrow('Negado')
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.plans[plan.id].status).toBe('proposed')
+    expect(Object.values(state.tasks)).toHaveLength(0)
+    expect(Object.values(state.agents)).toHaveLength(4)
+  })
+})

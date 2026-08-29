@@ -1,0 +1,91 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import initSqlJs, { type Database } from 'sql.js'
+import type { DomainEvent } from '../../shared/domain'
+import type { EventRepository } from '../../core/event-bus'
+
+/** Main-process adapter. Never import this module from the renderer. */
+export class SqliteEventRepository implements EventRepository {
+  private constructor(private db: Database, private filePath: string) {
+    this.migrate()
+    this.flush()
+  }
+  static async open(filePath: string) {
+    const SQL = await initSqlJs()
+    const source = existsSync(filePath) ? readFileSync(filePath) : undefined
+    return new SqliteEventRepository(new SQL.Database(source), filePath)
+  }
+  private flush() {
+    writeFileSync(this.filePath, this.db.export())
+  }
+
+  /**
+   * Apply migrations in the in-memory database before the first flush. The
+   * original v0.1 schema did not have an insertion sequence, so the migration
+   * derives one from SQLite's existing rowid. This preserves all existing
+   * events while making replay order independent of timestamp ties.
+   */
+  private migrate() {
+    this.db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)')
+    const migration = this.db.prepare('SELECT 1 FROM schema_migrations WHERE version = 1')
+    const alreadyApplied = migration.step()
+    migration.free()
+    if (alreadyApplied) return
+
+    this.db.exec('BEGIN')
+    try {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS events (
+          id TEXT PRIMARY KEY,
+          project_id TEXT,
+          type TEXT,
+          body TEXT,
+          occurred_at TEXT,
+          sequence INTEGER
+        )
+      `)
+
+      const columns = this.db.exec('PRAGMA table_info(events)')[0]?.values ?? []
+      const hasSequence = columns.some((column) => column[1] === 'sequence')
+      if (!hasSequence) this.db.exec('ALTER TABLE events ADD COLUMN sequence INTEGER')
+
+      // Existing rows from the pre-sequence schema are assigned in their
+      // original insertion order. Offset by current values to avoid clashes
+      // if a partially migrated database already contains sequence values.
+      const maxStatement = this.db.prepare('SELECT COALESCE(MAX(sequence), 0) AS value FROM events')
+      maxStatement.step()
+      const maxSequence = Number(maxStatement.getAsObject().value ?? 0)
+      maxStatement.free()
+      this.db.run('UPDATE events SET sequence = rowid + ? WHERE sequence IS NULL', [maxSequence])
+
+      this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS events_sequence_unique ON events(sequence)')
+      this.db.run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [1, new Date().toISOString()])
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  async append(event: DomainEvent): Promise<boolean> {
+    const nextSequenceStatement = this.db.prepare('SELECT COALESCE(MAX(sequence), 0) + 1 AS value FROM events')
+    nextSequenceStatement.step()
+    const nextSequence = Number(nextSequenceStatement.getAsObject().value)
+    nextSequenceStatement.free()
+
+    this.db.run(
+      'INSERT OR IGNORE INTO events (id, project_id, type, body, occurred_at, sequence) VALUES (?, ?, ?, ?, ?, ?)',
+      [event.id, event.projectId, event.type, JSON.stringify(event), event.occurredAt, nextSequence]
+    )
+    const appended = this.db.getRowsModified() > 0
+    if (appended) this.flush()
+    return appended
+  }
+  async list(projectId: string): Promise<DomainEvent[]> {
+    const statement = this.db.prepare('SELECT body FROM events WHERE project_id = ? ORDER BY sequence ASC, occurred_at ASC, rowid ASC')
+    statement.bind([projectId])
+    const events: DomainEvent[] = []
+    while (statement.step()) events.push(JSON.parse(statement.getAsObject().body as string) as DomainEvent)
+    statement.free()
+    return events
+  }
+}

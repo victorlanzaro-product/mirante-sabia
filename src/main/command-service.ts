@@ -1,0 +1,411 @@
+import { ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { projectEvents } from '../core/projector'
+import { EventBus } from '../core/event-bus'
+import type { Agent, Approval, Connection, ConnectionKind, Context, DomainEvent, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task } from '../shared/domain'
+import { integrateWriterCommit, removeWriterWorkspace } from './git-workspace'
+import { topologicalTasks } from './plan'
+import { compactTaskMemory } from './memory-service'
+import { configurePolicy, evaluatePolicy } from './policy-service'
+import { exportAuditBundle } from './audit-service'
+
+const projectId = 'project-calculator'
+const taskId = 'task-calculator'
+const correlationId = 'run-calculator'
+
+const now = () => new Date().toISOString()
+
+export interface ReviewDecisionInput {
+  taskId: string
+  reviewExecutionId: string
+  subjectExecutionId: string
+  approved: boolean
+  notes: string
+  evidenceIds?: string[]
+}
+
+export interface ApprovalDecisionInput {
+  approvalId: string
+  approved: boolean
+  reason?: string
+}
+export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string }
+
+export interface ShareContextInput {
+  taskId: string
+  content: string
+  /** Additional recipients; task assignee and its connected reviewers are automatic. */
+  audienceIds?: string[]
+}
+
+export interface CreateTaskInput {
+  title: string
+  objective: string
+  scope?: string
+  acceptanceCriteria: string[]
+  assigneeId?: string
+  dependencyIds?: string[]
+}
+
+export interface ConfigureProjectInput { name: string; goal: string }
+export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform' }
+export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string }
+export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind }
+
+const requireText = (value: unknown, name: string): string => {
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} is required.`)
+  return value.trim()
+}
+
+const optionalModel = (value: unknown): string | undefined => {
+  if (value === undefined || value === null || value === '') return undefined
+  const model = requireText(value, 'model')
+  if (model.length > 120) throw new Error('model must be at most 120 characters.')
+  if (/\s/.test(model)) throw new Error('model must not contain whitespace.')
+  return model
+}
+
+const emit = (bus: EventBus, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>, correlation = correlationId) =>
+  bus.publish({ id: randomUUID(), type, projectId, actorId, payload, correlationId: correlation, occurredAt: now() })
+
+async function projection(bus: EventBus) {
+  return projectEvents(await bus.list(projectId))
+}
+
+export async function shareTaskContext(bus: EventBus, raw: ShareContextInput): Promise<Context> {
+  const taskIdValue = requireText(raw?.taskId, 'taskId')
+  const content = requireText(raw?.content, 'content')
+  const additionalAudienceIds = Array.isArray(raw?.audienceIds)
+    ? [...new Set(raw.audienceIds.map((id) => requireText(id, 'audienceId')))]
+    : []
+  const state = await projection(bus)
+  const task = state.tasks[taskIdValue]
+  if (!task) throw new Error('Task does not exist.')
+  const routedReviewerIds = Object.values(state.connections)
+    .filter((connection) => connection.kind === 'reviews' && connection.sourceId === task.assigneeId)
+    .map((connection) => connection.targetId)
+  const audienceIds = [...new Set([task.assigneeId, ...routedReviewerIds, ...additionalAudienceIds])]
+  for (const audienceId of audienceIds) if (!state.agents[audienceId]) throw new Error(`Audience agent does not exist: ${audienceId}`)
+  const context: Context = {
+    id: randomUUID(), projectId, taskId: taskIdValue, sourceAgentId: 'human', kind: 'operator_instruction',
+    content, audienceIds, evidenceIds: [], createdAt: now()
+  }
+  await emit(bus, 'context.shared', 'human', { context }, taskIdValue)
+  return context
+}
+
+export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{ taskId: string }> {
+  const title = requireText(raw?.title, 'title')
+  const objective = requireText(raw?.objective, 'objective')
+  const scope = typeof raw?.scope === 'string' && raw.scope.trim() ? raw.scope.trim() : undefined
+  const acceptanceCriteria = Array.isArray(raw?.acceptanceCriteria)
+    ? raw.acceptanceCriteria.map((item) => requireText(item, 'acceptanceCriterion')).filter(Boolean)
+    : []
+  if (!acceptanceCriteria.length) throw new Error('At least one acceptance criterion is required.')
+  const state = await projection(bus)
+  if (!state.projects[projectId]) throw new Error('Project does not exist.')
+  const requestedAssigneeId = typeof raw?.assigneeId === 'string' && raw.assigneeId.trim() && raw.assigneeId.trim() !== 'auto' ? raw.assigneeId.trim() : undefined
+  const delegatedDeveloper = Object.values(state.connections)
+    .filter((connection) => connection.kind === 'delegates' && connection.sourceId === 'maestro')
+    .map((connection) => state.agents[connection.targetId])
+    .filter((agent): agent is Agent => Boolean(agent) && agent.role === 'developer' && agent.runtime !== 'human')
+    .at(-1)
+  const assigneeId = requestedAssigneeId ?? delegatedDeveloper?.id ?? Object.values(state.agents).find((agent) => agent.role === 'developer')?.id ?? 'dev'
+  if (!state.agents[assigneeId] || state.agents[assigneeId].role !== 'developer') throw new Error('Developer agent does not exist.')
+  const dependencyIds = Array.isArray(raw?.dependencyIds) ? [...new Set(raw.dependencyIds.map((id) => requireText(id, 'dependencyId')))] : []
+  for (const dependencyId of dependencyIds) if (!state.tasks[dependencyId]) throw new Error(`Dependency task does not exist: ${dependencyId}`)
+  const createdAt = now()
+  const createdTaskId = randomUUID()
+  const task: Task = {
+    id: createdTaskId, projectId, title, objective, scope, acceptanceCriteria, dependencyIds,
+    assigneeId, status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+  }
+  await emit(bus, 'task.created', 'human', { task }, createdTaskId)
+  if (!dependencyIds.length || dependencyIds.every((dependencyId) => state.tasks[dependencyId].status === 'completed')) {
+    await emit(bus, 'task.queued', 'maestro', { taskId: createdTaskId, reason: 'created' }, createdTaskId)
+  }
+  return { taskId: createdTaskId }
+}
+
+export async function configureProject(bus: EventBus, raw: ConfigureProjectInput): Promise<void> {
+  const name = requireText(raw?.name, 'name')
+  const goal = requireText(raw?.goal, 'goal')
+  const state = await projection(bus)
+  if (!state.projects[projectId]) throw new Error('Project does not exist.')
+  await emit(bus, 'project.configured', 'human', { name, goal }, `project:${projectId}`)
+}
+
+export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise<{ agentId: string }> {
+  const name = requireText(raw?.name, 'name')
+  const mission = requireText(raw?.mission, 'mission')
+  const model = optionalModel(raw?.model)
+  if (raw?.role !== 'developer' && raw?.role !== 'reviewer') throw new Error('Agent role must be developer or reviewer.')
+  const state = await projection(bus)
+  if (!state.projects[projectId]) throw new Error('Project does not exist.')
+  const agentId = randomUUID()
+  const specialistId = `specialist:${agentId}`
+  const specialist: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name, role: raw.role, mission, provider: 'codex-cli', ...(model ? { model } : {}), createdAt: now() }
+  await emit(bus, 'specialist.registered', 'human', { specialist }, `specialist:${specialistId}`)
+  const agent: Agent = { id: agentId, projectId, name, role: raw.role, runtime: 'codex-cli', status: 'idle', mission, specialistId, specialistVersion: specialist.version, ...(model ? { model } : {}) }
+  await emit(bus, 'agent.created', 'human', { agent }, `agent:${agentId}`)
+  return { agentId }
+}
+
+export async function createConnection(bus: EventBus, raw: CreateConnectionInput): Promise<{ connectionId: string }> {
+  const sourceId = requireText(raw?.sourceId, 'sourceId')
+  const targetId = requireText(raw?.targetId, 'targetId')
+  if (raw?.kind !== 'delegates' && raw?.kind !== 'reviews' && raw?.kind !== 'approves') throw new Error('Connection kind must be delegates, reviews or approves.')
+  const state = await projection(bus)
+  const source = state.agents[sourceId]
+  const target = state.agents[targetId]
+  if (!source) throw new Error('Connection source agent does not exist.')
+  if (!target) throw new Error('Connection target agent does not exist.')
+  if (raw.kind === 'reviews' && (source.role !== 'developer' || target.role !== 'reviewer')) throw new Error('Review route must connect a developer to a reviewer.')
+  if (raw.kind === 'delegates' && (source.role !== 'maestro' || target.runtime === 'human' || target.role === 'maestro')) throw new Error('Delegation must connect the Maestro to a runtime specialist.')
+  if (raw.kind === 'approves' && (source.role !== 'reviewer' || target.role !== 'human')) throw new Error('Approval route must connect a reviewer to the human operator.')
+  const connectionId = raw.kind === 'reviews' ? `review-route:${sourceId}` : `${raw.kind}:${sourceId}:${targetId}`
+  if (state.connections[connectionId]?.sourceId === sourceId && state.connections[connectionId]?.targetId === targetId && state.connections[connectionId]?.kind === raw.kind) return { connectionId }
+  const connection: Connection = { id: connectionId, projectId, sourceId, targetId, kind: raw.kind }
+  await emit(bus, 'connection.created', 'human', { connection }, `connection:${connectionId}`)
+  return { connectionId }
+}
+
+export async function sendOperatorMessage(bus: EventBus, raw: SendMessageInput): Promise<{ messageId: string }> {
+  const taskIdValue = requireText(raw?.taskId, 'taskId')
+  const to = requireText(raw?.to, 'to')
+  const body = requireText(raw?.body, 'body')
+  const act = raw?.act === 'request' || raw?.act === 'query' || raw?.act === 'propose' ? raw.act : 'inform'
+  const state = await projection(bus)
+  if (!state.tasks[taskIdValue]) throw new Error('Task does not exist.')
+  if (!state.agents[to] || state.agents[to].runtime === 'human') throw new Error('Recipient agent does not exist.')
+  const messageId = randomUUID()
+  await bus.publish({
+    id: messageId, type: 'message.sent', projectId, actorId: 'human', correlationId: `task:${taskIdValue}`, occurredAt: now(),
+    payload: { from: 'human', to, body, act, taskId: taskIdValue, threadId: `task:${taskIdValue}` }
+  })
+  return { messageId }
+}
+
+export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean } = {}): Promise<void> {
+  const state = await projection(bus)
+  if (state.projects[projectId]) return
+  const createdAt = now()
+  const project: Project = { id: projectId, name: 'Meu projeto', goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt }
+  const agents: Agent[] = [
+    { id: 'maestro', projectId, name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+    { id: 'dev', projectId, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:dev', specialistVersion: '1.0.0' },
+    { id: 'reviewer', projectId, name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:reviewer', specialistVersion: '1.0.0' },
+    { id: 'human', projectId, name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
+  ]
+  const specialists: SpecialistDefinition[] = [
+    { id: 'specialist:dev', projectId, version: '1.0.0', name: 'Dev', role: 'developer', mission: 'Implementar a missão com evidências verificáveis.', provider: 'codex-cli', createdAt },
+    { id: 'specialist:reviewer', projectId, version: '1.0.0', name: 'Reviewer', role: 'reviewer', mission: 'Revisar a entrega de forma independente e verificável.', provider: 'codex-cli', createdAt }
+  ]
+  const task: Task = {
+    id: taskId, projectId, title: 'Criar uma calculadora web', objective: 'Criar uma calculadora web funcional',
+    acceptanceCriteria: ['Interface funcional', 'Operações básicas cobertas', 'Build e testes passam'],
+    dependencyIds: [], assigneeId: 'dev', status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+  }
+  const connections: Connection[] = [
+    { id: 'maestro-dev', projectId, sourceId: 'maestro', targetId: 'dev', kind: 'delegates' },
+    { id: 'dev-reviewer', projectId, sourceId: 'dev', targetId: 'reviewer', kind: 'reviews' },
+    { id: 'reviewer-human', projectId, sourceId: 'reviewer', targetId: 'human', kind: 'approves' }
+  ]
+  await emit(bus, 'project.created', 'human', { project })
+  for (const specialist of specialists) await emit(bus, 'specialist.registered', 'maestro', { specialist })
+  for (const agent of agents) await emit(bus, 'agent.created', 'maestro', { agent })
+  for (const connection of connections) await emit(bus, 'connection.created', 'maestro', { connection })
+  if (options.includeExampleTask) {
+    await emit(bus, 'task.created', 'maestro', { task })
+    await emit(bus, 'task.queued', 'maestro', { taskId, reason: 'created' })
+  }
+}
+
+export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInput): Promise<void> {
+  const input = {
+    taskId: requireText(raw?.taskId, 'taskId'),
+    reviewExecutionId: requireText(raw?.reviewExecutionId, 'reviewExecutionId'),
+    subjectExecutionId: requireText(raw?.subjectExecutionId, 'subjectExecutionId'),
+    approved: raw?.approved,
+    notes: requireText(raw?.notes, 'notes'),
+    evidenceIds: Array.isArray(raw?.evidenceIds) ? raw.evidenceIds.filter((id): id is string => typeof id === 'string' && Boolean(id.trim())) : []
+  }
+  if (typeof input.approved !== 'boolean') throw new Error('approved must be a boolean.')
+  const state = await projection(bus)
+  const task = state.tasks[input.taskId]
+  const review = state.executions[input.reviewExecutionId]
+  const subject = state.executions[input.subjectExecutionId]
+  if (!task || task.status !== 'in_review') throw new Error('Task is not awaiting review.')
+  if (!review || review.kind !== 'review' || review.status !== 'succeeded') throw new Error('Review execution has not succeeded.')
+  if (!subject || subject.kind !== 'implementation' || subject.status !== 'succeeded') throw new Error('Implementation execution has not succeeded.')
+  if (review.parentExecutionId !== subject.id) throw new Error('Review does not target this implementation.')
+  const approvalRoute = Object.values(state.connections).find((connection) =>
+    connection.kind === 'approves' && connection.sourceId === review.agentId && state.agents[connection.targetId]?.role === 'human'
+  )
+  if (input.approved && !approvalRoute) throw new Error('Reviewer has no approval route to the human operator.')
+  await emit(bus, 'review.completed', review.agentId, input, review.id)
+  await emit(bus, 'message.sent', review.agentId, {
+    from: review.agentId, to: input.approved ? 'maestro' : task.assigneeId, taskId: task.id, threadId: `task:${task.id}`,
+    act: input.approved ? 'done' : 'propose', body: input.notes, executionId: review.id
+  }, review.id)
+  if (!input.approved) {
+    const context: Context = {
+      id: randomUUID(), projectId, taskId: task.id, sourceAgentId: review.agentId, kind: 'review_feedback',
+      content: input.notes, audienceIds: [task.assigneeId], executionId: review.id, evidenceIds: input.evidenceIds, createdAt: now()
+    }
+    await emit(bus, 'context.shared', review.agentId, { context }, review.id)
+    await emit(bus, 'agent.status.changed', 'system', { agentId: review.agentId, status: 'idle' }, review.id)
+    await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, review.id)
+    return
+  }
+  const approval: Approval = {
+    id: randomUUID(), projectId, taskId: task.id, executionId: subject.id, status: 'pending',
+    requestedBy: 'maestro', requestedAt: now()
+  }
+  await emit(bus, 'approval.requested', 'maestro', { approval, summary: input.notes }, review.id)
+  await emit(bus, 'agent.status.changed', 'system', { agentId: review.agentId, status: 'idle' }, review.id)
+  await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, review.id)
+}
+
+export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionInput): Promise<void> {
+  const approvalId = requireText(raw?.approvalId, 'approvalId')
+  if (typeof raw?.approved !== 'boolean') throw new Error('approved must be a boolean.')
+  const state = await projection(bus)
+  const approval = state.approvals[approvalId]
+  if (!approval || approval.status !== 'pending') throw new Error('Approval is not pending.')
+  const task = state.tasks[approval.taskId]
+  if (!task || task.status !== 'awaiting_human') throw new Error('Task is not awaiting human approval.')
+  const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
+  const implementation = state.executions[approval.executionId]
+  if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true })
+  if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
+    await integrateWriterCommit(implementation.baseWorkspacePath ?? '', implementation.commitSha)
+  }
+  await emit(bus, raw.approved ? 'approval.granted' : 'approval.rejected', 'human', {
+    approvalId, taskId: task.id, executionId: approval.executionId, ...(reason ? { reason } : {})
+  }, approval.executionId)
+  if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha) {
+    await emit(bus, 'execution.integrated', 'system', {
+      executionId: implementation.id, taskId: task.id, commitSha: implementation.commitSha, integratedAt: now()
+    }, approval.executionId)
+    await emit(bus, 'message.sent', 'system', {
+      from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
+      body: `Entrega integrada ao workspace principal no commit ${implementation.commitSha.slice(0, 8)}.`
+    }, approval.executionId)
+    try {
+      await removeWriterWorkspace({
+        path: implementation.workspacePath ?? '', basePath: implementation.baseWorkspacePath ?? '', isolation: 'git_worktree'
+      })
+    } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
+  }
+  await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'idle' }, approval.executionId)
+  if (!raw.approved) {
+    await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, approval.executionId)
+    return
+  }
+
+  const completedState = await projection(bus)
+  const readyTasks = Object.values(completedState.tasks).filter((candidate) =>
+    candidate.status === 'draft' && candidate.dependencyIds.includes(task.id) &&
+    candidate.dependencyIds.every((dependencyId) => completedState.tasks[dependencyId]?.status === 'completed')
+  )
+  for (const readyTask of readyTasks) {
+    const route = Object.values(completedState.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === readyTask.assigneeId).at(-1)
+    const audienceIds = [...new Set([readyTask.assigneeId, route?.targetId].filter((id): id is string => Boolean(id)))]
+    for (const dependencyId of readyTask.dependencyIds) {
+      const dependency = completedState.tasks[dependencyId]
+      const execution = dependency?.executionIds.map((id) => completedState.executions[id]).filter((item) => item?.kind === 'implementation' && item.status === 'succeeded').at(-1)
+      const context: Context = {
+        id: randomUUID(), projectId, taskId: readyTask.id, sourceAgentId: execution?.agentId ?? dependency?.assigneeId ?? 'maestro',
+        kind: 'decision', content: `Pré-requisito concluído — ${dependency?.title ?? dependencyId}:\n${execution?.result?.summary || 'A entrega foi aprovada pelo operador.'}`,
+        audienceIds, executionId: execution?.id, evidenceIds: execution?.result?.evidenceIds ?? [], createdAt: now()
+      }
+      await emit(bus, 'context.shared', context.sourceAgentId, { context }, `dag:${readyTask.id}`)
+    }
+    await emit(bus, 'task.queued', 'maestro', { taskId: readyTask.id, reason: 'created' }, `dag:${readyTask.id}`)
+    await emit(bus, 'message.sent', 'maestro', {
+      from: 'maestro', to: readyTask.assigneeId, taskId: readyTask.id, threadId: `task:${readyTask.id}`,
+      act: 'request', body: 'Todos os pré-requisitos foram concluídos. A tarefa está liberada com o contexto das entregas anteriores.'
+    }, `dag:${readyTask.id}`)
+  }
+}
+
+export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput): Promise<void> {
+  const planId = requireText(raw?.planId, 'planId')
+  if (typeof raw?.approved !== 'boolean') throw new Error('approved must be a boolean.')
+  const state = await projection(bus)
+  const plan = state.plans[planId]
+  if (!plan || plan.status !== 'proposed') throw new Error('Plan proposal is not pending.')
+  const decidedAt = now()
+  if (!raw.approved) {
+    await emit(bus, 'plan.rejected', 'human', { planId, reason: typeof raw.reason === 'string' ? raw.reason.trim() : undefined, decidedAt }, `plan:${planId}`)
+    return
+  }
+  await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true })
+  const agentIdsByKey = new Map<string, string>()
+  for (const specialist of plan.specialists) {
+    const agentId = `plan-agent:${plan.id}:${specialist.key}`
+    agentIdsByKey.set(specialist.key, agentId)
+    const specialistId = `plan-specialist:${plan.id}:${specialist.key}`
+    const definition: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name: specialist.name, role: specialist.role, mission: specialist.mission, provider: 'codex-cli', createdAt: now() }
+    await emit(bus, 'specialist.registered', 'maestro', { specialist: definition }, `plan:${plan.id}`)
+    const agent: Agent = { id: agentId, projectId, name: specialist.name, role: specialist.role, runtime: 'codex-cli', status: 'idle', mission: specialist.mission, specialistId, specialistVersion: definition.version }
+    await emit(bus, 'agent.created', 'maestro', { agent }, `plan:${plan.id}`)
+  }
+  const delegationKeys = new Set<string>()
+  for (const specialist of plan.specialists.filter((candidate) => candidate.role === 'developer')) {
+    const targetId = agentIdsByKey.get(specialist.key)!
+    if (delegationKeys.has(targetId)) continue
+    delegationKeys.add(targetId)
+    const connection: Connection = { id: `delegates:maestro:${targetId}`, projectId, sourceId: 'maestro', targetId, kind: 'delegates' }
+    await emit(bus, 'connection.created', 'maestro', { connection }, `plan:${plan.id}`)
+  }
+  const routeKeys = new Set<string>()
+  const approvalKeys = new Set<string>()
+  for (const proposed of plan.tasks) {
+    const sourceId = agentIdsByKey.get(proposed.developerKey)!
+    const targetId = agentIdsByKey.get(proposed.reviewerKey)!
+    const routeKey = `${sourceId}:${targetId}`
+    if (routeKeys.has(routeKey)) continue
+    routeKeys.add(routeKey)
+    const connection: Connection = { id: `review-route:${sourceId}`, projectId, sourceId, targetId, kind: 'reviews' }
+    await emit(bus, 'connection.created', 'maestro', { connection }, `plan:${plan.id}`)
+    if (!approvalKeys.has(targetId)) {
+      approvalKeys.add(targetId)
+      const approvalConnection: Connection = { id: `approves:${targetId}:human`, projectId, sourceId: targetId, targetId: 'human', kind: 'approves' }
+      await emit(bus, 'connection.created', 'maestro', { connection: approvalConnection }, `plan:${plan.id}`)
+    }
+  }
+  const taskIdsByKey = new Map<string, string>()
+  for (const proposed of topologicalTasks(plan.tasks)) {
+    const createdAt = now()
+    const createdTaskId = `plan-task:${plan.id}:${proposed.key}`
+    const dependencyIds = proposed.dependencyKeys.map((key) => taskIdsByKey.get(key)!)
+    taskIdsByKey.set(proposed.key, createdTaskId)
+    const task: Task = {
+      id: createdTaskId, projectId, title: proposed.title, objective: proposed.objective, scope: proposed.scope,
+      acceptanceCriteria: proposed.acceptanceCriteria, dependencyIds, assigneeId: agentIdsByKey.get(proposed.developerKey)!,
+      status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+    }
+    await emit(bus, 'task.created', 'maestro', { task }, `plan:${plan.id}`)
+    if (!dependencyIds.length) await emit(bus, 'task.queued', 'maestro', { taskId: createdTaskId, reason: 'created' }, `plan:${plan.id}`)
+  }
+  await emit(bus, 'plan.applied', 'human', { planId, agentIds: [...agentIdsByKey.values()], taskIds: [...taskIdsByKey.values()], decidedAt }, `plan:${planId}`)
+}
+
+export function registerCommandService(bus: EventBus) {
+  ipcMain.handle('maestri:commands:bootstrap', () => bootstrapProject(bus))
+  ipcMain.handle('maestri:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
+  ipcMain.handle('maestri:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
+  ipcMain.handle('maestri:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
+  ipcMain.handle('maestri:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))
+  ipcMain.handle('maestri:commands:send-message', (_event, input: SendMessageInput) => sendOperatorMessage(bus, input))
+  ipcMain.handle('maestri:commands:share-context', (_event, input: ShareContextInput) => shareTaskContext(bus, input))
+  ipcMain.handle('maestri:commands:submit-review', (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, input))
+  ipcMain.handle('maestri:commands:decide-approval', (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, input))
+  ipcMain.handle('maestri:commands:decide-plan', (_event, input: PlanDecisionInput) => decidePlanProposal(bus, input))
+  ipcMain.handle('maestri:commands:compact-memory', (_event, taskId: string) => compactTaskMemory(bus, taskId))
+  ipcMain.handle('maestri:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits))
+  ipcMain.handle('maestri:commands:export-audit', () => exportAuditBundle(bus))
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
+}

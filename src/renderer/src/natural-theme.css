@@ -1,0 +1,190 @@
+/* Maestri Pixel — natural corporate office theme
+ * This layer deliberately replaces the original night/purple game palette.
+ */
+:root {
+  --natural-paper: #f4f0e7;
+  --natural-paper-deep: #e9e3d8;
+  --natural-surface: #fcfbf8;
+  --natural-surface-muted: #f0ece3;
+  --natural-ink: #2f3631;
+  --natural-muted: #6d776f;
+  --natural-line: #c9c1b3;
+  --natural-line-strong: #a8a093;
+  --natural-sage: #9eaa98;
+  --natural-sage-deep: #6f8171;
+  --natural-wood: #8b664a;
+  --natural-wood-light: #b28a62;
+  --natural-blue: #5f8792;
+  --natural-amber: #d0a052;
+  --natural-brick: #b85a4d;
+  --natural-shadow: rgba(47, 54, 49, .14);
+  color: var(--natural-ink);
+  background: var(--natural-paper);
+  font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+html, body, #root { min-height: 100%; }
+body { background: var(--natural-paper) !important; color: var(--natural-ink); }
+main { max-width: 1800px; margin: 0 auto; padding: 28px 40px 42px; }
+h1, h2, h3, h4 { color: var(--natural-ink) !important; font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif !important; letter-spacing: -.02em; }
+p { color: var(--natural-muted); }
+button { border: 1px solid var(--natural-brick); background: var(--natural-brick); color: #fffaf4; font: 600 10px 'DM Mono', ui-monospace, monospace; box-shadow: 3px 3px 0 rgba(122, 57, 48, .24); }
+button:hover { box-shadow: 2px 2px 0 rgba(122, 57, 48, .24); }
+button.secondary { border-color: var(--natural-line-strong); background: var(--natural-surface-muted); color: var(--natural-ink); box-shadow: 3px 3px 0 var(--natural-shadow); }
+button.secondary:hover { background: var(--natural-paper-deep); box-shadow: 2px 2px 0 var(--natural-shadow); }
+button:disabled { box-shadow: 2px 2px 0 var(--natural-shadow); }
+
+.panel { border: 1px solid var(--natural-line) !important; background: var(--natural-surface) !important; box-shadow: 5px 5px 0 var(--natural-shadow) !important; }
+.panel-title { border-color: var(--natural-line) !important; color: var(--natural-ink) !important; background: var(--natural-surface-muted) !important; font-family: 'DM Mono', ui-monospace, monospace; }
+.panel-title small { color: var(--natural-muted) !important; }
+.app-shell { background: var(--natural-paper); }
+.app-shell-header { border-color: var(--natural-line) !important; background: var(--natural-paper) !important; }
+.brand-mark { border-color: var(--natural-wood) !important; color: var(--natural-wood) !important; box-shadow: 4px 4px 0 rgba(139, 102, 74, .22) !important; }
+.app-brand h1 { color: var(--natural-ink) !important; font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif !important; letter-spacing: -.03em; }
+.app-brand p:not(.eyebrow) { color: var(--natural-muted) !important; }
+.app-brand .eyebrow { color: var(--natural-sage-deep) !important; }
+.app-navigation { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; }
+.app-navigation .app-nav-button { color: var(--natural-muted) !important; font-family: 'DM Mono', ui-monospace, monospace; }
+.app-navigation .app-nav-button:hover { background: var(--natural-paper-deep) !important; color: var(--natural-ink) !important; }
+.app-navigation .app-nav-button.active { background: #e6ece4 !important; color: var(--natural-ink) !important; }
+.app-navigation .app-nav-button.active::after { background: var(--natural-sage-deep) !important; }
+.header-task-switcher label, .view-heading > div:first-child > span { color: var(--natural-wood) !important; }
+.header-task-switcher select, select, input, textarea { border-color: var(--natural-line-strong) !important; background: var(--natural-surface) !important; color: var(--natural-ink) !important; border-radius: 2px !important; }
+.view-heading h2 { color: var(--natural-ink) !important; }
+.global-error { border-color: var(--natural-brick) !important; background: #f4ded9 !important; color: #733e37 !important; }
+
+.canvas, .react-flow { background: var(--natural-paper-deep) !important; }
+.agent-node { border-color: var(--natural-line-strong) !important; background: var(--natural-surface) !important; box-shadow: 3px 3px 0 var(--natural-shadow) !important; }
+.react-flow__node.selected .agent-node { border-color: var(--natural-amber) !important; box-shadow: 4px 4px 0 rgba(139, 102, 74, .2), 0 0 0 2px rgba(208, 160, 82, .28) !important; }
+.agent-node small { color: var(--natural-sage-deep) !important; }
+.agent-node strong { color: var(--natural-ink) !important; font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif !important; }
+.agent-node .agent-model, .status { color: var(--natural-muted) !important; }
+.status.working, .status.reviewing { color: var(--natural-blue) !important; }
+.agent-node em { color: var(--natural-sage-deep) !important; }
+.react-flow__edge-text { fill: var(--natural-ink) !important; }
+.react-flow__edge-path { stroke: var(--natural-line-strong) !important; }
+.react-flow__edge.animated .react-flow__edge-path { stroke: var(--natural-blue) !important; }
+.react-flow__controls { border-color: var(--natural-line) !important; box-shadow: 2px 2px 0 var(--natural-shadow) !important; }
+.react-flow__controls-button { background: var(--natural-surface) !important; border-color: var(--natural-line) !important; color: var(--natural-ink) !important; }
+.react-flow__controls-button:hover { background: var(--natural-paper-deep) !important; }
+.react-flow__background pattern circle { fill: var(--natural-line) !important; }
+
+.office-frame { border-color: var(--natural-line-strong) !important; background: var(--natural-surface) !important; box-shadow: 6px 6px 0 var(--natural-shadow) !important; }
+.office-frame > .panel-title { background: var(--natural-surface-muted) !important; }
+.office-hud { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; }
+.office-hud > div { border-color: var(--natural-line) !important; }
+.office-hud span { color: var(--natural-muted) !important; }
+.office-hud strong { color: var(--natural-blue) !important; }
+.office-hud .has-alert strong { color: var(--natural-brick) !important; }
+.office-hud > p { color: var(--natural-muted) !important; }
+.office-stage-wrap { background: var(--natural-paper-deep) !important; }
+.office-legend { border-color: var(--natural-line) !important; background: var(--natural-surface-muted) !important; }
+.office-legend > span, .office-legend small { color: var(--natural-muted) !important; }
+.office-legend i { background: var(--natural-muted); }
+.office-legend i.work { background: var(--natural-blue); }
+.office-legend i.gate { background: var(--natural-amber); }
+.office-legend i.blocked { background: var(--natural-brick); }
+.office-sidebar { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; box-shadow: 5px 5px 0 var(--natural-shadow) !important; }
+.office-selection-empty h2, .office-selected-agent h2 { color: var(--natural-ink) !important; }
+.office-selection-empty p, .office-selection-empty ul, .office-selected-agent small { color: var(--natural-muted) !important; }
+.office-selection-kicker, .office-selected-agent > span { color: var(--natural-sage-deep) !important; }
+.office-selected-agent { background: var(--natural-surface-muted) !important; }
+.office-selected-agent p { color: var(--natural-ink) !important; }
+.office-command-grid { background: var(--natural-line) !important; }
+.office-command { background: var(--natural-surface) !important; color: var(--natural-ink) !important; }
+.office-command:hover:not(:disabled) { background: #e6ece4 !important; box-shadow: inset 3px 0 var(--natural-sage-deep) !important; }
+.office-command kbd { border-color: var(--natural-line-strong) !important; color: var(--natural-muted) !important; }
+.office-command small { color: var(--natural-muted) !important; }
+.maestro-quick-action, .focused-task { border-color: var(--natural-line) !important; }
+.maestro-quick-action p, .focused-task > p { color: var(--natural-muted) !important; }
+.focused-task > div:first-child { color: var(--natural-muted) !important; }
+.focused-task > div:first-child strong { color: var(--natural-wood) !important; }
+.focused-task h3 { color: var(--natural-ink) !important; }
+.office-message, .office-context { border-color: var(--natural-line) !important; }
+.office-context summary { color: var(--natural-muted) !important; }
+.office-secondary-run { color: var(--natural-blue) !important; border-color: var(--natural-line) !important; }
+.office-state-dot { background: var(--natural-muted); }
+.office-state-dot.working, .office-state-dot.starting { background: var(--natural-blue); }
+.office-state-dot.blocked, .office-state-dot.failed { background: var(--natural-brick); }
+.office-state-dot.awaiting_human { background: var(--natural-amber); }
+.office-state-dot.completed { background: var(--natural-sage-deep); }
+.office-state-dot.offline { background: var(--natural-muted); }
+.office-drawer { filter: drop-shadow(0 16px 28px rgba(47, 54, 49, .18)); }
+
+.canvas-empty, .inspector-empty, .workspace-note, .inspector-hint { color: var(--natural-muted) !important; }
+.inspector { border-color: var(--natural-line) !important; background: var(--natural-surface-muted) !important; }
+.inspector-agent { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; }
+.inspector-agent h3, .inspector-empty strong, .task-brief > strong, .execution-list strong, .evidence-list strong { color: var(--natural-ink) !important; }
+.inspector-role, .execution-list span, .evidence-list span { color: var(--natural-wood) !important; }
+.inspector-status { border-color: var(--natural-line-strong) !important; color: var(--natural-muted) !important; }
+.inspector-status.working, .inspector-status.reviewing { border-color: var(--natural-blue) !important; color: var(--natural-blue) !important; }
+.inspector-section, .execution-list article, .evidence-list article, .message-list article { border-color: var(--natural-line) !important; }
+.inspector-heading, .context-card time, .context-card footer, .execution-list small, .message-list time, .message-list footer { color: var(--natural-muted) !important; }
+.inspector-heading b { background: var(--natural-paper-deep) !important; color: var(--natural-ink) !important; }
+.task-brief p, .context-card p, .evidence-list p, .message-list p { color: var(--natural-muted) !important; }
+.task-brief ul { color: var(--natural-sage-deep) !important; }
+.context-card { border-left-color: var(--natural-line-strong) !important; background: var(--natural-surface) !important; }
+.context-card.operator_instruction { border-left-color: var(--natural-amber) !important; }
+.context-card.implementation_summary { border-left-color: var(--natural-sage-deep) !important; }
+.context-card.review_feedback { border-left-color: var(--natural-brick) !important; }
+.context-card header span, .message-list header span { color: var(--natural-wood) !important; }
+.message-list article { background: var(--natural-surface) !important; }
+.message-list article.incoming { border-left-color: var(--natural-sage-deep) !important; }
+.message-list article.outgoing { border-right-color: var(--natural-amber) !important; }
+.agent-mission { border-color: var(--natural-line) !important; color: var(--natural-sage-deep) !important; }
+.text-action { color: var(--natural-sage-deep) !important; }
+.text-action:hover { color: var(--natural-blue) !important; }
+.progress { color: var(--natural-amber) !important; }
+.error { color: var(--natural-brick) !important; }
+.context-composer label, .task-form-grid label, .project-form-grid label, .specialist-builder label, .route-builder label { color: var(--natural-ink) !important; }
+.context-composer textarea, .message-composer textarea, .message-composer select, .task-switcher select, .task-form-grid input, .task-form-grid textarea, .task-form-grid select, .project-form-grid input, .project-form-grid textarea, .specialist-builder input, .specialist-builder select, .specialist-builder textarea, .route-builder select { background: var(--natural-surface) !important; color: var(--natural-ink) !important; border-color: var(--natural-line-strong) !important; }
+.message-composer label { color: var(--natural-sage-deep) !important; }
+.message-composer { border-color: var(--natural-line) !important; }
+.specialist-builder { border-color: var(--natural-line) !important; }
+.specialist-builder h3, .route-builder h3 { color: var(--natural-ink) !important; }
+.route-builder p { color: var(--natural-muted) !important; }
+.route-arrow { color: var(--natural-amber) !important; }
+.dependency-picker, .consultation-composer, .policy-grid label, .resource-limits { border-color: var(--natural-line) !important; background: var(--natural-surface-muted) !important; }
+.dependency-picker legend, .policy-grid span, .resource-limits > div span { color: var(--natural-wood) !important; }
+.dependency-picker label { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; }
+.dependency-picker label.selected { border-color: var(--natural-amber) !important; background: #f3ead7 !important; }
+.dependency-summary > span { color: var(--natural-wood) !important; }
+.dependency-summary small { color: var(--natural-sage-deep) !important; }
+.consultant-picker label { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; }
+.consultant-picker label.selected { border-color: var(--natural-sage-deep) !important; background: #e6ece4 !important; }
+.consultant-picker span { color: var(--natural-ink) !important; }
+.consultant-picker small, .resource-limits > div small { color: var(--natural-muted) !important; }
+.recovery-center { border-color: var(--natural-amber) !important; background: #f5eddc !important; }
+.recovery-signal { border-color: var(--natural-amber) !important; }
+.recovery-signal span { color: var(--natural-wood) !important; }
+.recovery-signal strong { color: var(--natural-ink) !important; }
+.recovery-signal small, .recovery-explanation > small { color: var(--natural-muted) !important; }
+.recovery-explanation p { color: var(--natural-ink) !important; }
+.recovery-explanation li { color: var(--natural-sage-deep) !important; }
+.settings-summary > div { border-color: var(--natural-line) !important; }
+.settings-summary span { color: var(--natural-muted) !important; }
+.settings-summary strong { color: var(--natural-ink) !important; }
+.settings-summary small { color: var(--natural-muted) !important; }
+.operations-summary, .operations-summary > div { border-color: var(--natural-line) !important; }
+.operations-summary span { color: var(--natural-muted) !important; }
+.operations-summary strong { color: var(--natural-ink) !important; }
+.operations-lane { background: var(--natural-surface-muted) !important; }
+.operations-lane > header { border-color: var(--natural-line) !important; }
+.operations-lane > header span { color: var(--natural-ink) !important; }
+.operations-lane > header b { color: var(--natural-wood) !important; }
+.operations-lane > div > p { color: var(--natural-muted) !important; }
+.operations-lane button { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; color: var(--natural-ink) !important; }
+.operations-lane button:hover, .operations-lane button.selected { border-color: var(--natural-sage-deep) !important; box-shadow: inset 3px 0 var(--natural-sage-deep) !important; }
+.operations-lane button strong { color: var(--natural-ink) !important; }
+.operations-lane button > small { color: var(--natural-wood) !important; }
+.operations-lane button footer { color: var(--natural-muted) !important; }
+.operations-lane.gate > header { box-shadow: inset 0 -2px var(--natural-amber) !important; }
+.operations-lane.attention > header { box-shadow: inset 0 -2px var(--natural-brick) !important; }
+.operations-lane.done > header { box-shadow: inset 0 -2px var(--natural-sage-deep) !important; }
+.operations-batch-action { border-color: var(--natural-line) !important; background: #e7eee5 !important; color: var(--natural-ink) !important; }
+
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--natural-amber) !important; outline-offset: 3px; }
+
+@media (max-width: 1120px) {
+  main { padding: 22px; }
+}

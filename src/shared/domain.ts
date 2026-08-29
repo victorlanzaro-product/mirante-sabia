@@ -1,0 +1,235 @@
+export type Id = string
+export type AgentRole = 'maestro' | 'developer' | 'reviewer' | 'human'
+export type AgentStatus = 'idle' | 'working' | 'reviewing' | 'waiting' | 'blocked'
+export type TaskStatus = 'draft' | 'queued' | 'in_progress' | 'in_review' | 'awaiting_human' | 'completed' | 'failed'
+export type ExecutionKind = 'planning' | 'consultation' | 'implementation' | 'review'
+export type ExecutionStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
+export type EvidenceKind = 'file' | 'test' | 'log' | 'summary'
+export type ApprovalStatus = 'pending' | 'granted' | 'rejected' | 'expired'
+export type ContextKind = 'operator_instruction' | 'consultation_summary' | 'implementation_summary' | 'review_feedback' | 'decision' | 'memory_summary'
+export type MessageAct = 'request' | 'query' | 'propose' | 'inform' | 'done'
+export type PolicyAction = 'planning' | 'consultation' | 'implementation' | 'batch_dispatch' | 'integration' | 'plan_apply'
+export type PolicyEffect = 'allow' | 'ask' | 'deny'
+export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
+
+export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string }
+export interface SpecialistDefinition {
+  id: Id
+  projectId: Id
+  version: string
+  name: string
+  role: 'developer' | 'reviewer'
+  mission: string
+  provider: 'codex-cli'
+  model?: string
+  createdAt: string
+}
+export interface Agent {
+  id: Id
+  projectId: Id
+  name: string
+  role: AgentRole
+  runtime: 'codex-cli' | 'human'
+  /** Optional provider model override. Missing means the provider default. */
+  model?: string
+  specialistId?: Id
+  specialistVersion?: string
+  status: AgentStatus
+  mission?: string
+}
+export interface Task {
+  id: Id
+  projectId: Id
+  title: string
+  objective: string
+  scope?: string
+  acceptanceCriteria: string[]
+  dependencyIds: Id[]
+  assigneeId: Id
+  status: TaskStatus
+  artifactIds: Id[]
+  executionIds: Id[]
+  currentExecutionId?: Id
+  createdAt: string
+  updatedAt: string
+}
+export interface ExecutionUsage {
+  outputBytes: number
+  outputLines: number
+  /** Provider-reported token counters when available. */
+  inputTokens?: number
+  cachedInputTokens?: number
+  outputTokens?: number
+  /** Optional provider/catalog estimate; absent means cost is unknown. */
+  estimatedCostUsd?: number
+}
+export interface ExecutionResult { summary: string; evidenceIds: Id[] }
+export interface Execution {
+  id: Id
+  projectId: Id
+  taskId: Id
+  kind: ExecutionKind
+  agentId: Id
+  provider: 'codex-cli'
+  model?: string
+  specialistId?: Id
+  specialistVersion?: string
+  status: ExecutionStatus
+  attempt: number
+  parentExecutionId?: Id
+  workspacePath?: string
+  baseWorkspacePath?: string
+  isolation?: 'shared' | 'git_worktree'
+  isolationBaseSha?: string
+  commitSha?: string
+  integratedAt?: string
+  startedAt?: string
+  finishedAt?: string
+  providerThreadId?: string
+  usage?: ExecutionUsage
+  result?: ExecutionResult
+  error?: string
+}
+export interface Evidence {
+  id: Id
+  projectId: Id
+  taskId: Id
+  executionId: Id
+  kind: EvidenceKind
+  label: string
+  uri?: string
+  command?: string
+  content?: string
+  createdAt: string
+}
+export interface Approval {
+  id: Id
+  projectId: Id
+  taskId: Id
+  executionId: Id
+  status: ApprovalStatus
+  requestedBy: Id
+  decidedBy?: Id
+  reason?: string
+  requestedAt: string
+  decidedAt?: string
+}
+export interface Context {
+  id: Id
+  projectId: Id
+  taskId: Id
+  sourceAgentId: Id
+  kind: ContextKind
+  content: string
+  audienceIds: Id[]
+  executionId?: Id
+  evidenceIds: Id[]
+  createdAt: string
+  throughEventId?: Id
+}
+export interface Message {
+  id: Id
+  projectId: Id
+  taskId: Id
+  threadId: Id
+  from: Id
+  to: Id
+  act: MessageAct
+  body: string
+  occurredAt: string
+  replyTo?: Id
+  executionId?: Id
+}
+export interface Artifact { id: Id; projectId: Id; taskId: Id; name: string; uri: string; kind: 'file' | 'text' | 'link' }
+export interface Connection { id: Id; projectId: Id; sourceId: Id; targetId: Id; kind: ConnectionKind }
+export interface PlanSpecialist { key: string; name: string; role: 'developer' | 'reviewer'; mission: string }
+export interface PlanTask { key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; developerKey: string; reviewerKey: string; dependencyKeys: string[] }
+export interface PlanProposal {
+  id: Id
+  projectId: Id
+  goal: string
+  summary: string
+  specialists: PlanSpecialist[]
+  tasks: PlanTask[]
+  status: 'proposed' | 'applied' | 'rejected'
+  createdAt: string
+  decidedAt?: string
+}
+export interface ResourceLimits { timeoutMinutes: number; maxConcurrentExecutions: number; consecutiveFailureLimit: number }
+export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyAction, PolicyEffect>; limits: ResourceLimits; updatedAt: string }
+export interface PolicyDecision { id: Id; projectId: Id; action: PolicyAction; effect: PolicyEffect; allowed: boolean; actorId: Id; resourceId?: Id; reason: string; occurredAt: string }
+
+export type EventType =
+  | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
+  | 'task.started' | 'task.completed' | 'task.failed'
+  | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
+  | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
+  | 'execution.commit.created' | 'execution.integrated'
+  | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
+  | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
+  | 'human.approval.requested' | 'human.approval.granted' | 'agent.status.changed'
+  | 'plan.proposed' | 'plan.applied' | 'plan.rejected'
+  | 'policy.configured' | 'policy.evaluated'
+
+/**
+ * Canonical payloads are deliberately kept here instead of inferred in the
+ * renderer. Runtime validation is provided by the Main process; this map is
+ * the compile-time contract shared by commands, projections and adapters.
+ */
+export interface EventPayloadMap {
+  'project.created': { project?: Project; name?: string; goal?: string; status?: Project['status']; createdAt?: string }
+  'project.configured': { name: string; goal: string }
+  'project.workspace.selected': { workspacePath: string }
+  'specialist.registered': { specialist: SpecialistDefinition }
+  'agent.created': { agent?: Agent; agentId?: Id; name?: string; role?: AgentRole; runtime?: Agent['runtime']; model?: string; specialistId?: Id; specialistVersion?: string; status?: AgentStatus; mission?: string }
+  'connection.created': { connection: Connection }
+  'task.created': {
+    task?: Task
+    taskId?: Id
+    title?: string
+    objective?: string
+    scope?: string
+    acceptanceCriteria?: string[]
+    dependencyIds?: Id[]
+    assigneeId?: Id
+    status?: TaskStatus
+    artifactIds?: Id[]
+  }
+  'task.queued': { taskId: Id; reason?: 'created' | 'rework' }
+  'task.started': { taskId: Id }
+  'task.completed': { taskId: Id; artifactIds?: Id[] }
+  'task.failed': { taskId: Id; reason: string }
+  'execution.created': { execution: Execution }
+  'execution.starting': { executionId: Id; taskId: Id }
+  'execution.started': { executionId: Id; taskId: Id; startedAt?: string }
+  'execution.succeeded': { executionId: Id; taskId: Id; summary?: string; evidenceIds?: Id[]; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
+  'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
+  'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string }
+  'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
+  'execution.cancelled': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
+  'execution.timed_out': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
+  'evidence.recorded': { evidence: Evidence }
+  'message.sent': { from: Id; to: Id; body: string; taskId?: Id; threadId?: Id; act?: MessageAct; replyTo?: Id; executionId?: Id; stream?: 'stdout' | 'stderr'; runId?: Id }
+  'context.shared': { context: Context; contextId?: Id; content?: string; audienceIds?: Id[] }
+  'review.requested': { taskId: Id; reviewerId: Id; reviewExecutionId?: Id; subjectExecutionId?: Id }
+  'review.completed': { taskId: Id; approved: boolean; notes?: string; reviewExecutionId?: Id; subjectExecutionId?: Id; evidenceIds?: Id[] }
+  'approval.requested': { approval: Approval; summary?: string }
+  'approval.granted': { approvalId: Id; taskId: Id; executionId?: Id; reason?: string }
+  'approval.rejected': { approvalId: Id; taskId: Id; executionId?: Id; reason: string }
+  'approval.expired': { approvalId: Id; taskId: Id; executionId?: Id; reason?: string }
+  'human.approval.requested': { taskId: Id; summary?: string; approvalId?: Id; executionId?: Id }
+  'human.approval.granted': { taskId: Id; approvalId?: Id; executionId?: Id }
+  'agent.status.changed': { agentId: Id; status: AgentStatus }
+  'plan.proposed': { plan: PlanProposal }
+  'plan.applied': { planId: Id; agentIds: Id[]; taskIds: Id[]; decidedAt: string }
+  'plan.rejected': { planId: Id; reason?: string; decidedAt: string }
+  'policy.configured': { policy: PolicyConfig }
+  'policy.evaluated': { decision: PolicyDecision }
+}
+
+export interface DomainEvent<T = Record<string, unknown>> {
+  id: Id; type: EventType; projectId: Id; actorId: Id; correlationId: Id; occurredAt: string; payload: T
+}
+
+export type TypedDomainEvent<K extends EventType> = Omit<DomainEvent<EventPayloadMap[K]>, 'type'> & { type: K }
+export type AnyDomainEvent = { [K in EventType]: TypedDomainEvent<K> }[EventType]

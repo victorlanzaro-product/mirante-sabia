@@ -1,0 +1,364 @@
+import { Canvas } from './Canvas'
+import { buildTaskPrompt, runWithCodex } from './actions'
+import { useEffect, useMemo, useState } from 'react'
+import { Office } from './Office'
+import { OfficeActionPanel } from './OfficeActionPanel'
+import { useAppStore } from './store'
+import { useEventStream } from './events'
+import { Inspector } from './Inspector'
+import { getRecoverySummary } from './recovery'
+import { Operations } from './Operations'
+import { projectOfficeScene, type OfficeAgent, type OfficeCommandKind } from './office-scene-model'
+import { createDemoOfficeEvents } from './demo-office'
+import type { ConnectionKind, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
+
+const labels: Record<string, string> = {
+  'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
+  'review.requested': 'Revisão solicitada', 'review.completed': 'Revisão concluída', 'human.approval.requested': 'Aprovação necessária',
+  'human.approval.granted': 'Entrega aprovada', 'approval.requested': 'Gate humano aberto', 'approval.granted': 'Entrega aprovada',
+  'approval.rejected': 'Aprovação rejeitada', 'execution.created': 'Execução criada', 'execution.started': 'Execução iniciada',
+  'execution.succeeded': 'Execução concluída', 'execution.failed': 'Execução falhou', 'execution.cancelled': 'Execução cancelada',
+  'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'plan.proposed': 'Plano proposto',
+  'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
+}
+type AppView = 'office' | 'canvas' | 'activity' | 'settings'
+const viewFromHash = (): AppView => {
+  const value = typeof window === 'undefined' ? '' : window.location.hash.replace(/^#\/?/, '')
+  return value === 'canvas' || value === 'activity' || value === 'settings' ? value : 'office'
+}
+export function App() {
+  useEventStream()
+  const { project, specialists, agents, connections, tasks, executions, evidence, approvals, plans, policy, policyDecisions, events, hydrate } = useAppStore()
+  const [launchError, setLaunchError] = useState<string | null>(null)
+  const [workspace, setWorkspace] = useState<string | null>(null)
+  const [contextDraft, setContextDraft] = useState('')
+  const [messageDraft, setMessageDraft] = useState('')
+  const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
+  const [busy, setBusy] = useState(false)
+  const [activeView, setActiveView] = useState<AppView>(viewFromHash)
+  const [selectedAgentId, setSelectedAgentId] = useState<string>('maestro')
+  const [selectedTaskId, setSelectedTaskId] = useState('')
+  const [showInspector, setShowInspector] = useState(false)
+  const [showTaskForm, setShowTaskForm] = useState(false)
+  const [taskTitle, setTaskTitle] = useState('')
+  const [taskObjective, setTaskObjective] = useState('')
+  const [taskScope, setTaskScope] = useState('')
+  const [taskCriteria, setTaskCriteria] = useState('')
+  const [taskAssigneeId, setTaskAssigneeId] = useState('')
+  const [taskDependencyIds, setTaskDependencyIds] = useState<string[]>([])
+  const [showProjectForm, setShowProjectForm] = useState(false)
+  const [projectNameDraft, setProjectNameDraft] = useState('')
+  const [projectGoalDraft, setProjectGoalDraft] = useState('')
+  const [showSquadForm, setShowSquadForm] = useState(false)
+  const [agentName, setAgentName] = useState('')
+  const [agentRole, setAgentRole] = useState<'developer' | 'reviewer'>('developer')
+  const [agentMission, setAgentMission] = useState('')
+  const [agentModel, setAgentModel] = useState('')
+  const [routeDeveloperId, setRouteDeveloperId] = useState('dev')
+  const [routeReviewerId, setRouteReviewerId] = useState('reviewer')
+  const [connectionKind, setConnectionKind] = useState<ConnectionKind>('reviews')
+  const [consultantIds, setConsultantIds] = useState<string[]>([])
+  const [showMaestro, setShowMaestro] = useState(false)
+  const [maestroGoal, setMaestroGoal] = useState('')
+  const [showPolicy, setShowPolicy] = useState(false)
+  const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
+  const [limitsDraft, setLimitsDraft] = useState<ResourceLimits>({ timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 })
+  const [exportStatus, setExportStatus] = useState<string | null>(null)
+  const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
+
+  useEffect(() => {
+    const demoValue = new URLSearchParams(window.location.search).get('demo')
+    if (demoValue !== '6' && demoValue !== '12') return
+    hydrate(createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    setSelectedAgentId('maestro')
+    setSelectedTaskId('demo-task-1')
+  }, [hydrate])
+  const task = tasks.find((item) => item.id === selectedTaskId)
+  const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
+  const developers = agents.filter((agent) => agent.role === 'developer')
+  const reviewers = agents.filter((agent) => agent.role === 'reviewer')
+  const connectionSources = connectionKind === 'reviews' ? developers : connectionKind === 'approves' ? reviewers : agents.filter((agent) => agent.role === 'maestro')
+  const connectionTargets = connectionKind === 'reviews' ? reviewers : connectionKind === 'approves' ? agents.filter((agent) => agent.role === 'human') : agents.filter((agent) => agent.runtime !== 'human' && agent.role !== 'maestro')
+  const consultants = agents.filter((agent) => agent.runtime !== 'human' && agent.role !== 'maestro' && agent.id !== task?.assigneeId)
+  const taskExecutions = task ? executions.filter((execution) => execution.taskId === task.id) : []
+  const activeExecutions = taskExecutions.filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
+  const activeExecution = activeExecutions[0]
+  const activeConsultations = activeExecutions.filter((execution) => execution.kind === 'consultation')
+  const reviewExecution = [...taskExecutions].reverse().find((execution) => execution.kind === 'review')
+  const pendingApproval = task ? approvals.find((approval) => approval.taskId === task.id && approval.status === 'pending') : undefined
+  const readyTasks = tasks.filter((item) => item.status === 'queued' || item.status === 'failed')
+  const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
+  const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
+  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, policy, demoMode])
+  const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
+
+  useEffect(() => {
+    if (!tasks.length) return
+    if (!tasks.some((item) => item.id === selectedTaskId)) setSelectedTaskId([...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].id)
+  }, [selectedTaskId, tasks])
+
+  useEffect(() => {
+    if (!connectionSources.some((agent) => agent.id === routeDeveloperId)) setRouteDeveloperId(connectionSources[0]?.id ?? '')
+    if (!connectionTargets.some((agent) => agent.id === routeReviewerId)) setRouteReviewerId(connectionTargets[0]?.id ?? '')
+  }, [connectionKind, agents])
+
+  useEffect(() => {
+    const syncView = () => setActiveView(viewFromHash())
+    window.addEventListener('hashchange', syncView)
+    return () => window.removeEventListener('hashchange', syncView)
+  }, [])
+
+  const navigate = (view: AppView) => {
+    setActiveView(view)
+    window.history.replaceState(null, '', `#/${view}`)
+  }
+
+  const execute = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    setLaunchError(null)
+    try { await action() } catch (error) { setLaunchError(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+  }
+  const chooseWorkspace = () => execute(async () => {
+    const path = await window.maestri?.workspace.choose()
+    if (path) setWorkspace(path)
+  })
+  const createTask = () => execute(async () => {
+    if (!window.maestri) throw new Error('A criação da tarefa requer o app Electron.')
+    const acceptanceCriteria = taskCriteria.split('\n').map((item) => item.trim()).filter(Boolean)
+    const result = await window.maestri.commands.createTask({ title: taskTitle, objective: taskObjective, scope: taskScope || undefined, acceptanceCriteria, assigneeId: taskAssigneeId || undefined, dependencyIds: taskDependencyIds })
+    setSelectedTaskId(result.taskId)
+    setTaskTitle(''); setTaskObjective(''); setTaskScope(''); setTaskCriteria(''); setTaskDependencyIds([]); setShowTaskForm(false)
+  })
+  const createAgent = () => execute(async () => {
+    if (!window.maestri) throw new Error('O roster requer o app Electron.')
+    const result = await window.maestri.commands.createAgent({ name: agentName, role: agentRole, mission: agentMission, model: agentModel.trim() || undefined })
+    setSelectedAgentId(result.agentId)
+    if (agentRole === 'developer') setRouteDeveloperId(result.agentId)
+    else setRouteReviewerId(result.agentId)
+    setAgentName(''); setAgentMission(''); setAgentModel('')
+  })
+  const connectReviewer = () => execute(async () => {
+    if (!window.maestri) throw new Error('A conexão requer o app Electron.')
+    await window.maestri.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: 'reviews' })
+  })
+  const connectConnection = () => execute(async () => {
+    if (!window.maestri) throw new Error('A conexão requer o app Electron.')
+    if (!routeDeveloperId || !routeReviewerId) throw new Error('Escolha a origem e o destino da conexão.')
+    await window.maestri.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: connectionKind })
+  })
+  const openProjectForm = () => {
+    setProjectNameDraft(project?.name ?? '')
+    setProjectGoalDraft(project?.goal ?? '')
+    setShowProjectForm(true)
+  }
+  const configureProject = () => execute(async () => {
+    if (!window.maestri) throw new Error('A configuração requer o app Electron.')
+    await window.maestri.commands.configureProject({ name: projectNameDraft, goal: projectGoalDraft })
+    setShowProjectForm(false)
+  })
+  const startDev = () => task && execute(() => runWithCodex(task))
+  const resumeTask = () => task && execute(async () => {
+    if (!window.maestri) throw new Error('A retomada requer o app Electron.')
+    await window.maestri.codex.resume(task.id)
+  })
+  const startReadyBatch = () => execute(async () => {
+    if (!window.maestri) throw new Error('O dispatch em lote requer o app Electron.')
+    await window.maestri.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+  })
+  const proposePlan = () => execute(async () => {
+    if (!window.maestri) throw new Error('O Maestro requer o app Electron.')
+    await window.maestri.codex.proposePlan(maestroGoal)
+  })
+  const decidePlan = (approved: boolean) => pendingPlan && execute(async () => {
+    if (!window.maestri) throw new Error('A decisão do plano requer o app Electron.')
+    await window.maestri.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : 'O plano precisa ser reformulado.' })
+    if (!approved) setMaestroGoal(pendingPlan.goal)
+  })
+  const openPolicy = () => {
+    if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }
+    setShowPolicy((value) => !value)
+  }
+  const savePolicy = () => execute(async () => {
+    if (!window.maestri) throw new Error('A governança requer o app Electron.')
+    await window.maestri.commands.configurePolicy(policyDraft, limitsDraft)
+    setShowPolicy(false)
+  })
+  const exportAudit = () => execute(async () => {
+    if (!window.maestri) throw new Error('A exportação requer o app Electron.')
+    const result = await window.maestri.commands.exportAudit()
+    if (!result.cancelled) setExportStatus(`${result.eventCount ?? 0} eventos exportados para ${result.path}`)
+  })
+  const consultSquad = () => task && execute(async () => {
+    if (!window.maestri) throw new Error('A consulta ao squad requer o app Electron.')
+    await window.maestri.codex.consult(task.id, consultantIds)
+  })
+  const toggleConsultant = (agentId: string) => setConsultantIds((current) => current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId])
+  const toggleTaskDependency = (dependencyId: string) => setTaskDependencyIds((current) => current.includes(dependencyId) ? current.filter((id) => id !== dependencyId) : [...current, dependencyId])
+  const shareContext = () => task && contextDraft.trim() && execute(async () => {
+    if (!window.maestri) throw new Error('O contexto compartilhado requer o app Electron.')
+    await window.maestri.commands.shareContext({ taskId: task.id, content: contextDraft.trim(), audienceIds: consultantIds })
+    setContextDraft('')
+  })
+  const compactMemory = () => task && execute(async () => {
+    if (!window.maestri) throw new Error('A memória persistida requer o app Electron.')
+    await window.maestri.commands.compactMemory(task.id)
+  })
+  const sendMessage = () => task && selectedAgent && messageDraft.trim() && execute(async () => {
+    if (!window.maestri) throw new Error('A inbox requer o app Electron.')
+    await window.maestri.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body: messageDraft.trim(), act: messageAct })
+    setMessageDraft('')
+  })
+  const cancelRun = () => activeExecutions.length && execute(async () => {
+    if (!window.maestri) throw new Error('A execução requer o app Electron.')
+    await Promise.all(activeExecutions.map((execution) => window.maestri!.codex.cancel(execution.id)))
+  })
+  const decideApproval = (approved: boolean) => pendingApproval && execute(async () => {
+    if (!window.maestri) throw new Error('A aprovação requer o app Electron.')
+    await window.maestri.commands.decideApproval({
+      approvalId: pendingApproval.id,
+      approved,
+      reason: approved ? undefined : 'A entrega precisa de ajustes antes da aprovação.'
+    })
+  })
+  const selectOfficeAgent = (agentId: string, agentTaskId?: string) => {
+    setSelectedAgentId(agentId)
+    if (agentTaskId) setSelectedTaskId(agentTaskId)
+    setShowInspector(false)
+  }
+  const consultAgent = (agent: OfficeAgent) => execute(async () => {
+    if (!window.maestri) throw new Error('A consulta ao agente requer o app Electron.')
+    const targetTaskId = agent.taskId ?? task?.id
+    if (!targetTaskId) throw new Error('Selecione uma tarefa antes de consultar o agente.')
+    await window.maestri.codex.consult(targetTaskId, [agent.id])
+  })
+  const cancelOfficeExecution = (agent: OfficeAgent) => execute(async () => {
+    if (!window.maestri) throw new Error('O cancelamento requer o app Electron.')
+    const executionId = agent.commands.find((command) => command.kind === 'cancel_execution')?.executionId
+    if (!executionId) throw new Error('Não há execução cancelável para este agente.')
+    await window.maestri.codex.cancel(executionId)
+  })
+  const handleOfficeCommand = (kind: OfficeCommandKind, agent: OfficeAgent) => {
+    if (kind === 'inspect') { setShowInspector(true); return }
+    if (kind === 'send_instruction') {
+      setShowInspector(false)
+      requestAnimationFrame(() => document.getElementById('agent-message')?.focus())
+      return
+    }
+    if (kind === 'assign_task') {
+      setTaskAssigneeId(agent.id)
+      setShowTaskForm(true)
+      return
+    }
+    if (kind === 'consult_agent') { void consultAgent(agent); return }
+    if (kind === 'cancel_execution') void cancelOfficeExecution(agent)
+  }
+
+  const projectName = project?.name ?? 'Maestri Pixel'
+  const projectGoal = project?.goal ?? 'Carregando o projeto persistido…'
+  const taskStatus = task?.status.replace('_', ' ') ?? 'sincronizando'
+  const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
+  const workspacePath = workspace ?? project?.workspacePath
+  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath)) : undefined
+  const taskForm = showTaskForm && <section className="task-create panel" aria-label="Nova missão">
+    <div className="panel-title"><span>Nova missão</span><small>hot desk criada quando a execução começar</small></div>
+    <div className="task-form-grid">
+      <label>Título<input value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Ex.: Criar página de login" /></label>
+      <label>Objetivo<textarea value={taskObjective} onChange={(event) => setTaskObjective(event.target.value)} rows={2} placeholder="Descreva o resultado esperado" /></label>
+      <label>Responsável<select value={taskAssigneeId} onChange={(event) => setTaskAssigneeId(event.target.value)}><option value="">Maestro delega via Canvas</option>{developers.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
+      <label>Escopo opcional<input value={taskScope} onChange={(event) => setTaskScope(event.target.value)} placeholder="Pastas, arquivos ou limites" /></label>
+      <label className="wide-field">Critérios de aceite<textarea value={taskCriteria} onChange={(event) => setTaskCriteria(event.target.value)} rows={3} placeholder={'Um critério por linha\nBuild passa\nFluxo principal testado'} /></label>
+      {tasks.length > 0 && <fieldset className="dependency-picker wide-field"><legend>Depende de</legend><p>A missão ficará bloqueada até todas as selecionadas serem aprovadas.</p><div>{tasks.map((candidate) => <label key={candidate.id} className={taskDependencyIds.includes(candidate.id) ? 'selected' : ''}><input type="checkbox" checked={taskDependencyIds.includes(candidate.id)} onChange={() => toggleTaskDependency(candidate.id)} /><span>{candidate.title}</span><small>{candidate.status.replace('_', ' ')}</small></label>)}</div></fieldset>}
+      <div className="task-form-actions"><button className="secondary" onClick={() => setShowTaskForm(false)}>Cancelar</button><button disabled={busy || !taskTitle.trim() || !taskObjective.trim() || !taskCriteria.trim()} onClick={() => void createTask()}>Criar missão</button></div>
+    </div>
+  </section>
+
+  const maestroPanel = (showMaestro || pendingPlan || planningExecution) && <section className="maestro-planner panel">
+    <div className="panel-title"><span>Maestro / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
+    {!pendingPlan && <div className="maestro-prompt"><label>Objetivo para decompor<textarea rows={3} value={maestroGoal} onChange={(event) => setMaestroGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !maestroGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Maestro planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
+    {pendingPlan && <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p></div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>}
+  </section>
+
+  const squadConfiguration = showSquadForm && <>
+    <section className="squad-config panel">
+      <div className="panel-title"><span>Configurar squad</span><small>especialistas e aparência persistente</small></div>
+      <div className="squad-config-grid"><div className="specialist-builder"><h3>Novo especialista</h3><label>Nome<input value={agentName} onChange={(event) => setAgentName(event.target.value)} placeholder="Ex.: Frontend" /></label><label>Papel<select value={agentRole} onChange={(event) => setAgentRole(event.target.value as typeof agentRole)}><option value="developer">Developer</option><option value="reviewer">Reviewer</option></select></label><label>Modelo Codex <small className="field-hint">opcional; vazio usa o padrão</small><input value={agentModel} onChange={(event) => setAgentModel(event.target.value)} placeholder="Ex.: modelo-de-exemplo" /></label><label>Missão<textarea rows={2} value={agentMission} onChange={(event) => setAgentMission(event.target.value)} placeholder="Responsabilidade e limites deste especialista" /></label><button disabled={busy || !agentName.trim() || !agentMission.trim()} onClick={() => void createAgent()}>Adicionar agente</button></div><div className="route-builder"><h3>Conexões controlam rotas</h3><p>Uma conexão autoriza o fluxo; ela não move personagens até existir colaboração real.</p><button className="secondary" onClick={() => setShowSquadForm(false)}>Concluir configuração</button></div></div>
+    </section>
+    <section className="connection-config panel"><div className="panel-title"><span>Conectar agentes</span><small>delegação · revisão · aprovação</small></div><div className="connection-form"><label>Tipo de ligação<select value={connectionKind} onChange={(event) => setConnectionKind(event.target.value as ConnectionKind)}><option value="delegates">Maestro delega</option><option value="reviews">Dev envia para Reviewer</option><option value="approves">Reviewer pede aprovação humana</option></select></label><label>Origem<select value={routeDeveloperId} onChange={(event) => setRouteDeveloperId(event.target.value)}>{connectionSources.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}</select></label><label>Destino<select value={routeReviewerId} onChange={(event) => setRouteReviewerId(event.target.value)}>{connectionTargets.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}</select></label><button disabled={busy || !routeDeveloperId || !routeReviewerId} onClick={() => void connectConnection()}>Registrar ligação</button></div></section>
+  </>
+
+  const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do squad</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button className="secondary" onClick={() => setShowProjectForm(false)}>Cancelar</button><button disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
+
+  const policyConfiguration = showPolicy && <section className="policy-panel panel">
+    <div className="panel-title"><span>Governança do projeto</span><small>{policyDecisions.length} decisões auditadas</small></div>
+    <div className="policy-grid">{([['planning', 'Planejamento do Maestro'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Dispatch em lote'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => setPolicyDraft((current) => ({ ...current, [action]: event.target.value as PolicyEffect }))}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
+    <div className="resource-limits"><div><span>Limites de execução</span><small>aplicados antes de iniciar agentes</small></div><label>Timeout (min)<input type="number" min="1" max="240" value={limitsDraft.timeoutMinutes} onChange={(event) => setLimitsDraft((current) => ({ ...current, timeoutMinutes: Number(event.target.value) }))} /></label><label>Execuções simultâneas<input type="number" min="1" max="20" value={limitsDraft.maxConcurrentExecutions} onChange={(event) => setLimitsDraft((current) => ({ ...current, maxConcurrentExecutions: Number(event.target.value) }))} /></label><label>Falhas para abrir breaker<input type="number" min="1" max="20" value={limitsDraft.consecutiveFailureLimit} onChange={(event) => setLimitsDraft((current) => ({ ...current, consecutiveFailureLimit: Number(event.target.value) }))} /></label></div>
+    {policyDecisions.some((decision) => !decision.allowed && decision.reason.includes('Circuit breaker')) && <p className="breaker-status">Circuit breaker aberto — corrija a causa antes de aumentar o limite.</p>}
+    <div className="plan-actions"><button className="secondary" onClick={() => setShowPolicy(false)}>Fechar</button><button disabled={busy} onClick={() => void savePolicy()}>Salvar política</button></div>
+  </section>
+
+  const recoveryPanel = recovery && <section className="recovery-center panel" aria-label="Retomada operacional"><div className="recovery-signal"><span>Retomada operacional</span><strong>{recovery.title}</strong><small>{task?.title}</small></div><div className="recovery-explanation"><p>{recovery.reason}</p><small>{recovery.detail}</small><ul>{recovery.preserved.map((item) => <li key={item}>{item}</li>)}</ul></div><div className="recovery-actions"><button className="secondary" disabled={busy} onClick={() => { setShowTaskForm(true); setTaskTitle((task?.title ?? 'Missão') + ' — alternativa'); setTaskObjective(task?.objective ?? ''); setTaskCriteria(task?.acceptanceCriteria.join('\n') ?? '') }}>Abrir nova missão</button><button disabled={busy || Boolean(activeConsultations.length)} onClick={() => void (workspacePath ? (recovery.canResume ? resumeTask() : startDev()) : chooseWorkspace())}>{recovery.actionLabel}</button></div></section>
+
+  return <main className="app-shell">
+    <header className="app-shell-header">
+      <div className="app-brand"><span className="brand-mark" aria-hidden="true">MP</span><div><p className="eyebrow">MAESTRI PIXEL / ESCRITÓRIO AO VIVO</p><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
+      <nav className="app-navigation" aria-label="Visualizações do projeto">
+        {([['office', 'Escritório'], ['canvas', 'Canvas'], ['activity', 'Atividade'], ['settings', 'Configurações']] as Array<[AppView, string]>).map(([view, label]) => <button key={view} type="button" className={'app-nav-button ' + (activeView === view ? 'active' : '')} aria-current={activeView === view ? 'page' : undefined} onClick={() => {
+          if (view === 'settings' && policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }
+          if (view === 'settings') setShowPolicy(true)
+          navigate(view)
+        }}>{label}</button>)}
+      </nav>
+      <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
+    </header>
+
+    {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
+
+    {activeView === 'office' && <div className="view-page office-view">
+      {recoveryPanel}
+      <section className="office-workspace" aria-label="Pixel Office">
+        <article className="office-frame panel">
+          <div className="panel-title"><span>Escritório operacional</span><small>6–12 agentes · projeção do Event Log</small></div>
+          <Office offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} />
+        </article>
+        <aside className="office-sidebar panel" aria-label="Comando e detalhes">
+          <OfficeActionPanel agent={selectedOfficeAgent} busy={busy} onCommand={handleOfficeCommand} />
+          {selectedOfficeAgent?.role === 'maestro' && <div className="maestro-quick-action"><p>O Maestro permanece nesta sala e coordena o squad.</p><button type="button" onClick={() => { setMaestroGoal(projectGoal); setShowMaestro(true) }}>Planejar missão</button></div>}
+          {task && <section className="focused-task">
+            <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
+            {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
+            {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
+            {task.status === 'awaiting_human' && pendingApproval && <div className="approval-actions"><button disabled={busy} onClick={() => void decideApproval(true)}>Aprovar entrega</button><button className="secondary" disabled={busy} onClick={() => void decideApproval(false)}>Solicitar ajustes</button></div>}
+            {task.status === 'completed' && <div className="complete">Entrega concluída e aprovada</div>}
+          </section>}
+          {task && selectedAgent && selectedAgent.runtime !== 'human' && <div className="message-composer office-message"><div className="message-composer-heading"><label htmlFor="agent-message">Instrução para {selectedAgent.name}</label><select value={messageAct} onChange={(event) => setMessageAct(event.target.value as typeof messageAct)}><option value="inform">Informar</option><option value="request">Solicitar</option><option value="query">Perguntar</option><option value="propose">Propor</option></select></div><textarea id="agent-message" value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Entra na inbox e no próximo prompt seguro" rows={2} /><button className="secondary" disabled={busy || !messageDraft.trim()} onClick={() => void sendMessage()}>Enviar instrução</button></div>}
+          {task && <details className="office-context"><summary>Contexto e consulta</summary><div className="context-composer"><div className="context-heading"><label htmlFor="shared-context">Contexto para o squad</label><button className="text-action" disabled={busy} onClick={() => void compactMemory()}>Condensar memória</button></div><textarea id="shared-context" value={contextDraft} onChange={(event) => setContextDraft(event.target.value)} placeholder="Decisões e restrições verificáveis" rows={3} /><button className="secondary" disabled={busy || !contextDraft.trim()} onClick={() => void shareContext()}>Compartilhar contexto</button></div>{consultants.length > 0 && (task.status === 'queued' || task.status === 'failed') && <div className="consultation-composer"><div><strong>Consultar squad</strong><small>{activeConsultations.length ? activeConsultations.length + ' em andamento' : 'somente leitura'}</small></div><div className="consultant-picker">{consultants.map((agent) => <label key={agent.id} className={consultantIds.includes(agent.id) ? 'selected' : ''}><input type="checkbox" checked={consultantIds.includes(agent.id)} onChange={() => toggleConsultant(agent.id)} /><span>{agent.name}</span><small>{agent.role}</small></label>)}</div><button className="secondary" disabled={busy || !workspacePath || !consultantIds.length || Boolean(activeConsultations.length)} onClick={() => void consultSquad()}>Consultar especialistas</button></div>}</details>}
+          {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={task?.id} /></div>}
+        </aside>
+      </section>
+      {showTaskForm && <div className="office-drawer">{taskForm}</div>}
+      {maestroPanel}
+    </div>}
+
+    {activeView === 'canvas' && <div className="view-page canvas-view">
+      <div className="view-heading"><div><span>Arquitetura do squad</span><h2>Conecte pessoas, papéis e rotas</h2></div><div><button className="secondary" onClick={() => setShowTaskForm((value) => !value)}>Nova missão</button><button onClick={() => setShowSquadForm((value) => !value)}>Configurar squad</button></div></div>
+      {taskForm}
+      {squadConfiguration}
+      {maestroPanel}
+      <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} /></div></section>
+    </div>}
+
+    {activeView === 'activity' && <div className="view-page activity-view">
+      {recoveryPanel}
+      <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
+      <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
+    </div>}
+
+    {activeView === 'settings' && <div className="view-page settings-view">
+      <div className="view-heading"><div><span>Configurações</span><h2>Projeto, governança e auditoria</h2></div><div><button className="secondary" onClick={openProjectForm}>Editar projeto</button><button disabled={busy} onClick={() => void exportAudit()}>Exportar auditoria</button></div></div>
+      {projectConfiguration}
+      {!showPolicy && <button className="secondary settings-open-policy" onClick={openPolicy}>Abrir governança</button>}
+      {policyConfiguration}
+      <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
+    </div>}
+  </main>
+}

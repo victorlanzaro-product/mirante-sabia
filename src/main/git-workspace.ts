@@ -1,0 +1,75 @@
+import { execFile } from 'node:child_process'
+import { mkdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { promisify } from 'node:util'
+
+const runFile = promisify(execFile)
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const result = await runFile('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
+  return result.stdout.trim()
+}
+
+export interface PreparedWorkspace {
+  path: string
+  isolation: 'shared' | 'git_worktree'
+  basePath: string
+  initialHead?: string
+}
+
+export async function detectGitRoot(workspace: string): Promise<string | undefined> {
+  try { return await git(workspace, ['rev-parse', '--show-toplevel']) } catch { return undefined }
+}
+
+export async function prepareWriterWorkspace(workspace: string, executionId: string): Promise<PreparedWorkspace> {
+  const root = await detectGitRoot(workspace)
+  if (!root) return { path: workspace, basePath: workspace, isolation: 'shared' }
+  const initialHead = await git(root, ['rev-parse', 'HEAD'])
+  const parent = join(tmpdir(), 'maestri-pixel-worktrees', basename(root))
+  const path = join(parent, executionId)
+  await mkdir(parent, { recursive: true })
+  await git(root, ['worktree', 'add', '--detach', path, 'HEAD'])
+  return { path, basePath: root, isolation: 'git_worktree', initialHead }
+}
+
+export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string): Promise<string | undefined> {
+  if (workspace.isolation !== 'git_worktree') return undefined
+  if (!(await git(workspace.path, ['status', '--porcelain']))) return undefined
+  await git(workspace.path, ['add', '-A'])
+  const workspaceHead = await git(workspace.path, ['rev-parse', 'HEAD'])
+  const commitArgs = workspace.initialHead && workspaceHead !== workspace.initialHead
+    ? ['commit', '--amend', '-m', `maestri: ${taskTitle}`]
+    : ['commit', '-m', `maestri: ${taskTitle}`]
+  await git(workspace.path, ['-c', 'user.name=Maestri Pixel', '-c', 'user.email=maestri@local', ...commitArgs])
+  return git(workspace.path, ['rev-parse', 'HEAD'])
+}
+
+export async function inspectWriterCommit(workspace: PreparedWorkspace, commitSha: string): Promise<{ files: string[]; stat: string; patch: string; command: string }> {
+  const baseRef = workspace.initialHead ?? `${commitSha}^`
+  const [names, stat, patch] = await Promise.all([
+    git(workspace.path, ['diff', '--name-only', baseRef, commitSha]),
+    git(workspace.path, ['diff', '--stat', baseRef, commitSha]),
+    git(workspace.path, ['diff', '--no-ext-diff', '--unified=3', baseRef, commitSha])
+  ])
+  return {
+    files: names.split('\n').map((item) => item.trim()).filter(Boolean), stat,
+    patch: patch.length > 60_000 ? `${patch.slice(0, 60_000)}\n… diff truncado` : patch,
+    command: `git diff ${baseRef} ${commitSha}`
+  }
+}
+
+export async function integrateWriterCommit(basePath: string, commitSha: string): Promise<void> {
+  if (await git(basePath, ['status', '--porcelain'])) throw new Error('O workspace principal possui alterações não commitadas; preserve ou confirme essas alterações antes de integrar.')
+  try {
+    await git(basePath, ['-c', 'user.name=Maestri Pixel', '-c', 'user.email=maestri@local', 'cherry-pick', commitSha])
+  } catch (error) {
+    try { await git(basePath, ['cherry-pick', '--abort']) } catch { /* no cherry-pick state to abort */ }
+    throw new Error(`A integração encontrou conflitos e foi revertida com segurança: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+export async function removeWriterWorkspace(workspace: PreparedWorkspace): Promise<void> {
+  if (workspace.isolation !== 'git_worktree') return
+  await git(workspace.basePath, ['worktree', 'remove', '--force', workspace.path])
+}

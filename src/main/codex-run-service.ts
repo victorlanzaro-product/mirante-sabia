@@ -1,0 +1,540 @@
+import { dialog, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
+import { EventBus } from '../core/event-bus'
+import { projectEvents } from '../core/projector'
+import { submitReviewDecision } from './command-service'
+import type { DomainEvent, Execution, ExecutionKind } from '../shared/domain'
+import { CodexRuntime, type RuntimeAvailability, type RuntimeExit, type RuntimeOutput, type RuntimeRun } from '../runtimes/codex/runtime'
+import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
+import { parsePlanProposal } from './plan'
+import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
+import { enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
+
+const projectId = 'project-calculator'
+
+export interface CodexRunHandle {
+  id: string
+  runId: string
+  executionId: string
+  taskId: string
+  status: RuntimeRun['status']
+  startedAt?: string
+  pid?: number
+}
+
+interface ActiveRun {
+  executionId: string
+  taskId: string
+  correlationId: string
+  projectId: string
+  kind: ExecutionKind
+  agentId: string
+  parentExecutionId?: string
+  workspace: PreparedWorkspace
+  planId?: string
+  planGoal?: string
+}
+
+export interface CodexRunService {
+  start(taskId: string, prompt: string): Promise<CodexRunHandle>
+  resume(taskId: string): Promise<CodexRunHandle>
+  consult(taskId: string, agentIds: string[]): Promise<CodexRunHandle[]>
+  startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<CodexRunHandle[]>
+  coordinate(): Promise<CodexRunHandle[]>
+  proposePlan(goal: string): Promise<CodexRunHandle>
+  reconcile(): Promise<number>
+  cancel(runId: string): Promise<void>
+  available(): boolean
+  availability(): Promise<RuntimeAvailability>
+  shutdown(): Promise<void>
+}
+
+const text = (value: unknown, fallback = ''): string => typeof value === 'string' ? value : fallback
+const bounded = (value: string, max = 8_000): string => value.length > max ? `${value.slice(0, max)}…` : value
+const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {}
+const redact = (value: string): string => value
+  .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_API_KEY]')
+  .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
+  .replace(/\b(password|token|secret|api[_-]?key)=([^\s&]+)/gi, '$1=[REDACTED]')
+
+export async function recordWorkspaceSelection(bus: EventBus, workspacePath: string): Promise<void> {
+  if (typeof workspacePath !== 'string' || !workspacePath.trim() || !isAbsolute(workspacePath)) throw new Error('Workspace path must be absolute.')
+  await bus.publish({
+    id: randomUUID(), type: 'project.workspace.selected', projectId, actorId: 'human',
+    correlationId: `workspace:${projectId}`, occurredAt: new Date().toISOString(), payload: { workspacePath: workspacePath.trim() }
+  })
+}
+
+/** Main-process owner of Codex and the Dev -> Reviewer execution chain. */
+export function registerCodexRunService(bus: EventBus, defaultWorkspace: string): CodexRunService {
+  let workspace = defaultWorkspace
+  let closed = false
+  const activeRuns = new Map<string, ActiveRun>()
+  const outputEffects = new Map<string, Promise<void>>()
+  let coordinationPromise: Promise<CodexRunHandle[]> | undefined
+
+  const restoreWorkspace = async (): Promise<string> => {
+    const persisted = projectEvents(await bus.list(projectId)).projects[projectId]?.workspacePath
+    if (persisted) workspace = persisted
+    return workspace
+  }
+
+  const emit = (type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>, correlationId: string, eventProjectId = projectId) => bus.publish({
+    id: randomUUID(), type, actorId, payload, projectId: eventProjectId, correlationId, occurredAt: new Date().toISOString()
+  })
+
+  const emitForRun = (runId: string, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>) => {
+    const run = activeRuns.get(runId)
+    return emit(type, actorId, { ...payload, executionId: runId }, run?.correlationId ?? runId, run?.projectId ?? projectId)
+  }
+
+  const onOutput = (output: RuntimeOutput) => {
+    const run = activeRuns.get(output.runId)
+    const agentId = run?.agentId ?? 'system'
+    const previous = outputEffects.get(output.runId) ?? Promise.resolve()
+    const effect = previous.then(async () => {
+      await emitForRun(output.runId, 'message.sent', agentId, {
+        from: agentId, to: 'maestro', body: bounded(output.text, 2_000), stream: output.stream,
+        taskId: run?.taskId, threadId: run ? `task:${run.taskId}` : output.runId, act: 'inform',
+        runId: output.runId, sequence: output.sequence, parsed: output.parsed, parseError: output.parseError, truncated: output.truncated
+      })
+      const parsed = record(output.parsed)
+      const item = record(parsed.item)
+      if (parsed.type === 'item.completed' && item.type === 'command_execution' && run) {
+        const command = redact(text(item.command, 'comando não informado'))
+        const content = redact(bounded(text(item.aggregated_output, output.text), 32_000))
+        await emitForRun(output.runId, 'evidence.recorded', agentId, { evidence: {
+          id: `evidence:${output.runId}:command:${output.sequence ?? randomUUID()}`,
+          projectId: run.projectId, taskId: run.taskId, executionId: output.runId,
+          kind: /(^|\s)(test|vitest|jest|pytest|cargo test|go test|npm test|pnpm test|yarn test)(\s|$)/i.test(command) ? 'test' : 'log',
+          label: 'Comando executado', command, content, createdAt: new Date().toISOString()
+        } })
+      }
+    }).catch(() => undefined)
+    outputEffects.set(output.runId, effect)
+  }
+
+  const parseReviewDecision = (message: string, fallback: string): { approved: boolean; notes: string } => {
+    try {
+      const match = message.match(/\{[\s\S]*\}/)
+      const parsed = match ? JSON.parse(match[0]) as Record<string, unknown> : undefined
+      if (parsed && typeof parsed.approved === 'boolean' && typeof parsed.notes === 'string' && parsed.notes.trim()) {
+        return { approved: parsed.approved, notes: bounded(parsed.notes.trim()) }
+      }
+    } catch { /* malformed reviewer output is a rejection, never an approval */ }
+    return { approved: false, notes: `Revisão sem decisão estruturada: ${fallback}` }
+  }
+
+  const createExecution = (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionWorkspace: PreparedWorkspace, attempt: number, parentExecutionId?: string, commitSha?: string, model?: string, specialistId?: string, specialistVersion?: string): Execution => ({
+    id: executionId, projectId, taskId, kind, agentId, provider: 'codex-cli', ...(model ? { model } : {}), ...(specialistId ? { specialistId } : {}), ...(specialistVersion ? { specialistVersion } : {}), status: 'queued', attempt,
+    workspacePath: executionWorkspace.path, baseWorkspacePath: executionWorkspace.basePath, isolation: executionWorkspace.isolation,
+    isolationBaseSha: executionWorkspace.initialHead,
+    ...(commitSha ? { commitSha } : {}),
+    ...(parentExecutionId ? { parentExecutionId } : {})
+  })
+
+  const withSharedContext = async (taskId: string, agentId: string, prompt: string): Promise<string> => {
+    if (await shouldCompactTaskMemory(bus, taskId, agentId)) await compactTaskMemory(bus, taskId)
+    const state = projectEvents(await bus.list(projectId))
+    const allContexts = Object.values(state.contexts)
+      .filter((context) => context.taskId === taskId && context.audienceIds.includes(agentId))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const latestMemory = allContexts.filter((context) => context.kind === 'memory_summary').at(-1)
+    const contexts = latestMemory ? [latestMemory, ...allContexts.filter((context) => context.kind !== 'memory_summary' && context.createdAt > latestMemory.createdAt)] : allContexts
+    const messages = Object.values(state.messages)
+      .filter((message) => message.taskId === taskId && message.to === agentId && message.executionId === undefined && (!latestMemory || message.occurredAt > latestMemory.createdAt))
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+    const sections = [prompt]
+    const mission = state.agents[agentId]?.mission
+    if (mission) sections.push(`MISSÃO DESTE ESPECIALISTA:\n${mission}`)
+    if (contexts.length) sections.push(`CONTEXTO COMPARTILHADO E PERSISTIDO PARA ESTE AGENTE:\n${contexts.map((context) => `- [${context.kind}] ${context.content}`).join('\n')}`)
+    if (messages.length) sections.push(`MENSAGENS DA INBOX DESTE AGENTE:\n${messages.map((message) => `- [${message.act}] de ${message.from}: ${message.body}`).join('\n')}`)
+    return sections.join('\n\n')
+  }
+
+  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<CodexRunHandle> => {
+    if (closed) throw new Error('Codex service is shutting down.')
+    if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('taskId is required.')
+    if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('prompt is required.')
+    const state = projectEvents(await bus.list(projectId))
+    const task = state.tasks[taskId]
+    if (!task) throw new Error('Task does not exist.')
+    if (kind === 'implementation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Task cannot start from status ${task.status}.`)
+    if (kind === 'consultation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Squad cannot be consulted from status ${task.status}.`)
+    if (kind === 'review' && task.status !== 'in_review') throw new Error('Task is not awaiting review.')
+    if (!resourcesPreflighted) await enforceResourceLimits(bus, { action: kind === 'consultation' ? 'consultation' : 'implementation', actorId: agentId, resourceId: taskId })
+    const persistedWorkspace = state.projects[projectId]?.workspacePath
+    if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
+    await restoreWorkspace()
+    const executionId = randomUUID()
+    const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
+    const previousImplementation = task.executionIds.map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation' && execution.agentId === agentId && !execution.integratedAt).at(-1)
+    const executionWorkspace: PreparedWorkspace = kind === 'implementation'
+      ? previousImplementation?.workspacePath && previousImplementation.isolation === 'git_worktree' && existsSync(previousImplementation.workspacePath)
+        ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
+        : await prepareWriterWorkspace(workspace, executionId)
+      : kind === 'review' && parentExecution?.workspacePath
+        ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
+        : { path: workspace, basePath: workspace, isolation: 'shared' }
+    if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
+      throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
+    }
+    if (!runtime.isAvailable(executionWorkspace.path)) throw new Error('Codex CLI não foi encontrado neste computador.')
+    const correlationId = executionId
+    const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
+    activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace })
+    if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
+    const model = state.agents[agentId]?.model
+    const specialist = state.agents[agentId]
+    await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion) }, correlationId)
+    await emit('execution.starting', agentId, { executionId, taskId }, correlationId)
+    if (kind === 'implementation') {
+      await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
+      await emit('task.started', agentId, { taskId }, correlationId)
+    } else if (kind === 'review') {
+      await emit('agent.status.changed', 'system', { agentId, status: 'reviewing' }, correlationId)
+    } else {
+      await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
+    }
+    const effectivePrompt = await withSharedContext(taskId, agentId, prompt)
+    const limits = await getResourceLimits(bus)
+    const run = await runtime.start(taskId, effectivePrompt, {
+      cwd: executionWorkspace.path, runId: executionId, sandbox: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
+      ...(model ? { model } : {}), ...(resumeThreadId ? { resumeThreadId } : {})
+    })
+    if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
+    return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
+  }
+
+  const startReview = async (taskId: string, subjectExecutionId: string, implementationSummary: string, reviewerAgentId: string): Promise<CodexRunHandle> => {
+    const state = projectEvents(await bus.list(projectId))
+    const task = state.tasks[taskId]
+    const criteria = task?.acceptanceCriteria?.map((item) => `- ${item}`).join('\n') || '- Verifique o objetivo da tarefa.'
+    const prompt = [
+      'Você é o Reviewer de uma execução de implementação.',
+      `Tarefa: ${task?.title ?? taskId}`,
+      `Objetivo: ${task?.objective ?? 'validar a implementação'}`,
+      'Critérios de aceitação:', criteria,
+      `Resumo da implementação: ${implementationSummary}`,
+      'Inspecione o workspace e valide os critérios. Responda APENAS JSON válido no formato {"approved":true|false,"notes":"..."}.',
+      'A aprovação deve ser false se houver qualquer falha, ausência de evidência ou critério não atendido.'
+    ].join('\n')
+    return startExecution(taskId, prompt, 'review', reviewerAgentId, subjectExecutionId)
+  }
+
+  const onExit = (exit: RuntimeExit) => {
+    void (async () => {
+      await outputEffects.get(exit.runId)
+      outputEffects.delete(exit.runId)
+      const run = activeRuns.get(exit.runId)
+      const taskId = run?.taskId ?? exit.taskId
+      if (!taskId) return
+      const status = exit.status ?? (exit.code === 0 ? 'succeeded' : 'failed')
+      const finishedAt = exit.finishedAt ?? new Date().toISOString()
+      const telemetry = {
+        ...(exit.providerThreadId ? { providerThreadId: exit.providerThreadId } : {}),
+        usage: {
+          ...(exit.usage ?? {}),
+          outputBytes: typeof exit.outputBytes === 'number' ? exit.outputBytes : 0,
+          outputLines: typeof exit.outputLines === 'number' ? exit.outputLines : 0
+        }
+      }
+      if (status === 'succeeded') {
+        const agentId = run?.agentId ?? 'system'
+        const kind = run?.kind ?? 'implementation'
+        const summary = bounded(text(exit.finalMessage, kind === 'review' ? 'Reviewer concluiu sem mensagem final.' : 'Execução concluída sem mensagem final.'))
+        if (kind === 'planning' && run?.planId && run.planGoal) {
+          try {
+            const plan = parsePlanProposal(summary, { id: run.planId, projectId, goal: run.planGoal, createdAt: finishedAt })
+            const evidenceId = `evidence:${exit.runId}:plan`
+            await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: { id: evidenceId, projectId, taskId: `plan:${plan.id}`, executionId: exit.runId, kind: 'summary', label: 'Proposta do Maestro', content: summary, createdAt: finishedAt } })
+            await emitForRun(exit.runId, 'execution.succeeded', agentId, { taskId: `plan:${plan.id}`, summary: plan.summary, evidenceIds: [evidenceId], finishedAt, ...telemetry })
+            await emitForRun(exit.runId, 'plan.proposed', agentId, { plan })
+            await emitForRun(exit.runId, 'message.sent', agentId, { from: 'maestro', to: 'human', body: plan.summary, taskId: '', threadId: `plan:${plan.id}`, act: 'propose', executionId: exit.runId })
+            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: 'maestro', status: 'waiting' })
+          } catch (error) {
+            const reason = bounded(error instanceof Error ? error.message : String(error))
+            await emitForRun(exit.runId, 'execution.failed', agentId, { taskId: `plan:${run.planId}`, reason, finishedAt })
+            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: 'maestro', status: 'blocked' })
+          }
+          activeRuns.delete(exit.runId)
+          return
+        }
+        let gitEvidenceId: string | undefined
+        if (kind === 'implementation' && run) {
+          try {
+            const commitSha = await commitWriterWorkspace(run.workspace, projectEvents(await bus.list(projectId)).tasks[taskId]?.title ?? taskId)
+            if (commitSha && run.workspace.isolation === 'git_worktree') {
+              await emitForRun(exit.runId, 'execution.commit.created', agentId, { taskId, commitSha })
+              const diff = await inspectWriterCommit(run.workspace, commitSha)
+              gitEvidenceId = `evidence:${exit.runId}:git-diff`
+              await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: {
+                id: gitEvidenceId, projectId, taskId, executionId: exit.runId, kind: 'file', label: `Diff Git · ${diff.files.length} arquivo(s)`,
+                uri: run.workspace.path, command: diff.command, content: redact(bounded(`${diff.stat}\n\n${diff.patch}`, 64_000)), createdAt: finishedAt
+              } })
+            }
+          } catch (error) {
+            const reason = bounded(`Não foi possível preparar a entrega isolada: ${error instanceof Error ? error.message : String(error)}`)
+            await emitForRun(exit.runId, 'execution.failed', agentId, { taskId, reason, finishedAt })
+            await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
+            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' })
+            activeRuns.delete(exit.runId)
+            return
+          }
+        }
+        const evidenceId = `evidence:${exit.runId}:summary`
+        await emitForRun(exit.runId, 'evidence.recorded', agentId, {
+          evidence: { id: evidenceId, projectId, taskId, executionId: exit.runId, kind: 'summary', label: kind === 'review' ? 'Resumo da revisão' : 'Resumo da implementação', content: summary, createdAt: finishedAt }
+        })
+        const recordedEvidenceIds = Object.values(projectEvents(await bus.list(projectId)).evidence).filter((item) => item.executionId === exit.runId).map((item) => item.id)
+        const evidenceIds = [...new Set([...recordedEvidenceIds, evidenceId, ...(gitEvidenceId ? [gitEvidenceId] : [])])]
+        await emitForRun(exit.runId, 'execution.succeeded', agentId, { taskId, summary, evidenceIds, finishedAt, ...telemetry })
+        if (kind === 'implementation') {
+          const state = projectEvents(await bus.list(projectId))
+          const route = Object.values(state.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === agentId && state.agents[connection.targetId]?.role === 'reviewer').at(-1)
+          const reviewerAgentId = route?.targetId
+          if (!reviewerAgentId) {
+            const reason = `Nenhum Reviewer está conectado ao agente ${state.agents[agentId]?.name ?? agentId}.`
+            await emitForRun(exit.runId, 'task.failed', 'maestro', { taskId, reason })
+            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' })
+            activeRuns.delete(exit.runId)
+            return
+          }
+          await emitForRun(exit.runId, 'context.shared', agentId, {
+            context: {
+              id: `context:${exit.runId}:implementation-summary`, projectId, taskId,
+              sourceAgentId: agentId, kind: 'implementation_summary', content: summary,
+              audienceIds: [reviewerAgentId], executionId: exit.runId, evidenceIds, createdAt: finishedAt
+            }
+          })
+          await emitForRun(exit.runId, 'message.sent', agentId, {
+            from: agentId, to: reviewerAgentId, taskId, threadId: `task:${taskId}`, act: 'done',
+            body: summary, executionId: exit.runId
+          })
+          await emitForRun(exit.runId, 'review.requested', agentId, { taskId, reviewerId: reviewerAgentId, subjectExecutionId: exit.runId })
+          await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
+          await startReview(taskId, exit.runId, summary, reviewerAgentId)
+        } else if (kind === 'review') {
+          const decision = parseReviewDecision(text(exit.finalMessage), summary)
+          await submitReviewDecision(bus, {
+            taskId, reviewExecutionId: exit.runId, subjectExecutionId: run?.parentExecutionId ?? '', approved: decision.approved,
+            notes: decision.notes, evidenceIds
+          })
+        } else {
+          const state = projectEvents(await bus.list(projectId))
+          const task = state.tasks[taskId]
+          if (task) {
+            await emitForRun(exit.runId, 'context.shared', agentId, {
+              context: {
+                id: `context:${exit.runId}:consultation-summary`, projectId, taskId,
+                sourceAgentId: agentId, kind: 'consultation_summary', content: summary,
+                audienceIds: [task.assigneeId], executionId: exit.runId, evidenceIds, createdAt: finishedAt
+              }
+            })
+            await emitForRun(exit.runId, 'message.sent', agentId, {
+              from: agentId, to: task.assigneeId, taskId, threadId: `task:${taskId}`, act: 'done',
+              body: summary, executionId: exit.runId
+            })
+          }
+          await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
+        }
+      } else {
+        const agentId = run?.agentId ?? 'system'
+        const reason = bounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `Codex encerrou com código ${exit.code ?? 'desconhecido'}`))
+        const eventType = status === 'cancelled' ? 'execution.cancelled' : status === 'timed_out' ? 'execution.timed_out' : 'execution.failed'
+        await emitForRun(exit.runId, eventType, agentId, { taskId, reason, finishedAt, ...telemetry })
+        if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
+        await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: status === 'cancelled' ? 'idle' : 'blocked' })
+      }
+      activeRuns.delete(exit.runId)
+    })().catch(() => { activeRuns.delete(exit.runId) })
+  }
+
+  const runtime = new CodexRuntime({ cwd: defaultWorkspace, onOutput, onExit })
+  const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<CodexRunHandle> => {
+    const state = projectEvents(await bus.list(projectId))
+    const task = state.tasks[taskId]
+    if (!task) throw new Error('Task does not exist.')
+    if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && ['queued', 'starting', 'running'].includes(execution.status))) {
+      throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
+    }
+    await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true })
+    return startExecution(taskId, prompt, 'implementation', task.assigneeId, undefined, resourcesPreflighted, resumeThreadId)
+  }
+  const resume = async (taskId: string): Promise<CodexRunHandle> => {
+    const state = projectEvents(await bus.list(projectId))
+    const task = state.tasks[taskId]
+    if (!task) throw new Error('Task does not exist.')
+    const previous = [...task.executionIds.map((id) => state.executions[id]).filter((execution): execution is NonNullable<typeof execution> => Boolean(execution) && execution.kind === 'implementation')].reverse().find((execution) => execution.status === 'failed' && execution.providerThreadId)
+    if (!previous?.providerThreadId) return start(taskId, 'Retomar a missão a partir do histórico persistido, validar a causa da falha e concluir a entrega.')
+    return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, previous.providerThreadId)
+  }
+  const consult = async (taskId: string, rawAgentIds: string[]): Promise<CodexRunHandle[]> => {
+    const state = projectEvents(await bus.list(projectId))
+    const task = state.tasks[taskId]
+    if (!task) throw new Error('Task does not exist.')
+    await evaluatePolicy(bus, { action: 'consultation', actorId: 'human', resourceId: taskId, humanConfirmed: true })
+    const agentIds = [...new Set(Array.isArray(rawAgentIds) ? rawAgentIds.filter((id) => typeof id === 'string' && id.trim()) : [])]
+    if (!agentIds.length) throw new Error('Selecione pelo menos um especialista para consultar.')
+    await enforceResourceLimits(bus, { action: 'consultation', actorId: 'human', resourceId: taskId, requestedExecutions: agentIds.length })
+    for (const agentId of agentIds) {
+      const agent = state.agents[agentId]
+      if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error(`Agente ${agentId} não pode ser consultado.`)
+      if (agentId === task.assigneeId) throw new Error('O Dev responsável não deve ser incluído como consultor.')
+      if (Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) throw new Error(`${agent.name} já possui uma execução ativa.`)
+    }
+    const criteria = task.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
+    const prompt = [
+      'Você atua como consultor independente e não deve modificar arquivos.',
+      `Tarefa: ${task.title}`,
+      `Objetivo: ${task.objective}`,
+      task.scope ? `Escopo: ${task.scope}` : undefined,
+      `Critérios de aceite:\n${criteria}`,
+      'Analise o workspace sob a perspectiva da sua missão. Entregue recomendações concretas, riscos e referências a arquivos relevantes. Seu resumo será compartilhado com o Dev responsável.'
+    ].filter(Boolean).join('\n\n')
+    return Promise.all(agentIds.map((agentId) => startExecution(taskId, prompt, 'consultation', agentId, undefined, true)))
+  }
+  const startBatch = async (rawItems: Array<{ taskId: string; prompt: string }>): Promise<CodexRunHandle[]> => {
+    const items = Array.isArray(rawItems) ? rawItems : []
+    if (!items.length) throw new Error('Nenhuma tarefa pronta foi selecionada para o lote.')
+    if (new Set(items.map((item) => item.taskId)).size !== items.length) throw new Error('O lote contém tarefas duplicadas.')
+    await evaluatePolicy(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), humanConfirmed: true })
+    await enforceResourceLimits(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), requestedExecutions: items.length })
+    const state = projectEvents(await bus.list(projectId))
+    for (const item of items) {
+      const task = state.tasks[item.taskId]
+      if (!task) throw new Error(`Task does not exist: ${item.taskId}`)
+      if (task.status !== 'queued' && task.status !== 'failed') throw new Error(`Task cannot start from status ${task.status}.`)
+      if (typeof item.prompt !== 'string' || !item.prompt.trim()) throw new Error('prompt is required.')
+      if (Object.values(state.executions).some((execution) => execution.taskId === task.id && execution.kind === 'consultation' && ['queued', 'starting', 'running'].includes(execution.status))) {
+        throw new Error(`A tarefa ${task.title} ainda possui consultas ativas.`)
+      }
+    }
+    await restoreWorkspace()
+    if (items.length > 1 && !(await detectGitRoot(workspace))) throw new Error('Dispatch em lote exige um workspace Git para isolar cada escritor em seu próprio worktree.')
+    return Promise.all(items.map((item) => start(item.taskId, item.prompt, true)))
+  }
+  const coordinate = async (): Promise<CodexRunHandle[]> => {
+    if (closed) return []
+    if (coordinationPromise) return coordinationPromise
+    const pending = (async () => {
+      const state = projectEvents(await bus.list(projectId))
+      if (state.policies[`policy:${projectId}`]?.rules.implementation !== 'allow') return []
+      if (!state.projects[projectId]?.workspacePath) return []
+      const handles: CodexRunHandle[] = []
+      const candidates = Object.values(state.tasks).filter((task) => task.status === 'queued' || task.status === 'failed')
+      for (const candidate of candidates) {
+        const latest = projectEvents(await bus.list(projectId))
+        if (latest.tasks[candidate.id]?.status !== 'queued' && latest.tasks[candidate.id]?.status !== 'failed') continue
+        if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
+        if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
+        const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
+        const prompt = [
+          'O Maestro delegou esta missão automaticamente conforme a policy do projeto.',
+          `Tarefa: ${candidate.title}`,
+          `Objetivo: ${candidate.objective}`,
+          candidate.scope ? `Escopo: ${candidate.scope}` : undefined,
+          `Critérios de aceite:\n${criteria}`,
+          'Trabalhe no workspace atribuído, preserve o contexto compartilhado e entregue evidências verificáveis.'
+        ].filter(Boolean).join('\n\n')
+        try { handles.push(await start(candidate.id, prompt)) } catch { /* the operator can retry from the Recovery Center */ }
+      }
+      return handles
+    })()
+    coordinationPromise = pending
+    try { return await pending } finally { if (coordinationPromise === pending) coordinationPromise = undefined }
+  }
+  const unsubscribeCoordination = bus.subscribe((event) => {
+    if (event.projectId !== projectId) return
+    if (event.type === 'task.queued' || event.type === 'plan.applied') void coordinate()
+  })
+  const proposePlan = async (rawGoal: string): Promise<CodexRunHandle> => {
+    if (closed) throw new Error('Codex service is shutting down.')
+    const goal = typeof rawGoal === 'string' ? rawGoal.trim() : ''
+    if (!goal) throw new Error('Descreva o objetivo que o Maestro deve decompor.')
+    await evaluatePolicy(bus, { action: 'planning', actorId: 'human', resourceId: projectId, humanConfirmed: true })
+    await enforceResourceLimits(bus, { action: 'planning', actorId: 'human', resourceId: projectId })
+    const state = projectEvents(await bus.list(projectId))
+    if (Object.values(state.plans).some((plan) => plan.status === 'proposed')) throw new Error('Já existe uma proposta do Maestro aguardando sua decisão.')
+    const persistedWorkspace = state.projects[projectId]?.workspacePath
+    if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
+    await restoreWorkspace()
+    if (!runtime.isAvailable(workspace)) throw new Error('Codex CLI não foi encontrado neste computador.')
+    const planId = randomUUID()
+    const executionId = randomUUID()
+    const planTaskId = `plan:${planId}`
+    const executionWorkspace: PreparedWorkspace = { path: workspace, basePath: workspace, isolation: 'shared' }
+    const correlationId = executionId
+    activeRuns.set(executionId, { executionId, taskId: planTaskId, correlationId, projectId, kind: 'planning', agentId: 'maestro', workspace: executionWorkspace, planId, planGoal: goal })
+    const model = state.agents.maestro?.model
+    const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, undefined, undefined, model)
+    await emit('execution.created', 'maestro', { execution }, correlationId)
+    await emit('execution.starting', 'maestro', { executionId, taskId: planTaskId }, correlationId)
+    await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'working' }, correlationId)
+    const project = state.projects[projectId]
+    const prompt = [
+      'Você é o Maestro de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
+      `Projeto: ${project?.name ?? projectId}`,
+      `Objetivo do projeto: ${project?.goal ?? ''}`,
+      `Objetivo desta operação: ${goal}`,
+      'Responda APENAS JSON válido neste formato:',
+      '{"summary":"...","specialists":[{"key":"frontend","name":"Frontend","role":"developer","mission":"..."},{"key":"frontend_review","name":"Frontend Reviewer","role":"reviewer","mission":"..."}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"developerKey":"frontend","reviewerKey":"frontend_review","dependencyKeys":[]}]}',
+      'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
+    ].join('\n\n')
+    const limits = await getResourceLimits(bus)
+    const run = await runtime.start(planTaskId, prompt, { cwd: workspace, runId: executionId, sandbox: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+    if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
+    return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
+  }
+  const cancel = async (runId: string): Promise<void> => {
+    if (typeof runId !== 'string' || !runId.trim()) throw new Error('runId is required.')
+    await runtime.cancel(runId)
+  }
+  const reconcile = async (): Promise<number> => {
+    const state = projectEvents(await bus.list(projectId))
+    const interrupted = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
+    for (const execution of interrupted) {
+      const correlationId = `recovery:${execution.id}`
+      const reason = 'Execução interrompida por encerramento ou reinício do aplicativo. O histórico e o workspace recuperável foram preservados.'
+      await emit('execution.failed', 'system', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt: new Date().toISOString() }, correlationId)
+      const task = state.tasks[execution.taskId]
+      if (task && (execution.kind === 'implementation' || execution.kind === 'review')) {
+        await emit('task.failed', 'system', { taskId: task.id, reason }, correlationId)
+        await emit('agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, correlationId)
+      } else {
+        await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId)
+      }
+      if (task) await compactTaskMemory(bus, task.id)
+    }
+    return interrupted.length
+  }
+
+  const service: CodexRunService = {
+    start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel, available: () => runtime.isAvailable(workspace), availability: () => runtime.checkAvailability(workspace),
+    shutdown: async () => { if (closed) return; closed = true; unsubscribeCoordination(); await runtime.shutdown(); activeRuns.clear() }
+  }
+
+  ipcMain.handle('maestri:workspace:choose', async () => {
+    if (closed) throw new Error('Codex service is shutting down.')
+    const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+    if (!result.canceled && result.filePaths[0]) {
+      workspace = result.filePaths[0]
+      await recordWorkspaceSelection(bus, workspace)
+    }
+    return result.canceled ? null : workspace
+  })
+  ipcMain.handle('maestri:workspace:current', () => restoreWorkspace())
+  ipcMain.handle('maestri:codex:available', () => service.available())
+  ipcMain.handle('maestri:codex:availability', () => service.availability())
+  ipcMain.handle('maestri:codex:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
+  ipcMain.handle('maestri:codex:resume', (_event, taskId: string) => service.resume(taskId))
+  ipcMain.handle('maestri:codex:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))
+  ipcMain.handle('maestri:codex:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => service.startBatch(items))
+  ipcMain.handle('maestri:codex:propose-plan', (_event, goal: string) => service.proposePlan(goal))
+  ipcMain.handle('maestri:codex:run', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
+  ipcMain.handle('maestri:codex:cancel', (_event, runId: string) => service.cancel(runId))
+  ipcMain.handle('maestri:execution:cancel', (_event, runId: string) => service.cancel(runId))
+  return service
+}
