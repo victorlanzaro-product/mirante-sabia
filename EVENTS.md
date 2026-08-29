@@ -1,27 +1,96 @@
-# Protocolo de Eventos — v0.1
+# Protocolo de Eventos — Mirante Sabiá
 
-Todo evento contém `id`, `type`, `projectId`, `occurredAt`, `actorId`, `correlationId` e `payload`. Eventos são append-only. `correlationId` conecta uma solicitação do usuário à entrega e suas tentativas de revisão.
+Todo evento tem `id`, `type`, `projectId`, `actorId`, `correlationId`, `occurredAt` e `payload`
+tipado por `EventPayloadMap` em `src/shared/domain.ts` — essa é a fonte de verdade; esta página é
+a leitura dela.
 
-| Evento | Emissor | Payload mínimo | Efeito de projeção |
-| --- | --- | --- | --- |
-| `project.created` | Humano/Maestro | `name`, `goal` | adiciona projeto |
-| `agent.created` | Maestro | `name`, `role`, `runtime` | adiciona agente |
-| `task.created` | Maestro | `title`, `assigneeId` | adiciona tarefa draft |
-| `task.started` | Runtime | `taskId` | tarefa in_progress |
-| `task.completed` | Runtime | `taskId`, `artifactIds` | tarefa in_review ou completed |
-| `task.failed` | Runtime | `taskId`, `reason` | tarefa failed |
-| `message.sent` | Agent/Humano | `from`, `to`, `body` | adiciona Activity |
-| `context.shared` | Agent | `contextId`, `audienceIds` | registra contexto disponível |
-| `review.requested` | Dev | `taskId`, `reviewerId` | tarefa in_review |
-| `review.completed` | Reviewer | `taskId`, `approved`, `notes` | aprovada ou devolvida ao Dev |
-| `human.approval.requested` | Maestro | `taskId`, `summary` | tarefa awaiting_human |
-| `human.approval.granted` | Humano | `taskId` | tarefa completed |
-| `agent.status.changed` | Sistema/Runtime | `agentId`, `status` | atualiza presença do agente |
+Eventos são **append-only**. `correlationId` liga uma solicitação do operador à entrega e a todas
+as tentativas de revisão. Consumidores devem ser idempotentes por `event.id`.
+
+**Só o Main publica.** O preload expõe `events.list` e `events.subscribe`; não há `publish`. O
+renderer envia comandos, o Main valida e emite o evento.
+
+## Projeto e squad
+
+| Evento | Payload | Efeito na projeção |
+| --- | --- | --- |
+| `project.created` | `project` ou `name`/`goal` | cria o projeto |
+| `project.configured` | `name`, `goal` | atualiza objetivo |
+| `project.workspace.selected` | `workspacePath` | fixa o workspace ativo |
+| `specialist.registered` | `specialist` | registra definição versionada |
+| `agent.created` | `agent` | adiciona agente ao roster |
+| `connection.created` | `connection` | rota `delegates`, `reviews` ou `approves` |
+| `agent.status.changed` | `agentId`, `status` | presença no Pixel Office |
+
+## Tarefas
+
+| Evento | Payload | Efeito na projeção |
+| --- | --- | --- |
+| `task.created` | título, objetivo, critérios, dependências | tarefa `draft` |
+| `task.queued` | `taskId`, `reason` (`created`/`rework`) | tarefa `queued` |
+| `task.started` | `taskId` | tarefa `in_progress` |
+| `task.completed` | `taskId`, `artifactIds` | tarefa `completed` |
+| `task.failed` | `taskId`, `reason` | tarefa `failed` |
+
+`draft → queued → in_progress → in_review → awaiting_human → completed`. Qualquer estado ativo
+pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o Dev.
+
+## Execuções
+
+| Evento | Payload | Efeito na projeção |
+| --- | --- | --- |
+| `execution.created` | `execution` (com `provider`, `model`, isolamento) | registra tentativa |
+| `execution.starting` | `executionId`, `taskId` | execução `starting` |
+| `execution.started` | `startedAt` | execução `running` |
+| `execution.succeeded` | `summary`, `evidenceIds`, `providerThreadId`, `usage` | execução `succeeded` |
+| `execution.failed` | `reason`, `providerThreadId`, `usage` | execução `failed` |
+| `execution.cancelled` | `reason`, `usage` | execução `cancelled` |
+| `execution.timed_out` | `reason`, `usage` | execução `timed_out` |
+| `execution.commit.created` | `commitSha` | entrega commitada no worktree |
+| `execution.integrated` | `commitSha`, `integratedAt` | entrega integrada ao workspace base |
+
+`provider` ausente num evento antigo é lido como `codex-cli`. `usage` só aparece quando o
+provider informa — custo nunca é estimado.
+
+## Evidência, contexto e mensagens
+
+| Evento | Payload | Efeito na projeção |
+| --- | --- | --- |
+| `evidence.recorded` | `evidence` (comando, saída, tipo) | prova verificável da entrega |
+| `message.sent` | `from`, `to`, `body`, `act`, `threadId` | Activity e inbox do destinatário |
+| `context.shared` | `context` com `audienceIds` | contexto disponível só para a audiência |
+
+Comando e saída passam por redação antes de virar evento: um segredo que entre no log não sai
+mais.
+
+## Revisão e autoridade humana
+
+| Evento | Payload | Efeito na projeção |
+| --- | --- | --- |
+| `review.requested` | `reviewerId`, `subjectExecutionId` | tarefa `in_review` |
+| `review.completed` | `approved`, `notes`, `evidenceIds` | aprova ou devolve ao Dev |
+| `approval.requested` | `approval`, `summary` | gate aberto |
+| `approval.granted` / `approval.rejected` / `approval.expired` | `approvalId`, `reason` | decide o gate |
+| `human.approval.requested` | `taskId`, `summary` | tarefa `awaiting_human` |
+| `human.approval.granted` | `taskId` | libera integração e conclusão |
+
+## Planejamento e governança
+
+| Evento | Payload | Efeito na projeção |
+| --- | --- | --- |
+| `plan.proposed` | `plan` (roster + DAG) | proposta aguardando decisão |
+| `plan.applied` | `agentIds`, `taskIds` | materializa squad e tarefas |
+| `plan.rejected` | `reason` | descarta a proposta |
+| `policy.configured` | `policy` | regras `allow`/`ask`/`deny` e limites |
+| `policy.evaluated` | `decision` | registra o que foi permitido, perguntado ou negado |
 
 ## Regras
 
-1. Apenas Maestro cria ou reatribui tarefas nesta slice.
-2. `review.requested` exige uma tarefa iniciada e um artefato candidato.
-3. `review.completed` com `approved: false` emite uma mensagem de retorno e reabre a tarefa.
-4. `human.approval.granted` exige uma aprovação pendente para a mesma tarefa.
-5. Consumidores devem ser idempotentes por `event.id`.
+1. Só o Maestro cria ou reatribui tarefas.
+2. `review.requested` exige execução iniciada e um artefato candidato.
+3. `review.completed` com `approved: false` devolve a tarefa e emite mensagem de retorno.
+4. **Ausência de decisão estruturada do revisor é reprovação, nunca aprovação.**
+5. `human.approval.granted` exige aprovação pendente para a mesma tarefa.
+6. Integração ao workspace base só ocorre depois do gate humano.
+7. Nenhuma entrega é aprovada porque o agente declarou sucesso.
+8. Consumidores devem ser idempotentes por `event.id`.

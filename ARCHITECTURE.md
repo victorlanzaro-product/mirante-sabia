@@ -1,42 +1,93 @@
-# Arquitetura — v0.1
+# Arquitetura — Mirante Sabiá
 
 ## Princípios
 
 - **Core antes da interface:** regras e transições pertencem ao domínio.
 - **Eventos são o contrato:** interfaces observam eventos; não se notificam mutuamente.
 - **Office é uma projeção:** PixiJS nunca altera tarefas diretamente.
-- **Runtime por porta:** Codex CLI é o primeiro adaptador, isolado da orquestração.
+- **Provider por trás de um adapter:** a orquestração conhece um `ProviderId`, nunca uma CLI.
+- **O renderer pede, o Main decide:** o renderer não publica eventos nem toca em processos.
 - **Persistência local:** SQLite guarda o log de eventos e projeções recuperáveis.
 
 ## Camadas
 
 ```text
-React UI (Canvas / Activity / Pixel Office)
-             ↓ observa
-Zustand projection store ← IPC stream ← Event Bus → SQLite event repository
-             ↑ aplica                         ↑
-       Core reducer / use cases         Runtime adapters
-                                      └── CodexRuntime (próxima execução)
+Renderer (Canvas / Activity / Operations / Pixel Office / Inspector)
+        │ observa projeção            │ solicita comandos
+        ▼                             ▼
+   Zustand store  ◀── stream IPC ── Main process
+                                      │
+                    ┌─────────────────┼──────────────────┐
+                    ▼                 ▼                  ▼
+            Command Service   Orchestration Service   Policy / Audit
+                    │                 │
+                    └──────► Event Bus ◄── projeções ── SQLite
+                                      │
+                              Runtime Registry
+                                      │
+                              RuntimeAdapter
+                                      │
+                              Codex CLI Adapter
 ```
 
-### Core
+### Core (`src/core`)
 
-`src/core` contém tipos de domínio, o catálogo de eventos e o `EventBus`. Um evento publicado é validado, persistido pelo repositório configurado e entregue aos assinantes. A projeção de estado traduz esses fatos para um snapshot de UI.
+Tipos de domínio, catálogo de eventos, `EventBus`, projetor e máquinas de estado. Um evento
+publicado é validado, persistido e entregue aos assinantes. `projectEvents()` traduz o log num
+snapshot de UI. **Toda leitura de estado passa por replay do log** — não há tabela de estado
+mutável.
 
-### Infraestrutura
+### Runtimes (`src/runtimes`)
 
-`src/infrastructure/sqlite` expõe a interface de repositório SQLite e o esquema inicial. O processo principal abre `mirante-sabia.db` no diretório de dados da aplicação e é o único processo que pode acessá-lo. A implementação usa SQLite WebAssembly, evitando módulos nativos e mantendo a mesma persistência local. `src/runtimes/codex` contém o adaptador de execução e streaming do Codex CLI; ele usa argumentos de processo, nunca um shell.
+`domain.ts` define o contrato provider-agnostic: `RunSpec`, `RuntimeRun`, `RuntimeExit`,
+`RuntimeUsage`, `RuntimeAvailability` e `RuntimeAdapter`. `registry.ts` resolve adapters por
+`ProviderId`; a orquestração nunca instancia um runtime concreto.
 
-### Aplicação Electron
+`runtimes/codex/` contém o `CodexCliAdapter` — **o único lugar do sistema que conhece
+`codex exec`, `--sandbox` e `--json`**. Argumentos vão como argv separado, nunca por shell.
 
-O `main` inicia a janela, registra o Event Bus e os handlers IPC. O `preload` expõe somente `events.list`, `events.publish` e `events.subscribe`; o renderer não recebe acesso direto a processos, filesystem ou banco.
+**Invariante de segurança:** `RunSpec` é serializado em evento e exportado na auditoria, então
+não carrega credenciais, headers nem environment. Segredos entram pela construção do adapter
+(`RuntimeAdapterOptions`), que não é persistida. Há teste que falha se alguém adicionar campo de
+segredo ao contrato.
 
-### Projeções de interface
+### Main (`src/main`)
 
-Canvas (React Flow), Activity e Office (PixiJS) recebem `AppState` do Zustand. O renderer reidrata a projeção com o log SQLite e escuta o stream IPC. O botão da demonstração publica eventos por essa mesma ponte.
+| Módulo | Responsabilidade |
+| --- | --- |
+| `orchestration-service.ts` | Cadeia Dev → Reviewer → gate humano; pool de adapters por provider |
+| `command-service.ts` | Valida e executa comandos vindos do renderer |
+| `prompt-assembler.ts` | Monta o prompt com missão, contexto dirigido, memória e inbox |
+| `evidence-service.ts` | Extrai evidência verificável de comandos executados |
+| `review-service.ts` | Lê a decisão do revisor; ausência de decisão é reprovação |
+| `redaction.ts` | Saneia texto antes do Event Bus, que é append-only |
+| `policy-service.ts` | `allow`/`ask`/`deny`, limites e circuit breaker |
+| `git-workspace.ts` | Worktrees isolados por escritor e integração condicional |
+| `memory-service.ts` | Condensação de memória operacional por tarefa |
+| `audit-service.ts` | Exportação JSON sanitizada do projeto |
+
+### Infraestrutura (`src/infrastructure/sqlite`)
+
+Repositório SQLite via WebAssembly — sem módulos nativos. O Main abre `mirante-sabia.db` no
+diretório de dados da aplicação e é o único processo com acesso. Instalações anteriores ao rename
+têm o `maestri-pixel.db` migrado uma única vez, e apenas quando não existe banco atual.
+
+### Fronteira renderer ↔ Main (`src/preload`)
+
+O preload expõe quatro namespaces: `events` (**apenas `list` e `subscribe`**), `commands`,
+`workspace` e o runtime. **Não existe `events.publish`:** o renderer não consegue forjar um fato
+no log. Toda mutação é um comando que o Main valida antes de emitir o evento correspondente.
+
+Os canais IPC usam o prefixo `mirante:runtime:*` e não nomeiam provider algum.
 
 ## Limites explícitos
 
-- Nenhum provider além de Codex CLI é modelado nesta fase.
-- A execução real do Codex CLI ainda não está conectada a um controle de UI; o adaptador permanece isolado enquanto a ação de “executar com Codex” é desenhada.
-- SQLite é local por projeto; sincronização e multiusuário ficam fora do MVP.
+- `codex-cli` é o único adapter implementado; `claude-code` e `openai-compatible` existem no
+  contrato e ainda não têm implementação.
+- `projectId` ainda é a constante `project-calculator` nos serviços do Main; múltiplos projetos
+  não são isolados.
+- A UI ainda não oferece a seleção de provider, embora `mirante:runtime:providers` já reporte
+  disponibilidade por adapter.
+- `Agent.runtime` mistura provider e natureza do ator (`'human'`), pendente de separação.
+- O Maestro planeja em um disparo; ainda não é um supervisor persistente.
+- SQLite é local por projeto; sincronização e multiusuário estão fora do escopo.
