@@ -85,6 +85,8 @@ button:disabled { box-shadow: 2px 2px 0 var(--natural-shadow); }
 .office-legend i.gate { background: var(--natural-amber); }
 .office-legend i.blocked { background: var(--natural-brick); }
 .office-sidebar { border-color: var(--natural-line) !important; background: var(--natural-surface) !important; box-shadow: 5px 5px 0 var(--natural-shadow) !important; }
+.maestro-quick-action button { border-color: var(--natural-wood) !important; background: var(--natural-wood) !important; }
+.focused-task button:not(.secondary), .recovery-actions button:not(.secondary) { border-color: var(--natural-sage-deep) !important; background: var(--natural-sage-deep) !important; }
 .office-selection-empty h2, .office-selected-agent h2 { color: var(--natural-ink) !important; }
 .office-selection-empty p, .office-selection-empty ul, .office-selected-agent small { color: var(--natural-muted) !important; }
 .office-selection-kicker, .office-selected-agent > span { color: var(--natural-sage-deep) !important; }
@@ -110,6 +112,10 @@ button:disabled { box-shadow: 2px 2px 0 var(--natural-shadow); }
 .office-state-dot.completed { background: var(--natural-sage-deep); }
 .office-state-dot.offline { background: var(--natural-muted); }
 .office-drawer { filter: drop-shadow(0 16px 28px rgba(47, 54, 49, .18)); }
+.office-hit-target span, .office-task-target span, .office-room-target span { background: rgba(47, 54, 49, .9) !important; color: #fffaf4 !important; }
+.office-hit-target:hover, .office-hit-target:focus-visible, .office-hit-target.selected { border-color: var(--natural-amber) !important; background: rgba(95, 135, 146, .12) !important; box-shadow: 0 0 0 2px rgba(95, 135, 146, .25) !important; }
+.office-task-target:hover, .office-task-target:focus-visible, .office-task-target.selected { border-color: var(--natural-amber) !important; background: rgba(208, 160, 82, .12) !important; box-shadow: 0 0 0 2px rgba(208, 160, 82, .25) !important; }
+.office-room-target:hover, .office-room-target:focus-visible, .office-room-target[aria-pressed="true"] { border-color: var(--natural-blue) !important; background: rgba(95, 135, 146, .12) !important; box-shadow: 0 0 0 2px rgba(95, 135, 146, .24) !important; }
 
 .canvas-empty, .inspector-empty, .workspace-note, .inspector-hint { color: var(--natural-muted) !important; }
 .inspector { border-color: var(--natural-line) !important; background: var(--natural-surface-muted) !important; }

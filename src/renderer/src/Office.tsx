@@ -48,9 +48,9 @@ const useReducedMotion = () => {
 
 function drawFloor(g: Graphics) {
   g.clear().rect(0, 0, OFFICE_WIDTH, OFFICE_HEIGHT).fill('#F4F0E7')
-  for (let y = 16; y < OFFICE_HEIGHT - 16; y += 16) {
-    for (let x = 16; x < OFFICE_WIDTH - 16; x += 16) {
-      g.rect(x, y, 16, 16).fill((x / 16 + y / 16) % 2 ? '#9EAA98' : '#A8B2A2')
+  for (let y = 16; y < OFFICE_HEIGHT - 16; y += 32) {
+    for (let x = 16; x < OFFICE_WIDTH - 16; x += 32) {
+      g.rect(x, y, 32, 32).fill((x / 32 + y / 32) % 2 ? '#A2AD9F' : '#9DAA9B')
     }
   }
   g.rect(16, 16, OFFICE_WIDTH - 32, OFFICE_HEIGHT - 32).stroke({ color: '#7A877C', width: 4 })

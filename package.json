@@ -2,6 +2,7 @@
   "name": "mirante-sabia",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Local pixel-art orchestration studio for agent squads",
   "main": "out/main/index.js",
   "scripts": {

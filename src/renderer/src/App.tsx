@@ -254,7 +254,7 @@ export function App() {
   }
 
   const projectName = project?.name ?? 'Mirante Sabiá'
-  const projectGoal = project?.goal ?? 'Carregando o projeto persistido…'
+  const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
   const taskStatus = task?.status.replace('_', ' ') ?? 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
