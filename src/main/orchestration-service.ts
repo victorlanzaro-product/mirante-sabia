@@ -12,7 +12,7 @@ import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWrite
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
 import { enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
-import { bounded, record, redact, text } from './redaction'
+import { bounded, redact, text } from './redaction'
 import { commandEvidenceFrom } from './evidence-service'
 import { parseReviewDecision } from './review-service'
 import { assembleAgentPrompt } from './prompt-assembler'
