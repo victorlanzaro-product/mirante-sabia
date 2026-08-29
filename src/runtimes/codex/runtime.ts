@@ -1,86 +1,37 @@
 import { randomUUID } from 'node:crypto'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
+import type {
+  ProviderId,
+  RuntimeAvailability,
+  RuntimeExit,
+  RuntimeLifecycleEvent,
+  RuntimeOutput,
+  RuntimeRun,
+  RuntimeStatus,
+  TransitionalStartOptions
+} from '../domain'
 import { JsonlParser, type ParsedJsonlLine } from './jsonl-parser'
 
-export type RuntimeStatus =
-  | 'queued'
-  | 'starting'
-  | 'running'
-  | 'succeeded'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'timed_out'
-
-export interface RuntimeRun {
-  id: Id
-  taskId: Id
-  status: RuntimeStatus
-  startedAt?: string
-  finishedAt?: string
-  pid?: number
-  code?: number | null
-  signal?: NodeJS.Signals | null
-  error?: string
-}
-
-export interface RuntimeStartOptions {
-  /** Per-run working directory. Defaults to the runtime's configured cwd. */
-  cwd?: string
-  /** Per-run timeout. Defaults to the runtime timeout. */
-  timeoutMs?: number
-  /** Allows the caller to correlate a provider run with a domain execution. */
-  runId?: Id
-  /** Resume an existing Codex provider session instead of creating a new one. */
-  resumeThreadId?: string
-  /** Optional model override. Missing means the Codex CLI configured default. */
-  model?: string
-  /** Implementation agents may write; reviewers are intentionally read-only. */
-  sandbox?: 'read-only' | 'workspace-write'
-}
+// Os contratos abaixo passaram a viver em `src/runtimes/domain.ts`. Reexportamos
+// daqui para nao quebrar importadores existentes enquanto o Marco 2 nao move o
+// comportamento especifico do Codex para dentro de um adapter proprio.
+export type {
+  ProviderId,
+  RuntimeAvailability,
+  RuntimeExit,
+  RuntimeLifecycleEvent,
+  RuntimeOutput,
+  RuntimeRun,
+  RuntimeStatus,
+  RuntimeUsage
+} from '../domain'
+export type { TransitionalStartOptions as RuntimeStartOptions } from '../domain'
 
 export interface AgentRuntime {
-  start(taskId: Id, prompt: string, options?: RuntimeStartOptions): Promise<RuntimeRun>
+  start(taskId: Id, prompt: string, options?: TransitionalStartOptions): Promise<RuntimeRun>
   cancel(runId: Id): Promise<void>
   shutdown(): Promise<void>
-}
-
-export type RuntimeOutput = {
-  runId: Id
-  stream: 'stdout' | 'stderr'
-  text: string
-  sequence?: number
-  parsed?: unknown
-  parseError?: string
-  truncated?: boolean
-}
-
-export type RuntimeExit = {
-  runId: Id
-  taskId?: Id
-  code: number | null
-  signal?: NodeJS.Signals | null
-  status?: Exclude<RuntimeStatus, 'queued' | 'starting' | 'running' | 'completed'>
-  startedAt?: string
-  finishedAt?: string
-  error?: string
-  providerThreadId?: string
-  outputBytes?: number
-  outputLines?: number
-  usage?: Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
-  finalMessage?: string
-}
-
-export type RuntimeLifecycleEvent =
-  | { type: 'starting' | 'running'; run: RuntimeRun }
-  | { type: 'output'; output: RuntimeOutput }
-  | { type: 'finished'; result: RuntimeExit }
-
-export interface RuntimeAvailability {
-  available: boolean
-  version?: string
-  error?: string
 }
 
 export interface CodexRuntimeOptions {
@@ -146,6 +97,8 @@ const usageFromRecord = (value: unknown): ProviderUsage | undefined => {
  * JSONL, and emits exactly one terminal callback per run.
  */
 export class CodexRuntime implements AgentRuntime {
+  readonly provider: ProviderId = 'codex-cli'
+
   private readonly runs = new Map<Id, RunState>()
   private readonly cwd: string
   private readonly command: string
@@ -216,7 +169,7 @@ export class CodexRuntime implements AgentRuntime {
     }
   }
 
-  async start(taskId: Id, prompt: string, options: RuntimeStartOptions = {}): Promise<RuntimeRun> {
+  async start(taskId: Id, prompt: string, options: TransitionalStartOptions = {}): Promise<RuntimeRun> {
     if (this.shuttingDown) throw new Error('Codex runtime is shutting down')
     if (!taskId.trim()) throw new Error('taskId is required')
     if (!prompt.trim()) throw new Error('prompt is required')

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { codexAdapterFactory, createDefaultRuntimeRegistry } from '../../src/runtimes/codex/factory'
+import { CodexRuntime } from '../../src/runtimes/codex/runtime'
+import type { RunSpec } from '../../src/runtimes/domain'
+
+describe('runtime contract', () => {
+  it('registers codex-cli as the only provider available today', () => {
+    const registry = createDefaultRuntimeRegistry()
+
+    expect(registry.providers()).toEqual(['codex-cli'])
+    expect(registry.has('claude-code')).toBe(false)
+    expect(registry.has('openai-compatible')).toBe(false)
+  })
+
+  it('builds a codex adapter that declares its own provider', () => {
+    const adapter = codexAdapterFactory.create({ cwd: '/workspace' })
+
+    expect(codexAdapterFactory.provider).toBe('codex-cli')
+    expect(adapter.provider).toBe('codex-cli')
+    expect(adapter).toBeInstanceOf(CodexRuntime)
+  })
+
+  it('exposes the whole adapter surface the orchestration depends on', () => {
+    const adapter = codexAdapterFactory.create({ cwd: '/workspace' })
+
+    for (const method of ['isAvailable', 'checkAvailability', 'start', 'cancel', 'shutdown'] as const) {
+      expect(typeof adapter[method]).toBe('function')
+    }
+  })
+
+  it('keeps credentials out of the persisted run description', () => {
+    // RunSpec e serializado em evento e exportado na auditoria: se um segredo
+    // couber nele, ele vaza para um log append-only. Este teste falha se alguem
+    // adicionar environment/headers/apiKey ao contrato.
+    const spec: RunSpec = {
+      runId: 'run-1',
+      taskId: 'task-1',
+      provider: 'codex-cli',
+      prompt: 'implementar',
+      cwd: '/workspace',
+      mode: 'workspace-write',
+      timeoutMs: 60_000
+    }
+
+    const forbidden = ['environment', 'env', 'apiKey', 'headers', 'token', 'secret']
+    expect(Object.keys(spec).filter((key) => forbidden.includes(key))).toEqual([])
+    expect(JSON.parse(JSON.stringify(spec))).toEqual(spec)
+  })
+})

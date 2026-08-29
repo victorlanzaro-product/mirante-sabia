@@ -6,7 +6,8 @@ import { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
 import type { DomainEvent, Execution, ExecutionKind } from '../shared/domain'
-import { CodexRuntime, type RuntimeAvailability, type RuntimeExit, type RuntimeOutput, type RuntimeRun } from '../runtimes/codex/runtime'
+import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
+import type { RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
@@ -352,7 +353,10 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     })().catch(() => { activeRuns.delete(exit.runId) })
   }
 
-  const runtime = new CodexRuntime({ cwd: defaultWorkspace, onOutput, onExit })
+  // A orquestracao resolve o adapter pelo registry: ela conhece um ProviderId,
+  // nunca um runtime concreto. Marco 4 troca o literal por provider do agente.
+  const registry = createDefaultRuntimeRegistry()
+  const runtime = registry.create('codex-cli', { cwd: defaultWorkspace, onOutput, onExit })
   const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<CodexRunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
