@@ -1,6 +1,7 @@
+import { isProviderId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, Execution, ExecutionStatus, Message, SpecialistDefinition,
-  PlanProposal, PolicyConfig, PolicyDecision, Project, Task, TaskStatus
+  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
 } from '../shared/domain'
 import { InvalidTransitionError, transitionExecutionStatus, transitionTaskStatus, type TaskTransition } from './state-machines'
 
@@ -31,6 +32,13 @@ export function emptyProjection(): Projection {
 }
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {}
+/**
+ * Le o provider de um payload. Eventos gravados antes do harness multi-provider
+ * nao trazem o campo: eles sao, por definicao, execucoes Codex. Um valor
+ * desconhecido tambem cai no default em vez de quebrar o replay.
+ */
+const providerValue = (value: unknown, fallback: ProviderId = 'codex-cli'): ProviderId => isProviderId(value) ? value : fallback
+
 const stringValue = (value: unknown): string | undefined => typeof value === 'string' && value.length > 0 ? value : undefined
 const stringArray = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 const statusValue = (value: unknown): TaskStatus | undefined => {
@@ -151,7 +159,7 @@ function createExecution(event: DomainEvent): Execution | undefined {
     taskId,
     kind: source.kind === 'planning' ? 'planning' : source.kind === 'review' ? 'review' : source.kind === 'consultation' ? 'consultation' : 'implementation',
     agentId,
-    provider: 'codex-cli',
+    provider: providerValue(source.provider),
     model: stringValue(source.model),
     specialistId: stringValue(source.specialistId),
     specialistVersion: stringValue(source.specialistVersion),
@@ -270,7 +278,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       if (!role) return next
       const specialist: SpecialistDefinition = {
         id, projectId: event.projectId, version, name, role, mission,
-        provider: 'codex-cli', model: stringValue(source.model), createdAt: stringValue(source.createdAt) ?? nowFor(event)
+        provider: providerValue(source.provider), model: stringValue(source.model), createdAt: stringValue(source.createdAt) ?? nowFor(event)
       }
       return { ...next, specialists: { ...next.specialists, [id]: specialist } }
     }
@@ -282,7 +290,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         id, projectId: event.projectId,
         name: stringValue(source.name) ?? stringValue(payload.name) ?? id,
         role: source.role === 'developer' || source.role === 'reviewer' || source.role === 'human' ? source.role : 'maestro',
-        runtime: source.runtime === 'human' ? 'human' : 'codex-cli',
+        runtime: source.runtime === 'human' ? 'human' : providerValue(source.runtime),
         model: stringValue(source.model) ?? stringValue(payload.model),
         specialistId: stringValue(source.specialistId) ?? stringValue(payload.specialistId),
         specialistVersion: stringValue(source.specialistVersion) ?? stringValue(payload.specialistVersion),

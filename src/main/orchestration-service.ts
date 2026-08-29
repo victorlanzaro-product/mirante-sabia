@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
-import type { DomainEvent, Execution, ExecutionKind } from '../shared/domain'
+import { isProviderId, type DomainEvent, type Execution, type ExecutionKind, type ProviderId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
@@ -36,6 +36,8 @@ interface ActiveRun {
   projectId: string
   kind: ExecutionKind
   agentId: string
+  /** Roteia cancelamento e shutdown para o adapter que realmente detem o run. */
+  provider: ProviderId
   parentExecutionId?: string
   workspace: PreparedWorkspace
   planId?: string
@@ -53,6 +55,8 @@ export interface OrchestrationService {
   cancel(runId: string): Promise<void>
   available(): boolean
   availability(): Promise<RuntimeAvailability>
+  /** Disponibilidade por provider: a UI so oferece o que existe nesta maquina. */
+  providers(): Promise<Array<RuntimeAvailability & { provider: ProviderId }>>
   shutdown(): Promise<void>
 }
 
@@ -71,7 +75,7 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
  * Resolve o adapter pelo registry e coordena execucoes sem conhecer qual CLI
  * roda por baixo: argv, streaming e sessao sao problema do adapter.
  */
-export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string): OrchestrationService {
+export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry()): OrchestrationService {
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
@@ -111,8 +115,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     outputEffects.set(output.runId, effect)
   }
 
-  const createExecution = (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionWorkspace: PreparedWorkspace, attempt: number, parentExecutionId?: string, commitSha?: string, model?: string, specialistId?: string, specialistVersion?: string): Execution => ({
-    id: executionId, projectId, taskId, kind, agentId, provider: 'codex-cli', ...(model ? { model } : {}), ...(specialistId ? { specialistId } : {}), ...(specialistVersion ? { specialistVersion } : {}), status: 'queued', attempt,
+  const createExecution = (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionWorkspace: PreparedWorkspace, attempt: number, provider: ProviderId, parentExecutionId?: string, commitSha?: string, model?: string, specialistId?: string, specialistVersion?: string): Execution => ({
+    id: executionId, projectId, taskId, kind, agentId, provider, ...(model ? { model } : {}), ...(specialistId ? { specialistId } : {}), ...(specialistVersion ? { specialistVersion } : {}), status: 'queued', attempt,
     workspacePath: executionWorkspace.path, baseWorkspacePath: executionWorkspace.basePath, isolation: executionWorkspace.isolation,
     isolationBaseSha: executionWorkspace.initialHead,
     ...(commitSha ? { commitSha } : {}),
@@ -146,14 +150,16 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
       throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
     }
-    if (!runtime.isAvailable(executionWorkspace.path)) throw new Error(`O provider ${runtime.provider} não está disponível neste computador.`)
+    const provider = providerOf(agentId, state)
+    const adapter = adapterFor(provider)
+    if (!adapter.isAvailable(executionWorkspace.path)) throw new Error(`O provider ${provider} não está disponível neste computador.`)
     const correlationId = executionId
     const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
-    activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace })
+    activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace, provider })
     if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
     const model = state.agents[agentId]?.model
     const specialist = state.agents[agentId]
-    await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion) }, correlationId)
+    await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, provider, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion) }, correlationId)
     await emit('execution.starting', agentId, { executionId, taskId }, correlationId)
     if (kind === 'implementation') {
       await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
@@ -166,11 +172,11 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const effectivePrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
     const limits = await getResourceLimits(bus)
     const spec: RunSpec = {
-      runId: executionId, taskId, provider: 'codex-cli', prompt: effectivePrompt,
+      runId: executionId, taskId, provider, prompt: effectivePrompt,
       cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
       ...(model ? { model } : {}), ...(resumeThreadId ? { resumeSessionId: resumeThreadId } : {})
     }
-    const run = await runtime.start(spec)
+    const run = await adapter.start(spec)
     if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
@@ -321,8 +327,28 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
 
   // A orquestracao resolve o adapter pelo registry: ela conhece um ProviderId,
   // nunca um runtime concreto. Marco 4 troca o literal por provider do agente.
-  const registry = createDefaultRuntimeRegistry()
-  const runtime = registry.create('codex-cli', { cwd: defaultWorkspace, onOutput, onExit })
+  /**
+   * Um adapter por provider, criado sob demanda e reaproveitado. Cada um recebe
+   * o mesmo wiring de callbacks, entao o resto do servico continua sem saber
+   * quantos providers existem — nao ha condicional por provider aqui.
+   */
+  const adapters = new Map<ProviderId, ReturnType<typeof runtimeRegistry.create>>()
+  const adapterFor = (provider: ProviderId) => {
+    const existing = adapters.get(provider)
+    if (existing) return existing
+    const adapter = runtimeRegistry.create(provider, { cwd: defaultWorkspace, onOutput, onExit })
+    adapters.set(provider, adapter)
+    return adapter
+  }
+  /** Provider do projeto enquanto o roster nao define um por especialista. */
+  const defaultProvider: ProviderId = runtimeRegistry.providers()[0] ?? 'codex-cli'
+  // Criado na inicializacao para que a sondagem de disponibilidade nao dependa
+  // de um primeiro dispatch. Os demais providers entram sob demanda.
+  adapterFor(defaultProvider)
+  const providerOf = (agentId: string, state: { agents: Record<string, { runtime?: string } | undefined> }): ProviderId => {
+    const declared = state.agents[agentId]?.runtime
+    return isProviderId(declared) && runtimeRegistry.has(declared) ? declared : defaultProvider
+  }
   const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
@@ -431,15 +457,17 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
     await restoreWorkspace()
-    if (!runtime.isAvailable(workspace)) throw new Error(`O provider ${runtime.provider} não está disponível neste computador.`)
+    const planProvider = providerOf('maestro', state)
+    const planAdapter = adapterFor(planProvider)
+    if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()
     const executionId = randomUUID()
     const planTaskId = `plan:${planId}`
     const executionWorkspace: PreparedWorkspace = { path: workspace, basePath: workspace, isolation: 'shared' }
     const correlationId = executionId
-    activeRuns.set(executionId, { executionId, taskId: planTaskId, correlationId, projectId, kind: 'planning', agentId: 'maestro', workspace: executionWorkspace, planId, planGoal: goal })
+    activeRuns.set(executionId, { executionId, taskId: planTaskId, correlationId, projectId, kind: 'planning', agentId: 'maestro', provider: planProvider, workspace: executionWorkspace, planId, planGoal: goal })
     const model = state.agents.maestro?.model
-    const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, undefined, undefined, model)
+    const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, planProvider, undefined, undefined, model)
     await emit('execution.created', 'maestro', { execution }, correlationId)
     await emit('execution.starting', 'maestro', { executionId, taskId: planTaskId }, correlationId)
     await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'working' }, correlationId)
@@ -454,13 +482,16 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
     ].join('\n\n')
     const limits = await getResourceLimits(bus)
-    const run = await runtime.start({ runId: executionId, taskId: planTaskId, provider: 'codex-cli', prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+    const run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
     if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
   const cancel = async (runId: string): Promise<void> => {
     if (typeof runId !== 'string' || !runId.trim()) throw new Error('runId is required.')
-    await runtime.cancel(runId)
+    // O run pertence a um provider especifico; cancelar no adapter errado seria
+    // um no-op silencioso e deixaria o processo vivo.
+    const owner = activeRuns.get(runId)?.provider
+    await (owner ? adapterFor(owner).cancel(runId) : Promise.all([...adapters.values()].map((adapter) => adapter.cancel(runId).catch(() => undefined))))
   }
   const reconcile = async (): Promise<number> => {
     const state = projectEvents(await bus.list(projectId))
@@ -482,8 +513,19 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   }
 
   const service: OrchestrationService = {
-    start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel, available: () => runtime.isAvailable(workspace), availability: () => runtime.checkAvailability(workspace),
-    shutdown: async () => { if (closed) return; closed = true; unsubscribeCoordination(); await runtime.shutdown(); activeRuns.clear() }
+    start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel,
+    available: () => adapterFor(defaultProvider).isAvailable(workspace),
+    availability: () => adapterFor(defaultProvider).checkAvailability(workspace),
+    providers: async () => Promise.all(runtimeRegistry.providers().map(async (provider) => ({
+      provider, ...(await adapterFor(provider).checkAvailability(workspace))
+    }))),
+    shutdown: async () => {
+      if (closed) return
+      closed = true
+      unsubscribeCoordination()
+      await Promise.all([...adapters.values()].map((adapter) => adapter.shutdown().catch(() => undefined)))
+      activeRuns.clear()
+    }
   }
 
   ipcMain.handle('mirante:workspace:choose', async () => {
@@ -498,6 +540,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   ipcMain.handle('mirante:workspace:current', () => restoreWorkspace())
   ipcMain.handle('mirante:runtime:available', () => service.available())
   ipcMain.handle('mirante:runtime:availability', () => service.availability())
+  ipcMain.handle('mirante:runtime:providers', () => service.providers())
   ipcMain.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
   ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => service.resume(taskId))
   ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))

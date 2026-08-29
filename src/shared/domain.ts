@@ -13,6 +13,17 @@ export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
 export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string }
+/**
+ * Harness que executa um agente. Persistido em evento: adicionar membro e
+ * compativel com replay, renomear ou remover nao e. Eventos gravados antes do
+ * harness multi-provider nao trazem o campo e sao lidos como 'codex-cli'.
+ */
+export type ProviderId = 'codex-cli' | 'claude-code' | 'openai-compatible'
+
+export const PROVIDER_IDS: readonly ProviderId[] = ['codex-cli', 'claude-code', 'openai-compatible']
+
+export const isProviderId = (value: unknown): value is ProviderId => typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value)
+
 export interface SpecialistDefinition {
   id: Id
   projectId: Id
@@ -20,7 +31,7 @@ export interface SpecialistDefinition {
   name: string
   role: 'developer' | 'reviewer'
   mission: string
-  provider: 'codex-cli'
+  provider: ProviderId
   model?: string
   createdAt: string
 }
@@ -29,7 +40,8 @@ export interface Agent {
   projectId: Id
   name: string
   role: AgentRole
-  runtime: 'codex-cli' | 'human'
+  /** `human` distingue o operador de um agente executavel; os demais sao providers. */
+  runtime: ProviderId | 'human'
   /** Optional provider model override. Missing means the provider default. */
   model?: string
   specialistId?: Id
@@ -70,7 +82,7 @@ export interface Execution {
   taskId: Id
   kind: ExecutionKind
   agentId: Id
-  provider: 'codex-cli'
+  provider: ProviderId
   model?: string
   specialistId?: Id
   specialistVersion?: string

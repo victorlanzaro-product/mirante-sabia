@@ -1,8 +1,9 @@
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { projectEvents } from '../core/projector'
+import { isProviderId } from '../shared/domain'
 import { EventBus } from '../core/event-bus'
-import type { Agent, Approval, Connection, ConnectionKind, Context, DomainEvent, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task } from '../shared/domain'
+import type { Agent, Approval, Connection, ConnectionKind, Context, DomainEvent, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
 import { integrateWriterCommit, removeWriterWorkspace } from './git-workspace'
 import { topologicalTasks } from './plan'
 import { compactTaskMemory } from './memory-service'
@@ -49,7 +50,7 @@ export interface CreateTaskInput {
 
 export interface ConfigureProjectInput { name: string; goal: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform' }
-export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string }
+export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId }
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind }
 
 const requireText = (value: unknown, name: string): string => {
@@ -139,14 +140,18 @@ export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise
   const name = requireText(raw?.name, 'name')
   const mission = requireText(raw?.mission, 'mission')
   const model = optionalModel(raw?.model)
+  // Ausente significa o provider padrao: rosters criados antes do harness
+  // multi-provider continuam validos sem migracao.
+  if (raw?.provider !== undefined && !isProviderId(raw.provider)) throw new Error(`Provider desconhecido: ${String(raw.provider)}.`)
+  const provider: ProviderId = raw?.provider ?? 'codex-cli'
   if (raw?.role !== 'developer' && raw?.role !== 'reviewer') throw new Error('Agent role must be developer or reviewer.')
   const state = await projection(bus)
   if (!state.projects[projectId]) throw new Error('Project does not exist.')
   const agentId = randomUUID()
   const specialistId = `specialist:${agentId}`
-  const specialist: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name, role: raw.role, mission, provider: 'codex-cli', ...(model ? { model } : {}), createdAt: now() }
+  const specialist: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name, role: raw.role, mission, provider, ...(model ? { model } : {}), createdAt: now() }
   await emit(bus, 'specialist.registered', 'human', { specialist }, `specialist:${specialistId}`)
-  const agent: Agent = { id: agentId, projectId, name, role: raw.role, runtime: 'codex-cli', status: 'idle', mission, specialistId, specialistVersion: specialist.version, ...(model ? { model } : {}) }
+  const agent: Agent = { id: agentId, projectId, name, role: raw.role, runtime: provider, status: 'idle', mission, specialistId, specialistVersion: specialist.version, ...(model ? { model } : {}) }
   await emit(bus, 'agent.created', 'human', { agent }, `agent:${agentId}`)
   return { agentId }
 }

@@ -32,6 +32,7 @@ const bridge: MiranteBridge = {
   codex: {
     available: () => ipcRenderer.invoke('mirante:runtime:available'),
     availability: () => ipcRenderer.invoke('mirante:runtime:availability'),
+    providers: () => ipcRenderer.invoke('mirante:runtime:providers'),
     start: (taskId, prompt) => ipcRenderer.invoke('mirante:runtime:start', taskId, prompt),
     resume: (taskId) => ipcRenderer.invoke('mirante:runtime:resume', taskId),
     consult: (taskId, agentIds) => ipcRenderer.invoke('mirante:runtime:consult', taskId, agentIds),

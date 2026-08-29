@@ -1,13 +1,8 @@
-import type { ExecutionUsage, Id } from '../shared/domain'
+import type { ExecutionUsage, Id, ProviderId } from '../shared/domain'
 
-/**
- * Harness suportados. `codex-cli` e o unico implementado hoje; os demais existem
- * no contrato para que a orquestracao nunca precise de condicionais por provider.
- *
- * Valores sao persistidos em eventos e precisam permanecer estaveis: adicionar um
- * membro e compativel com replay, renomear ou remover nao e.
- */
-export type ProviderId = 'codex-cli' | 'claude-code' | 'openai-compatible'
+// `ProviderId` mora no dominio compartilhado porque e valor persistido em
+// evento, nao detalhe do harness.
+export type { ProviderId } from '../shared/domain'
 
 export type RuntimeStatus =
   | 'queued'

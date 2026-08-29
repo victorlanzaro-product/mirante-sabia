@@ -1,4 +1,4 @@
-import type { ConnectionKind, DomainEvent, PolicyAction, PolicyEffect, ResourceLimits } from './domain'
+import type { ConnectionKind, DomainEvent, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 
 export interface MiranteBridge {
   events: {
@@ -24,6 +24,8 @@ export interface MiranteBridge {
   codex: {
     available(): Promise<boolean>
     availability(): Promise<CodexAvailability>
+    /** Disponibilidade por provider: a UI so oferece adapters presentes na maquina. */
+    providers(): Promise<Array<CodexAvailability & { provider: ProviderId }>>
     start(taskId: string, prompt: string): Promise<CodexRunHandle>
     resume(taskId: string): Promise<CodexRunHandle>
     consult(taskId: string, agentIds: string[]): Promise<CodexRunHandle[]>
