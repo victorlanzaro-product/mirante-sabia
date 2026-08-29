@@ -6,21 +6,23 @@ import { join } from 'node:path'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
-const runtimeInstances: Array<{ options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }; starts: Array<{ taskId: string; prompt: string; options: { sandbox?: string; cwd?: string; timeoutMs?: number; resumeThreadId?: string; model?: string } }> }> = []
+type FakeSpec = { runId: string; taskId: string; provider: string; prompt: string; cwd: string; mode: string; timeoutMs: number; model?: string; resumeSessionId?: string }
+const runtimeInstances: Array<{ options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }; starts: FakeSpec[] }> = []
 
 vi.mock('../../src/runtimes/codex/runtime', () => ({
-  CodexRuntime: class FakeCodexRuntime {
+  CodexCliAdapter: class FakeCodexAdapter {
+    readonly provider = 'codex-cli'
     readonly options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }
-    readonly starts: Array<{ taskId: string; prompt: string; options: { sandbox?: string; cwd?: string; timeoutMs?: number; resumeThreadId?: string; model?: string } }> = []
+    readonly starts: FakeSpec[] = []
     constructor(options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }) {
       this.options = options
       runtimeInstances.push(this)
     }
     isAvailable() { return true }
     async checkAvailability() { return { available: true } }
-    async start(taskId: string, prompt: string, options: { runId?: string; sandbox?: string; cwd?: string; timeoutMs?: number; resumeThreadId?: string; model?: string }) {
-      this.starts.push({ taskId, prompt, options })
-      return { id: options.runId ?? 'run', taskId, status: 'running' as const, startedAt: '2026-01-01T00:00:00.000Z', pid: 123 }
+    async start(spec: FakeSpec) {
+      this.starts.push(spec)
+      return { id: spec.runId || 'run', taskId: spec.taskId, provider: 'codex-cli' as const, status: 'running' as const, startedAt: '2026-01-01T00:00:00.000Z', pid: 123 }
     }
     async cancel() {}
     async shutdown() {}
@@ -54,8 +56,8 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', providerThreadId: 'thread-dev', outputBytes: 2048, outputLines: 12, usage: { inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 }, finalMessage: 'Implementação concluída.' })
     await settle()
     expect(runtime.starts).toHaveLength(2)
-    expect(runtime.starts[0].options.sandbox).toBe('workspace-write')
-    expect(runtime.starts[1].options.sandbox).toBe('read-only')
+    expect(runtime.starts[0].mode).toBe('workspace-write')
+    expect(runtime.starts[1].mode).toBe('read-only')
     expect(runtime.starts[0].prompt).toContain('Use componentes acessíveis.')
     expect(runtime.starts[0].prompt).toContain('[request] de human: Inclua navegação por teclado.')
     expect(runtime.starts[1].prompt).toContain('[implementation_summary] Implementação concluída.')
@@ -129,7 +131,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     expect(projectEvents(await bus.list(projectId)).executions[implementation.id].agentId).toBe(developer.agentId)
     expect(projectEvents(await bus.list(projectId)).executions[implementation.id].model).toBe('modelo-de-exemplo')
     expect(projectEvents(await bus.list(projectId)).executions[implementation.id]).toMatchObject({ specialistId: `specialist:${developer.agentId}`, specialistVersion: '1.0.0' })
-    expect(runtime.starts[0].options.model).toBe('modelo-de-exemplo')
+    expect(runtime.starts[0].model).toBe('modelo-de-exemplo')
     expect(runtime.starts[0].prompt).toContain('MISSÃO DESTE ESPECIALISTA:\nImplemente UI acessível.')
     runtime.options.onExit?.({ runId: implementation.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Login entregue.' })
     await settle()
@@ -157,7 +159,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const runtime = runtimeInstances[0]
     expect(handles).toHaveLength(2)
     expect(runtime.starts).toHaveLength(2)
-    expect(runtime.starts.every((start) => start.options.sandbox === 'read-only')).toBe(true)
+    expect(runtime.starts.every((start) => start.mode === 'read-only')).toBe(true)
     expect(runtime.starts.every((start) => start.prompt.includes('Sem dependências externas.'))).toBe(true)
     expect(projectEvents(await bus.list(projectId)).tasks[task.taskId].status).toBe('queued')
     await expect(service.start(task.taskId, 'implementar antes das consultas')).rejects.toThrow('Aguarde as consultas')
@@ -224,7 +226,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     try {
       const implementation = await service.start(task.taskId, 'criar arquivo')
       const runtime = runtimeInstances[0]
-      const isolatedPath = runtime.starts[0].options.cwd!
+      const isolatedPath = runtime.starts[0].cwd!
       expect(isolatedPath).not.toBe(repository)
       writeFileSync(join(isolatedPath, 'ISOLATED.md'), 'isolated\n')
       runtime.options.onOutput?.({ runId: implementation.id, stream: 'stdout', text: 'command', sequence: 7, parsed: {
@@ -240,7 +242,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
       expect(implementationEvidence).toContainEqual(expect.objectContaining({ kind: 'file', label: expect.stringContaining('Diff Git'), content: expect.stringContaining('ISOLATED.md') }))
       expect(implementationEvidence).toContainEqual(expect.objectContaining({ kind: 'test', command: 'npm test token=[REDACTED]', content: '1 test passed' }))
       expect(implementationState.result?.evidenceIds).toEqual(expect.arrayContaining(implementationEvidence.map((item) => item.id)))
-      expect(runtime.starts[1].options.cwd).toBe(isolatedPath)
+      expect(runtime.starts[1].cwd).toBe(isolatedPath)
       expect(() => readFileSync(join(repository, 'ISOLATED.md'))).toThrow()
 
       runtime.options.onExit?.({ runId: review.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Entrega válida."}' })
@@ -265,7 +267,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const service = registerCodexRunService(bus, '/fallback')
     const handle = await service.proposePlan('Criar um portal acessível')
     const runtime = runtimeInstances[0]
-    expect(runtime.starts[0].options.sandbox).toBe('read-only')
+    expect(runtime.starts[0].mode).toBe('read-only')
     expect(runtime.starts[0].prompt).toContain('Objetivo desta operação: Criar um portal acessível')
     runtime.options.onExit?.({ runId: handle.id, taskId: handle.taskId, code: 0, status: 'succeeded', finalMessage: JSON.stringify({
       summary: 'Portal dividido em uma tarefa.',
@@ -347,7 +349,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     await configurePolicy(bus, {}, { timeoutMinutes: 7, maxConcurrentExecutions: 1, consecutiveFailureLimit: 3 })
     const service = registerCodexRunService(bus, '/fallback')
     await service.start(taskId, 'executar com limite')
-    expect(runtimeInstances[0].starts[0].options.timeoutMs).toBe(7 * 60_000)
+    expect(runtimeInstances[0].starts[0].timeoutMs).toBe(7 * 60_000)
     await service.shutdown()
 
     runtimeInstances.length = 0
@@ -390,7 +392,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
     const service = registerCodexRunService(bus, '/fallback')
     const handle = await service.resume(taskId)
     expect(handle.taskId).toBe(taskId)
-    expect(runtimeInstances[0].starts[0].options.resumeThreadId).toBe('thread-previous')
+    expect(runtimeInstances[0].starts[0].resumeSessionId).toBe('thread-previous')
     expect(runtimeInstances[0].starts[0].prompt).toContain('Retome a sessão anterior')
     await service.shutdown()
   })

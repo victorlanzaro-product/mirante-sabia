@@ -7,7 +7,7 @@ import { projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
 import type { DomainEvent, Execution, ExecutionKind } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
-import type { RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
+import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
@@ -201,10 +201,12 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     }
     const effectivePrompt = await withSharedContext(taskId, agentId, prompt)
     const limits = await getResourceLimits(bus)
-    const run = await runtime.start(taskId, effectivePrompt, {
-      cwd: executionWorkspace.path, runId: executionId, sandbox: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
-      ...(model ? { model } : {}), ...(resumeThreadId ? { resumeThreadId } : {})
-    })
+    const spec: RunSpec = {
+      runId: executionId, taskId, provider: 'codex-cli', prompt: effectivePrompt,
+      cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
+      ...(model ? { model } : {}), ...(resumeThreadId ? { resumeSessionId: resumeThreadId } : {})
+    }
+    const run = await runtime.start(spec)
     if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
@@ -488,7 +490,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
       'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
     ].join('\n\n')
     const limits = await getResourceLimits(bus)
-    const run = await runtime.start(planTaskId, prompt, { cwd: workspace, runId: executionId, sandbox: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+    const run = await runtime.start({ runId: executionId, taskId: planTaskId, provider: 'codex-cli', prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
     if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }

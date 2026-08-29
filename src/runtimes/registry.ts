@@ -5,9 +5,9 @@ import type { ProviderId, RuntimeAdapter, RuntimeAdapterFactory, RuntimeAdapterO
  * adapter pronto; ela nunca instancia um runtime concreto nem sabe qual CLI
  * existe por tras dele.
  *
- * Generico sobre o tipo de adapter porque durante a transicao do Marco 2 o
- * runtime Codex ainda satisfaz `TransitionalRuntimeAdapter` em vez de
- * `RuntimeAdapter`.
+ * Generico sobre o tipo de adapter para que testes possam registrar dubles com
+ * superficie propria sem afrouxar o contrato em producao, onde o parametro
+ * assume `RuntimeAdapter`.
  */
 export class RuntimeRegistry<TAdapter = RuntimeAdapter> {
   private readonly factories = new Map<ProviderId, RuntimeAdapterFactory<TAdapter>>()

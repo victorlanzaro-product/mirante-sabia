@@ -93,6 +93,16 @@ export type RuntimeExit = {
   finalMessage?: string
 }
 
+/**
+ * Evento normalizado do runtime. Qualquer provider fala este vocabulario; a
+ * orquestracao nunca ve JSONL, SSE ou o formato nativo de ninguem.
+ *
+ * Uso do provider viaja em `RuntimeExit.usage` em vez de evento proprio, e
+ * chamadas de ferramenta ainda nao sao extraidas do stream: nao ha consumidor
+ * para elas hoje, e evento sem consumidor e contrato morto.
+ */
+export type RuntimeEvent = RuntimeLifecycleEvent
+
 export type RuntimeLifecycleEvent =
   | { type: 'starting' | 'running'; run: RuntimeRun }
   | { type: 'output'; output: RuntimeOutput }
@@ -121,36 +131,12 @@ export interface RuntimeAdapterOptions {
  */
 export interface RuntimeAdapter {
   readonly provider: ProviderId
+  /** Sonda rapida e sincrona, usada nas pre-condicoes de dispatch. */
+  isAvailable(cwd?: string): boolean
   checkAvailability(cwd?: string): Promise<RuntimeAvailability>
   start(spec: RunSpec): Promise<RuntimeRun>
   cancel(runId: Id): Promise<void>
   shutdown(): Promise<void>
-}
-
-/**
- * Forma que o `CodexRuntime` atual satisfaz, antes do Marco 2 mover argv/JSONL
- * para dentro de um adapter de verdade.
- *
- * DEBITO TEMPORARIO — remover no Marco 2, quando `start(spec: RunSpec)` passar a
- * ser a unica assinatura. Existe para que o registry possa ser introduzido agora
- * sem alterar o comportamento do runtime.
- */
-export interface TransitionalRuntimeAdapter {
-  readonly provider: ProviderId
-  isAvailable(cwd?: string): boolean
-  checkAvailability(cwd?: string): Promise<RuntimeAvailability>
-  start(taskId: Id, prompt: string, options?: TransitionalStartOptions): Promise<RuntimeRun>
-  cancel(runId: Id): Promise<void>
-  shutdown(): Promise<void>
-}
-
-export interface TransitionalStartOptions {
-  cwd?: string
-  timeoutMs?: number
-  runId?: Id
-  resumeThreadId?: string
-  model?: string
-  sandbox?: 'read-only' | 'workspace-write'
 }
 
 /**

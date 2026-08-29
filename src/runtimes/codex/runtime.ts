@@ -3,13 +3,14 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type {
   ProviderId,
+  RuntimeAdapter,
   RuntimeAvailability,
   RuntimeExit,
   RuntimeLifecycleEvent,
   RuntimeOutput,
   RuntimeRun,
   RuntimeStatus,
-  TransitionalStartOptions
+  RunSpec
 } from '../domain'
 import { JsonlParser, type ParsedJsonlLine } from './jsonl-parser'
 
@@ -26,13 +27,7 @@ export type {
   RuntimeStatus,
   RuntimeUsage
 } from '../domain'
-export type { TransitionalStartOptions as RuntimeStartOptions } from '../domain'
-
-export interface AgentRuntime {
-  start(taskId: Id, prompt: string, options?: TransitionalStartOptions): Promise<RuntimeRun>
-  cancel(runId: Id): Promise<void>
-  shutdown(): Promise<void>
-}
+export type { RunSpec, RuntimeAdapter } from '../domain'
 
 export interface CodexRuntimeOptions {
   cwd: string
@@ -96,7 +91,7 @@ const usageFromRecord = (value: unknown): ProviderUsage | undefined => {
  * processes for the lifetime of this instance, parses stdout as incremental
  * JSONL, and emits exactly one terminal callback per run.
  */
-export class CodexRuntime implements AgentRuntime {
+export class CodexCliAdapter implements RuntimeAdapter {
   readonly provider: ProviderId = 'codex-cli'
 
   private readonly runs = new Map<Id, RunState>()
@@ -169,17 +164,32 @@ export class CodexRuntime implements AgentRuntime {
     }
   }
 
-  async start(taskId: Id, prompt: string, options: TransitionalStartOptions = {}): Promise<RuntimeRun> {
+  /**
+   * Unico ponto do sistema que conhece a linha de comando do Codex. Nenhum
+   * argumento vem de string concatenada e nenhum shell e usado: cada item do
+   * argv e um elemento separado, entao prompt e modelo nunca viram comando.
+   */
+  private argsFor(spec: RunSpec): string[] {
+    const model = spec.model?.trim()
+    const modelArgs = model ? ['--model', model] : []
+    const session = spec.resumeSessionId?.trim()
+    return session
+      ? ['exec', 'resume', session, ...modelArgs, '--json', '--skip-git-repo-check', spec.prompt]
+      : ['exec', ...modelArgs, '--json', '--skip-git-repo-check', '--sandbox', spec.mode, spec.prompt]
+  }
+
+  async start(spec: RunSpec): Promise<RuntimeRun> {
+    const { taskId, prompt } = spec
     if (this.shuttingDown) throw new Error('Codex runtime is shutting down')
     if (!taskId.trim()) throw new Error('taskId is required')
     if (!prompt.trim()) throw new Error('prompt is required')
 
-    const id = options.runId ?? this.idFactory()
+    const id = spec.runId || this.idFactory()
     if (this.runs.has(id)) throw new Error(`Runtime run already exists: ${id}`)
 
     const startedAt = this.isoNow()
     const state: RunState = {
-      run: { id, taskId, status: 'starting', startedAt },
+      run: { id, taskId, provider: this.provider, status: 'starting', startedAt },
       parser: new JsonlParser({ maxLineBytes: this.maxJsonLineBytes }),
       cancelRequested: false,
       timeoutRequested: false,
@@ -196,13 +206,9 @@ export class CodexRuntime implements AgentRuntime {
     try {
       // The operator explicitly selects the workspace in the trusted Main
       // process. Codex otherwise rejects useful empty/non-Git workspaces.
-      const sandbox = options.sandbox ?? 'workspace-write'
-      const modelArgs = options.model?.trim() ? ['--model', options.model.trim()] : []
-      const args = options.resumeThreadId
-        ? ['exec', 'resume', options.resumeThreadId, ...modelArgs, '--json', '--skip-git-repo-check', prompt]
-        : ['exec', ...modelArgs, '--json', '--skip-git-repo-check', '--sandbox', sandbox, prompt]
+      const args = this.argsFor(spec)
       const child = this.spawnImpl(this.command, args, {
-        cwd: options.cwd ?? this.cwd,
+        cwd: spec.cwd || this.cwd,
         shell: false,
         detached: process.platform !== 'win32',
         windowsHide: true,
@@ -215,7 +221,7 @@ export class CodexRuntime implements AgentRuntime {
       if (state.finalized) return this.snapshot(state.run)
       state.run.status = 'running'
       this.emitLifecycle({ type: 'running', run: this.snapshot(state.run) })
-      this.installTimeout(state, options.timeoutMs ?? this.timeoutMs)
+      this.installTimeout(state, spec.timeoutMs ?? this.timeoutMs)
       return this.snapshot(state.run)
     } catch (error) {
       this.finalize(state, null, null, error instanceof Error ? error.message : String(error), 'failed')
