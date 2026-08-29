@@ -2,12 +2,20 @@ import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/r
 import '@xyflow/react/dist/style.css'
 import { useAppStore } from './store'
 
-const positions: Record<string, { x: number; y: number }> = { maestro: { x: 0, y: 90 }, dev: { x: 260, y: 0 }, reviewer: { x: 520, y: 90 }, human: { x: 780, y: 180 } }
 export function Canvas({ selectedAgentId, selectedTaskId, onSelectAgent }: { selectedAgentId?: string; selectedTaskId?: string; onSelectAgent: (agentId: string) => void }) {
   const { agents, connections, tasks } = useAppStore()
   const task = tasks.find((item) => item.id === selectedTaskId)
-  const nodes: Node[] = agents.map((agent, index) => ({ id: agent.id, position: positions[agent.id] ?? { x: index * 260, y: 90 }, selected: agent.id === selectedAgentId, data: { label: <div className="agent-node"><small>{agent.role}</small><strong>{agent.name}</strong>{agent.runtime !== 'human' && <small className="agent-model">{agent.model ?? 'Codex · padrão'}{agent.specialistVersion ? ` · v${agent.specialistVersion}` : ''}</small>}<span className={'status ' + agent.status}>{agent.status}</span>{task?.assigneeId === agent.id && <em>{task.status.replace('_', ' ')}</em>}</div> }, type: 'default' }))
-  const edges: Edge[] = connections.map((connection) => ({ id: connection.id, source: connection.sourceId, target: connection.targetId, label: connection.kind, animated: task?.status !== 'completed' }))
+  const roleColumns: Record<string, number> = { maestro: 0, developer: 1, reviewer: 2, human: 3 }
+  const roleRows = new Map<string, number>()
+  const nodes: Node[] = agents.map((agent) => {
+    const column = roleColumns[agent.role] ?? 1
+    const row = roleRows.get(agent.role) ?? 0
+    roleRows.set(agent.role, row + 1)
+    const position = { x: 36 + column * 228, y: 52 + row * 142 }
+    return { id: agent.id, position, selected: agent.id === selectedAgentId, data: { label: <div className="agent-node"><small>{agent.role}</small><strong>{agent.name}</strong>{agent.runtime !== 'human' && <small className="agent-model">{agent.model ?? 'Codex · padrão'}{agent.specialistVersion ? ` · v${agent.specialistVersion}` : ''}</small>}<span className={'status ' + agent.status}>{agent.status}</span>{task?.assigneeId === agent.id && <em>{task.status.replace('_', ' ')}</em>}</div> }, type: 'default' }
+  })
+  const edgeColors: Record<string, string> = { delegates: '#8B664A', reviews: '#5F8792', approves: '#D0A052' }
+  const edges: Edge[] = connections.map((connection) => ({ id: connection.id, source: connection.sourceId, target: connection.targetId, label: connection.kind, animated: task?.status !== 'completed', style: { stroke: edgeColors[connection.kind] ?? '#A8A093', strokeWidth: 2 } }))
   if (!agents.length) return <div className="canvas-empty">Aguardando a projeção dos agentes…</div>
   return <div className="canvas"><ReactFlow nodes={nodes} edges={edges} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable onNodeClick={(_event, node) => onSelectAgent(node.id)}><Background color="#c9c1b3" gap={24} /><Controls /></ReactFlow></div>
 }

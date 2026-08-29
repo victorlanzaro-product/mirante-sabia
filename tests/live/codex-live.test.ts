@@ -67,7 +67,7 @@ async function waitForPlan(bus: EventBus, timeoutMs = 90_000) {
 
 describe.skipIf(!enabled)('live Codex operational slice', () => {
   it('has a real Maestro propose a squad and DAG before human application', async () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'maestri-pixel-maestro-live-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'mirante-sabia-maestro-live-'))
     workspaces.push(workspace)
     writeFileSync(join(workspace, 'README.md'), '# Empty product workspace\n')
     const bus = new EventBus(new MemoryEventRepository())
@@ -93,7 +93,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
   }, 120_000)
 
   it('runs parallel read-only consultants and consolidates their context for the responsible developer', async () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'maestri-pixel-consult-live-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'mirante-sabia-consult-live-'))
     workspaces.push(workspace)
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
@@ -118,7 +118,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
   }, 120_000)
 
   it('runs Dev -> read-only Reviewer -> human gate with persisted context', async () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'maestri-pixel-live-'))
+    const workspace = mkdtempSync(join(tmpdir(), 'mirante-sabia-live-'))
     workspaces.push(workspace)
     execFileSync('git', ['-C', workspace, 'init'])
     writeFileSync(join(workspace, 'README.md'), 'Live E2E workspace\n')
@@ -133,8 +133,8 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
     await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
     const { taskId } = await createTask(bus, {
       title: 'Criar marcador de entrega',
-      objective: 'Criar DELIVERABLE.md contendo o marcador Maestri integrated E2E OK.',
-      acceptanceCriteria: ['DELIVERABLE.md existe', 'O arquivo contém o marcador Maestri integrated E2E OK'],
+      objective: 'Criar DELIVERABLE.md contendo o marcador Mirante integrated E2E OK.',
+      acceptanceCriteria: ['DELIVERABLE.md existe', 'O arquivo contém o marcador Mirante integrated E2E OK'],
       assigneeId: developer.agentId
     })
     await shareTaskContext(bus, {
@@ -165,7 +165,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
       const integrated = projectEvents(await bus.list(projectId))
       expect(integrated.tasks[taskId].status).toBe('completed')
       expect(Object.values(integrated.executions).find((execution) => execution.kind === 'implementation')?.integratedAt).toBeDefined()
-      expect(readFileSync(join(workspace, 'DELIVERABLE.md'), 'utf8')).toContain('Maestri integrated E2E OK')
+      expect(readFileSync(join(workspace, 'DELIVERABLE.md'), 'utf8')).toContain('Mirante integrated E2E OK')
     } finally {
       await service.shutdown()
     }

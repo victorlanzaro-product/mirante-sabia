@@ -1,4 +1,4 @@
-# Maestri Pixel — Agent Board
+# Mirante Sabiá — Agent Board
 
 ## Regras de coordenação
 

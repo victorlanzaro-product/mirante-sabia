@@ -1,4 +1,4 @@
-# Maestri Pixel — Pixel Office Visual Spec
+# Mirante Sabiá — Pixel Office Visual Spec
 
 Status: aprovado para implementacao incremental  
 Versao: 1.0  
@@ -6,7 +6,7 @@ Data: 27 de agosto de 2026
 
 ## 1. Tese do produto
 
-O Pixel Office e a visualizacao operacional oficial do Maestri Pixel. Sua unica
+O Pixel Office e a visualizacao operacional oficial do Mirante Sabiá. Sua unica
 funcao principal e permitir que o operador entenda, em ate cinco segundos:
 
 1. quem esta trabalhando;

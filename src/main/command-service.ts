@@ -394,18 +394,18 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
 }
 
 export function registerCommandService(bus: EventBus) {
-  ipcMain.handle('maestri:commands:bootstrap', () => bootstrapProject(bus))
-  ipcMain.handle('maestri:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
-  ipcMain.handle('maestri:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
-  ipcMain.handle('maestri:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
-  ipcMain.handle('maestri:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))
-  ipcMain.handle('maestri:commands:send-message', (_event, input: SendMessageInput) => sendOperatorMessage(bus, input))
-  ipcMain.handle('maestri:commands:share-context', (_event, input: ShareContextInput) => shareTaskContext(bus, input))
-  ipcMain.handle('maestri:commands:submit-review', (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, input))
-  ipcMain.handle('maestri:commands:decide-approval', (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, input))
-  ipcMain.handle('maestri:commands:decide-plan', (_event, input: PlanDecisionInput) => decidePlanProposal(bus, input))
-  ipcMain.handle('maestri:commands:compact-memory', (_event, taskId: string) => compactTaskMemory(bus, taskId))
-  ipcMain.handle('maestri:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits))
-  ipcMain.handle('maestri:commands:export-audit', () => exportAuditBundle(bus))
+  ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
+  ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
+  ipcMain.handle('mirante:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
+  ipcMain.handle('mirante:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
+  ipcMain.handle('mirante:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))
+  ipcMain.handle('mirante:commands:send-message', (_event, input: SendMessageInput) => sendOperatorMessage(bus, input))
+  ipcMain.handle('mirante:commands:share-context', (_event, input: ShareContextInput) => shareTaskContext(bus, input))
+  ipcMain.handle('mirante:commands:submit-review', (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, input))
+  ipcMain.handle('mirante:commands:decide-approval', (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, input))
+  ipcMain.handle('mirante:commands:decide-plan', (_event, input: PlanDecisionInput) => decidePlanProposal(bus, input))
+  ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string) => compactTaskMemory(bus, taskId))
+  ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits))
+  ipcMain.handle('mirante:commands:export-audit', () => exportAuditBundle(bus))
   return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
 }

@@ -12,6 +12,6 @@ export function buildTaskPrompt(task: Task): string {
 }
 
 export async function runWithCodex(task: Task) {
-  if (!window.maestri) throw new Error('A execução com Codex requer o app Electron.')
-  return window.maestri.codex.start(task.id, buildTaskPrompt(task))
+  if (!window.mirante) throw new Error('A execução com Codex requer o app Electron.')
+  return window.mirante.codex.start(task.id, buildTaskPrompt(task))
 }

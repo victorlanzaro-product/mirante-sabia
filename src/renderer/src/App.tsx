@@ -119,32 +119,32 @@ export function App() {
     try { await action() } catch (error) { setLaunchError(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
   }
   const chooseWorkspace = () => execute(async () => {
-    const path = await window.maestri?.workspace.choose()
+    const path = await window.mirante?.workspace.choose()
     if (path) setWorkspace(path)
   })
   const createTask = () => execute(async () => {
-    if (!window.maestri) throw new Error('A criação da tarefa requer o app Electron.')
+    if (!window.mirante) throw new Error('A criação da tarefa requer o app Electron.')
     const acceptanceCriteria = taskCriteria.split('\n').map((item) => item.trim()).filter(Boolean)
-    const result = await window.maestri.commands.createTask({ title: taskTitle, objective: taskObjective, scope: taskScope || undefined, acceptanceCriteria, assigneeId: taskAssigneeId || undefined, dependencyIds: taskDependencyIds })
+    const result = await window.mirante.commands.createTask({ title: taskTitle, objective: taskObjective, scope: taskScope || undefined, acceptanceCriteria, assigneeId: taskAssigneeId || undefined, dependencyIds: taskDependencyIds })
     setSelectedTaskId(result.taskId)
     setTaskTitle(''); setTaskObjective(''); setTaskScope(''); setTaskCriteria(''); setTaskDependencyIds([]); setShowTaskForm(false)
   })
   const createAgent = () => execute(async () => {
-    if (!window.maestri) throw new Error('O roster requer o app Electron.')
-    const result = await window.maestri.commands.createAgent({ name: agentName, role: agentRole, mission: agentMission, model: agentModel.trim() || undefined })
+    if (!window.mirante) throw new Error('O roster requer o app Electron.')
+    const result = await window.mirante.commands.createAgent({ name: agentName, role: agentRole, mission: agentMission, model: agentModel.trim() || undefined })
     setSelectedAgentId(result.agentId)
     if (agentRole === 'developer') setRouteDeveloperId(result.agentId)
     else setRouteReviewerId(result.agentId)
     setAgentName(''); setAgentMission(''); setAgentModel('')
   })
   const connectReviewer = () => execute(async () => {
-    if (!window.maestri) throw new Error('A conexão requer o app Electron.')
-    await window.maestri.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: 'reviews' })
+    if (!window.mirante) throw new Error('A conexão requer o app Electron.')
+    await window.mirante.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: 'reviews' })
   })
   const connectConnection = () => execute(async () => {
-    if (!window.maestri) throw new Error('A conexão requer o app Electron.')
+    if (!window.mirante) throw new Error('A conexão requer o app Electron.')
     if (!routeDeveloperId || !routeReviewerId) throw new Error('Escolha a origem e o destino da conexão.')
-    await window.maestri.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: connectionKind })
+    await window.mirante.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: connectionKind })
   })
   const openProjectForm = () => {
     setProjectNameDraft(project?.name ?? '')
@@ -152,26 +152,26 @@ export function App() {
     setShowProjectForm(true)
   }
   const configureProject = () => execute(async () => {
-    if (!window.maestri) throw new Error('A configuração requer o app Electron.')
-    await window.maestri.commands.configureProject({ name: projectNameDraft, goal: projectGoalDraft })
+    if (!window.mirante) throw new Error('A configuração requer o app Electron.')
+    await window.mirante.commands.configureProject({ name: projectNameDraft, goal: projectGoalDraft })
     setShowProjectForm(false)
   })
   const startDev = () => task && execute(() => runWithCodex(task))
   const resumeTask = () => task && execute(async () => {
-    if (!window.maestri) throw new Error('A retomada requer o app Electron.')
-    await window.maestri.codex.resume(task.id)
+    if (!window.mirante) throw new Error('A retomada requer o app Electron.')
+    await window.mirante.codex.resume(task.id)
   })
   const startReadyBatch = () => execute(async () => {
-    if (!window.maestri) throw new Error('O dispatch em lote requer o app Electron.')
-    await window.maestri.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
+    await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
   })
   const proposePlan = () => execute(async () => {
-    if (!window.maestri) throw new Error('O Maestro requer o app Electron.')
-    await window.maestri.codex.proposePlan(maestroGoal)
+    if (!window.mirante) throw new Error('O Maestro requer o app Electron.')
+    await window.mirante.codex.proposePlan(maestroGoal)
   })
   const decidePlan = (approved: boolean) => pendingPlan && execute(async () => {
-    if (!window.maestri) throw new Error('A decisão do plano requer o app Electron.')
-    await window.maestri.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : 'O plano precisa ser reformulado.' })
+    if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
+    await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : 'O plano precisa ser reformulado.' })
     if (!approved) setMaestroGoal(pendingPlan.goal)
   })
   const openPolicy = () => {
@@ -179,42 +179,42 @@ export function App() {
     setShowPolicy((value) => !value)
   }
   const savePolicy = () => execute(async () => {
-    if (!window.maestri) throw new Error('A governança requer o app Electron.')
-    await window.maestri.commands.configurePolicy(policyDraft, limitsDraft)
+    if (!window.mirante) throw new Error('A governança requer o app Electron.')
+    await window.mirante.commands.configurePolicy(policyDraft, limitsDraft)
     setShowPolicy(false)
   })
   const exportAudit = () => execute(async () => {
-    if (!window.maestri) throw new Error('A exportação requer o app Electron.')
-    const result = await window.maestri.commands.exportAudit()
+    if (!window.mirante) throw new Error('A exportação requer o app Electron.')
+    const result = await window.mirante.commands.exportAudit()
     if (!result.cancelled) setExportStatus(`${result.eventCount ?? 0} eventos exportados para ${result.path}`)
   })
   const consultSquad = () => task && execute(async () => {
-    if (!window.maestri) throw new Error('A consulta ao squad requer o app Electron.')
-    await window.maestri.codex.consult(task.id, consultantIds)
+    if (!window.mirante) throw new Error('A consulta ao squad requer o app Electron.')
+    await window.mirante.codex.consult(task.id, consultantIds)
   })
   const toggleConsultant = (agentId: string) => setConsultantIds((current) => current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId])
   const toggleTaskDependency = (dependencyId: string) => setTaskDependencyIds((current) => current.includes(dependencyId) ? current.filter((id) => id !== dependencyId) : [...current, dependencyId])
   const shareContext = () => task && contextDraft.trim() && execute(async () => {
-    if (!window.maestri) throw new Error('O contexto compartilhado requer o app Electron.')
-    await window.maestri.commands.shareContext({ taskId: task.id, content: contextDraft.trim(), audienceIds: consultantIds })
+    if (!window.mirante) throw new Error('O contexto compartilhado requer o app Electron.')
+    await window.mirante.commands.shareContext({ taskId: task.id, content: contextDraft.trim(), audienceIds: consultantIds })
     setContextDraft('')
   })
   const compactMemory = () => task && execute(async () => {
-    if (!window.maestri) throw new Error('A memória persistida requer o app Electron.')
-    await window.maestri.commands.compactMemory(task.id)
+    if (!window.mirante) throw new Error('A memória persistida requer o app Electron.')
+    await window.mirante.commands.compactMemory(task.id)
   })
   const sendMessage = () => task && selectedAgent && messageDraft.trim() && execute(async () => {
-    if (!window.maestri) throw new Error('A inbox requer o app Electron.')
-    await window.maestri.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body: messageDraft.trim(), act: messageAct })
+    if (!window.mirante) throw new Error('A inbox requer o app Electron.')
+    await window.mirante.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body: messageDraft.trim(), act: messageAct })
     setMessageDraft('')
   })
   const cancelRun = () => activeExecutions.length && execute(async () => {
-    if (!window.maestri) throw new Error('A execução requer o app Electron.')
-    await Promise.all(activeExecutions.map((execution) => window.maestri!.codex.cancel(execution.id)))
+    if (!window.mirante) throw new Error('A execução requer o app Electron.')
+    await Promise.all(activeExecutions.map((execution) => window.mirante!.codex.cancel(execution.id)))
   })
   const decideApproval = (approved: boolean) => pendingApproval && execute(async () => {
-    if (!window.maestri) throw new Error('A aprovação requer o app Electron.')
-    await window.maestri.commands.decideApproval({
+    if (!window.mirante) throw new Error('A aprovação requer o app Electron.')
+    await window.mirante.commands.decideApproval({
       approvalId: pendingApproval.id,
       approved,
       reason: approved ? undefined : 'A entrega precisa de ajustes antes da aprovação.'
@@ -226,16 +226,16 @@ export function App() {
     setShowInspector(false)
   }
   const consultAgent = (agent: OfficeAgent) => execute(async () => {
-    if (!window.maestri) throw new Error('A consulta ao agente requer o app Electron.')
+    if (!window.mirante) throw new Error('A consulta ao agente requer o app Electron.')
     const targetTaskId = agent.taskId ?? task?.id
     if (!targetTaskId) throw new Error('Selecione uma tarefa antes de consultar o agente.')
-    await window.maestri.codex.consult(targetTaskId, [agent.id])
+    await window.mirante.codex.consult(targetTaskId, [agent.id])
   })
   const cancelOfficeExecution = (agent: OfficeAgent) => execute(async () => {
-    if (!window.maestri) throw new Error('O cancelamento requer o app Electron.')
+    if (!window.mirante) throw new Error('O cancelamento requer o app Electron.')
     const executionId = agent.commands.find((command) => command.kind === 'cancel_execution')?.executionId
     if (!executionId) throw new Error('Não há execução cancelável para este agente.')
-    await window.maestri.codex.cancel(executionId)
+    await window.mirante.codex.cancel(executionId)
   })
   const handleOfficeCommand = (kind: OfficeCommandKind, agent: OfficeAgent) => {
     if (kind === 'inspect') { setShowInspector(true); return }
@@ -253,7 +253,7 @@ export function App() {
     if (kind === 'cancel_execution') void cancelOfficeExecution(agent)
   }
 
-  const projectName = project?.name ?? 'Maestri Pixel'
+  const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Carregando o projeto persistido…'
   const taskStatus = task?.status.replace('_', ' ') ?? 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
@@ -300,7 +300,7 @@ export function App() {
 
   return <main className="app-shell">
     <header className="app-shell-header">
-      <div className="app-brand"><span className="brand-mark" aria-hidden="true">MP</span><div><p className="eyebrow">MAESTRI PIXEL / ESCRITÓRIO AO VIVO</p><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
+      <div className="app-brand"><span className="brand-mark" aria-hidden="true">MS</span><div><p className="eyebrow">MIRANTE SABIÁ / ESCRITÓRIO AO VIVO</p><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
       <nav className="app-navigation" aria-label="Visualizações do projeto">
         {([['office', 'Escritório'], ['canvas', 'Canvas'], ['activity', 'Atividade'], ['settings', 'Configurações']] as Array<[AppView, string]>).map(([view, label]) => <button key={view} type="button" className={'app-nav-button ' + (activeView === view ? 'active' : '')} aria-current={activeView === view ? 'page' : undefined} onClick={() => {
           if (view === 'settings' && policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }

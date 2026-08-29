@@ -207,7 +207,7 @@ describe('Codex Dev -> Reviewer orchestration', () => {
 
   it('runs implementation and review in one isolated worktree, then integrates only after human approval', async () => {
     runtimeInstances.length = 0
-    const repository = mkdtempSync(join(tmpdir(), 'maestri-service-git-'))
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-service-git-'))
     execFileSync('git', ['-C', repository, 'init'])
     writeFileSync(join(repository, 'README.md'), 'base\n')
     execFileSync('git', ['-C', repository, 'add', 'README.md'])

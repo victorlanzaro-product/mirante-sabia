@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('isolated Git writer workspace', () => {
   it('creates an isolated worktree, commits the delivery and integrates it explicitly', async () => {
-    const repository = mkdtempSync(join(tmpdir(), 'maestri-git-base-'))
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-base-'))
     paths.push(repository)
     git(repository, 'init')
     writeFileSync(join(repository, 'README.md'), 'base\n')
@@ -36,7 +36,7 @@ describe('isolated Git writer workspace', () => {
   })
 
   it('refuses to integrate over uncommitted operator changes', async () => {
-    const repository = mkdtempSync(join(tmpdir(), 'maestri-git-dirty-'))
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-dirty-'))
     paths.push(repository)
     git(repository, 'init')
     writeFileSync(join(repository, 'README.md'), 'base\n')
@@ -52,7 +52,7 @@ describe('isolated Git writer workspace', () => {
   })
 
   it('keeps two concurrent writers isolated and integrates non-conflicting deliveries', async () => {
-    const repository = mkdtempSync(join(tmpdir(), 'maestri-git-parallel-'))
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-parallel-'))
     paths.push(repository)
     git(repository, 'init')
     writeFileSync(join(repository, 'README.md'), 'base\n')
@@ -75,7 +75,7 @@ describe('isolated Git writer workspace', () => {
   })
 
   it('amends a rejected delivery so rework remains one integrable commit', async () => {
-    const repository = mkdtempSync(join(tmpdir(), 'maestri-git-rework-'))
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-rework-'))
     paths.push(repository)
     git(repository, 'init')
     writeFileSync(join(repository, 'README.md'), 'base\n')

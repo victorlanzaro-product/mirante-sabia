@@ -1,4 +1,4 @@
-# Maestri Pixel — Plano de Implementação
+# Mirante Sabiá — Plano de Implementação
 
 ## Objetivo do próximo marco
 

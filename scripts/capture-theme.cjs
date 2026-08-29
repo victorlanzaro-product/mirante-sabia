@@ -4,7 +4,7 @@ const path = require('node:path')
 
 const root = path.resolve(__dirname, '..')
 const outputDir = path.join(root, 'outputs')
-const baseUrl = process.env.MAESTRI_CAPTURE_URL || 'http://localhost:5176/'
+const baseUrl = process.env.MIRANTE_CAPTURE_URL || 'http://localhost:5176/'
 
 async function capture() {
   await app.whenReady()

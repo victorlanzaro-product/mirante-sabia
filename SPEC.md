@@ -1,4 +1,4 @@
-# Maestri Pixel — SPEC v0.1
+# Mirante Sabiá — SPEC v0.1
 
 ## Objetivo
 

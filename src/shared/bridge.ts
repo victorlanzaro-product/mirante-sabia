@@ -1,6 +1,6 @@
 import type { ConnectionKind, DomainEvent, PolicyAction, PolicyEffect, ResourceLimits } from './domain'
 
-export interface MaestriBridge {
+export interface MiranteBridge {
   events: {
     list(projectId: string): Promise<DomainEvent[]>
     subscribe(listener: (event: DomainEvent) => void): () => void
@@ -63,4 +63,4 @@ export interface CodexAvailability {
   error?: string
 }
 
-declare global { interface Window { maestri?: MaestriBridge } }
+declare global { interface Window { mirante?: MiranteBridge } }

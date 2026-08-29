@@ -26,7 +26,7 @@ export async function prepareWriterWorkspace(workspace: string, executionId: str
   const root = await detectGitRoot(workspace)
   if (!root) return { path: workspace, basePath: workspace, isolation: 'shared' }
   const initialHead = await git(root, ['rev-parse', 'HEAD'])
-  const parent = join(tmpdir(), 'maestri-pixel-worktrees', basename(root))
+  const parent = join(tmpdir(), 'mirante-sabia-worktrees', basename(root))
   const path = join(parent, executionId)
   await mkdir(parent, { recursive: true })
   await git(root, ['worktree', 'add', '--detach', path, 'HEAD'])
@@ -39,9 +39,9 @@ export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTi
   await git(workspace.path, ['add', '-A'])
   const workspaceHead = await git(workspace.path, ['rev-parse', 'HEAD'])
   const commitArgs = workspace.initialHead && workspaceHead !== workspace.initialHead
-    ? ['commit', '--amend', '-m', `maestri: ${taskTitle}`]
-    : ['commit', '-m', `maestri: ${taskTitle}`]
-  await git(workspace.path, ['-c', 'user.name=Maestri Pixel', '-c', 'user.email=maestri@local', ...commitArgs])
+    ? ['commit', '--amend', '-m', `mirante: ${taskTitle}`]
+    : ['commit', '-m', `mirante: ${taskTitle}`]
+  await git(workspace.path, ['-c', 'user.name=Mirante Sabiá', '-c', 'user.email=sabia@local', ...commitArgs])
   return git(workspace.path, ['rev-parse', 'HEAD'])
 }
 
@@ -62,7 +62,7 @@ export async function inspectWriterCommit(workspace: PreparedWorkspace, commitSh
 export async function integrateWriterCommit(basePath: string, commitSha: string): Promise<void> {
   if (await git(basePath, ['status', '--porcelain'])) throw new Error('O workspace principal possui alterações não commitadas; preserve ou confirme essas alterações antes de integrar.')
   try {
-    await git(basePath, ['-c', 'user.name=Maestri Pixel', '-c', 'user.email=maestri@local', 'cherry-pick', commitSha])
+    await git(basePath, ['-c', 'user.name=Mirante Sabiá', '-c', 'user.email=sabia@local', 'cherry-pick', commitSha])
   } catch (error) {
     try { await git(basePath, ['cherry-pick', '--abort']) } catch { /* no cherry-pick state to abort */ }
     throw new Error(`A integração encontrou conflitos e foi revertida com segurança: ${error instanceof Error ? error.message : String(error)}`)

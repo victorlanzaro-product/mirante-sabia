@@ -25,7 +25,7 @@ export function buildAuditBundle(events: DomainEvent[], exportedAt = new Date().
   const safeEvents = sanitize(events) as DomainEvent[]
   return {
     schemaVersion: 1,
-    product: 'Maestri Pixel',
+    product: 'Mirante Sabiá',
     projectId,
     exportedAt,
     eventCount: safeEvents.length,
@@ -37,8 +37,8 @@ export function buildAuditBundle(events: DomainEvent[], exportedAt = new Date().
 export async function exportAuditBundle(bus: EventBus): Promise<{ cancelled: boolean; path?: string; eventCount?: number }> {
   const events = await bus.list(projectId)
   const bundle = buildAuditBundle(events)
-  const projectName = projectEvents(events).projects[projectId]?.name ?? 'maestri-pixel'
-  const safeName = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'maestri-pixel'
+  const projectName = projectEvents(events).projects[projectId]?.name ?? 'mirante-sabia'
+  const safeName = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mirante-sabia'
   const result = await dialog.showSaveDialog({
     title: 'Exportar auditoria do projeto',
     defaultPath: `${safeName}-audit.json`,

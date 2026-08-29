@@ -1,8 +1,8 @@
-# Maestri Pixel — Roadmap para o Canvas Operacional
+# Mirante Sabiá — Roadmap para o Canvas Operacional
 
 ## Objetivo de produto
 
-Tornar o Maestri Pixel uma plataforma desktop local na qual o operador conecta agentes em um canvas, compartilha contexto verificável entre eles, acompanha execuções reais e mantém autoridade sobre decisões de risco.
+Tornar o Mirante Sabiá uma plataforma desktop local na qual o operador conecta agentes em um canvas, compartilha contexto verificável entre eles, acompanha execuções reais e mantém autoridade sobre decisões de risco.
 
 O produto só será considerado funcional quando o canvas deixar de ser uma representação estática e passar a comandar um fluxo recuperável de trabalho: objetivo → contexto → dispatch → mensagens/evidências → revisão → gate humano.
 

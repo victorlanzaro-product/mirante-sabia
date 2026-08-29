@@ -516,7 +516,7 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     shutdown: async () => { if (closed) return; closed = true; unsubscribeCoordination(); await runtime.shutdown(); activeRuns.clear() }
   }
 
-  ipcMain.handle('maestri:workspace:choose', async () => {
+  ipcMain.handle('mirante:workspace:choose', async () => {
     if (closed) throw new Error('Codex service is shutting down.')
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     if (!result.canceled && result.filePaths[0]) {
@@ -525,16 +525,16 @@ export function registerCodexRunService(bus: EventBus, defaultWorkspace: string)
     }
     return result.canceled ? null : workspace
   })
-  ipcMain.handle('maestri:workspace:current', () => restoreWorkspace())
-  ipcMain.handle('maestri:codex:available', () => service.available())
-  ipcMain.handle('maestri:codex:availability', () => service.availability())
-  ipcMain.handle('maestri:codex:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
-  ipcMain.handle('maestri:codex:resume', (_event, taskId: string) => service.resume(taskId))
-  ipcMain.handle('maestri:codex:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))
-  ipcMain.handle('maestri:codex:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => service.startBatch(items))
-  ipcMain.handle('maestri:codex:propose-plan', (_event, goal: string) => service.proposePlan(goal))
-  ipcMain.handle('maestri:codex:run', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
-  ipcMain.handle('maestri:codex:cancel', (_event, runId: string) => service.cancel(runId))
-  ipcMain.handle('maestri:execution:cancel', (_event, runId: string) => service.cancel(runId))
+  ipcMain.handle('mirante:workspace:current', () => restoreWorkspace())
+  ipcMain.handle('mirante:codex:available', () => service.available())
+  ipcMain.handle('mirante:codex:availability', () => service.availability())
+  ipcMain.handle('mirante:codex:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
+  ipcMain.handle('mirante:codex:resume', (_event, taskId: string) => service.resume(taskId))
+  ipcMain.handle('mirante:codex:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))
+  ipcMain.handle('mirante:codex:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => service.startBatch(items))
+  ipcMain.handle('mirante:codex:propose-plan', (_event, goal: string) => service.proposePlan(goal))
+  ipcMain.handle('mirante:codex:run', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
+  ipcMain.handle('mirante:codex:cancel', (_event, runId: string) => service.cancel(runId))
+  ipcMain.handle('mirante:execution:cancel', (_event, runId: string) => service.cancel(runId))
   return service
 }

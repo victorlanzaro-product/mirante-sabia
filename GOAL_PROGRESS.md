@@ -216,4 +216,4 @@ Evidência final:
 - `npm test`: 9 arquivos, 31 testes passando.
 - `npm run typecheck`: passando.
 - `npm run build`: passando.
-- Busca por `events.publish`, `maestri:events:publish`, simulador e seed: nenhuma ocorrência.
+- Busca por `events.publish`, `mirante:events:publish`, simulador e seed: nenhuma ocorrência.

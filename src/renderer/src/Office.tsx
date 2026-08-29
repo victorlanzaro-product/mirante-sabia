@@ -21,6 +21,18 @@ const stateColors: Record<OfficeVisualState, string> = {
   consulting: '#6F8171', reviewing: '#7B8C91', blocked: '#B85A4D', awaiting_human: '#D0A052', failed: '#B85A4D', completed: '#6F8171', offline: '#8B948A'
 }
 
+function compactLabel(value: string, limit = 18): string {
+  return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
+}
+
+function compactAgentName(agent: OfficeAgent): string {
+  if (agent.role === 'maestro') return agent.name
+  return agent.name
+    .replace(/^Specialist\s+/i, 'S')
+    .replace(/^Reviewer\s+/i, 'R')
+    .replace(/^Developer\s+/i, 'D')
+}
+
 const useReducedMotion = () => {
   const [reduced, setReduced] = useState(false)
   useEffect(() => {
@@ -90,7 +102,7 @@ function HotDesk({ station, selected }: { station?: OfficeSceneModel['stations']
   const slot = station?.slot ?? 0
   const point = stationPosition({ slot })
   const alertColor = station?.alert === 'blocked' ? '#B85A4D' : station?.alert === 'gate' ? '#D0A052' : '#5F8792'
-  const label = station?.taskLabel || 'Estação livre'
+  const label = compactLabel(station?.taskLabel || 'Estação livre')
   const status = station?.alert === 'blocked' ? 'BLOQUEADO' : station?.alert === 'gate' ? 'AGUARDA DECISÃO' : station ? station.status.replace('_', ' ').toUpperCase() : 'DISPONÍVEL'
   return <pixiContainer x={point.x} y={point.y}>
     <pixiGraphics draw={(g: Graphics) => {
@@ -109,7 +121,7 @@ function CollaborationRooms({ scene }: { scene: OfficeSceneModel }) {
   return <>{[0, 1, 2].map((slot) => {
     const room = scene.rooms.find((item) => item.slot === slot)
     return <pixiContainer key={slot}>
-      <pixiText text={room ? room.taskLabel : `SALA ${String.fromCharCode(65 + slot)} · LIVRE`} x={698 + slot * 82} y={148}
+      <pixiText text={room ? compactLabel(room.taskLabel, 14) : `SALA ${String.fromCharCode(65 + slot)} · LIVRE`} x={698 + slot * 82} y={148}
         style={{ fill: room ? '#5F8792' : '#6D776F', fontFamily: 'DM Mono', fontSize: 7, wordWrap: true, wordWrapWidth: 74 }} />
       {room && <pixiText text={room.sessionKind === 'review' ? 'REVIEW' : 'CONSULTA'} x={698 + slot * 82} y={166}
         style={{ fill: room.sessionKind === 'review' ? '#7B8C91' : '#6F8171', fontFamily: 'DM Mono', fontSize: 7 }} />}
@@ -192,14 +204,13 @@ function AnimatedAgent({ agent, scene, index, selected, reducedMotion }: { agent
   })
 
   const color = stateColors[agent.visualState]
-  const displayName = agent.visualState === 'idle'
-    ? agent.name.replace('Specialist ', 'S').replace('Reviewer ', 'R')
-    : agent.name
+  const displayName = compactAgentName(agent)
+  const showStatus = selected || ['blocked', 'failed', 'awaiting_human', 'orchestrating'].includes(agent.visualState)
   return <pixiContainer ref={container} x={initial.x} y={initial.y}>
     <pixiGraphics draw={(g: Graphics) => drawPerson(g, agent, selected)} />
-    <pixiText text={displayName} x={agent.visualState === 'idle' ? -12 : -26} y={24} style={{ fill: '#2F3631', fontFamily: 'DM Mono', fontSize: agent.visualState === 'idle' ? 8 : 9 }} />
-    <pixiText text={stateLabels[agent.visualState].toUpperCase()} x={-26} y={36} style={{ fill: color, fontFamily: 'DM Mono', fontSize: 7 }} />
-    {agent.secondaryConsultations > 0 && <pixiText text={`+${agent.secondaryConsultations} consulta`} x={-26} y={47} style={{ fill: '#5F8792', fontFamily: 'DM Mono', fontSize: 7 }} />}
+    <pixiText text={displayName} x={agent.role === 'maestro' ? -26 : -12} y={24} style={{ fill: '#2F3631', fontFamily: 'DM Mono', fontSize: agent.role === 'maestro' ? 9 : 8 }} />
+    {showStatus && <pixiText text={stateLabels[agent.visualState].toUpperCase()} x={-18} y={36} style={{ fill: color, fontFamily: 'DM Mono', fontSize: 7 }} />}
+    {selected && agent.secondaryConsultations > 0 && <pixiText text={`+${agent.secondaryConsultations} consulta`} x={-18} y={47} style={{ fill: '#5F8792', fontFamily: 'DM Mono', fontSize: 7 }} />}
     {agent.visualState === 'offline' && <pixiText text="OFF" x={12} y={-18} style={{ fill: '#6D776F', fontFamily: 'DM Mono', fontSize: 7 }} />}
     {['blocked', 'failed'].includes(agent.visualState) && <pixiText text="!" x={12} y={-28} style={{ fill: '#B85A4D', fontFamily: 'DM Mono', fontSize: 16, fontWeight: 'bold' }} />}
   </pixiContainer>

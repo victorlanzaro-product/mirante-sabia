@@ -25,7 +25,7 @@ Zustand projection store ← IPC stream ← Event Bus → SQLite event repositor
 
 ### Infraestrutura
 
-`src/infrastructure/sqlite` expõe a interface de repositório SQLite e o esquema inicial. O processo principal abre `maestri-pixel.db` no diretório de dados da aplicação e é o único processo que pode acessá-lo. A implementação usa SQLite WebAssembly, evitando módulos nativos e mantendo a mesma persistência local. `src/runtimes/codex` contém o adaptador de execução e streaming do Codex CLI; ele usa argumentos de processo, nunca um shell.
+`src/infrastructure/sqlite` expõe a interface de repositório SQLite e o esquema inicial. O processo principal abre `mirante-sabia.db` no diretório de dados da aplicação e é o único processo que pode acessá-lo. A implementação usa SQLite WebAssembly, evitando módulos nativos e mantendo a mesma persistência local. `src/runtimes/codex` contém o adaptador de execução e streaming do Codex CLI; ele usa argumentos de processo, nunca um shell.
 
 ### Aplicação Electron
 

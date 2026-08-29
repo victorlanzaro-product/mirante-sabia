@@ -1,44 +1,44 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { MaestriBridge } from '../shared/bridge'
+import type { MiranteBridge } from '../shared/bridge'
 
-const bridge: MaestriBridge = {
+const bridge: MiranteBridge = {
   events: {
-    list: (projectId) => ipcRenderer.invoke('maestri:events:list', projectId),
+    list: (projectId) => ipcRenderer.invoke('mirante:events:list', projectId),
     subscribe: (listener) => {
       const handler = (_event: Electron.IpcRendererEvent, domainEvent: Parameters<typeof listener>[0]) => listener(domainEvent)
-      ipcRenderer.on('maestri:event', handler)
-      return () => ipcRenderer.removeListener('maestri:event', handler)
+      ipcRenderer.on('mirante:event', handler)
+      return () => ipcRenderer.removeListener('mirante:event', handler)
     }
   },
   commands: {
-    bootstrap: () => ipcRenderer.invoke('maestri:commands:bootstrap'),
-    configureProject: (input) => ipcRenderer.invoke('maestri:commands:configure-project', input),
-    createAgent: (input) => ipcRenderer.invoke('maestri:commands:create-agent', input),
-    createConnection: (input) => ipcRenderer.invoke('maestri:commands:create-connection', input),
-    createTask: (input) => ipcRenderer.invoke('maestri:commands:create-task', input),
-    sendMessage: (input) => ipcRenderer.invoke('maestri:commands:send-message', input),
-    shareContext: (input) => ipcRenderer.invoke('maestri:commands:share-context', input),
-    submitReview: (input) => ipcRenderer.invoke('maestri:commands:submit-review', input),
-    decideApproval: (input) => ipcRenderer.invoke('maestri:commands:decide-approval', input),
-    decidePlan: (input) => ipcRenderer.invoke('maestri:commands:decide-plan', input),
-    compactMemory: (taskId) => ipcRenderer.invoke('maestri:commands:compact-memory', taskId),
-    configurePolicy: (rules, limits) => ipcRenderer.invoke('maestri:commands:configure-policy', rules, limits),
-    exportAudit: () => ipcRenderer.invoke('maestri:commands:export-audit')
+    bootstrap: () => ipcRenderer.invoke('mirante:commands:bootstrap'),
+    configureProject: (input) => ipcRenderer.invoke('mirante:commands:configure-project', input),
+    createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
+    createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
+    createTask: (input) => ipcRenderer.invoke('mirante:commands:create-task', input),
+    sendMessage: (input) => ipcRenderer.invoke('mirante:commands:send-message', input),
+    shareContext: (input) => ipcRenderer.invoke('mirante:commands:share-context', input),
+    submitReview: (input) => ipcRenderer.invoke('mirante:commands:submit-review', input),
+    decideApproval: (input) => ipcRenderer.invoke('mirante:commands:decide-approval', input),
+    decidePlan: (input) => ipcRenderer.invoke('mirante:commands:decide-plan', input),
+    compactMemory: (taskId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId),
+    configurePolicy: (rules, limits) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits),
+    exportAudit: () => ipcRenderer.invoke('mirante:commands:export-audit')
   },
   workspace: {
-    choose: () => ipcRenderer.invoke('maestri:workspace:choose'),
-    current: () => ipcRenderer.invoke('maestri:workspace:current')
+    choose: () => ipcRenderer.invoke('mirante:workspace:choose'),
+    current: () => ipcRenderer.invoke('mirante:workspace:current')
   },
   codex: {
-    available: () => ipcRenderer.invoke('maestri:codex:available'),
-    availability: () => ipcRenderer.invoke('maestri:codex:availability'),
-    start: (taskId, prompt) => ipcRenderer.invoke('maestri:codex:start', taskId, prompt),
-    resume: (taskId) => ipcRenderer.invoke('maestri:codex:resume', taskId),
-    consult: (taskId, agentIds) => ipcRenderer.invoke('maestri:codex:consult', taskId, agentIds),
-    startBatch: (items) => ipcRenderer.invoke('maestri:codex:start-batch', items),
-    proposePlan: (goal) => ipcRenderer.invoke('maestri:codex:propose-plan', goal),
-    run: (taskId, prompt) => ipcRenderer.invoke('maestri:codex:run', taskId, prompt),
-    cancel: (runId) => ipcRenderer.invoke('maestri:codex:cancel', runId)
+    available: () => ipcRenderer.invoke('mirante:codex:available'),
+    availability: () => ipcRenderer.invoke('mirante:codex:availability'),
+    start: (taskId, prompt) => ipcRenderer.invoke('mirante:codex:start', taskId, prompt),
+    resume: (taskId) => ipcRenderer.invoke('mirante:codex:resume', taskId),
+    consult: (taskId, agentIds) => ipcRenderer.invoke('mirante:codex:consult', taskId, agentIds),
+    startBatch: (items) => ipcRenderer.invoke('mirante:codex:start-batch', items),
+    proposePlan: (goal) => ipcRenderer.invoke('mirante:codex:propose-plan', goal),
+    run: (taskId, prompt) => ipcRenderer.invoke('mirante:codex:run', taskId, prompt),
+    cancel: (runId) => ipcRenderer.invoke('mirante:codex:cancel', runId)
   }
 }
-contextBridge.exposeInMainWorld('maestri', bridge)
+contextBridge.exposeInMainWorld('mirante', bridge)

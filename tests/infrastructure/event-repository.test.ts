@@ -22,7 +22,7 @@ afterEach(() => {
 
 describe('SqliteEventRepository', () => {
   it('persists events across reopen and ignores duplicate IDs', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-events-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-'))
     paths.push(directory)
     const file = join(directory, 'events.db')
     const first = await SqliteEventRepository.open(file)
@@ -37,7 +37,7 @@ describe('SqliteEventRepository', () => {
   })
 
   it('uses insertion sequence when occurredAt values tie', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-events-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-'))
     paths.push(directory)
     const repository = await SqliteEventRepository.open(join(directory, 'events.db'))
     const first = event('first')
@@ -50,7 +50,7 @@ describe('SqliteEventRepository', () => {
   })
 
   it('migrates the original schema without losing events', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-events-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-'))
     paths.push(directory)
     const file = join(directory, 'events.db')
     const SQL = await (await import('sql.js')).default()

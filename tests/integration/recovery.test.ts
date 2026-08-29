@@ -99,7 +99,7 @@ async function publishSuccessfulExecution(bus: EventBus, execution: Execution, e
 
 describe('vertical slice persistence and recovery', () => {
   it('recovers an operator-created task and selected workspace after restart', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-project-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-project-'))
     paths.push(directory)
     const file = join(directory, 'events.db')
     const bus = new EventBus(await SqliteEventRepository.open(file))
@@ -125,7 +125,7 @@ describe('vertical slice persistence and recovery', () => {
   })
 
   it('replays execution, evidence and approval gate after reopening SQLite', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-recovery-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-recovery-'))
     paths.push(directory)
     const file = join(directory, 'events.db')
 
@@ -182,7 +182,7 @@ describe('vertical slice persistence and recovery', () => {
   })
 
   it('persists reviewer rejection as a rework gate across restart', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-rework-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-rework-'))
     paths.push(directory)
     const file = join(directory, 'events.db')
     const repository = await SqliteEventRepository.open(file)
@@ -219,7 +219,7 @@ describe('vertical slice persistence and recovery', () => {
   })
 
   it('recovers a pending Maestro proposal and applies it after restart', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'maestri-pixel-plan-recovery-'))
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-plan-recovery-'))
     paths.push(directory)
     const file = join(directory, 'events.db')
     const firstBus = new EventBus(await SqliteEventRepository.open(file))

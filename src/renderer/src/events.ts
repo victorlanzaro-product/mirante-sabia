@@ -7,16 +7,16 @@ export function useEventStream() {
   const apply = useAppStore((state) => state.apply)
   const hydrate = useAppStore((state) => state.hydrate)
   useEffect(() => {
-    if (!window.maestri) return
+    if (!window.mirante) return
     let active = true
     let hydrating = true
     const pending: DomainEvent[] = []
-    const unsubscribe = window.maestri.events.subscribe((event) => {
+    const unsubscribe = window.mirante.events.subscribe((event) => {
       if (hydrating) pending.push(event)
       else apply(event)
     })
-    void window.maestri.commands.bootstrap()
-      .then(() => window.maestri!.events.list(projectId))
+    void window.mirante.commands.bootstrap()
+      .then(() => window.mirante!.events.list(projectId))
       .then((events) => {
         if (!active) return
         hydrate([...events, ...pending])
