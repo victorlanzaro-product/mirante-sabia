@@ -37,7 +37,7 @@ Já funciona:
 - Operations Center expõe o despacho em lote da fila pronta como ação explícita do Maestro, ainda condicionado a workspace, policy e limites.
 - Telemetria persistida de output e identidade de sessão exibida por execução e agregada no Operations Center.
 - Resume real de sessões Codex no Recovery Center, com fallback explícito quando o provider não retorna identidade.
-- Especialistas podem declarar um modelo Codex opcional (por exemplo, `modelo-de-exemplo`); a escolha é persistida no roster/Execution, exibida no Canvas e encaminhada por argv seguro também ao resume.
+- Especialistas podem declarar um modelo opcional específico do provider; a escolha é persistida no roster/Execution, exibida no Canvas e encaminhada por argv seguro também ao resume.
 - O runtime captura contadores de tokens e custo somente quando o provider os reporta; Operations/Inspector deixam explícito quando o custo é desconhecido, sem fabricar estimativas.
 
 Ainda não funciona como plataforma completa:

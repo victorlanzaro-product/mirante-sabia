@@ -111,7 +111,7 @@ Data: 2026-08-28
 - Recovery Center usa resume real quando há `providerThreadId`; sem sessão, mantém fallback explícito para novo re-run com histórico.
 - Resume cria nova tentativa e preserva a Execution anterior, reaproveitando o worktree quando ele existe.
 - Testes cobrem argv explícito de resume, Recovery “Retomar sessão” e service iniciando a nova tentativa com o thread anterior.
-- Roster configurável aceita um modelo Codex opcional por especialista (ex.: `modelo-de-exemplo`), preserva-o no replay da Agent/Execution, mostra-o no Canvas/Inspector e encaminha o override ao processo sem shell.
+- Roster configurável aceita um modelo opcional por especialista, preserva-o no replay da Agent/Execution, mostra-o no Canvas/Inspector e encaminha o override ao processo sem shell.
 - Testes cobrem validação de identificadores de modelo, replay e argv de execução com o modelo selecionado.
 - Telemetria de runtime agora preserva tokens de entrada/cache/saída e custo informado pelo provider, mantendo bytes/linhas para eventos antigos e exibindo “custo não informado” quando não há dado confiável.
 - Operations Center agrega tokens e custo por projeto; Inspector mostra os contadores por execução para auditoria e diagnóstico.
