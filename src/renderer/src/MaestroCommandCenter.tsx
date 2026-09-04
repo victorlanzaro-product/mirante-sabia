@@ -1,6 +1,6 @@
 import type { PlanProposal } from '../../shared/domain'
 import type { OfficeSceneModel } from './office-scene-model'
-import type { NextOperatorAction } from './operator-next-action'
+import { resolveOperatorActionRow, type NextOperatorAction } from './operator-next-action'
 
 export interface MaestroCommandCenterProps {
   summary: OfficeSceneModel['summary']
@@ -46,24 +46,19 @@ export function MaestroCommandCenter({
 }: MaestroCommandCenterProps) {
   const attention = Boolean(pendingPlan || pendingApproval)
   const idle = !pendingPlan && !pendingApproval && !planning
-  const primaryCta = idle ? setupAction?.primaryCta : undefined
   const plannerDisabled = busy || planning || !workspaceReady
-
-  const primaryButton = primaryCta === 'choose_workspace'
-    ? { label: 'Escolher workspace', onClick: onChooseWorkspace, disabled: busy }
-    : primaryCta === 'start_dev'
-      ? { label: 'Executar Dev', onClick: onStartDev, disabled: busy || !workspaceReady }
-      : primaryCta === 'open_settings'
-        ? { label: 'Ver Configurações', onClick: onOpenSettings, disabled: busy }
-        : primaryCta === 'open_task'
-          ? { label: 'Nova tarefa', onClick: onOpenTask, disabled: busy }
-          : { label: planning ? 'Planejando…' : 'Planejar missão', onClick: onOpenPlanner, disabled: plannerDisabled }
-
-  const secondButton = primaryCta === 'start_dev'
-    ? { label: 'Planejar missão', onClick: onOpenPlanner, disabled: plannerDisabled }
-    : setupAction?.kind === 'install_codex'
-      ? { label: 'Escolher workspace', onClick: onChooseWorkspace, disabled: busy }
-      : { label: 'Nova tarefa', onClick: onOpenTask, disabled: busy || setupAction?.kind === 'web_preview' }
+  const actionRow = resolveOperatorActionRow(
+    setupAction ?? { kind: 'create_mission', label: '', detail: '' },
+    { busy, planning, workspaceReady }
+  )
+  const primaryOnClick = setupAction?.primaryCta === 'choose_workspace'
+    ? onChooseWorkspace
+    : setupAction?.primaryCta === 'start_dev'
+      ? onStartDev
+      : setupAction?.primaryCta === 'open_settings'
+        ? onOpenSettings
+        : onOpenPlanner
+  const secondaryOnClick = setupAction?.kind === 'start_dev' ? onOpenPlanner : setupAction?.kind === 'install_codex' ? onChooseWorkspace : onOpenTask
 
   return <section className={`maestro-command-center${attention ? ' has-decision' : ''}`} aria-label="Posto de comando do Maestro">
     <header className="maestro-command-header">
@@ -113,8 +108,8 @@ export function MaestroCommandCenter({
     </div>
 
     <div className="maestro-command-actions">
-      <button type="button" disabled={idle ? primaryButton.disabled : plannerDisabled} onClick={idle ? primaryButton.onClick : onOpenPlanner}>{idle ? primaryButton.label : planning ? 'Planejando…' : 'Planejar missão'}</button>
-      <button type="button" className="secondary" disabled={idle ? secondButton.disabled : busy} onClick={idle ? secondButton.onClick : onOpenTask}>{idle ? secondButton.label : 'Nova tarefa'}</button>
+      <button type="button" disabled={idle ? actionRow.primary.disabled : plannerDisabled} onClick={idle ? primaryOnClick : onOpenPlanner}>{idle ? actionRow.primary.label : planning ? 'Planejando…' : 'Planejar missão'}</button>
+      <button type="button" className="secondary" disabled={idle ? actionRow.secondary.disabled : busy} onClick={idle ? secondaryOnClick : onOpenTask}>{idle ? actionRow.secondary.label : 'Nova tarefa'}</button>
     </div>
     <small className="maestro-command-hint">O Maestro permanece na sala; as decisões saem deste posto.</small>
   </section>

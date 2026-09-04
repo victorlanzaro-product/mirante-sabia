@@ -23,6 +23,11 @@ export interface NextOperatorAction {
   primaryCta?: 'choose_workspace' | 'open_planner' | 'open_task' | 'start_dev' | 'open_settings'
 }
 
+export interface OperatorActionRow {
+  primary: { label: string; disabled: boolean }
+  secondary: { label: string; disabled: boolean }
+}
+
 const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail' | 'primaryCta'>> = {
   web_preview: {
     label: 'Abra o app Electron',
@@ -57,6 +62,33 @@ const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail'
 export function nextOperatorAction(input: NextOperatorInput): NextOperatorAction {
   const kind = resolveKind(input)
   return { kind, ...copy[kind] }
+}
+
+export function resolveOperatorActionRow(
+  action: NextOperatorAction,
+  state: { busy: boolean; planning: boolean; workspaceReady: boolean }
+): OperatorActionRow {
+  const plannerDisabled = state.busy || state.planning || !state.workspaceReady
+
+  const primary = action.kind === 'web_preview'
+    ? { label: 'Planejar missão', disabled: true }
+    : action.primaryCta === 'choose_workspace'
+      ? { label: 'Escolher workspace', disabled: state.busy }
+      : action.primaryCta === 'start_dev'
+        ? { label: 'Executar Dev', disabled: state.busy || !state.workspaceReady }
+        : action.primaryCta === 'open_settings'
+          ? { label: 'Ver Configurações', disabled: state.busy }
+          : { label: 'Planejar missão', disabled: plannerDisabled }
+
+  const secondary = action.kind === 'web_preview' || action.kind === 'choose_workspace'
+    ? { label: 'Nova tarefa', disabled: true }
+    : action.kind === 'install_codex'
+      ? { label: 'Escolher workspace', disabled: state.busy }
+      : action.kind === 'start_dev'
+        ? { label: 'Planejar missão', disabled: plannerDisabled }
+        : { label: 'Nova tarefa', disabled: state.busy }
+
+  return { primary, secondary }
 }
 
 function resolveKind(input: NextOperatorInput): NextOperatorKind {
