@@ -21,6 +21,7 @@ import { OfficeHome } from './OfficeHome'
 import { SettingsPage } from './SettingsPage'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
+import { codexSettingsStatus } from './codex-settings-status'
 import { viewFromHash, type AppView } from './app-views'
 import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
@@ -485,8 +486,12 @@ export function App() {
   const canvasWorkspace = <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} /></div></section>
   const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
-  const settingsCodex: { available: boolean; version?: string; error?: string } | null | 'web_preview' = (demoMode === '6' || demoMode === '12') ? { available: true } : window.mirante ? codexAvailability : 'web_preview'
-  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Codex CLI</span>{settingsCodex === 'web_preview' ? <><strong>Preview no navegador</strong><small>Este preview não executa o Codex.</small></> : <><strong>{settingsCodex == null ? 'Verificando…' : settingsCodex.available ? (settingsCodex.version ?? 'Disponível') : 'Não encontrado'}</strong>{!settingsCodex?.available && settingsCodex?.error ? <small>{settingsCodex.error}</small> : <small>codex exec · único runtime</small>}</>}</div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
+  const settingsCodex = codexSettingsStatus({
+    demoMode: demoMode === '6' || demoMode === '12',
+    hasBridge: Boolean(window.mirante),
+    availability: codexAvailability
+  })
+  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Codex CLI</span><strong>{settingsCodex.label}</strong><small>{settingsCodex.detail}</small></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
 
   const session: OperatorSessionValue = {
     busy, launchError, clearLaunchError: () => setLaunchError(null),
