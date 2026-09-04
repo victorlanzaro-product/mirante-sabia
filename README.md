@@ -19,14 +19,22 @@ Canvas, Activity, Operations e Pixel Office.
 
 ## Começar
 
+Missão real (Electron):
+
 ```bash
 npm install
 npm run dev
 ```
 
-O Event Bus é persistido em SQLite pelo processo principal do Electron. A UI usa
-uma ponte IPC tipada; o runtime Codex CLI é executado pelo Main, com sandbox,
-evidências, revisão independente e gate humano. Selecione um workspace e crie uma
-missão em `Nova missão` para iniciar um fluxo real.
+1. Complete o Welcome (autonomia).
+2. Confira **Configurações → Codex CLI** (precisa estar no PATH e autenticado).
+3. Escolha um workspace (pasta absoluta).
+4. Crie uma missão (**Planejar missão** ou **Nova tarefa**). O bootstrap não cria tarefa de exemplo.
+5. Se a autonomia for "pedir aprovação", clique **Executar Dev**.
+6. O Reviewer corre sozinho; o gate humano aparece no posto de comando.
+
+O Event Bus fica em SQLite no processo principal. A UI só pede; o Main executa Codex.
+
+Preview visual no navegador (`npm run dev:web`, `?demo=6`) **não dispara Codex**. Serve para o escritório, não para o squad.
 
 Leia [SPEC.md](SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md) e [EVENTS.md](EVENTS.md).
