@@ -1,40 +1,61 @@
 # Mirante Sabiá
 
-Orquestrador local de squads de agentes de IA, apresentado como um estúdio pixel-art.
+Desktop local para coordenar um squad de agentes de IA. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. O escritório pixel é só a projeção: a verdade fica no Event Log.
 
-Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — que é
-exatamente a posição do operador aqui: o squad trabalha embaixo, você observa de
-cima e decide o que passa. O sabiá é quem fica no parapeito olhando. E sem acento,
-`sabia` é o pretérito de saber: o event log guarda tudo o que aconteceu, com
-evidência, e sabe responder por cada decisão.
+![Escritório operacional com o posto de comando](outputs/office-12-natural.png)
 
-![Pixel Office](outputs/office-12-wide.png)
+Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o log guarda o que aconteceu e responde por cada decisão.
 
-## Primeira vertical slice
+## Começar (missão real)
 
-Uma missão percorre Maestro → Dev → Reviewer → aprovação humana. O operador pode
-deixar o Maestro escolher o developer pela delegação configurada no Canvas,
-compartilhar Context Packs dirigidos e acompanhar o mesmo stream de eventos no
-Canvas, Activity, Operations e Pixel Office.
-
-## Começar
-
-Missão real (Electron):
+O squad só roda no **Electron**. Codex CLI precisa estar no PATH e autenticado.
 
 ```bash
 npm install
 npm run dev
 ```
 
-1. Complete o Welcome (autonomia).
-2. Confira **Configurações → Codex CLI** (precisa estar no PATH e autenticado).
-3. Escolha um workspace (pasta absoluta).
-4. Crie uma missão (**Planejar missão** ou **Nova tarefa**). O bootstrap não cria tarefa de exemplo.
+1. Complete o Welcome (autonomia: o squad segue sozinho ou pede sua aprovação).
+2. Em **Configurações**, confira **Codex CLI** (Disponível / Não encontrado).
+3. Escolha um workspace (pasta absoluta). Sem isso o Maestro não planeja e o Dev não escreve.
+4. Crie a primeira missão (**Planejar missão** ou **Nova tarefa**). O bootstrap não cria tarefa de exemplo.
 5. Se a autonomia for “pedir aprovação”, clique **Executar Dev**.
-6. O Reviewer corre sozinho; o gate humano aparece no posto de comando.
+6. O Reviewer corre sozinho. O gate humano aparece no posto de comando.
 
-O Event Bus fica em SQLite no processo principal. A UI só pede; o Main executa Codex.
+A UI só pede. O processo principal persiste o Event Bus em SQLite, dispara `codex exec` e aplica o plano.
 
-Preview visual no navegador (`npm run dev:web`, `?demo=6`) **não dispara Codex**. Serve para o escritório, não para o squad.
+![Primeira jornada no Welcome](outputs/welcome-natural.png)
 
-Leia [SPEC.md](SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md) e [EVENTS.md](EVENTS.md).
+## Preview no navegador
+
+```bash
+npm run dev:web
+```
+
+`npm run dev:web` e `?demo=6` / `?demo=12` são o escritório visual. **Não disparam Codex**, não escolhem workspace e não persistem missão.
+
+## O que o operador vê
+
+| Tela | Função |
+| --- | --- |
+| Escritório | Projeção PixiJS do Event Log: Maestro, Dev, Reviewer e você |
+| Posto de comando | Próxima ação concreta (Codex, workspace, missão, Executar Dev, gate) |
+| Canvas | Topologia e conexões que autorizam o fluxo |
+| Atividade | Trilha de eventos persistidos |
+| Configurações | Workspace, Codex CLI, governança e auditoria exportável |
+
+## Arquitetura (resumo)
+
+```text
+Renderer (pede)  →  Main (decide)  →  Codex CLI
+                 ←  Event Log SQLite
+Pixel Office = projeção. Não é fonte de verdade.
+```
+
+Runtime único hoje: **Codex CLI** (`codex exec`). Sem adapter de Claude/OpenAI nesta fatia. Segredos não entram no Event Log; evidências passam por redação.
+
+## Documentação
+
+- [SPEC.md](SPEC.md) — jornada e entidades
+- [ARCHITECTURE.md](ARCHITECTURE.md) — camadas e invariantes
+- [EVENTS.md](EVENTS.md) — catálogo do Event Bus

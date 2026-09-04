@@ -3,5 +3,8 @@ out/
 dist/
 .electron-cache/
 .firecrawl/
+.env
+.env.*
+!.env.example
 *.log
 .DS_Store
