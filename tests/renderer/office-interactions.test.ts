@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextOfficeAgentIndex, officeCommandFromShortcut } from '../../src/renderer/src/office-interactions'
+import { nextOfficeAgentIndex, officeCommandFromKeyboardEvent, officeCommandFromShortcut } from '../../src/renderer/src/office-interactions'
 
 describe('Office keyboard interactions', () => {
   it('wraps focus through the full agent roster in both directions', () => {
@@ -15,5 +15,10 @@ describe('Office keyboard interactions', () => {
     expect(officeCommandFromShortcut('A')).toBe('assign_task')
     expect(officeCommandFromShortcut('c')).toBe('consult_agent')
     expect(officeCommandFromShortcut('x')).toBeUndefined()
+  })
+
+  it('ignores office shortcuts while the operator is typing in a field', () => {
+    expect(officeCommandFromKeyboardEvent('i', 'TEXTAREA')).toBeUndefined()
+    expect(officeCommandFromKeyboardEvent('i', 'BUTTON')).toBe('inspect')
   })
 })

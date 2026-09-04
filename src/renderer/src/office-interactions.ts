@@ -16,3 +16,10 @@ export function officeCommandFromShortcut(key: string): OfficeCommandKind | unde
   const normalized = key.toLowerCase()
   return (Object.entries(officeCommandShortcuts).find(([, shortcut]) => shortcut === normalized)?.[0]) as OfficeCommandKind | undefined
 }
+
+const typingTags = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
+
+export function officeCommandFromKeyboardEvent(key: string, tagName?: string): OfficeCommandKind | undefined {
+  if (typingTags.has((tagName ?? '').toUpperCase())) return undefined
+  return officeCommandFromShortcut(key)
+}

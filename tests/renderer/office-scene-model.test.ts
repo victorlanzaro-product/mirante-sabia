@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appearanceForAgent, projectOfficeScene } from '../../src/renderer/src/office-scene-model'
-import type { Agent, Execution, PolicyConfig, Task } from '../../src/shared/domain'
+import type { Agent, Execution, Message, PolicyConfig, Task } from '../../src/shared/domain'
 
 const agent = (id: string, role: Agent['role'] = 'developer', status: Agent['status'] = 'idle'): Agent => ({
   id, projectId: 'project-calculator', name: id.toUpperCase(), role, runtime: role === 'human' ? 'human' : 'codex-cli', status
@@ -101,6 +101,17 @@ describe('Pixel Office scene projection', () => {
     expect(assignment('maestro')?.enabled).toBe(false)
   })
 
+  it('projects the latest Maestro instruction as a single office pulse per agent', () => {
+    const dev = agent('dev', 'developer', 'working')
+    const activeTask = task('pulse', dev.id)
+    const messages: Message[] = [
+      { id: 'old', projectId: 'project-calculator', taskId: activeTask.id, threadId: `task:${activeTask.id}`, from: 'maestro', to: dev.id, act: 'request', body: 'Primeiro comando', occurredAt: '2026-08-27T10:00:00Z' },
+      { id: 'new', projectId: 'project-calculator', taskId: activeTask.id, threadId: `task:${activeTask.id}`, from: 'maestro', to: dev.id, act: 'request', body: 'Nova direção', occurredAt: '2026-08-27T10:01:00Z' }
+    ]
+    const scene = projectOfficeScene({ agents: [dev], tasks: [activeTask], executions: [], messages })
+    expect(scene.pulses).toEqual([{ id: 'new', agentId: 'dev', body: 'Nova direção', occurredAt: '2026-08-27T10:01:00Z' }])
+  })
+
   it('is deterministic when input collections arrive in a different order', () => {
     const agents = [agent('reviewer', 'reviewer'), agent('maestro', 'maestro'), agent('dev')]
     const tasks = [task('b', 'reviewer'), task('a', 'dev')]
@@ -108,5 +119,16 @@ describe('Pixel Office scene projection', () => {
     const first = projectOfficeScene({ agents, tasks, executions })
     const replay = projectOfficeScene({ agents: [...agents].reverse(), tasks: [...tasks].reverse(), executions: [...executions].reverse() })
     expect(replay).toEqual(first)
+  })
+
+  it('places queued agents in a three-slot Maestro queue and keeps overflow waiting', () => {
+    const workers = [agent('a'), agent('b'), agent('c'), agent('d')]
+    const tasks = workers.map((worker) => task(worker.id, worker.id, 'queued'))
+    const executions = workers.map((worker) => execution(`run-${worker.id}`, worker.id, worker.id, 'implementation', 'queued'))
+    const scene = projectOfficeScene({ agents: [agent('maestro', 'maestro', 'working'), ...workers], tasks, executions })
+    const destinations = workers.map((worker) => scene.agents.find((item) => item.id === worker.id))
+    expect(destinations.map((item) => item?.visualState)).toEqual(['delegating', 'delegating', 'delegating', 'starting'])
+    expect(destinations.slice(0, 3).map((item) => item?.destinationId)).toEqual(['maestro-visitor-0', 'maestro-visitor-1', 'maestro-visitor-2'])
+    expect(destinations[3]).toMatchObject({ visualState: 'starting', zone: 'hot-desk' })
   })
 })

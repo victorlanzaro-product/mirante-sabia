@@ -1,9 +1,10 @@
-import type { Agent, Approval, Connection, Execution, PolicyConfig, Task } from '../../shared/domain'
+import type { Agent, Approval, Connection, Execution, Message, PolicyConfig, Task } from '../../shared/domain'
 
 export type OfficeVisualState =
   | 'orchestrating'
   | 'available'
   | 'idle'
+  | 'delegating'
   | 'starting'
   | 'working'
   | 'consulting'
@@ -75,8 +76,11 @@ export interface OfficeSceneModel {
   agents: OfficeAgent[]
   stations: OfficeStation[]
   rooms: OfficeRoom[]
+  pulses: OfficePulse[]
   summary: { working: number; blocked: number; activeTasks: number }
 }
+
+export interface OfficePulse { id: string; agentId: string; body: string; occurredAt: string }
 
 export interface OfficeSceneInput {
   agents: Agent[]
@@ -84,6 +88,7 @@ export interface OfficeSceneInput {
   executions: Execution[]
   connections?: Connection[]
   approvals?: Approval[]
+  messages?: Message[]
   policy?: PolicyConfig
   /** Optional adapter hint for runtimes that report availability separately. */
   offlineAgentIds?: string[]
@@ -93,8 +98,8 @@ const activeExecutionStatuses = new Set<Execution['status']>(['queued', 'startin
 const stationTaskStatuses = new Set<Task['status']>(['in_progress', 'in_review', 'awaiting_human', 'failed', 'completed'])
 const skinPalette = ['#F2C9A5', '#DFA77E', '#B97855', '#8D5238', '#5D3628']
 const hairPalette = ['#201B1A', '#4B3028', '#7A4A2D', '#C28B4D', '#D8D0C2']
-const shirtPalette = ['#55C7BE', '#6F8EDB', '#C66FD0', '#D47B5E', '#86AD5C', '#D1A94F']
-const trouserPalette = ['#202535', '#343B50', '#4C403C', '#233E45']
+const shirtPalette = ['#3A8FB7', '#5B8FA8', '#6B7C9A', '#4A7A8C', '#7F9BB0', '#5C7A92']
+const trouserPalette = ['#3E4A55', '#4B5A67', '#5C6B7A', '#3A4552', '#546270']
 const accessories: AgentAppearance['accessory'][] = ['glasses', 'headphones', 'lanyard', 'none']
 
 function stableHash(value: string): number {
@@ -164,7 +169,7 @@ function stationAlert(task: Task, agent?: Agent): OfficeStation['alert'] {
   return 'none'
 }
 
-function visualStateFor(agent: Agent, task: Task | undefined, execution: Execution | undefined, offline: boolean): OfficeVisualState {
+function visualStateFor(agent: Agent, task: Task | undefined, execution: Execution | undefined, offline: boolean, visitorSlot?: number): OfficeVisualState {
   if (agent.role === 'maestro') return 'orchestrating'
   if (offline) return 'offline'
   if (task?.status === 'completed') return 'completed'
@@ -173,6 +178,7 @@ function visualStateFor(agent: Agent, task: Task | undefined, execution: Executi
   if (task?.status === 'awaiting_human') return 'awaiting_human'
   if (execution?.kind === 'consultation') return 'consulting'
   if (execution?.kind === 'review') return 'reviewing'
+  if (typeof visitorSlot === 'number') return 'delegating'
   if (execution?.status === 'queued' || execution?.status === 'starting') return 'starting'
   if (execution?.status === 'running' || agent.status === 'working') return 'working'
   if (agent.status === 'reviewing') return 'reviewing'
@@ -195,10 +201,28 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
     const principal = activeExecutions.filter((execution) => execution.agentId === agent.id).sort(compareExecutions)[0]
     if (principal) principalByAgent.set(agent.id, principal)
   }
+  const visitorSlotByAgent = new Map(
+    sceneAgents
+      .filter((agent) => {
+        const principal = principalByAgent.get(agent.id)
+        return principal?.status === 'queued' && (principal.kind === 'implementation' || principal.kind === 'planning')
+      })
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .slice(0, 3)
+      .map((agent, slot) => [agent.id, slot] as const)
+  )
 
   const tasksById = new Map(input.tasks.map((task) => [task.id, task]))
   const offlineAgentIds = new Set(input.offlineAgentIds ?? [])
   const agentById = new Map(sceneAgents.map((agent) => [agent.id, agent]))
+  const pulses: OfficePulse[] = []
+  const latestPulseByAgent = new Map<string, Message>()
+  for (const message of input.messages ?? []) {
+    if (message.from !== 'maestro' || message.to === 'human') continue
+    const previous = latestPulseByAgent.get(message.to)
+    if (!previous || previous.occurredAt.localeCompare(message.occurredAt) < 0 || (previous.occurredAt === message.occurredAt && previous.id.localeCompare(message.id) < 0)) latestPulseByAgent.set(message.to, message)
+  }
+  for (const message of [...latestPulseByAgent.values()].sort((left, right) => left.to.localeCompare(right.to))) pulses.push({ id: message.id, agentId: message.to, body: message.body, occurredAt: message.occurredAt })
   const stationTasks = input.tasks
     .filter((task) => stationTaskStatuses.has(task.status) || activeExecutions.some((execution) => execution.taskId === task.id && execution.kind !== 'consultation'))
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
@@ -257,15 +281,18 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
   const agents: OfficeAgent[] = sceneAgents.map((agent) => {
     const principal = principalByAgent.get(agent.id)
     const task = taskForAgent(agent, principal, input.tasks)
-    const visualState = visualStateFor(agent, task, principal, offlineAgentIds.has(agent.id))
+    const visitorSlot = visitorSlotByAgent.get(agent.id)
+    const visualState = visualStateFor(agent, task, principal, offlineAgentIds.has(agent.id), visitorSlot)
     const room = principal ? roomByExecution.get(principal.id) : undefined
     const station = task ? stationByTask.get(task.id) : undefined
     const zone: OfficeZone = agent.role === 'maestro' ? 'orchestrator-office'
+      : visualState === 'delegating' ? 'circulation'
       : room ? 'collaboration-room'
         : station && ['starting', 'working', 'reviewing', 'blocked', 'awaiting_human', 'failed'].includes(visualState) ? 'hot-desk'
           : ['idle', 'offline'].includes(visualState) ? 'rest-area'
             : 'circulation'
     const destinationId = zone === 'orchestrator-office' ? 'orchestrator-desk'
+      : visualState === 'delegating' && typeof visitorSlot === 'number' ? `maestro-visitor-${visitorSlot}`
       : zone === 'collaboration-room' ? room!.id
         : zone === 'hot-desk' ? station!.id
           : zone === 'rest-area' ? 'rest-area'
@@ -291,8 +318,9 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
     agents,
     stations,
     rooms,
+    pulses,
     summary: {
-      working: agents.filter((agent) => ['starting', 'working', 'consulting', 'reviewing'].includes(agent.visualState)).length,
+      working: agents.filter((agent) => ['delegating', 'starting', 'working', 'consulting', 'reviewing'].includes(agent.visualState)).length,
       blocked: agents.filter((agent) => ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState)).length,
       activeTasks: stations.length
     }

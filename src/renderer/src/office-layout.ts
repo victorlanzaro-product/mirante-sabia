@@ -8,6 +8,10 @@ export interface OfficePoint { x: number; y: number }
 export const orchestratorDesk: OfficePoint = { x: 142, y: 112 }
 export const orchestratorVisitor: OfficePoint = { x: 292, y: 132 }
 
+export function maestroVisitorPosition(slot: number): OfficePoint {
+  return { x: orchestratorVisitor.x + (slot % 3) * 22, y: orchestratorVisitor.y + (slot % 3) * 16 }
+}
+
 const routeNodes: Record<string, OfficePoint> = {
   'upper-left': { x: 304, y: 204 },
   hub: { x: 480, y: 204 },
@@ -33,7 +37,9 @@ const routeEdges: Record<string, string[]> = {
 export function stationPosition(station: Pick<OfficeStation, 'slot'>): OfficePoint {
   const column = station.slot % 4
   const row = Math.floor(station.slot / 4)
-  return { x: 316 + column * 150, y: 230 + row * 96 }
+  // Keep the third row clear of the stage footer: labels and status captions
+  // need a little more headroom than the furniture alone.
+  return { x: 316 + column * 150, y: 234 + row * 82 }
 }
 
 export function stationSeatPosition(station: Pick<OfficeStation, 'slot'>): OfficePoint {
@@ -48,10 +54,10 @@ export function roomPosition(room: Pick<OfficeRoom, 'slot'>, participantIndex = 
 }
 
 export function restPosition(index: number): OfficePoint {
-  // The rest area is deliberately a compact 3x2 sleeping grid so the
-  // maximum 12-agent fixture remains legible without characters spilling out
-  // of the room or overlapping the corridor below it.
-  return { x: 62 + (index % 3) * 66, y: 448 + Math.floor(index / 3) * 26 }
+  // The rest area is a compact 3x2 grid with a full label line between rows.
+  // This prevents names/status captions from being cut or merged when all
+  // twelve agents are present in the fixture.
+  return { x: 62 + (index % 3) * 66, y: 434 + Math.floor(index / 3) * 36 }
 }
 
 export function circulationPosition(index: number): OfficePoint {
@@ -63,6 +69,9 @@ export function circulationPosition(index: number): OfficePoint {
 }
 
 export function targetForAgent(agent: OfficeAgent, scene: OfficeSceneModel, agentIndex: number): OfficePoint {
+  if (agent.destinationId.startsWith('maestro-visitor-')) {
+    return maestroVisitorPosition(Number(agent.destinationId.slice('maestro-visitor-'.length)) || 0)
+  }
   if (agent.zone === 'orchestrator-office') return orchestratorDesk
   if (agent.zone === 'rest-area') return restPosition(agentIndex)
   if (agent.zone === 'circulation') return circulationPosition(agentIndex)

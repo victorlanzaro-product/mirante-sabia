@@ -7,8 +7,10 @@ describe('in-memory visual QA fixtures', () => {
   it('creates a six-agent office without persisting anything', () => {
     const events = createDemoOfficeEvents(6)
     const projection = projectEvents(events)
-    const scene = projectOfficeScene({ agents: Object.values(projection.agents), tasks: Object.values(projection.tasks), executions: Object.values(projection.executions), connections: [], approvals: [] })
-    expect(events).toHaveLength(17)
+    const scene = projectOfficeScene({ agents: Object.values(projection.agents), tasks: Object.values(projection.tasks), executions: Object.values(projection.executions), connections: [], approvals: Object.values(projection.approvals) })
+    expect(events).toHaveLength(19)
+    expect(Object.values(projection.approvals)).toEqual([expect.objectContaining({ id: 'demo-approval-1', status: 'pending', taskId: 'demo-task-4' })])
+    expect(projection.tasks['demo-task-4']?.status).toBe('awaiting_human')
     expect(scene.agents).toHaveLength(6)
     expect(scene.agents.find((agent) => agent.role === 'maestro')?.zone).toBe('orchestrator-office')
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-1')?.visualState).toBe('starting')
