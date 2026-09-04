@@ -6,8 +6,8 @@
   font-size: 11px;
 }
 
-button:disabled { opacity: .55; cursor: wait; transform: none; box-shadow: 2px 2px 0 #5d2830; }
-.secondary { background: #4b4668; color: #eee7d4; box-shadow: 4px 4px 0 #28243d; }
+button:disabled { opacity: .45; cursor: wait; transform: none; box-shadow: none; }
+.secondary { background: #e1eaf3; color: #1c2430; box-shadow: none; }
 .control button + button { margin-left: 10px; }
 .progress { color: #e9bb57; font-size: 12px; padding: 12px 0; }
 .approval-actions { display: flex; flex-wrap: wrap; gap: 10px; }

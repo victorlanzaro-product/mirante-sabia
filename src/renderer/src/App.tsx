@@ -141,7 +141,9 @@ export function App() {
 
   useEffect(() => {
     if (demoMode === '6' || demoMode === '12' || !window.mirante) return
-    void window.mirante.codex.availability().then(setCodexAvailability)
+    void window.mirante.codex.availability().then(setCodexAvailability).catch((error) => {
+      setCodexAvailability({ available: false, error: error instanceof Error ? error.message : String(error) })
+    })
   }, [demoMode])
 
   const navigate = (view: AppView) => {

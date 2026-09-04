@@ -14,8 +14,8 @@ export function Canvas({ selectedAgentId, selectedTaskId, onSelectAgent }: { sel
     const position = { x: 36 + column * 228, y: 52 + row * 142 }
     return { id: agent.id, position, selected: agent.id === selectedAgentId, data: { label: <div className="agent-node"><small>{agent.role}</small><strong>{agent.name}</strong>{agent.runtime !== 'human' && <small className="agent-model">{agent.model ?? 'Codex · padrão'}{agent.specialistVersion ? ` · v${agent.specialistVersion}` : ''}</small>}<span className={'status ' + agent.status}>{agent.status}</span>{task?.assigneeId === agent.id && <em>{task.status.replace('_', ' ')}</em>}</div> }, type: 'default' }
   })
-  const edgeColors: Record<string, string> = { delegates: '#8B664A', reviews: '#5F8792', approves: '#D0A052' }
+  const edgeColors: Record<string, string> = { delegates: '#0A1F44', reviews: '#009B3A', approves: '#E8B923' }
   const edges: Edge[] = connections.map((connection) => ({ id: connection.id, source: connection.sourceId, target: connection.targetId, label: connection.kind, animated: task?.status !== 'completed', style: { stroke: edgeColors[connection.kind] ?? '#A8A093', strokeWidth: 2 } }))
   if (!agents.length) return <div className="canvas-empty">Aguardando a projeção dos agentes…</div>
-  return <div className="canvas"><ReactFlow nodes={nodes} edges={edges} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable onNodeClick={(_event, node) => onSelectAgent(node.id)}><Background color="#c9c1b3" gap={24} /><Controls /></ReactFlow></div>
+  return <div className="canvas"><ReactFlow nodes={nodes} edges={edges} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable onNodeClick={(_event, node) => onSelectAgent(node.id)}><Background color="#d8dee8" gap={24} /><Controls /></ReactFlow></div>
 }

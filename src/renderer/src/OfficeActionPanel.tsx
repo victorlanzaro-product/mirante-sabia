@@ -19,6 +19,10 @@ export function OfficeActionPanel({ agent, busy, onCommand }: OfficeActionPanelP
     </ul>
   </section>
 
+  const commands = agent.role === 'maestro'
+    ? agent.commands.filter((command) => command.kind === 'inspect' || command.kind === 'send_instruction')
+    : agent.commands
+
   return <section className="office-action-panel" aria-label={`Comandos de ${agent.name}`} aria-live="polite">
     <div className="office-selected-agent">
       <span>{agent.role}</span>
@@ -27,7 +31,7 @@ export function OfficeActionPanel({ agent, busy, onCommand }: OfficeActionPanelP
       {agent.taskLabel && <small>{agent.taskLabel}</small>}
     </div>
     <div className="office-command-grid">
-      {agent.commands.map((command) => <button key={command.kind} type="button" className="office-command"
+      {commands.map((command) => <button key={command.kind} type="button" className="office-command"
         disabled={busy || !command.enabled} aria-describedby={command.reason ? `reason-${agent.id}-${command.kind}` : undefined}
         onClick={() => onCommand(command.kind, agent)}>
         <span>{command.label}</span>

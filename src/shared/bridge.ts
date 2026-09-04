@@ -1,4 +1,5 @@
 import type { ConnectionKind, DomainEvent, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+import type { MaestroIntentKind } from './maestro-intent'
 
 export interface MiranteBridge {
   events: {
@@ -16,6 +17,9 @@ export interface MiranteBridge {
     submitReview(input: ReviewDecisionInput): Promise<void>
     decideApproval(input: ApprovalDecisionInput): Promise<void>
     decidePlan(input: PlanDecisionInput): Promise<void>
+    editPlan(input: PlanEditInput): Promise<PlanEditResult>
+    issueAgentInstruction(input: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }>
+    recordMaestroIntent(input: MaestroIntentInput): Promise<MaestroIntentResult>
     compactMemory(taskId: string): Promise<void>
     configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>): Promise<void>
     exportAudit(): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
@@ -40,6 +44,17 @@ export interface MiranteBridge {
 export interface ReviewDecisionInput { taskId: string; reviewExecutionId: string; subjectExecutionId: string; approved: boolean; notes: string; evidenceIds?: string[] }
 export interface ApprovalDecisionInput { approvalId: string; approved: boolean; reason?: string }
 export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string }
+export interface PlanEditInput {
+  planId: string
+  goal: string
+  summary: string
+  specialists: Array<{ key: string; name: string; role: 'developer' | 'reviewer'; mission: string }>
+  tasks: Array<{ key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; developerKey: string; reviewerKey: string; dependencyKeys: string[] }>
+}
+export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts: string[] }
+export interface AgentInstructionInput { taskId: string; agentId: string; body: string }
+export interface MaestroIntentInput { body: string; taskId?: string; selectedAgentId?: string }
+export interface MaestroIntentResult { messageId: string; replyId: string; kind: MaestroIntentKind; reply: string; impacts?: string[] }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[] }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[] }
 export interface ConfigureProjectInput { name: string; goal: string }

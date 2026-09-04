@@ -30,7 +30,7 @@ npm run dev
 2. Confira **Configurações → Codex CLI** (precisa estar no PATH e autenticado).
 3. Escolha um workspace (pasta absoluta).
 4. Crie uma missão (**Planejar missão** ou **Nova tarefa**). O bootstrap não cria tarefa de exemplo.
-5. Se a autonomia for "pedir aprovação", clique **Executar Dev**.
+5. Se a autonomia for “pedir aprovação”, clique **Executar Dev**.
 6. O Reviewer corre sozinho; o gate humano aparece no posto de comando.
 
 O Event Bus fica em SQLite no processo principal. A UI só pede; o Main executa Codex.

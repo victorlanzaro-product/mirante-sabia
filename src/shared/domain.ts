@@ -166,6 +166,9 @@ export interface PlanProposal {
   status: 'proposed' | 'applied' | 'rejected'
   createdAt: string
   decidedAt?: string
+  /** Human-readable dependency and delegation effects from the last edit. */
+  impactSummary?: string[]
+  editedAt?: string
 }
 export interface ResourceLimits { timeoutMinutes: number; maxConcurrentExecutions: number; consecutiveFailureLimit: number }
 export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyAction, PolicyEffect>; limits: ResourceLimits; updatedAt: string }
@@ -180,7 +183,8 @@ export type EventType =
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
   | 'human.approval.requested' | 'human.approval.granted' | 'agent.status.changed'
-  | 'plan.proposed' | 'plan.applied' | 'plan.rejected'
+  | 'agent.instruction.issued'
+  | 'plan.proposed' | 'plan.edited' | 'plan.applied' | 'plan.rejected'
   | 'policy.configured' | 'policy.evaluated'
 
 /**
@@ -232,7 +236,9 @@ export interface EventPayloadMap {
   'human.approval.requested': { taskId: Id; summary?: string; approvalId?: Id; executionId?: Id }
   'human.approval.granted': { taskId: Id; approvalId?: Id; executionId?: Id }
   'agent.status.changed': { agentId: Id; status: AgentStatus }
+  'agent.instruction.issued': { taskId: Id; agentId: Id; body: string; impactSummary: string[]; executionId?: Id }
   'plan.proposed': { plan: PlanProposal }
+  'plan.edited': { plan: PlanProposal; impacts: string[] }
   'plan.applied': { planId: Id; agentIds: Id[]; taskIds: Id[]; decidedAt: string }
   'plan.rejected': { planId: Id; reason?: string; decidedAt: string }
   'policy.configured': { policy: PolicyConfig }

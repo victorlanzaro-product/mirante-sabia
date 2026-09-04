@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findOfficeRoute, pointInOffice, restPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import { findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
@@ -40,5 +40,15 @@ describe('Pixel Office safe layout', () => {
   it('does not route the orchestrator outside the private office', () => {
     const maestro = agent({ id: 'maestro', role: 'maestro', visualState: 'orchestrating', zone: 'orchestrator-office', destinationId: 'orchestrator-desk' })
     expect(findOfficeRoute({ x: 142, y: 112 }, { x: 142, y: 112 }, maestro, true)).toEqual([{ x: 142, y: 112 }])
+  })
+
+  it('keeps the Maestro visitor queue in front of the desk without entering the office', () => {
+    for (let slot = 0; slot < 3; slot += 1) {
+      const point = maestroVisitorPosition(slot)
+      expect(pointInOffice(point)).toBe(true)
+      expect(point.x).toBeGreaterThan(orchestratorDesk.x)
+    }
+    const visitor = agent({ visualState: 'delegating', zone: 'circulation', destinationId: 'maestro-visitor-1' })
+    expect(targetForAgent(visitor, scene(visitor), 0)).toEqual(maestroVisitorPosition(1))
   })
 })

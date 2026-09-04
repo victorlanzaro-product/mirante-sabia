@@ -28,7 +28,7 @@ function demoMaestro(): Agent {
 }
 
 function demoTask(index: number, assigneeId: string): Task {
-  const statuses: Task['status'][] = ['in_progress', 'in_review', 'in_progress', 'awaiting_human', 'failed', 'completed', 'in_progress', 'queued', 'in_progress', 'queued', 'in_progress']
+  const statuses: Task['status'][] = ['in_progress', 'in_review', 'in_progress', 'in_review', 'failed', 'completed', 'in_progress', 'queued', 'in_progress', 'queued', 'in_progress']
   const status = statuses[index - 1] ?? 'queued'
   return {
     id: `demo-task-${index}`, projectId, title: ['API de autenticação', 'Revisar layout do Floor', 'Pipeline de dados', 'Aprovação de release', 'Auditar permissões', 'Documentar API', 'Testes de integração', 'Consolidar evidências', 'Refinar acessibilidade', 'Mapear riscos', 'Preparar entrega'][index - 1] ?? `Missão ${index}`,
@@ -60,5 +60,20 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
   events.push(demoEvent(52, 'agent.status.changed', 'human', { agentId: 'demo-agent-3', status: 'blocked' }))
   if (count >= 5) events.push(demoEvent(53, 'execution.created', 'demo-agent-4', { execution: demoExecution(4, tasks[3].id, 'demo-agent-4') }))
   if (count >= 5) events.push(demoEvent(54, 'execution.created', 'demo-agent-4', { execution: demoExecution(5, tasks[0].id, 'demo-agent-4', 'consultation') }))
+  events.push(demoEvent(55, 'message.sent', 'maestro', { from: 'maestro', to: 'demo-agent-1', body: 'Priorize o caminho crítico.', taskId: tasks[0].id, threadId: `task:${tasks[0].id}`, act: 'request' }))
+  if (count >= 4) {
+    events.push(demoEvent(56, 'approval.requested', 'maestro', {
+      approval: {
+        id: 'demo-approval-1',
+        projectId,
+        taskId: tasks[3].id,
+        executionId: 'demo-run-4',
+        status: 'pending',
+        requestedBy: 'maestro',
+        requestedAt: timestamp(56)
+      },
+      summary: 'Release pronta para decisão do chefe'
+    }))
+  }
   return events
 }
