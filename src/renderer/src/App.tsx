@@ -3,6 +3,9 @@ import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useState } from 'react'
 import { Office } from './Office'
 import { OfficeActionPanel } from './OfficeActionPanel'
+import { MaestroCommandCenter } from './MaestroCommandCenter'
+import { PlanEditor } from './PlanEditor'
+import { MaestroChat } from './MaestroChat'
 import { useAppStore } from './store'
 import { useEventStream } from './events'
 import { Inspector } from './Inspector'
@@ -10,7 +13,16 @@ import { getRecoverySummary } from './recovery'
 import { Operations } from './Operations'
 import { projectOfficeScene, type OfficeAgent, type OfficeCommandKind } from './office-scene-model'
 import { createDemoOfficeEvents } from './demo-office'
-import type { ConnectionKind, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
+import { WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
+import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMaestroIntent, type MaestroIntentKind } from '../../shared/maestro-intent'
+import { ActivityPage } from './ActivityPage'
+import { CanvasPage } from './CanvasPage'
+import { OfficeHome } from './OfficeHome'
+import { SettingsPage } from './SettingsPage'
+import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
+import { nextOperatorAction } from './operator-next-action'
+import { viewFromHash, type AppView } from './app-views'
+import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
 const labels: Record<string, string> = {
   'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
@@ -18,21 +30,20 @@ const labels: Record<string, string> = {
   'human.approval.granted': 'Entrega aprovada', 'approval.requested': 'Gate humano aberto', 'approval.granted': 'Entrega aprovada',
   'approval.rejected': 'Aprovação rejeitada', 'execution.created': 'Execução criada', 'execution.started': 'Execução iniciada',
   'execution.succeeded': 'Execução concluída', 'execution.failed': 'Execução falhou', 'execution.cancelled': 'Execução cancelada',
-  'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'plan.proposed': 'Plano proposto',
-  'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
+  'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Maestro', 'plan.proposed': 'Plano proposto',
+  'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
 }
-type AppView = 'office' | 'canvas' | 'activity' | 'settings'
-const viewFromHash = (): AppView => {
-  const value = typeof window === 'undefined' ? '' : window.location.hash.replace(/^#\/?/, '')
-  return value === 'canvas' || value === 'activity' || value === 'settings' ? value : 'office'
-}
+const onboardingStorageKey = 'mirante-sabia:onboarding:v1'
 export function App() {
   useEventStream()
-  const { project, specialists, agents, connections, tasks, executions, evidence, approvals, plans, policy, policyDecisions, events, hydrate } = useAppStore()
+  const { project, specialists, agents, connections, tasks, executions, evidence, approvals, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
+  const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const [launchError, setLaunchError] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
   const [messageDraft, setMessageDraft] = useState('')
+  const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
+  const [maestroChatFeedback, setMaestroChatFeedback] = useState<string | null>(null)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
   const [busy, setBusy] = useState(false)
   const [activeView, setActiveView] = useState<AppView>(viewFromHash)
@@ -59,12 +70,18 @@ export function App() {
   const [connectionKind, setConnectionKind] = useState<ConnectionKind>('reviews')
   const [consultantIds, setConsultantIds] = useState<string[]>([])
   const [showMaestro, setShowMaestro] = useState(false)
+  const [planEditorOpen, setPlanEditorOpen] = useState(false)
   const [maestroGoal, setMaestroGoal] = useState('')
   const [showPolicy, setShowPolicy] = useState(false)
   const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
+  const [autonomyDraft, setAutonomyDraft] = useState<AutonomyMode>('approval')
+  const [onboardingStep, setOnboardingStep] = useState<'welcome' | 'autonomy' | null>(() => {
+    if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('demo')) return null
+    try { return window.localStorage.getItem(onboardingStorageKey) === 'complete' ? null : 'welcome' } catch { return 'welcome' }
+  })
   const [limitsDraft, setLimitsDraft] = useState<ResourceLimits>({ timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 })
   const [exportStatus, setExportStatus] = useState<string | null>(null)
-  const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
+  const [codexAvailability, setCodexAvailability] = useState<{ available: boolean; version?: string; error?: string } | null>(null)
 
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
@@ -83,14 +100,27 @@ export function App() {
   const taskExecutions = task ? executions.filter((execution) => execution.taskId === task.id) : []
   const activeExecutions = taskExecutions.filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
   const activeExecution = activeExecutions[0]
+  const allActiveExecutions = executions.filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
   const activeConsultations = activeExecutions.filter((execution) => execution.kind === 'consultation')
   const reviewExecution = [...taskExecutions].reverse().find((execution) => execution.kind === 'review')
   const pendingApproval = task ? approvals.find((approval) => approval.taskId === task.id && approval.status === 'pending') : undefined
+  const pendingApprovals = approvals.filter((approval) => approval.status === 'pending')
+  const commandApproval = pendingApproval ?? pendingApprovals[0]
+  const commandApprovalTask = commandApproval ? tasks.find((candidate) => candidate.id === commandApproval.taskId) : undefined
   const readyTasks = tasks.filter((item) => item.status === 'queued' || item.status === 'failed')
   const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
-  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, policy, demoMode])
+  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
+
+  useEffect(() => {
+    if (!showInspector) return
+    const frame = requestAnimationFrame(() => {
+      const sidebar = document.querySelector('.office-sidebar')
+      if (sidebar instanceof HTMLElement) sidebar.scrollTop = sidebar.scrollHeight
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [showInspector, selectedAgentId])
 
   useEffect(() => {
     if (!tasks.length) return
@@ -107,6 +137,11 @@ export function App() {
     window.addEventListener('hashchange', syncView)
     return () => window.removeEventListener('hashchange', syncView)
   }, [])
+
+  useEffect(() => {
+    if (demoMode === '6' || demoMode === '12' || !window.mirante) return
+    void window.mirante.codex.availability().then(setCodexAvailability)
+  }, [demoMode])
 
   const navigate = (view: AppView) => {
     setActiveView(view)
@@ -157,6 +192,12 @@ export function App() {
     setShowProjectForm(false)
   })
   const startDev = () => task && execute(() => runWithCodex(task))
+  const startCommandCenterDev = () => {
+    const target = (task?.status === 'queued' || task?.status === 'failed' ? task : undefined) ?? readyTasks[0]
+    if (!target) return
+    if (target.id !== selectedTaskId) setSelectedTaskId(target.id)
+    void execute(() => runWithCodex(target))
+  }
   const resumeTask = () => task && execute(async () => {
     if (!window.mirante) throw new Error('A retomada requer o app Electron.')
     await window.mirante.codex.resume(task.id)
@@ -165,23 +206,44 @@ export function App() {
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
     await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
   })
-  const proposePlan = () => execute(async () => {
+  const proposePlanFor = (goal: string) => execute(async () => {
     if (!window.mirante) throw new Error('O Maestro requer o app Electron.')
-    await window.mirante.codex.proposePlan(maestroGoal)
+    await window.mirante.codex.proposePlan(goal)
+    setMaestroChatFeedback('O Maestro está analisando o workspace. A proposta aparecerá no Posto de comando.')
   })
+  const proposePlan = () => proposePlanFor(maestroGoal)
   const decidePlan = (approved: boolean) => pendingPlan && execute(async () => {
     if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
     await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : 'O plano precisa ser reformulado.' })
     if (!approved) setMaestroGoal(pendingPlan.goal)
   })
+  const editPlan = (draft: PlanProposal) => execute(async () => {
+    if (!window.mirante) throw new Error('A edição do plano requer o app Electron.')
+    await window.mirante.commands.editPlan({
+      planId: draft.id, goal: draft.goal, summary: draft.summary,
+      specialists: draft.specialists, tasks: draft.tasks
+    })
+    setPlanEditorOpen(false)
+  })
   const openPolicy = () => {
-    if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }
+    if (policy) { setPolicyDraft(policy.rules); setAutonomyDraft(autonomyModeForPolicy(policy)); if (policy.limits) setLimitsDraft(policy.limits) }
     setShowPolicy((value) => !value)
   }
   const savePolicy = () => execute(async () => {
     if (!window.mirante) throw new Error('A governança requer o app Electron.')
     await window.mirante.commands.configurePolicy(policyDraft, limitsDraft)
     setShowPolicy(false)
+  })
+  const completeOnboarding = (mode: AutonomyMode) => execute(async () => {
+    const rules = autonomyRules(mode)
+    if (window.mirante) {
+      await window.mirante.commands.bootstrap()
+      await window.mirante.commands.configurePolicy(rules)
+    }
+    setAutonomyDraft(mode)
+    setPolicyDraft((current) => ({ ...current, ...rules }))
+    try { window.localStorage.setItem(onboardingStorageKey, 'complete') } catch { /* private browsing can still finish this session */ }
+    setOnboardingStep(null)
   })
   const exportAudit = () => execute(async () => {
     if (!window.mirante) throw new Error('A exportação requer o app Electron.')
@@ -203,23 +265,85 @@ export function App() {
     if (!window.mirante) throw new Error('A memória persistida requer o app Electron.')
     await window.mirante.commands.compactMemory(task.id)
   })
-  const sendMessage = () => task && selectedAgent && messageDraft.trim() && execute(async () => {
-    if (!window.mirante) throw new Error('A inbox requer o app Electron.')
-    await window.mirante.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body: messageDraft.trim(), act: messageAct })
-    setMessageDraft('')
-  })
+  const sendMessage = () => {
+    const body = messageDraft.trim()
+    const requestedAutonomy = selectedAgent?.role === 'maestro' ? autonomyModeFromMessage(body) : undefined
+    if (!body || !selectedAgent || (!task && !requestedAutonomy)) return undefined
+    return execute(async () => {
+      if (!window.mirante) throw new Error('A inbox requer o app Electron.')
+      if (requestedAutonomy) {
+        await window.mirante.commands.configurePolicy(autonomyRules(requestedAutonomy))
+        setAutonomyDraft(requestedAutonomy)
+        setPolicyDraft((current) => ({ ...current, ...autonomyRules(requestedAutonomy) }))
+      }
+      if (task && selectedAgent.role !== 'maestro') {
+        const result = await window.mirante.commands.issueAgentInstruction({ taskId: task.id, agentId: selectedAgent.id, body })
+        setInstructionNotice({ agentName: selectedAgent.name, impacts: result.impacts })
+      } else if (task) {
+        await window.mirante.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body, act: messageAct })
+      }
+      setMessageDraft('')
+    })
+  }
+  const handleMaestroIntent = (value: string) => {
+    const body = value.trim()
+    if (!body) return
+    const facts = {
+      hasPendingPlan: Boolean(pendingPlan),
+      hasPendingApproval: Boolean(commandApproval),
+      hasActiveExecution: allActiveExecutions.length > 0,
+      hasWorkspace: Boolean(workspace ?? project?.workspacePath),
+      hasTask: Boolean(task),
+      selectedAgentRole: selectedAgent?.role
+    }
+    const applyUi = (kind: MaestroIntentKind, reply: string, impacts?: string[]) => {
+      if (kind === 'set_autonomy') {
+        const autonomy = autonomyModeFromMessage(body)
+        if (autonomy) {
+          setAutonomyDraft(autonomy)
+          setPolicyDraft((current) => ({ ...current, ...autonomyRules(autonomy) }))
+        }
+      }
+      if (kind === 'edit_plan') {
+        setPlanEditorOpen(true)
+        setShowMaestro(true)
+      }
+      if (kind === 'propose_plan') {
+        setMaestroGoal(body)
+        setShowMaestro(true)
+      }
+      if (kind === 'shout' && selectedAgent && impacts) {
+        setInstructionNotice({ agentName: selectedAgent.name, impacts })
+      }
+      setMaestroChatFeedback(reply)
+    }
+    if (!window.mirante) {
+      const resolved = resolveMaestroIntent(body, facts)
+      const reply = resolved.kind === 'status' ? formatSquadStatus(officeScene.summary) : resolved.reply
+      applyUi(resolved.kind, reply)
+      return reply
+    }
+    return execute(async () => {
+      const result = await window.mirante!.commands.recordMaestroIntent({
+        body, taskId: task?.id, selectedAgentId: selectedAgent && selectedAgent.role !== 'human' ? selectedAgent.id : undefined
+      })
+      applyUi(result.kind, result.reply, result.impacts)
+    })
+  }
   const cancelRun = () => activeExecutions.length && execute(async () => {
     if (!window.mirante) throw new Error('A execução requer o app Electron.')
     await Promise.all(activeExecutions.map((execution) => window.mirante!.codex.cancel(execution.id)))
   })
-  const decideApproval = (approved: boolean) => pendingApproval && execute(async () => {
+  const decideApprovalFor = (approvalId: string, approved: boolean) => execute(async () => {
     if (!window.mirante) throw new Error('A aprovação requer o app Electron.')
     await window.mirante.commands.decideApproval({
-      approvalId: pendingApproval.id,
+      approvalId,
       approved,
       reason: approved ? undefined : 'A entrega precisa de ajustes antes da aprovação.'
     })
   })
+  const decideApproval = (approved: boolean) => pendingApproval ? decideApprovalFor(pendingApproval.id, approved) : undefined
+  const decideCommandApproval = (approved: boolean) => commandApproval ? decideApprovalFor(commandApproval.id, approved) : undefined
   const selectOfficeAgent = (agentId: string, agentTaskId?: string) => {
     setSelectedAgentId(agentId)
     if (agentTaskId) setSelectedTaskId(agentTaskId)
@@ -238,7 +362,16 @@ export function App() {
     await window.mirante.codex.cancel(executionId)
   })
   const handleOfficeCommand = (kind: OfficeCommandKind, agent: OfficeAgent) => {
-    if (kind === 'inspect') { setShowInspector(true); return }
+    if (kind === 'inspect') {
+      setShowInspector(true)
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const sidebar = document.querySelector('.office-sidebar')
+          if (sidebar instanceof HTMLElement) sidebar.scrollTop = sidebar.scrollHeight
+        })
+      })
+      return
+    }
     if (kind === 'send_instruction') {
       setShowInspector(false)
       requestAnimationFrame(() => document.getElementById('agent-message')?.focus())
@@ -258,6 +391,14 @@ export function App() {
   const taskStatus = task?.status.replace('_', ' ') ?? 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
+  const setupAction = nextOperatorAction({
+    hasBridge: Boolean(window.mirante),
+    demoMode: demoMode === '6' || demoMode === '12',
+    codexAvailable: demoMode === '6' || demoMode === '12' ? true : (codexAvailability?.available),
+    workspaceReady: Boolean(workspacePath),
+    taskCount: tasks.length,
+    focusedTaskStatus: task?.status
+  })
   const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath)) : undefined
   const taskForm = showTaskForm && <section className="task-create panel" aria-label="Nova missão">
     <div className="panel-title"><span>Nova missão</span><small>hot desk criada quando a execução começar</small></div>
@@ -272,10 +413,12 @@ export function App() {
     </div>
   </section>
 
+  const maestroChat = <MaestroChat messages={messages} feedback={maestroChatFeedback ?? undefined} busy={busy} hasWorkspace={Boolean(workspacePath)} hasPendingPlan={Boolean(pendingPlan)} hasActiveExecution={allActiveExecutions.length > 0} selectedTarget={selectedAgent && selectedAgent.role !== 'maestro' ? { name: selectedAgent.name, task: task?.title } : undefined} onIntent={handleMaestroIntent} />
+
   const maestroPanel = (showMaestro || pendingPlan || planningExecution) && <section className="maestro-planner panel">
     <div className="panel-title"><span>Maestro / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="maestro-prompt"><label>Objetivo para decompor<textarea rows={3} value={maestroGoal} onChange={(event) => setMaestroGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !maestroGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Maestro planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
-    {pendingPlan && <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p></div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p>{pendingPlan.impactSummary && <div className="plan-impact-warning"><strong>Última revisão registrada</strong><ul>{pendingPlan.impactSummary.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}</div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => setPlanEditorOpen(true)}>Editar proposta</button><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>)}
   </section>
 
   const squadConfiguration = showSquadForm && <>
@@ -290,7 +433,8 @@ export function App() {
 
   const policyConfiguration = showPolicy && <section className="policy-panel panel">
     <div className="panel-title"><span>Governança do projeto</span><small>{policyDecisions.length} decisões auditadas</small></div>
-    <div className="policy-grid">{([['planning', 'Planejamento do Maestro'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Dispatch em lote'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => setPolicyDraft((current) => ({ ...current, [action]: event.target.value as PolicyEffect }))}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
+    <div className="autonomy-setting"><label htmlFor="autonomy-mode"><span>Modo de autonomia do Maestro</span><select id="autonomy-mode" value={autonomyDraft} onChange={(event) => { const mode = event.target.value as AutonomyMode; setAutonomyDraft(mode); setPolicyDraft((current) => ({ ...current, ...autonomyRules(mode) })) }}><option value="autonomous">Executar sozinho</option><option value="approval">Sempre pedir minha aprovação</option></select></label><p>{autonomyDraft === 'autonomous' ? 'O Maestro pode planejar, delegar e integrar sem interromper o fluxo.' : 'O Maestro prepara cada avanço e aguarda sua confirmação antes de executar.'}</p></div>
+    <div className="policy-grid">{([['planning', 'Planejamento do Maestro'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Dispatch em lote'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => { const effect = event.target.value as PolicyEffect; setPolicyDraft((current) => ({ ...current, [action]: effect })); if (action === 'implementation') setAutonomyDraft(effect === 'allow' ? 'autonomous' : 'approval') }}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
     <div className="resource-limits"><div><span>Limites de execução</span><small>aplicados antes de iniciar agentes</small></div><label>Timeout (min)<input type="number" min="1" max="240" value={limitsDraft.timeoutMinutes} onChange={(event) => setLimitsDraft((current) => ({ ...current, timeoutMinutes: Number(event.target.value) }))} /></label><label>Execuções simultâneas<input type="number" min="1" max="20" value={limitsDraft.maxConcurrentExecutions} onChange={(event) => setLimitsDraft((current) => ({ ...current, maxConcurrentExecutions: Number(event.target.value) }))} /></label><label>Falhas para abrir breaker<input type="number" min="1" max="20" value={limitsDraft.consecutiveFailureLimit} onChange={(event) => setLimitsDraft((current) => ({ ...current, consecutiveFailureLimit: Number(event.target.value) }))} /></label></div>
     {policyDecisions.some((decision) => !decision.allowed && decision.reason.includes('Circuit breaker')) && <p className="breaker-status">Circuit breaker aberto — corrija a causa antes de aumentar o limite.</p>}
     <div className="plan-actions"><button className="secondary" onClick={() => setShowPolicy(false)}>Fechar</button><button disabled={busy} onClick={() => void savePolicy()}>Salvar política</button></div>
@@ -298,67 +442,80 @@ export function App() {
 
   const recoveryPanel = recovery && <section className="recovery-center panel" aria-label="Retomada operacional"><div className="recovery-signal"><span>Retomada operacional</span><strong>{recovery.title}</strong><small>{task?.title}</small></div><div className="recovery-explanation"><p>{recovery.reason}</p><small>{recovery.detail}</small><ul>{recovery.preserved.map((item) => <li key={item}>{item}</li>)}</ul></div><div className="recovery-actions"><button className="secondary" disabled={busy} onClick={() => { setShowTaskForm(true); setTaskTitle((task?.title ?? 'Missão') + ' — alternativa'); setTaskObjective(task?.objective ?? ''); setTaskCriteria(task?.acceptanceCriteria.join('\n') ?? '') }}>Abrir nova missão</button><button disabled={busy || Boolean(activeConsultations.length)} onClick={() => void (workspacePath ? (recovery.canResume ? resumeTask() : startDev()) : chooseWorkspace())}>{recovery.actionLabel}</button></div></section>
 
-  return <main className="app-shell">
+  const officeWorkspace = <section className="office-workspace" aria-label="Pixel Office">
+    <article className="office-frame panel">
+      <div className="panel-title"><span>Escritório operacional</span><small>6–12 agentes · projeção do Event Log</small></div>
+      <Office offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} />
+    </article>
+    <aside className="office-sidebar panel" aria-label="Comando e detalhes">
+      <MaestroCommandCenter
+        summary={officeScene.summary}
+        projectGoal={projectGoal}
+        pendingPlan={pendingPlan}
+        planning={Boolean(planningExecution)}
+        pendingApproval={commandApproval ? { title: commandApprovalTask?.title ?? 'Entrega em aprovação', count: pendingApprovals.length } : undefined}
+        busy={busy}
+        workspaceReady={Boolean(workspacePath)}
+        setupAction={setupAction}
+        onChooseWorkspace={() => void chooseWorkspace()}
+        onStartDev={() => void startCommandCenterDev()}
+        onOpenSettings={() => navigate('settings')}
+        onSelectMaestro={() => { setSelectedAgentId('maestro'); setShowInspector(false) }}
+        onOpenPlanner={() => { setSelectedAgentId('maestro'); setMaestroGoal(projectGoal); setShowMaestro(true) }}
+        onOpenTask={() => { setSelectedAgentId('maestro'); setShowTaskForm(true) }}
+        onDecidePlan={(approved) => void decidePlan(approved)}
+        onDecideApproval={(approved) => { if (commandApprovalTask) setSelectedTaskId(commandApprovalTask.id); void decideCommandApproval(approved) }}
+      />
+      {maestroChat}
+      <OfficeActionPanel agent={selectedOfficeAgent} busy={busy} onCommand={handleOfficeCommand} />
+      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={task?.id} /></div>}
+      {task && <section className="focused-task">
+        <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
+        {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
+        {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
+        {task.status === 'awaiting_human' && pendingApproval && <div className="approval-actions"><button disabled={busy} onClick={() => void decideApproval(true)}>Aprovar entrega</button><button className="secondary" disabled={busy} onClick={() => void decideApproval(false)}>Solicitar ajustes</button></div>}
+        {task.status === 'completed' && <div className="complete">Entrega concluída e aprovada</div>}
+      </section>}
+      {instructionNotice && <div className="instruction-impact-notice" role="status"><strong>Grito registrado para {instructionNotice.agentName}</strong><ul>{instructionNotice.impacts.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}
+      {selectedAgent && selectedAgent.runtime !== 'human' && selectedAgent.role !== 'maestro' && task && <div className="message-composer office-message"><div className="message-composer-heading"><label htmlFor="agent-message">Dar um grito em {selectedAgent.name}</label></div><textarea id="agent-message" value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="A instrução aparece no escritório e fica no Event Log" rows={2} /><button className="secondary" disabled={busy || !messageDraft.trim()} onClick={() => void sendMessage()}>Dar grito</button></div>}
+      {task && <details className="office-context"><summary>Contexto e consulta</summary><div className="context-composer"><div className="context-heading"><label htmlFor="shared-context">Contexto para o squad</label><button className="text-action" disabled={busy} onClick={() => void compactMemory()}>Condensar memória</button></div><textarea id="shared-context" value={contextDraft} onChange={(event) => setContextDraft(event.target.value)} placeholder="Decisões e restrições verificáveis" rows={3} /><button className="secondary" disabled={busy || !contextDraft.trim()} onClick={() => void shareContext()}>Compartilhar contexto</button></div>{consultants.length > 0 && (task.status === 'queued' || task.status === 'failed') && <div className="consultation-composer"><div><strong>Consultar squad</strong><small>{activeConsultations.length ? activeConsultations.length + ' em andamento' : 'somente leitura'}</small></div><div className="consultant-picker">{consultants.map((agent) => <label key={agent.id} className={consultantIds.includes(agent.id) ? 'selected' : ''}><input type="checkbox" checked={consultantIds.includes(agent.id)} onChange={() => toggleConsultant(agent.id)} /><span>{agent.name}</span><small>{agent.role}</small></label>)}</div><button className="secondary" disabled={busy || !workspacePath || !consultantIds.length || Boolean(activeConsultations.length)} onClick={() => void consultSquad()}>Consultar especialistas</button></div>}</details>}
+    </aside>
+  </section>
+
+  const canvasWorkspace = <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} /></div></section>
+  const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
+  const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
+  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div><div><span>Codex CLI</span><strong>{codexAvailability == null ? 'Verificando…' : codexAvailability.available ? (codexAvailability.version ?? 'Disponível') : 'Não encontrado'}</strong>{!codexAvailability?.available && codexAvailability?.error ? <small>{codexAvailability.error}</small> : <small>codex exec · único runtime</small>}</div></section>
+
+  const session: OperatorSessionValue = {
+    busy, launchError, clearLaunchError: () => setLaunchError(null),
+    projectName, projectGoal, tasks, selectedTaskId, setSelectedTaskId, navigate,
+    openSettings: () => { if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }; setShowPolicy(true); navigate('settings') },
+    recoveryPanel, maestroPanel, maestroChat, taskForm, squadConfiguration, projectConfiguration, policyConfiguration,
+    officeWorkspace, canvasWorkspace, operationsBoard, activityTimeline, settingsSummary,
+    showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
+    toggleTaskForm: () => setShowTaskForm((value) => !value), toggleSquadForm: () => setShowSquadForm((value) => !value)
+  }
+
+  return <OperatorSessionProvider value={session}>
+    <main className="app-shell">
+    {onboardingStep && <WelcomeOnboarding step={onboardingStep} busy={busy} onContinue={() => setOnboardingStep('autonomy')} onComplete={(mode) => void completeOnboarding(mode)} />}
     <header className="app-shell-header">
-      <div className="app-brand"><span className="brand-mark" aria-hidden="true">MS</span><div><p className="eyebrow">MIRANTE SABIÁ / ESCRITÓRIO AO VIVO</p><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
+      <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
       <nav className="app-navigation" aria-label="Visualizações do projeto">
         {([['office', 'Escritório'], ['canvas', 'Canvas'], ['activity', 'Atividade'], ['settings', 'Configurações']] as Array<[AppView, string]>).map(([view, label]) => <button key={view} type="button" className={'app-nav-button ' + (activeView === view ? 'active' : '')} aria-current={activeView === view ? 'page' : undefined} onClick={() => {
-          if (view === 'settings' && policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }
-          if (view === 'settings') setShowPolicy(true)
-          navigate(view)
+          if (view === 'settings') session.openSettings()
+          else navigate(view)
         }}>{label}</button>)}
       </nav>
       <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
     </header>
 
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
-
-    {activeView === 'office' && <div className="view-page office-view">
-      {recoveryPanel}
-      <section className="office-workspace" aria-label="Pixel Office">
-        <article className="office-frame panel">
-          <div className="panel-title"><span>Escritório operacional</span><small>6–12 agentes · projeção do Event Log</small></div>
-          <Office offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} />
-        </article>
-        <aside className="office-sidebar panel" aria-label="Comando e detalhes">
-          <OfficeActionPanel agent={selectedOfficeAgent} busy={busy} onCommand={handleOfficeCommand} />
-          {selectedOfficeAgent?.role === 'maestro' && <div className="maestro-quick-action"><p>O Maestro permanece nesta sala e coordena o squad.</p><button type="button" onClick={() => { setMaestroGoal(projectGoal); setShowMaestro(true) }}>Planejar missão</button></div>}
-          {task && <section className="focused-task">
-            <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
-            {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
-            {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
-            {task.status === 'awaiting_human' && pendingApproval && <div className="approval-actions"><button disabled={busy} onClick={() => void decideApproval(true)}>Aprovar entrega</button><button className="secondary" disabled={busy} onClick={() => void decideApproval(false)}>Solicitar ajustes</button></div>}
-            {task.status === 'completed' && <div className="complete">Entrega concluída e aprovada</div>}
-          </section>}
-          {task && selectedAgent && selectedAgent.runtime !== 'human' && <div className="message-composer office-message"><div className="message-composer-heading"><label htmlFor="agent-message">Instrução para {selectedAgent.name}</label><select value={messageAct} onChange={(event) => setMessageAct(event.target.value as typeof messageAct)}><option value="inform">Informar</option><option value="request">Solicitar</option><option value="query">Perguntar</option><option value="propose">Propor</option></select></div><textarea id="agent-message" value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} placeholder="Entra na inbox e no próximo prompt seguro" rows={2} /><button className="secondary" disabled={busy || !messageDraft.trim()} onClick={() => void sendMessage()}>Enviar instrução</button></div>}
-          {task && <details className="office-context"><summary>Contexto e consulta</summary><div className="context-composer"><div className="context-heading"><label htmlFor="shared-context">Contexto para o squad</label><button className="text-action" disabled={busy} onClick={() => void compactMemory()}>Condensar memória</button></div><textarea id="shared-context" value={contextDraft} onChange={(event) => setContextDraft(event.target.value)} placeholder="Decisões e restrições verificáveis" rows={3} /><button className="secondary" disabled={busy || !contextDraft.trim()} onClick={() => void shareContext()}>Compartilhar contexto</button></div>{consultants.length > 0 && (task.status === 'queued' || task.status === 'failed') && <div className="consultation-composer"><div><strong>Consultar squad</strong><small>{activeConsultations.length ? activeConsultations.length + ' em andamento' : 'somente leitura'}</small></div><div className="consultant-picker">{consultants.map((agent) => <label key={agent.id} className={consultantIds.includes(agent.id) ? 'selected' : ''}><input type="checkbox" checked={consultantIds.includes(agent.id)} onChange={() => toggleConsultant(agent.id)} /><span>{agent.name}</span><small>{agent.role}</small></label>)}</div><button className="secondary" disabled={busy || !workspacePath || !consultantIds.length || Boolean(activeConsultations.length)} onClick={() => void consultSquad()}>Consultar especialistas</button></div>}</details>}
-          {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={task?.id} /></div>}
-        </aside>
-      </section>
-      {showTaskForm && <div className="office-drawer">{taskForm}</div>}
-      {maestroPanel}
-    </div>}
-
-    {activeView === 'canvas' && <div className="view-page canvas-view">
-      <div className="view-heading"><div><span>Arquitetura do squad</span><h2>Conecte pessoas, papéis e rotas</h2></div><div><button className="secondary" onClick={() => setShowTaskForm((value) => !value)}>Nova missão</button><button onClick={() => setShowSquadForm((value) => !value)}>Configurar squad</button></div></div>
-      {taskForm}
-      {squadConfiguration}
-      {maestroPanel}
-      <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} /></div></section>
-    </div>}
-
-    {activeView === 'activity' && <div className="view-page activity-view">
-      {recoveryPanel}
-      <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
-      <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
-    </div>}
-
-    {activeView === 'settings' && <div className="view-page settings-view">
-      <div className="view-heading"><div><span>Configurações</span><h2>Projeto, governança e auditoria</h2></div><div><button className="secondary" onClick={openProjectForm}>Editar projeto</button><button disabled={busy} onClick={() => void exportAudit()}>Exportar auditoria</button></div></div>
-      {projectConfiguration}
-      {!showPolicy && <button className="secondary settings-open-policy" onClick={openPolicy}>Abrir governança</button>}
-      {policyConfiguration}
-      <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
-    </div>}
+    {activeView === 'office' && <OfficeHome />}
+    {activeView === 'canvas' && <CanvasPage />}
+    {activeView === 'activity' && <ActivityPage />}
+    {activeView === 'settings' && <SettingsPage />}
   </main>
+  </OperatorSessionProvider>
 }
