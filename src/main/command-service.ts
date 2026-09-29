@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto'
 import { projectEvents } from '../core/projector'
 import { isProviderId } from '../shared/domain'
 import { EventBus } from '../core/event-bus'
-import type { Agent, Approval, Connection, ConnectionKind, Context, DomainEvent, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
+import type { Agent, Approval, Connection, ConnectionKind, Context, DomainEvent, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
+import type { AgentInstructionInput, MaestroIntentInput, MaestroIntentResult, PlanEditInput, PlanEditResult } from '../shared/bridge'
+import { autonomyRules, formatSquadStatus, resolveMaestroIntent } from '../shared/maestro-intent'
 import { integrateWriterCommit, removeWriterWorkspace } from './git-workspace'
-import { topologicalTasks } from './plan'
+import { topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
@@ -398,6 +400,163 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   await emit(bus, 'plan.applied', 'human', { planId, agentIds: [...agentIdsByKey.values()], taskIds: [...taskIdsByKey.values()], decidedAt }, `plan:${planId}`)
 }
 
+function changedKeys(before: string[], after: string[]): boolean {
+  return before.length !== after.length || before.some((value, index) => value !== after[index])
+}
+
+function planImpactSummary(before: PlanProposal, after: { goal: string; summary: string; specialists: PlanProposal['specialists']; tasks: PlanTask[] }): string[] {
+  const impacts: string[] = []
+  if (before.goal !== after.goal) impacts.push('O objetivo da missão mudou; o Maestro deve revalidar o escopo antes de delegar.')
+  if (before.summary !== after.summary) impacts.push('O resumo da missão foi atualizado e será o novo contexto de delegação.')
+  const oldSpecialists = new Map(before.specialists.map((item) => [item.key, item]))
+  const newSpecialists = new Map(after.specialists.map((item) => [item.key, item]))
+  for (const specialist of after.specialists) {
+    const previous = oldSpecialists.get(specialist.key)
+    if (!previous) impacts.push(`Novo especialista disponível: ${specialist.name}.`)
+    else if (previous.role !== specialist.role || previous.name !== specialist.name || previous.mission !== specialist.mission) impacts.push(`O papel ou missão de ${specialist.name} foi alterado.`)
+  }
+  for (const specialist of before.specialists) if (!newSpecialists.has(specialist.key)) impacts.push(`O especialista ${specialist.name} foi removido; tarefas ligadas a ele precisam ser redistribuídas.`)
+  const oldTasks = new Map(before.tasks.map((item) => [item.key, item]))
+  const newTasks = new Map(after.tasks.map((item) => [item.key, item]))
+  for (const task of after.tasks) {
+    const previous = oldTasks.get(task.key)
+    if (!previous) { impacts.push(`Nova tarefa será criada: ${task.title}.`); continue }
+    if (previous.title !== task.title || previous.objective !== task.objective || previous.scope !== task.scope || changedKeys(previous.acceptanceCriteria, task.acceptanceCriteria)) impacts.push(`Escopo ou aceite alterado em “${task.title}”.`)
+    if (previous.developerKey !== task.developerKey) impacts.push(`Responsável de “${task.title}” mudou de ${previous.developerKey} para ${task.developerKey}.`)
+    if (previous.reviewerKey !== task.reviewerKey) impacts.push(`Revisor de “${task.title}” mudou de ${previous.reviewerKey} para ${task.reviewerKey}.`)
+    if (changedKeys(previous.dependencyKeys, task.dependencyKeys)) impacts.push(`Dependências de “${task.title}” foram alteradas; tarefas seguintes podem ser adiantadas ou bloqueadas.`)
+  }
+  for (const task of before.tasks) if (!newTasks.has(task.key)) impacts.push(`A tarefa “${task.title}” foi removida; dependências downstream serão recalculadas.`)
+  if (changedKeys(before.tasks.map((item) => item.key), after.tasks.map((item) => item.key))) impacts.push('A ordem do DAG mudou; o Maestro vai respeitar a nova sequência topológica.')
+  return impacts.length ? impacts : ['Nenhuma alteração estrutural detectada.']
+}
+
+export async function editPlanProposal(bus: EventBus, raw: PlanEditInput): Promise<PlanEditResult> {
+  const planId = requireText(raw?.planId, 'planId')
+  const state = await projection(bus)
+  const current = state.plans[planId]
+  if (!current || current.status !== 'proposed') throw new Error('Plan proposal is not editable.')
+  const validated = validatePlanDraft(raw)
+  const impacts = planImpactSummary(current, validated)
+  const plan: PlanProposal = { ...current, ...validated, impactSummary: impacts, editedAt: now() }
+  await emit(bus, 'plan.edited', 'human', { plan, impacts }, `plan:${planId}`)
+  return { plan, impacts }
+}
+
+/**
+ * An operator intervention is deliberately an event, not a renderer-side
+ * mutation. The Maestro becomes the visible sender, so the office can animate
+ * the pulse leaving his room and the Event Log keeps the command auditable.
+ */
+export async function issueAgentInstruction(bus: EventBus, raw: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }> {
+  const taskIdValue = requireText(raw?.taskId, 'taskId')
+  const agentId = requireText(raw?.agentId, 'agentId')
+  const body = requireText(raw?.body, 'body')
+  const state = await projection(bus)
+  const task = state.tasks[taskIdValue]
+  const agent = state.agents[agentId]
+  if (!task) throw new Error('Task does not exist.')
+  if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error('Escolha um agente operacional para receber o grito.')
+  if (task.assigneeId !== agentId && !Object.values(state.executions).some((execution) => execution.taskId === task.id && execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) {
+    throw new Error('Este agente não está ligado à tarefa em foco.')
+  }
+  const activeExecution = Object.values(state.executions).filter((execution) => execution.taskId === task.id && execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status)).sort((left, right) => right.id.localeCompare(left.id))[0]
+  const impacts = activeExecution
+    ? [`A execução atual de ${agent.name} será interrompida com segurança para a nova direção.`, 'O próximo passo pode mudar; o histórico e a tarefa continuam preservados.']
+    : [`A instrução ficará na trilha de ${agent.name} para a próxima ação.`, 'Nenhuma execução ativa será interrompida.']
+  const instructionId = randomUUID()
+  await bus.publish({
+    id: instructionId, type: 'agent.instruction.issued', projectId, actorId: 'human', correlationId: `instruction:${instructionId}`, occurredAt: now(),
+    payload: { taskId: task.id, agentId: agent.id, body, impactSummary: impacts, ...(activeExecution ? { executionId: activeExecution.id } : {}) }
+  })
+  await emit(bus, 'message.sent', 'maestro', {
+    // Keep the instruction in the next prompt as well. The executionId lives
+    // on the command event for auditability, while omitting it here marks the
+    // message as a new direction rather than output from the old run.
+    from: 'maestro', to: agent.id, body, taskId: task.id, threadId: `task:${task.id}`, act: 'request'
+  }, `instruction:${instructionId}`)
+  return { instructionId, impacts }
+}
+
+export interface MaestroRuntimeActions {
+  proposePlan?(goal: string): Promise<unknown>
+  cancel?(executionId: string): Promise<void>
+}
+
+let maestroRuntime: MaestroRuntimeActions = {}
+
+export function bindMaestroRuntime(actions: MaestroRuntimeActions): void {
+  maestroRuntime = actions
+}
+
+/**
+ * The chief talks to the Maestro. Main interprets the intent against the
+ * current projection, applies the same commands the UI buttons use, and
+ * persists the Maestro reply so the office and Activity share one trail.
+ */
+export async function recordMaestroIntent(
+  bus: EventBus,
+  raw: MaestroIntentInput,
+  runtime: MaestroRuntimeActions = maestroRuntime
+): Promise<MaestroIntentResult> {
+  const body = requireText(raw?.body, 'body')
+  const taskIdValue = typeof raw?.taskId === 'string' && raw.taskId.trim() ? raw.taskId.trim() : undefined
+  const selectedAgentId = typeof raw?.selectedAgentId === 'string' && raw.selectedAgentId.trim() ? raw.selectedAgentId.trim() : undefined
+  const state = await projection(bus)
+  if (taskIdValue && !state.tasks[taskIdValue]) throw new Error('Task does not exist.')
+  const pendingPlan = Object.values(state.plans).filter((plan) => plan.status === 'proposed').sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]
+  const pendingApproval = Object.values(state.approvals).find((approval) => approval.status === 'pending')
+  const activeExecutions = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
+  const selectedAgent = selectedAgentId ? state.agents[selectedAgentId] : undefined
+  const resolved = resolveMaestroIntent(body, {
+    hasPendingPlan: Boolean(pendingPlan),
+    hasPendingApproval: Boolean(pendingApproval),
+    hasActiveExecution: activeExecutions.length > 0,
+    hasWorkspace: Boolean(state.projects[projectId]?.workspacePath),
+    hasTask: Boolean(taskIdValue),
+    selectedAgentRole: selectedAgent?.role
+  })
+  const messageId = randomUUID()
+  await bus.publish({
+    id: messageId, type: 'message.sent', projectId, actorId: 'human', correlationId: taskIdValue ? `task:${taskIdValue}` : `maestro:${messageId}`, occurredAt: now(),
+    payload: { from: 'human', to: 'maestro', body, act: 'request', ...(taskIdValue ? { taskId: taskIdValue, threadId: `task:${taskIdValue}` } : { taskId: '', threadId: 'maestro' }) }
+  })
+  let reply = resolved.reply
+  let impacts: string[] | undefined
+  if (resolved.kind === 'set_autonomy' && resolved.autonomy) {
+    await configurePolicy(bus, autonomyRules(resolved.autonomy))
+  } else if (resolved.kind === 'apply_plan' && pendingPlan) {
+    await decidePlanProposal(bus, { planId: pendingPlan.id, approved: true })
+  } else if (resolved.kind === 'approve_delivery' && pendingApproval) {
+    await decideHumanApproval(bus, { approvalId: pendingApproval.id, approved: true })
+  } else if (resolved.kind === 'request_adjustments' && pendingApproval) {
+    await decideHumanApproval(bus, { approvalId: pendingApproval.id, approved: false, reason: 'A entrega precisa de ajustes antes da aprovação.' })
+  } else if (resolved.kind === 'pause_flow') {
+    await Promise.all(activeExecutions.map((execution) => runtime.cancel?.(execution.id)))
+    reply = `${activeExecutions.length} execução(ões) interrompida(s) com segurança. O histórico foi preservado.`
+  } else if (resolved.kind === 'shout' && taskIdValue && selectedAgent) {
+    const result = await issueAgentInstruction(bus, { taskId: taskIdValue, agentId: selectedAgent.id, body })
+    impacts = result.impacts
+    reply = `Grito enviado para ${selectedAgent.name}. O escritório vai mostrar a intervenção.`
+  } else if (resolved.kind === 'status') {
+    const agents = Object.values(state.agents).filter((agent) => agent.role !== 'human')
+    reply = formatSquadStatus({
+      working: agents.filter((agent) => agent.status === 'working' || agent.status === 'reviewing').length + activeExecutions.filter((execution) => execution.kind === 'planning').length,
+      blocked: Object.values(state.tasks).filter((task) => task.status === 'failed' || task.status === 'awaiting_human').length,
+      activeTasks: Object.values(state.tasks).filter((task) => !['draft', 'completed'].includes(task.status)).length
+    })
+  } else if (resolved.kind === 'propose_plan' && state.projects[projectId]?.workspacePath && !pendingPlan) {
+    await runtime.proposePlan?.(body)
+  }
+  const replyId = randomUUID()
+  await bus.publish({
+    id: replyId, type: 'message.sent', projectId, actorId: 'maestro',
+    correlationId: taskIdValue ? `task:${taskIdValue}` : `maestro:${messageId}`, occurredAt: now(),
+    payload: { from: 'maestro', to: 'human', body: reply, act: 'inform', ...(taskIdValue ? { taskId: taskIdValue, threadId: `task:${taskIdValue}` } : { taskId: '', threadId: 'maestro' }) }
+  })
+  return { messageId, replyId, kind: resolved.kind, reply, ...(impacts ? { impacts } : {}) }
+}
+
 export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
   ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
@@ -409,8 +568,11 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:submit-review', (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, input))
   ipcMain.handle('mirante:commands:decide-approval', (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, input))
   ipcMain.handle('mirante:commands:decide-plan', (_event, input: PlanDecisionInput) => decidePlanProposal(bus, input))
+  ipcMain.handle('mirante:commands:edit-plan', (_event, input: PlanEditInput) => editPlanProposal(bus, input))
+  ipcMain.handle('mirante:commands:issue-agent-instruction', (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, input))
+  ipcMain.handle('mirante:commands:record-maestro-intent', (_event, input: MaestroIntentInput) => recordMaestroIntent(bus, input))
   ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string) => compactTaskMemory(bus, taskId))
   ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits))
   ipcMain.handle('mirante:commands:export-audit', () => exportAuditBundle(bus))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
 }
