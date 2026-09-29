@@ -31,7 +31,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, selectCodexPersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -42,11 +42,36 @@ const taskId = 'task-calculator'
 async function settle(ms = 10) { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
 describe('Dev -> Reviewer orchestration', () => {
+  it('requires an explicit Codex profile for the selected workspace and records it on the run', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    const service = registerOrchestrationService(bus, '/workspace')
+    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+
+    await selectCodexPersonalProfile(bus)
+    const run = await service.start(taskId, 'implement calculator')
+    expect(projectEvents(await bus.list(projectId)).executions[run.executionId].runtimeProfile).toBe('codex-personal')
+    runtimeInstances[0].options.onOutput?.({ runId: run.executionId, stream: 'stdout', text: 'token=abc123 sk-abcdefghijklmnop', parsed: { rawSecret: 'sk-abcdefghijklmnop' } })
+    await settle()
+    const outputEvent = (await bus.list(projectId)).find((event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId)
+    expect(outputEvent?.payload).toMatchObject({ body: 'token=[REDACTED] [REDACTED_API_KEY]' })
+    expect(outputEvent?.payload).not.toHaveProperty('parsed')
+
+    await recordWorkspaceSelection(bus, '/another-workspace')
+    expect(projectEvents(await bus.list(projectId)).projects[projectId].runtimeProfile).toBeUndefined()
+    await expect(service.proposePlan('new goal')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await service.shutdown()
+  })
+
   it('creates a linked reviewer execution, evidence and the approval gate', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     await shareTaskContext(bus, { taskId, content: 'Use componentes acessíveis.', audienceIds: ['dev', 'reviewer'] })
     await sendOperatorMessage(bus, { taskId, to: 'dev', act: 'request', body: 'Inclua navegação por teclado.' })
     const service = registerOrchestrationService(bus, '/workspace')
@@ -85,6 +110,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     const service = registerOrchestrationService(bus, '/workspace')
     const implementation = await service.start(taskId, 'implement calculator')
     const runtime = runtimeInstances[0]
@@ -104,6 +130,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     const service = registerOrchestrationService(bus, '/fallback')
     const first = await service.start(taskId, 'first attempt')
     const runtime = runtimeInstances[0]
@@ -121,6 +148,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     const developer = await createAgent(bus, { name: 'Frontend', role: 'developer', mission: 'Implemente UI acessível.', model: 'modelo-de-exemplo' })
     const reviewer = await createAgent(bus, { name: 'Accessibility Reviewer', role: 'reviewer', mission: 'Revise WCAG sem editar.' })
     await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
@@ -148,6 +176,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     const owner = await createAgent(bus, { name: 'Delivery Dev', role: 'developer', mission: 'Consolidar a entrega.' })
     const ux = await createAgent(bus, { name: 'UX', role: 'reviewer', mission: 'Analisar usabilidade.' })
     const security = await createAgent(bus, { name: 'Security', role: 'reviewer', mission: 'Analisar riscos.' })
@@ -181,6 +210,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace-without-git')
+    await selectCodexPersonalProfile(bus)
     const first = await createTask(bus, { title: 'A', objective: 'Implementar A', acceptanceCriteria: ['A pronta'] })
     const second = await createTask(bus, { title: 'B', objective: 'Implementar B', acceptanceCriteria: ['B pronta'] })
     const service = registerOrchestrationService(bus, '/fallback')
@@ -195,6 +225,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace-without-git')
+    await selectCodexPersonalProfile(bus)
     const first = await createTask(bus, { title: 'A', objective: 'Implementar A', acceptanceCriteria: ['A pronta'] })
     const second = await createTask(bus, { title: 'B', objective: 'Implementar B', acceptanceCriteria: ['B pronta'] })
     const service = registerOrchestrationService(bus, '/fallback')
@@ -217,6 +248,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, repository)
+    await selectCodexPersonalProfile(bus)
     const developer = await createAgent(bus, { name: 'Isolated Dev', role: 'developer', mission: 'Implementar isoladamente.' })
     const reviewer = await createAgent(bus, { name: 'Isolated Reviewer', role: 'reviewer', mission: 'Revisar o worktree da entrega.' })
     await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })
@@ -264,6 +296,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     const service = registerOrchestrationService(bus, '/fallback')
     const handle = await service.proposePlan('Criar um portal acessível')
     const runtime = runtimeInstances[0]
@@ -315,6 +348,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     for (let index = 0; index < 13; index += 1) {
       await shareTaskContext(bus, { taskId, content: `Contexto longo ${index}`, audienceIds: ['dev', 'reviewer'] })
     }
@@ -333,6 +367,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     await configurePolicy(bus, { implementation: 'deny' })
     const service = registerOrchestrationService(bus, '/fallback')
     await expect(service.start(taskId, 'não deve iniciar')).rejects.toThrow('Negado')
@@ -346,6 +381,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     await configurePolicy(bus, {}, { timeoutMinutes: 7, maxConcurrentExecutions: 1, consecutiveFailureLimit: 3 })
     const service = registerOrchestrationService(bus, '/fallback')
     await service.start(taskId, 'executar com limite')
@@ -356,6 +392,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const batchBus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(batchBus)
     await recordWorkspaceSelection(batchBus, '/workspace')
+    await selectCodexPersonalProfile(batchBus)
     await configurePolicy(batchBus, {}, { maxConcurrentExecutions: 1 })
     const first = await createTask(batchBus, { title: 'A', objective: 'A', acceptanceCriteria: ['A'] })
     const second = await createTask(batchBus, { title: 'B', objective: 'B', acceptanceCriteria: ['B'] })
@@ -370,6 +407,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     await configurePolicy(bus, { implementation: 'allow' })
     const service = registerOrchestrationService(bus, '/fallback')
     const task = await createTask(bus, { title: 'Missão automática', objective: 'Despachar pelo Maestro', acceptanceCriteria: ['Run iniciado'] })
@@ -385,6 +423,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
     await bus.publish({ id: 'resume-created', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:00Z', payload: { execution: { id: 'resume-run', projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'queued', attempt: 1, providerThreadId: 'thread-previous', workspacePath: '/workspace', isolation: 'shared' } } })
     await bus.publish({ id: 'resume-started', type: 'execution.started', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:01Z', payload: { executionId: 'resume-run', taskId, startedAt: '2026-08-27T10:00:01Z' } })
     await bus.publish({ id: 'resume-failed', type: 'execution.failed', projectId, actorId: 'dev', correlationId: 'resume-run', occurredAt: '2026-08-27T10:00:02Z', payload: { executionId: 'resume-run', taskId, reason: 'falhou', finishedAt: '2026-08-27T10:00:02Z', providerThreadId: 'thread-previous', usage: { outputBytes: 10, outputLines: 1 } } })

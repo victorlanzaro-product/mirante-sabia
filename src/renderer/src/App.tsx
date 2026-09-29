@@ -163,6 +163,10 @@ export function App() {
     const path = await window.mirante?.workspace.choose()
     if (path) setWorkspace(path)
   })
+  const selectCodexPersonalProfile = () => execute(async () => {
+    if (!window.mirante) throw new Error('A seleção do perfil requer o app Electron.')
+    await window.mirante.commands.selectCodexPersonalProfile()
+  })
   const createTask = () => execute(async () => {
     if (!window.mirante) throw new Error('A criação da tarefa requer o app Electron.')
     const acceptanceCriteria = taskCriteria.split('\n').map((item) => item.trim()).filter(Boolean)
@@ -501,7 +505,7 @@ export function App() {
     hasBridge: Boolean(window.mirante),
     availability: codexAvailability
   })
-  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Codex CLI</span><strong>{settingsCodex.label}</strong><small>{settingsCodex.detail}</small></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
+  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Runtime</span><strong>Codex CLI · {settingsCodex.label}</strong><small>{settingsCodex.detail}</small><span>Perfil deste workspace</span><strong>{project?.runtimeProfile === 'codex-personal' ? 'Codex pessoal · declarado' : 'Não selecionado'}</strong><small>O CLI confirma o login, mas não identifica se a conta é pessoal. Use apenas em um workspace pessoal ou de teste.</small><button className="text-action" disabled={busy || !workspacePath || !codexAvailability?.available} onClick={() => void selectCodexPersonalProfile()}>Selecionar Codex pessoal</button></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
 
   const session: OperatorSessionValue = {
     busy, launchError, clearLaunchError: () => setLaunchError(null),

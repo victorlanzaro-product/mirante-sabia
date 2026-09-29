@@ -12,7 +12,7 @@ const contextLabels = {
 const when = (value: string) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 export function Inspector({ agentId, taskId }: { agentId?: string; taskId?: string }) {
-  const { agents, tasks, executions, evidence, contexts, messages } = useAppStore()
+  const { project, agents, tasks, executions, evidence, contexts, messages } = useAppStore()
   const agent = agents.find((item) => item.id === agentId)
   const task = tasks.find((item) => item.id === taskId)
   if (!agent) return <aside className="inspector inspector-empty"><strong>Selecione um agente</strong><span>Abra um nó do squad para ver o que ele sabe e o que produziu.</span></aside>
@@ -35,7 +35,7 @@ export function Inspector({ agentId, taskId }: { agentId?: string; taskId?: stri
       <div><span className="inspector-role">{agent.role}</span><h3>{agent.name}</h3></div>
       <span className={`inspector-status ${agent.status}`}>{agent.status}</span>
     </div>
-    {agent.runtime !== 'human' && <p className="agent-runtime">Provider: <strong>{agent.runtime}</strong> · modelo: <strong>{agent.model ?? 'padrão do Codex'}</strong>{agent.specialistVersion ? <> · especialista <strong>v{agent.specialistVersion}</strong></> : null}</p>}
+    {agent.runtime !== 'human' && <p className="agent-runtime">Provider: <strong>{agent.runtime}</strong> · perfil: <strong>{project?.runtimeProfile === 'codex-personal' ? 'Codex pessoal (declarado)' : 'pendente'}</strong> · modelo: <strong>{agent.model ?? 'padrão do provider'}</strong>{agent.specialistVersion ? <> · especialista <strong>v{agent.specialistVersion}</strong></> : null}</p>}
     {agent.mission && <p className="agent-mission">{agent.mission}</p>}
 
     {!task && <p className="inspector-hint">Este agente não tem uma tarefa atual. Selecione uma tarefa para ver execuções, contexto e evidências.</p>}
@@ -69,7 +69,7 @@ export function Inspector({ agentId, taskId }: { agentId?: string; taskId?: stri
     <section className="inspector-section">
       <div className="inspector-heading"><span>Execuções</span><b>{agentExecutions.length}</b></div>
       <div className="execution-list">{agentExecutions.length ? [...agentExecutions].reverse().map((execution) => <article key={execution.id}>
-        <span>{execution.kind}</span><strong>{execution.status}</strong><small>tentativa {execution.attempt}{execution.startedAt ? ` · ${when(execution.startedAt)}` : ''}</small><small>{execution.provider}{execution.model ? ` · ${execution.model}` : ' · modelo padrão'}{execution.usage ? ` · ${(execution.usage.outputBytes / 1024).toFixed(1)} KB · ${execution.usage.outputLines} linhas` : ''}{execution.providerThreadId ? ` · sessão ${execution.providerThreadId.slice(0, 8)}` : ''}</small>{execution.usage && (execution.usage.inputTokens !== undefined || execution.usage.outputTokens !== undefined || execution.usage.estimatedCostUsd !== undefined) && <small>{execution.usage.inputTokens ?? 0} in · {execution.usage.outputTokens ?? 0} out{execution.usage.cachedInputTokens !== undefined ? ` · ${execution.usage.cachedInputTokens} cache` : ''}{execution.usage.estimatedCostUsd !== undefined ? ` · US$ ${execution.usage.estimatedCostUsd.toFixed(4)}` : ' · custo não informado'}</small>}{execution.isolation && <small>{execution.isolation === 'git_worktree' ? 'worktree isolado' : 'workspace compartilhado'}{execution.commitSha ? ` · ${execution.commitSha.slice(0, 8)}` : ''}{execution.integratedAt ? ' · integrado' : ''}</small>}
+        <span>{execution.kind}</span><strong>{execution.status}</strong><small>tentativa {execution.attempt}{execution.startedAt ? ` · ${when(execution.startedAt)}` : ''}</small><small>{execution.provider} · {execution.runtimeProfile === 'codex-personal' ? 'pessoal' : 'perfil não registrado'}{execution.model ? ` · ${execution.model}` : ' · modelo padrão'}{execution.usage ? ` · ${(execution.usage.outputBytes / 1024).toFixed(1)} KB · ${execution.usage.outputLines} linhas` : ''}{execution.providerThreadId ? ` · sessão ${execution.providerThreadId.slice(0, 8)}` : ''}</small>{execution.usage && (execution.usage.inputTokens !== undefined || execution.usage.outputTokens !== undefined || execution.usage.estimatedCostUsd !== undefined) && <small>{execution.usage.inputTokens ?? 0} in · {execution.usage.outputTokens ?? 0} out{execution.usage.cachedInputTokens !== undefined ? ` · ${execution.usage.cachedInputTokens} cache` : ''}{execution.usage.estimatedCostUsd !== undefined ? ` · US$ ${execution.usage.estimatedCostUsd.toFixed(4)}` : ' · custo não informado'}</small>}{execution.isolation && <small>{execution.isolation === 'git_worktree' ? 'worktree isolado' : 'workspace compartilhado'}{execution.commitSha ? ` · ${execution.commitSha.slice(0, 8)}` : ''}{execution.integratedAt ? ' · integrado' : ''}</small>}
       </article>) : <p className="inspector-hint">Este agente ainda não executou a tarefa.</p>}</div>
     </section>
 

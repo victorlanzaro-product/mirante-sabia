@@ -13,6 +13,7 @@ const bridge: MiranteBridge = {
   commands: {
     bootstrap: () => ipcRenderer.invoke('mirante:commands:bootstrap'),
     configureProject: (input) => ipcRenderer.invoke('mirante:commands:configure-project', input),
+    selectCodexPersonalProfile: () => ipcRenderer.invoke('mirante:commands:select-codex-personal'),
     createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
     createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
     createTask: (input) => ipcRenderer.invoke('mirante:commands:create-task', input),

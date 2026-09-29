@@ -141,6 +141,7 @@ export class CodexCliAdapter implements RuntimeAdapter {
   isAvailable(cwd = this.cwd): boolean {
     try {
       return this.spawnSyncImpl(this.command, ['--version'], { cwd, shell: false, windowsHide: true }).status === 0
+        && this.spawnSyncImpl(this.command, ['login', 'status'], { cwd, shell: false, windowsHide: true }).status === 0
     } catch {
       return false
     }
@@ -156,6 +157,8 @@ export class CodexCliAdapter implements RuntimeAdapter {
       })
       if (result.status === 0) {
         const output = `${result.stdout ?? ''}`.trim()
+        const auth = this.spawnSyncImpl(this.command, ['login', 'status'], { cwd, shell: false, windowsHide: true, encoding: 'utf8' })
+        if (auth.status !== 0) return { available: false, version: output || undefined, error: 'Codex CLI sem login ativo.' }
         return { available: true, version: output || undefined }
       }
       return { available: false, error: `${result.stderr ?? ''}`.trim() || `exit code ${result.status ?? 'unknown'}` }

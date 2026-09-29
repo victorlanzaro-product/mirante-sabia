@@ -9,6 +9,7 @@ export interface MiranteBridge {
   commands: {
     bootstrap(): Promise<void>
     configureProject(input: ConfigureProjectInput): Promise<void>
+    selectCodexPersonalProfile(): Promise<void>
     createAgent(input: CreateAgentInput): Promise<{ agentId: string }>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
