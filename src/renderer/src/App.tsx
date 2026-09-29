@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Office } from './Office'
 import { OfficeActionPanel } from './OfficeActionPanel'
 import { MaestroCommandCenter } from './MaestroCommandCenter'
+import { SquadNow } from './SquadNow'
+import { projectSquadNow } from './squad-now'
 import { PlanEditor } from './PlanEditor'
 import { MaestroChat } from './MaestroChat'
 import { useAppStore } from './store'
@@ -112,6 +114,7 @@ export function App() {
   const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode])
+  const squadNow = useMemo(() => projectSquadNow(officeScene, events, executions, tasks), [officeScene, events, executions, tasks])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
 
   useEffect(() => {
@@ -469,9 +472,14 @@ export function App() {
         onDecidePlan={(approved) => void decidePlan(approved)}
         onDecideApproval={(approved) => { if (commandApprovalTask) setSelectedTaskId(commandApprovalTask.id); void decideCommandApproval(approved) }}
       />
+      <SquadNow rows={squadNow} selectedAgentId={selectedAgentId} onSelect={(agent) => {
+        setSelectedAgentId(agent.id)
+        if (agent.taskId) setSelectedTaskId(agent.taskId)
+        setShowInspector(true)
+      }} />
       {maestroChat}
       <OfficeActionPanel agent={selectedOfficeAgent} busy={busy} onCommand={handleOfficeCommand} />
-      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={task?.id} /></div>}
+      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} /></div>}
       {task && <section className="focused-task">
         <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
         {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
