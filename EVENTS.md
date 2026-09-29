@@ -73,12 +73,14 @@ mais.
 | `approval.granted` / `approval.rejected` / `approval.expired` | `approvalId`, `reason` | decide o gate |
 | `human.approval.requested` | `taskId`, `summary` | tarefa `awaiting_human` |
 | `human.approval.granted` | `taskId` | libera integração e conclusão |
+| `agent.instruction.issued` | `taskId`, `agentId`, `body`, `impactSummary` | grito do Maestro; cancela execução ativa do agente |
 
 ## Planejamento e governança
 
 | Evento | Payload | Efeito na projeção |
 | --- | --- | --- |
 | `plan.proposed` | `plan` (roster + DAG) | proposta aguardando decisão |
+| `plan.edited` | `plan`, `impacts` | atualiza a proposta pendente e registra impactos |
 | `plan.applied` | `agentIds`, `taskIds` | materializa squad e tarefas |
 | `plan.rejected` | `reason` | descarta a proposta |
 | `policy.configured` | `policy` | regras `allow`/`ask`/`deny` e limites |

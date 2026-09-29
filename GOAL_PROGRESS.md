@@ -122,18 +122,22 @@ Data: 2026-08-28
 - O Operations Center ganhou o comando explícito “Maestro: despachar fila”, que usa o batch dispatch existente sem ultrapassar workspace, policy ou limites de concorrência.
 - O serviço agora observa `task.queued` e `plan.applied` e faz uma varredura após o recovery: com `implementation: allow`, o Maestro despacha tarefas prontas de forma serializada e idempotente; com `ask` ou `deny`, nenhuma execução automática é iniciada.
 - Pixel Office interativo está conectado ao estado de seleção do App: clicar em um agente ou estação troca o Inspector/tarefa ativa sem criar uma segunda fonte de verdade.
+- A jornada do chefe está no primeiro viewport: boas-vindas, escolha de autonomia, Posto de comando, linha direta e editor de plano.
+- A linha direta interpreta a intenção no Main (`recordMaestroIntent`): aplica policy, plano, gate, grito, pausa ou planejamento no mesmo circuito de comandos, e persiste a resposta do Maestro como `message.sent`.
+- O roteador de intenção é um módulo puro compartilhado (`src/shared/maestro-intent.ts`), testável sem Electron.
+- Atalhos I/M/A/C do escritório disparam os mesmos comandos contextuais do painel, ignorados enquanto o operador digita.
+- Agentes com execução `queued` ocupam até três pontos diante da mesa do Maestro (`delegating`); o excedente segue para a hot desk em `starting`.
+- Escritório, Canvas, Atividade e Configurações são shells de rota separados; o tema natural (paper/sage) é a fonte visual da chrome.
 
 Evidência atual:
 
-- `npm test`: 20 arquivos, 101 testes passando; 3 E2Es live opcionais separados.
+- `npm test`: suíte unitária do Event Log, Office, intenção do Maestro e command service.
 - `npm run typecheck`: passando.
 - `npm run build`: passando.
-- Inspeção Electron via Orca: Office, Canvas, Settings/Governança e configurador de conexões renderizados; políticas legadas sem `limits` são hidratadas com defaults sem tela vazia.
-- `RUN_LIVE_CODEX=1 npx vitest run tests/live/codex-live.test.ts`: 3 testes passando em 87,01 segundos — Maestro, consultas paralelas e worktree/gate (última execução registrada).
 
 Próximo checkpoint:
 
-- Adicionar limites de custo/output, hardening de paths, registry versionado e coordenação contínua do Maestro; providers adicionais permanecem uma etapa posterior.
+- Endurecer o motor (limites de custo/output, multi-projeto) só depois que um operador real completar a jornada do chefe; providers adicionais permanecem posteriores.
 
 ## Checkpoint 1 — Fundação verificável
 

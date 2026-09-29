@@ -462,6 +462,13 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       if (!plan.id || !Array.isArray(plan.specialists) || !Array.isArray(plan.tasks)) return next
       return { ...next, plans: { ...next.plans, [plan.id]: plan } }
     }
+    case 'plan.edited': {
+      const edited = record(payload.plan) as unknown as PlanProposal
+      if (!edited.id || !Array.isArray(edited.specialists) || !Array.isArray(edited.tasks)) return next
+      const current = next.plans[edited.id]
+      if (!current || current.status !== 'proposed') return next
+      return { ...next, plans: { ...next.plans, [edited.id]: edited } }
+    }
     case 'plan.applied':
     case 'plan.rejected': {
       const planId = stringValue(payload.planId)

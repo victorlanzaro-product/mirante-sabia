@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, sendOperatorMessage, shareTaskContext, submitReviewDecision } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMaestroIntent, sendOperatorMessage, shareTaskContext, submitReviewDecision } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
@@ -272,6 +272,92 @@ describe('command service', () => {
       expect.objectContaining({ sourceId: plannedReviewer.id, targetId: 'human', kind: 'approves' })
     ]))
   })
+
+  it('edits a proposed plan and records dependency impacts before application', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Base e interface.',
+      specialists: [
+        { key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' },
+        { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }
+      ],
+      tasks: [
+        { key: 'base', title: 'Base', objective: 'Preparar base', acceptanceCriteria: ['Base pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] },
+        { key: 'ui', title: 'UI', objective: 'Preparar UI', acceptanceCriteria: ['UI pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: ['base'] }
+      ]
+    }), { id: 'plan-edit', projectId, goal: 'Criar produto', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'plan-edit-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+    const result = await editPlanProposal(bus, {
+      planId: plan.id, goal: plan.goal, summary: 'Interface primeiro.', specialists: plan.specialists,
+      tasks: [{ ...plan.tasks[1], dependencyKeys: [] }, plan.tasks[0]]
+    })
+    expect(result.impacts).toEqual(expect.arrayContaining([expect.stringContaining('Dependências de')]))
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.plans[plan.id]).toMatchObject({ status: 'proposed', summary: 'Interface primeiro.', impactSummary: result.impacts })
+    expect((await bus.list(projectId)).some((event) => event.type === 'plan.edited')).toBe(true)
+  })
+
+  it('issues a visible Maestro instruction to the affected agent with impact warnings', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const result = await issueAgentInstruction(bus, { taskId: 'task-calculator', agentId: 'dev', body: 'Priorize os testes de teclado.' })
+    expect(result.impacts).toEqual(expect.arrayContaining([expect.stringContaining('próxima ação')]))
+    const events = await bus.list(projectId)
+    expect(events.some((event) => event.type === 'agent.instruction.issued')).toBe(true)
+    expect(Object.values(projectEvents(events).messages)).toContainEqual(expect.objectContaining({ from: 'maestro', to: 'dev', body: 'Priorize os testes de teclado.' }))
+  })
+
+  it('persists a Maestro intent even before a task exists', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const { messageId } = await recordMaestroIntent(bus, { body: 'Quero lançar uma área de membros.' })
+    expect(projectEvents(await bus.list(projectId)).messages[messageId]).toMatchObject({ from: 'human', to: 'maestro', taskId: '', threadId: 'maestro', act: 'request' })
+  })
+
+  it('interprets autonomy in Main and replies as the Maestro', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const result = await recordMaestroIntent(bus, { body: 'Execute sozinho' })
+    expect(result.kind).toBe('set_autonomy')
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.messages[result.replyId!]).toMatchObject({ from: 'maestro', to: 'human', body: expect.stringContaining('sozinho') })
+    expect(Object.values(state.policies)[0].rules.implementation).toBe('allow')
+  })
+
+  it('applies a pending plan when the chief confirms it in the Maestro line', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Squad mínimo.',
+      specialists: [
+        { key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' },
+        { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }
+      ],
+      tasks: [{ key: 'task', title: 'Tarefa', objective: 'Entregar', acceptanceCriteria: ['Pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }]
+    }), { id: 'intent-plan', projectId, goal: 'Entrega', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'intent-plan-event', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+    const result = await recordMaestroIntent(bus, { body: 'Aplique o plano atual' })
+    expect(result.kind).toBe('apply_plan')
+    expect(projectEvents(await bus.list(projectId)).plans[plan.id].status).toBe('applied')
+  })
+
+  it('asks the runtime to plan a mission instead of leaving interpretation in the renderer', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await emit(bus, {
+      id: 'workspace-selected', type: 'project.workspace.selected', projectId, actorId: 'human',
+      correlationId: 'workspace', occurredAt: new Date().toISOString(), payload: { workspacePath: '/tmp/workspace' }
+    })
+    const goals: string[] = []
+    const result = await recordMaestroIntent(bus, { body: 'Crie um dashboard de cobrança' }, {
+      proposePlan: async (goal) => { goals.push(goal) }
+    })
+    expect(result.kind).toBe('propose_plan')
+    expect(goals).toEqual(['Crie um dashboard de cobrança'])
+    expect(projectEvents(await bus.list(projectId)).messages[result.replyId!].from).toBe('maestro')
+  })
+
 
   it('keeps a proposed plan untouched when project policy denies application', async () => {
     const bus = new EventBus(new MemoryEventRepository())

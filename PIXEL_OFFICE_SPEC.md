@@ -194,12 +194,30 @@ Regras:
 - Cada `agentId` gera uma aparencia deterministica na primeira criacao.
 - A aparencia inclui tom de pele, cabelo, camisa, calca e um acessorio pequeno.
 - O conjunto e persistido para evitar mudanca visual entre reinicios.
+- O sprite base mantém uma grade compacta (aprox. 24×32 px), com cabelo, olhos,
+  gola, mangas, mãos, calçados e crachá de função.
+- Postura comunica operação: pernas recolhidas na hot desk, passada aberta em
+  circulação, braços cruzados quando bloqueado/aguardando e perfil horizontal na
+  área de descanso.
+- O crachá usa a cor da função (Maestro, Developer, Reviewer) para preservar
+  reconhecimento mesmo quando o nome estiver oculto.
 - Roupa diferencia individuos; papel e comunicado por badge/icone, nao por uma
   cor obrigatoria de uniforme.
 - Silhuetas precisam ser distinguiveis em escala 1x e para formas comuns de
   daltonismo.
 - Customizacao manual fica fora do primeiro corte, mas o formato dos dados deve
   permitir sua inclusao futura.
+
+### Posto de comando do Maestro
+
+- O Maestro e o ponto de entrada da operacao: o posto de comando fica visivel
+  mesmo quando outro agente esta selecionado.
+- A ordem da interface e fixa: resumo do squad, proxima decisao, planejar
+  missao e nova tarefa; detalhes individuais ficam abaixo como contexto.
+- Plano proposto e gate humano sobem para o posto de comando com acoes diretas
+  de aplicar/rejeitar ou aprovar/solicitar ajustes.
+- A sala do Maestro continua fixa no mapa; a interacao de comando acontece no
+  painel lateral e materializa a delegacao no canvas por eventos reais.
 
 ## 9. Direcao visual
 
@@ -244,6 +262,30 @@ A assinatura e a **coreografia de delegacao**: o orquestrador em sua sala emite
 um pulso de comando, o agente comparece diante da mesa, uma estacao de tarefa
 acende e o agente atravessa o escritorio ate ela. A sequencia e sobria, curta e
 inteiramente sustentada por eventos reais.
+
+### Posto de comando e jornada do chefe
+
+- A primeira entrada e uma tela curta de boas-vindas, com linguagem direta e
+  narrativa de jogo: a pessoa e o chefe e o Maestro coordena o squad.
+- Antes da primeira missão, o chefe escolhe entre **Executar sozinho** e
+  **Sempre pedir minha aprovação**. A escolha e persistida, pode ser alterada em
+  Configuracoes ou pelo chat e governa as acoes de planejamento, delegacao,
+  execucao e integracao.
+- O Posto de comando permanece visivel no escritorio. Ele resume fluxo,
+  bloqueios e tarefas e sempre oferece a proxima decisao do chefe.
+- A linha direta do Maestro permanece disponivel no escritorio e no Canvas. Ela
+  aceita intencoes em linguagem natural, exibe o historico chefe–Maestro e
+  oferece atalhos para planejar, consultar status e pausar o fluxo.
+- O Maestro propos uma missao antes de delegar: o chefe pode editar objetivo,
+  resumo, tarefas, responsaveis, revisores, pre-requisitos e ordem do DAG.
+  O Main revalida o plano e calcula impactos em dependencias, rotas e escopo;
+  esses impactos ficam visiveis antes da aplicacao e no Event Log.
+- Depois que uma tarefa comecou, a alteracao acontece por um **grito** dirigido
+  ao agente afetado. O comando e um evento auditavel, gera uma mensagem do
+  Maestro e um balao/pulso sai da sala dele ate o agente. A UI mostra o impacto
+  da intervencao e preserva o historico da tarefa. Se houver uma execucao ativa,
+  ela e interrompida com seguranca pelo adapter; a proxima tentativa recebe a
+  nova direcao pela inbox persistida.
 
 ## 10. Camera e responsividade
 

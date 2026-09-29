@@ -349,6 +349,20 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const declared = state.agents[agentId]?.runtime
     return isProviderId(declared) && runtimeRegistry.has(declared) ? declared : defaultProvider
   }
+  /**
+   * A directed Maestro instruction is a real flow intervention. If the target
+   * is already running, stop that provider run so the next safe start/resume
+   * picks up the new inbox direction instead of silently continuing the old
+   * objective. The event remains the source of truth; this listener only
+   * bridges it to the provider process.
+   */
+  const unsubscribeInstruction = bus.subscribe((event) => {
+    if (event.projectId !== projectId || event.type !== 'agent.instruction.issued') return
+    const payload = event.payload as { taskId?: string; agentId?: string; executionId?: string }
+    const active = [...activeRuns.values()].find((run) => run.kind === 'implementation' && run.agentId === payload.agentId && run.taskId === payload.taskId && (!payload.executionId || run.executionId === payload.executionId))
+    if (!active) return
+    void adapterFor(active.provider).cancel(active.executionId).catch(() => undefined)
+  })
   const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
@@ -523,6 +537,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       if (closed) return
       closed = true
       unsubscribeCoordination()
+      unsubscribeInstruction()
       await Promise.all([...adapters.values()].map((adapter) => adapter.shutdown().catch(() => undefined)))
       activeRuns.clear()
     }
