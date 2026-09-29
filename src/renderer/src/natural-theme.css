@@ -172,6 +172,29 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
   border-radius: 16px !important;
   box-shadow: var(--ui-elev) !important;
 }
+.squad-now { padding: 14px; border-top: 1px solid var(--natural-line); border-bottom: 1px solid var(--natural-line); }
+.squad-now > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.squad-now h2 { margin: 0; font: 650 15px/1.2 var(--ui-font) !important; }
+.squad-now > header span { color: var(--natural-muted); font-size: 11px; }
+.squad-now-list { display: grid; gap: 5px; max-height: 340px; overflow: auto; }
+.squad-now-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 9px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 11px; background: var(--natural-surface-muted); color: var(--natural-ink); text-align: left; }
+.squad-now-row:hover, .squad-now-row[aria-pressed="true"] { background: #e4e9f1; transform: none; }
+.squad-now-row[aria-pressed="true"] { border-color: var(--natural-line-strong); }
+.squad-now-row:focus-visible { outline-color: var(--natural-blue); }
+.squad-now-avatar { position: relative; width: 28px; height: 30px; align-self: center; overflow: hidden; border: 2px solid var(--natural-ink); border-radius: 4px; image-rendering: pixelated; }
+.squad-now-avatar i { position: absolute; display: block; }
+.squad-now-face { top: 6px; left: 5px; width: 14px; height: 13px; }
+.squad-now-hair { z-index: 1; top: 3px; left: 4px; width: 16px; height: 6px; }
+.squad-now-copy { display: grid; min-width: 0; gap: 2px; }
+.squad-now-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.squad-now-heading strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.squad-now-state { flex: 0 0 auto; color: var(--natural-muted); font-size: 10px; }
+.squad-now-state.working, .squad-now-state.starting, .squad-now-state.delegating, .squad-now-state.consulting { color: var(--natural-sage-deep); }
+.squad-now-state.blocked, .squad-now-state.failed { color: var(--natural-brick); }
+.squad-now-state.awaiting_human { color: var(--natural-amber-deep); }
+.squad-now-task, .squad-now-activity { overflow: hidden; color: var(--natural-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.squad-now-activity { font-size: 10px; }
+.squad-now-empty { margin: 0; padding: 10px; font-size: 12px; }
 .maestro-command-center { border: 0 !important; background: transparent !important; }
 .maestro-command-header { border-bottom: 0 !important; padding-bottom: 0 !important; }
 .maestro-command-kicker, .maestro-command-label { color: var(--natural-muted) !important; font-size: 11px !important; letter-spacing: 0 !important; text-transform: none !important; }

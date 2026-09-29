@@ -138,6 +138,13 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
   await emit(bus, 'project.configured', 'human', { name, goal }, `project:${projectId}`)
 }
 
+export async function selectCodexPersonalProfile(bus: EventBus): Promise<void> {
+  const state = await projection(bus)
+  const workspacePath = state.projects[projectId]?.workspacePath
+  if (!workspacePath) throw new Error('Escolha um workspace antes de selecionar o perfil Codex pessoal.')
+  await emit(bus, 'project.runtime.profile.selected', 'human', { profile: 'codex-personal', workspacePath }, `project:${projectId}`)
+}
+
 export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise<{ agentId: string }> {
   const name = requireText(raw?.name, 'name')
   const mission = requireText(raw?.mission, 'mission')
@@ -560,6 +567,7 @@ export async function recordMaestroIntent(
 export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
   ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
+  ipcMain.handle('mirante:commands:select-codex-personal', () => selectCodexPersonalProfile(bus))
   ipcMain.handle('mirante:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
   ipcMain.handle('mirante:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
   ipcMain.handle('mirante:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))
@@ -574,5 +582,5 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string) => compactTaskMemory(bus, taskId))
   ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits))
   ipcMain.handle('mirante:commands:export-audit', () => exportAuditBundle(bus))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), selectCodexPersonalProfile: () => selectCodexPersonalProfile(bus), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
 }

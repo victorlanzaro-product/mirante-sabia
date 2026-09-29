@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
+import { projectSquadNow } from '../../src/renderer/src/squad-now'
+import type { Agent, DomainEvent, Execution, Task } from '../../src/shared/domain'
+
+const projectId = 'project-calculator'
+const agent = (id: string, role: Agent['role'] = 'developer'): Agent => ({ id, projectId, name: id, role, runtime: 'codex-cli', status: 'waiting' })
+const task: Task = {
+  id: 'task-a', projectId, title: 'Autenticação', objective: 'Implementar login', acceptanceCriteria: ['Login pronto'],
+  dependencyIds: [], assigneeId: 'dev', status: 'in_progress', artifactIds: [], executionIds: ['run-a'],
+  currentExecutionId: 'run-a', createdAt: '2026-09-29T10:00:00Z', updatedAt: '2026-09-29T10:01:00Z'
+}
+const execution: Execution = { id: 'run-a', projectId, taskId: task.id, agentId: 'dev', kind: 'implementation', provider: 'codex-cli', status: 'running', attempt: 1 }
+const event = (id: string, type: DomainEvent['type'], payload: Record<string, unknown>, occurredAt: string, actorId = 'system'): DomainEvent => ({
+  id, type, payload, projectId, actorId, correlationId: id, occurredAt
+})
+
+describe('Squad agora projection', () => {
+  it('uses the same agent and task as the office and the latest relevant persisted activity', () => {
+    const agents = [agent('maestro', 'maestro'), agent('dev')]
+    const scene = projectOfficeScene({ agents, tasks: [task], executions: [execution] })
+    const rows = projectSquadNow(scene, [
+      event('new-unrelated', 'project.configured', { name: 'Projeto', goal: 'Entrega' }, '2026-09-29T10:05:00Z'),
+      event('started', 'execution.started', { executionId: execution.id, taskId: task.id }, '2026-09-29T10:02:00Z'),
+      event('instruction', 'agent.instruction.issued', { agentId: 'dev', taskId: task.id, body: 'Revise', impactSummary: [] }, '2026-09-29T10:03:00Z')
+    ], [execution], [task])
+    const dev = rows.find((row) => row.agent.id === 'dev')!
+    expect(dev.agent).toBe(scene.agents.find((item) => item.id === 'dev'))
+    expect(dev.agent.taskId).toBe(task.id)
+    expect(dev.activity).toBe('Instrução recebida')
+    expect(dev.activityAt).toBe('2026-09-29T10:03:00Z')
+    expect(rows.find((row) => row.agent.id === 'maestro')?.activity).toBe('Sem atividade registrada')
+  })
+
+  it('keeps taskless agents visible without borrowing another agent task or streamed output', () => {
+    const scene = projectOfficeScene({ agents: [agent('reviewer', 'reviewer'), agent('dev')], tasks: [task], executions: [execution] })
+    const rows = projectSquadNow(scene, [
+      event('stream', 'message.sent', { from: 'reviewer', to: 'maestro', stream: 'stdout', body: 'log' }, '2026-09-29T10:06:00Z'),
+      event('request', 'review.requested', { reviewerId: 'reviewer', taskId: task.id }, '2026-09-29T10:04:00Z')
+    ], [execution], [task])
+    expect(rows.find((row) => row.agent.id === 'reviewer')).toMatchObject({
+      agent: { taskId: undefined }, activity: 'Revisão solicitada', activityAt: '2026-09-29T10:04:00Z'
+    })
+  })
+})

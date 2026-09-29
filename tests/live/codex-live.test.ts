@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDia
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, selectCodexPersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import { buildTaskPrompt } from '../../src/renderer/src/actions'
 
@@ -74,6 +74,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
     await bootstrapProject(bus)
     await configureProject(bus, { name: 'Portal mínimo', goal: 'Planejar uma página estática acessível' })
     await recordWorkspaceSelection(bus, workspace)
+    await selectCodexPersonalProfile(bus)
     const service = registerOrchestrationService(bus, workspace)
     try {
       await service.proposePlan('Proponha exatamente uma tarefa pequena, um developer e um reviewer para criar uma página HTML acessível.')
@@ -98,6 +99,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await recordWorkspaceSelection(bus, workspace)
+    await selectCodexPersonalProfile(bus)
     const developer = await createAgent(bus, { name: 'Integrator', role: 'developer', mission: 'Consolidar recomendações do squad.' })
     const architecture = await createAgent(bus, { name: 'Architecture', role: 'reviewer', mission: 'Identificar riscos arquiteturais.' })
     const quality = await createAgent(bus, { name: 'Quality', role: 'reviewer', mission: 'Identificar riscos de qualidade.' })
@@ -128,6 +130,7 @@ describe.skipIf(!enabled)('live Codex operational slice', () => {
     await bootstrapProject(bus)
     await configureProject(bus, { name: 'Live E2E', goal: 'Provar a cadeia operacional real' })
     await recordWorkspaceSelection(bus, workspace)
+    await selectCodexPersonalProfile(bus)
     const developer = await createAgent(bus, { name: 'Delivery Dev', role: 'developer', mission: 'Produza a menor entrega verificável dentro do workspace.' })
     const reviewer = await createAgent(bus, { name: 'Independent Reviewer', role: 'reviewer', mission: 'Revise evidências sem modificar arquivos.' })
     await createConnection(bus, { sourceId: developer.agentId, targetId: reviewer.agentId, kind: 'reviews' })

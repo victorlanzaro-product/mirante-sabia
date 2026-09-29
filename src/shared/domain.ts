@@ -12,7 +12,8 @@ export type PolicyAction = 'planning' | 'consultation' | 'implementation' | 'bat
 export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
-export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string }
+export type RuntimeProfileId = 'codex-personal'
+export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string; runtimeProfile?: RuntimeProfileId }
 /**
  * Harness que executa um agente. Persistido em evento: adicionar membro e
  * compativel com replay, renomear ou remover nao e. Eventos gravados antes do
@@ -41,7 +42,7 @@ export interface Agent {
   name: string
   role: AgentRole
   /** `human` distingue o operador de um agente executavel; os demais sao providers. */
-  runtime: ProviderId | 'human'
+  runtime: ProviderId | 'human' | 'unsupported'
   /** Optional provider model override. Missing means the provider default. */
   model?: string
   specialistId?: Id
@@ -83,6 +84,7 @@ export interface Execution {
   kind: ExecutionKind
   agentId: Id
   provider: ProviderId
+  runtimeProfile?: RuntimeProfileId
   model?: string
   specialistId?: Id
   specialistVersion?: string
@@ -175,7 +177,7 @@ export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyActio
 export interface PolicyDecision { id: Id; projectId: Id; action: PolicyAction; effect: PolicyEffect; allowed: boolean; actorId: Id; resourceId?: Id; reason: string; occurredAt: string }
 
 export type EventType =
-  | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
+  | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
@@ -196,6 +198,7 @@ export interface EventPayloadMap {
   'project.created': { project?: Project; name?: string; goal?: string; status?: Project['status']; createdAt?: string }
   'project.configured': { name: string; goal: string }
   'project.workspace.selected': { workspacePath: string }
+  'project.runtime.profile.selected': { profile: RuntimeProfileId; workspacePath: string }
   'specialist.registered': { specialist: SpecialistDefinition }
   'agent.created': { agent?: Agent; agentId?: Id; name?: string; role?: AgentRole; runtime?: Agent['runtime']; model?: string; specialistId?: Id; specialistVersion?: string; status?: AgentStatus; mission?: string }
   'connection.created': { connection: Connection }

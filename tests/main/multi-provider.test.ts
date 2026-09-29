@@ -91,6 +91,12 @@ describe('multi-provider domain', () => {
 })
 
 describe('replay compatibility', () => {
+  it('keeps an unknown agent runtime unsupported instead of routing it to Codex', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bus.publish({ id: 'agent-unknown', type: 'agent.created', projectId: 'project-calculator', actorId: 'human', correlationId: 'agent-unknown', occurredAt: '2026-01-01T00:00:00.000Z', payload: { agent: { id: 'agent-x', name: 'Unknown', role: 'developer', runtime: 'future-runtime', status: 'idle' } } })
+    expect(projectEvents(await bus.list('project-calculator')).agents['agent-x'].runtime).toBe('unsupported')
+  })
+
   it('reads a legacy execution with no provider field as codex-cli', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bus.publish(legacyExecution())

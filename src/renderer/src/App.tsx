@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Office } from './Office'
 import { OfficeActionPanel } from './OfficeActionPanel'
 import { MaestroCommandCenter } from './MaestroCommandCenter'
+import { SquadNow } from './SquadNow'
+import { projectSquadNow } from './squad-now'
 import { PlanEditor } from './PlanEditor'
 import { MaestroChat } from './MaestroChat'
 import { useAppStore } from './store'
@@ -112,6 +114,7 @@ export function App() {
   const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode])
+  const squadNow = useMemo(() => projectSquadNow(officeScene, events, executions, tasks), [officeScene, events, executions, tasks])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
 
   useEffect(() => {
@@ -159,6 +162,10 @@ export function App() {
   const chooseWorkspace = () => execute(async () => {
     const path = await window.mirante?.workspace.choose()
     if (path) setWorkspace(path)
+  })
+  const selectCodexPersonalProfile = () => execute(async () => {
+    if (!window.mirante) throw new Error('A seleção do perfil requer o app Electron.')
+    await window.mirante.commands.selectCodexPersonalProfile()
   })
   const createTask = () => execute(async () => {
     if (!window.mirante) throw new Error('A criação da tarefa requer o app Electron.')
@@ -469,9 +476,14 @@ export function App() {
         onDecidePlan={(approved) => void decidePlan(approved)}
         onDecideApproval={(approved) => { if (commandApprovalTask) setSelectedTaskId(commandApprovalTask.id); void decideCommandApproval(approved) }}
       />
+      <SquadNow rows={squadNow} selectedAgentId={selectedAgentId} onSelect={(agent) => {
+        setSelectedAgentId(agent.id)
+        if (agent.taskId) setSelectedTaskId(agent.taskId)
+        setShowInspector(true)
+      }} />
       {maestroChat}
       <OfficeActionPanel agent={selectedOfficeAgent} busy={busy} onCommand={handleOfficeCommand} />
-      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={task?.id} /></div>}
+      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} /></div>}
       {task && <section className="focused-task">
         <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
         {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
@@ -493,7 +505,7 @@ export function App() {
     hasBridge: Boolean(window.mirante),
     availability: codexAvailability
   })
-  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Codex CLI</span><strong>{settingsCodex.label}</strong><small>{settingsCodex.detail}</small></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
+  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Runtime</span><strong>Codex CLI · {settingsCodex.label}</strong><small>{settingsCodex.detail}</small><span>Perfil deste workspace</span><strong>{project?.runtimeProfile === 'codex-personal' ? 'Codex pessoal · declarado' : 'Não selecionado'}</strong><small>O CLI confirma o login, mas não identifica se a conta é pessoal. Use apenas em um workspace pessoal ou de teste.</small><button className="text-action" disabled={busy || !workspacePath || !codexAvailability?.available} onClick={() => void selectCodexPersonalProfile()}>Selecionar Codex pessoal</button></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
 
   const session: OperatorSessionValue = {
     busy, launchError, clearLaunchError: () => setLaunchError(null),

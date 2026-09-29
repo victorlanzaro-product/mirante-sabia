@@ -160,6 +160,7 @@ function createExecution(event: DomainEvent): Execution | undefined {
     kind: source.kind === 'planning' ? 'planning' : source.kind === 'review' ? 'review' : source.kind === 'consultation' ? 'consultation' : 'implementation',
     agentId,
     provider: providerValue(source.provider),
+    runtimeProfile: source.runtimeProfile === 'codex-personal' ? 'codex-personal' : undefined,
     model: stringValue(source.model),
     specialistId: stringValue(source.specialistId),
     specialistVersion: stringValue(source.specialistVersion),
@@ -250,7 +251,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         goal: stringValue(source.goal) ?? stringValue(payload.goal) ?? '',
         status: source.status === 'completed' || payload.status === 'completed' ? 'completed' : 'active',
         createdAt: stringValue(source.createdAt) ?? stringValue(payload.createdAt) ?? nowFor(event),
-        workspacePath: stringValue(source.workspacePath) ?? stringValue(payload.workspacePath)
+        workspacePath: stringValue(source.workspacePath) ?? stringValue(payload.workspacePath),
+        runtimeProfile: source.runtimeProfile === 'codex-personal' ? 'codex-personal' : undefined
       }
       return { ...next, projects: { ...next.projects, [project.id]: project } }
     }
@@ -258,7 +260,12 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const project = next.projects[event.projectId]
       const workspacePath = stringValue(payload.workspacePath)
       if (!project || !workspacePath) return next
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath } } }
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, runtimeProfile: project.workspacePath === workspacePath ? project.runtimeProfile : undefined } } }
+    }
+    case 'project.runtime.profile.selected': {
+      const project = next.projects[event.projectId]
+      if (!project || project.workspacePath !== payload.workspacePath || payload.profile !== 'codex-personal') return next
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfile: payload.profile } } }
     }
     case 'project.configured': {
       const project = next.projects[event.projectId]
@@ -290,7 +297,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         id, projectId: event.projectId,
         name: stringValue(source.name) ?? stringValue(payload.name) ?? id,
         role: source.role === 'developer' || source.role === 'reviewer' || source.role === 'human' ? source.role : 'maestro',
-        runtime: source.runtime === 'human' ? 'human' : providerValue(source.runtime),
+        runtime: source.runtime === 'human' ? 'human' : source.runtime === undefined ? 'codex-cli' : isProviderId(source.runtime) ? source.runtime : 'unsupported',
         model: stringValue(source.model) ?? stringValue(payload.model),
         specialistId: stringValue(source.specialistId) ?? stringValue(payload.specialistId),
         specialistVersion: stringValue(source.specialistVersion) ?? stringValue(payload.specialistVersion),

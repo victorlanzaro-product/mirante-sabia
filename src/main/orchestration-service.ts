@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
-import { isProviderId, type DomainEvent, type Execution, type ExecutionKind, type ProviderId } from '../shared/domain'
+import { isProviderId, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
@@ -103,9 +103,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const previous = outputEffects.get(output.runId) ?? Promise.resolve()
     const effect = previous.then(async () => {
       await emitForRun(output.runId, 'message.sent', agentId, {
-        from: agentId, to: 'maestro', body: bounded(output.text, 2_000), stream: output.stream,
+        from: agentId, to: 'maestro', body: redact(bounded(output.text, 2_000)), stream: output.stream,
         taskId: run?.taskId, threadId: run ? `task:${run.taskId}` : output.runId, act: 'inform',
-        runId: output.runId, sequence: output.sequence, parsed: output.parsed, parseError: output.parseError, truncated: output.truncated
+        runId: output.runId, sequence: output.sequence, truncated: output.truncated
       })
       if (run) {
         const evidence = commandEvidenceFrom(output, { projectId: run.projectId, taskId: run.taskId })
@@ -115,8 +115,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     outputEffects.set(output.runId, effect)
   }
 
-  const createExecution = (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionWorkspace: PreparedWorkspace, attempt: number, provider: ProviderId, parentExecutionId?: string, commitSha?: string, model?: string, specialistId?: string, specialistVersion?: string): Execution => ({
-    id: executionId, projectId, taskId, kind, agentId, provider, ...(model ? { model } : {}), ...(specialistId ? { specialistId } : {}), ...(specialistVersion ? { specialistVersion } : {}), status: 'queued', attempt,
+  const createExecution = (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionWorkspace: PreparedWorkspace, attempt: number, provider: ProviderId, parentExecutionId?: string, commitSha?: string, model?: string, specialistId?: string, specialistVersion?: string, runtimeProfile?: RuntimeProfileId): Execution => ({
+    id: executionId, projectId, taskId, kind, agentId, provider, ...(runtimeProfile ? { runtimeProfile } : {}), ...(model ? { model } : {}), ...(specialistId ? { specialistId } : {}), ...(specialistVersion ? { specialistVersion } : {}), status: 'queued', attempt,
     workspacePath: executionWorkspace.path, baseWorkspacePath: executionWorkspace.basePath, isolation: executionWorkspace.isolation,
     isolationBaseSha: executionWorkspace.initialHead,
     ...(commitSha ? { commitSha } : {}),
@@ -136,6 +136,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!resourcesPreflighted) await enforceResourceLimits(bus, { action: kind === 'consultation' ? 'consultation' : 'implementation', actorId: agentId, resourceId: taskId })
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
+    const provider = providerOf(agentId, state)
+    const runtimeProfile = profileFor(provider, state)
     await restoreWorkspace()
     const executionId = randomUUID()
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
@@ -150,7 +152,6 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
       throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
     }
-    const provider = providerOf(agentId, state)
     const adapter = adapterFor(provider)
     if (!adapter.isAvailable(executionWorkspace.path)) throw new Error(`O provider ${provider} não está disponível neste computador.`)
     const correlationId = executionId
@@ -159,7 +160,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
     const model = state.agents[agentId]?.model
     const specialist = state.agents[agentId]
-    await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, provider, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion) }, correlationId)
+    await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, provider, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion, runtimeProfile) }, correlationId)
     await emit('execution.starting', agentId, { executionId, taskId }, correlationId)
     if (kind === 'implementation') {
       await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
@@ -217,7 +218,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       if (status === 'succeeded') {
         const agentId = run?.agentId ?? 'system'
         const kind = run?.kind ?? 'implementation'
-        const summary = bounded(text(exit.finalMessage, kind === 'review' ? 'Reviewer concluiu sem mensagem final.' : 'Execução concluída sem mensagem final.'))
+        const summary = redact(bounded(text(exit.finalMessage, kind === 'review' ? 'Reviewer concluiu sem mensagem final.' : 'Execução concluída sem mensagem final.')))
         if (kind === 'planning' && run?.planId && run.planGoal) {
           try {
             const plan = parsePlanProposal(summary, { id: run.planId, projectId, goal: run.planGoal, createdAt: finishedAt })
@@ -315,7 +316,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         }
       } else {
         const agentId = run?.agentId ?? 'system'
-        const reason = bounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `O provider encerrou com código ${exit.code ?? 'desconhecido'}`))
+        const reason = redact(bounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `O provider encerrou com código ${exit.code ?? 'desconhecido'}`)))
         const eventType = status === 'cancelled' ? 'execution.cancelled' : status === 'timed_out' ? 'execution.timed_out' : 'execution.failed'
         await emitForRun(exit.runId, eventType, agentId, { taskId, reason, finishedAt, ...telemetry })
         if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
@@ -340,14 +341,19 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     adapters.set(provider, adapter)
     return adapter
   }
-  /** Provider do projeto enquanto o roster nao define um por especialista. */
+  /** Provider usado apenas pelas consultas de disponibilidade legadas. */
   const defaultProvider: ProviderId = runtimeRegistry.providers()[0] ?? 'codex-cli'
   // Criado na inicializacao para que a sondagem de disponibilidade nao dependa
   // de um primeiro dispatch. Os demais providers entram sob demanda.
   adapterFor(defaultProvider)
   const providerOf = (agentId: string, state: { agents: Record<string, { runtime?: string } | undefined> }): ProviderId => {
     const declared = state.agents[agentId]?.runtime
-    return isProviderId(declared) && runtimeRegistry.has(declared) ? declared : defaultProvider
+    if (!isProviderId(declared) || !runtimeRegistry.has(declared)) throw new Error(`O agente ${agentId} não possui um runtime disponível. Configure o squad antes de executar.`)
+    return declared
+  }
+  const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId } | undefined> }): RuntimeProfileId => {
+    if (provider !== 'codex-cli' || state.projects[projectId]?.runtimeProfile !== 'codex-personal') throw new Error('Selecione o perfil Codex pessoal para este workspace em Configurações antes de executar.')
+    return 'codex-personal'
   }
   /**
    * A directed Maestro instruction is a real flow intervention. If the target
@@ -472,6 +478,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
     await restoreWorkspace()
     const planProvider = providerOf('maestro', state)
+    const runtimeProfile = profileFor(planProvider, state)
     const planAdapter = adapterFor(planProvider)
     if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()
@@ -481,7 +488,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const correlationId = executionId
     activeRuns.set(executionId, { executionId, taskId: planTaskId, correlationId, projectId, kind: 'planning', agentId: 'maestro', provider: planProvider, workspace: executionWorkspace, planId, planGoal: goal })
     const model = state.agents.maestro?.model
-    const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, planProvider, undefined, undefined, model)
+    const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, planProvider, undefined, undefined, model, undefined, undefined, runtimeProfile)
     await emit('execution.created', 'maestro', { execution }, correlationId)
     await emit('execution.starting', 'maestro', { executionId, taskId: planTaskId }, correlationId)
     await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'working' }, correlationId)
