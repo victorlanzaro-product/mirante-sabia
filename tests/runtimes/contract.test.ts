@@ -1,9 +1,24 @@
-import { describe, expect, it } from 'vitest'
-import { codexAdapterFactory, createDefaultRuntimeRegistry } from '../../src/runtimes/codex/factory'
-import { CodexCliAdapter } from '../../src/runtimes/codex/runtime'
+import { describe, expect, it, vi } from 'vitest'
+import { claudeAdapterFactory, codexAdapterFactory, createDefaultRuntimeRegistry } from '../../src/runtimes/codex/factory'
+import { CodexCliAdapter, type CodexRuntimeOptions } from '../../src/runtimes/codex/runtime'
 import { ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
 import { CommonCliRuntime } from '../../src/runtimes/cli-runtime'
-import type { RunSpec } from '../../src/runtimes/domain'
+import type { ProviderId, RunSpec, RuntimeAdapter, RuntimeAdapterFactory } from '../../src/runtimes/domain'
+
+const runtimeCases: Array<{
+  provider: ProviderId
+  factory: RuntimeAdapterFactory
+  make: (options: CodexRuntimeOptions) => RuntimeAdapter
+}> = [
+  { provider: 'codex-cli', factory: codexAdapterFactory, make: (options) => new CodexCliAdapter(options) },
+  { provider: 'claude-code', factory: claudeAdapterFactory, make: (options) => new ClaudeCodeAdapter(options) }
+]
+
+const fakeCli = (state: 'missing' | 'logged-out') => vi.fn((_command: string, args: string[]) => {
+  if (state === 'missing') throw Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })
+  if (args[0] === '--version') return { status: 0, stdout: 'fixture-cli 1.0', stderr: '' }
+  return { status: 1, stdout: '', stderr: 'fixture account is not logged in' }
+}) as never
 
 describe('runtime contract', () => {
   it('registers Codex and Claude adapters, leaving OpenAI compatible unimplemented', () => {
@@ -14,12 +29,13 @@ describe('runtime contract', () => {
     expect(registry.has('openai-compatible')).toBe(false)
   })
 
-  it('builds a codex adapter that declares its own provider', () => {
-    const adapter = codexAdapterFactory.create({ cwd: '/workspace' })
-
-    expect(codexAdapterFactory.provider).toBe('codex-cli')
-    expect(adapter.provider).toBe('codex-cli')
-    expect(adapter).toBeInstanceOf(CodexCliAdapter)
+  it.each(runtimeCases)('$provider implements the full adapter contract and declares its provider', ({ provider, factory, make }) => {
+    const adapter = make({ cwd: '/workspace' })
+    expect(factory.provider).toBe(provider)
+    expect(adapter.provider).toBe(provider)
+    for (const method of ['isAvailable', 'checkAvailability', 'start', 'cancel', 'shutdown'] as const) {
+      expect(typeof adapter[method]).toBe('function')
+    }
   })
 
   it('runs both providers through the shared CLI executor', () => {
@@ -27,12 +43,20 @@ describe('runtime contract', () => {
     expect(new ClaudeCodeAdapter({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
   })
 
-  it('exposes the whole adapter surface the orchestration depends on', () => {
-    const adapter = codexAdapterFactory.create({ cwd: '/workspace' })
+  it.each(runtimeCases)('$provider reports an absent CLI with an explicit unavailable reason', async ({ provider, make }) => {
+    const adapter = make({ cwd: '/workspace', spawnSyncImpl: fakeCli('missing') })
+    const availability = await adapter.checkAvailability()
+    expect(availability).toMatchObject({ available: false })
+    expect(availability.error).toMatch(/ENOENT|not found|not recognized/i)
+    expect(adapter.isAvailable()).toBe(false)
+  })
 
-    for (const method of ['isAvailable', 'checkAvailability', 'start', 'cancel', 'shutdown'] as const) {
-      expect(typeof adapter[method]).toBe('function')
-    }
+  it.each(runtimeCases)('$provider reports a missing login with an explicit unavailable reason', async ({ make }) => {
+    const adapter = make({ cwd: '/workspace', spawnSyncImpl: fakeCli('logged-out') })
+    const availability = await adapter.checkAvailability()
+    expect(availability.available).toBe(false)
+    expect(availability.error).toMatch(/login|autentic/i)
+    expect(adapter.isAvailable()).toBe(false)
   })
 
   it('keeps credentials out of the persisted run description', () => {
