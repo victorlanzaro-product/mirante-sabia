@@ -2,6 +2,7 @@ import type { Agent, DomainEvent, Execution, Project, Task } from '../../shared/
 
 const projectId = 'project-demo-office'
 const timestamp = (index: number) => `2026-08-28T10:${String(Math.floor(index / 60)).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}.000Z`
+export const DEMO_NOW = timestamp(70)
 
 function demoEvent(index: number, type: DomainEvent['type'], actorId: string, payload: unknown): DomainEvent {
   return { id: `demo-event-${index}`, type, projectId, actorId, correlationId: `demo-correlation-${index}`, occurredAt: timestamp(index), payload: payload as Record<string, unknown> }
@@ -48,7 +49,7 @@ function demoExecution(index: number, taskId: string, agentId: string, kind: Exe
 /** In-memory only fixture used for visual QA. It never reaches the SQLite event repository. */
 export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[] {
   const count = requestedCount === 12 ? 11 : 5
-  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'codex-cli': 'codex-personal', 'claude-code': 'claude-personal' } }
+  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'claude-code': 'claude-personal' } }
   const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMaestro() })]
   for (let index = 1; index <= count; index += 1) events.push(demoEvent(index + 1, 'agent.created', 'maestro', { agent: demoAgent(index) }))
   const tasks = Array.from({ length: count }, (_, index) => demoTask(index + 1, `demo-agent-${index + 1}`))

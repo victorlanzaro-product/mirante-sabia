@@ -24,7 +24,11 @@ const stateColors: Record<OfficeVisualState, string> = {
 }
 
 const uiFont = 'system-ui, sans-serif'
-const relativeSince = (value?: string) => value ? `há ${Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60000))} min` : 'sem horário'
+const relativeSince = (value?: string, now = Date.now()) => {
+  if (!value) return 'sem horário'
+  const minutes = Math.max(0, Math.floor((now - Date.parse(value)) / 60000))
+  return minutes < 1 ? 'agora' : minutes < 60 ? `há ${minutes} min` : minutes < 1440 ? `há ${Math.floor(minutes / 60)} h` : `há ${Math.floor(minutes / 1440)} d`
+}
 
 function compactLabel(value: string, limit = 18): string {
   return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
@@ -240,7 +244,7 @@ function drawPerson(g: Graphics, agent: OfficeAgent, selected: boolean) {
   }
 }
 
-function AnimatedAgent({ agent, scene, index, selected, reducedMotion }: { agent: OfficeAgent; scene: OfficeSceneModel; index: number; selected: boolean; reducedMotion: boolean }) {
+function AnimatedAgent({ agent, scene, index, selected, reducedMotion, now }: { agent: OfficeAgent; scene: OfficeSceneModel; index: number; selected: boolean; reducedMotion: boolean; now: number }) {
   const target = targetForAgent(agent, scene, index)
   // Start mobile agents on the circulation lane instead of the rest-area
   // corner. This keeps the first delegation choreography readable when a
@@ -304,12 +308,12 @@ function AnimatedAgent({ agent, scene, index, selected, reducedMotion }: { agent
       <pixiText text={compactLabel(instructionPulse.body, 34)} x={7} y={16} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9, wordWrap: true, wordWrapWidth: 142 }} />
     </pixiContainer>}
     {showName && <pixiText text={displayName} x={labelX} y={labelY} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: agent.role === 'maestro' ? 10 : 9 }} />}
-    {agent.currentActivity && <pixiContainer {...activityBubblePosition(sideLabel)}>
+    {agent.currentActivity && <pixiContainer {...activityBubblePosition(sideLabel, scene.agents.findIndex((item) => item.id === agent.id))}>
       <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, 152, 34, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
       <pixiText text={`${agent.currentActivity.tool} · ${compactLabel(agent.currentActivity.target, 24)}`} x={5} y={5} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 8, wordWrap: true, wordWrapWidth: 142 }} />
       <pixiText text={`Ações: ${agent.activityCount}`} x={5} y={20} style={{ fill: '#287A62', fontFamily: uiFont, fontSize: 8 }} />
     </pixiContainer>}
-    <pixiText text={`${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · ${relativeSince(agent.stateSince)}`} x={statusX} y={statusY} style={{ fill: color, fontFamily: uiFont, fontSize: 8 }} />
+    <pixiText text={`${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · ${relativeSince(agent.stateSince, now)}`} x={statusX} y={statusY} style={{ fill: color, fontFamily: uiFont, fontSize: 8 }} />
     {selected && agent.secondaryConsultations > 0 && <pixiText text={`+${agent.secondaryConsultations} consulta`} x={sideLabel ? -62 : -18} y={sideLabel ? 24 : 47} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9 }} />}
     {agent.visualState === 'offline' && <pixiText text="Off" x={12} y={-18} style={{ fill: '#5C6B7A', fontFamily: uiFont, fontSize: 9 }} />}
     {['blocked', 'failed'].includes(agent.visualState) && <pixiText text="!" x={12} y={-28} style={{ fill: '#E23D28', fontFamily: uiFont, fontSize: 16, fontWeight: 'bold' }} />}
@@ -328,7 +332,7 @@ function DelegationPulse({ active }: { active: boolean }) {
   }} />
 }
 
-function FloorScene({ scene, selectedAgentId, selectedTaskId, reducedMotion }: { scene: OfficeSceneModel; selectedAgentId?: string; selectedTaskId?: string; reducedMotion: boolean }) {
+function FloorScene({ scene, selectedAgentId, selectedTaskId, reducedMotion, now }: { scene: OfficeSceneModel; selectedAgentId?: string; selectedTaskId?: string; reducedMotion: boolean; now: number }) {
   const emptySlots = Math.max(0, 5 - scene.stations.length)
   const restIndexByAgent = new Map(scene.agents.filter((agent) => agent.zone === 'rest-area').map((agent, index) => [agent.id, index]))
   return <>
@@ -339,7 +343,7 @@ function FloorScene({ scene, selectedAgentId, selectedTaskId, reducedMotion }: {
     <CollaborationRooms scene={scene} />
     {scene.stations.map((station) => <HotDesk key={station.id} station={station} selected={station.taskId === selectedTaskId} />)}
     {Array.from({ length: emptySlots }, (_, index) => <HotDesk key={`empty-${index}`} station={{ id: `empty-${index}`, slot: scene.stations.length + index, taskId: '', taskLabel: '', status: 'draft', alert: 'none' }} selected={false} />)}
-    {scene.agents.map((agent, index) => <AnimatedAgent key={agent.id} agent={agent} scene={scene} index={agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index} selected={agent.id === selectedAgentId} reducedMotion={reducedMotion} />)}
+    {scene.agents.map((agent, index) => <AnimatedAgent key={agent.id} agent={agent} scene={scene} index={agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index} selected={agent.id === selectedAgentId} reducedMotion={reducedMotion} now={now} />)}
   </>
 }
 
@@ -353,14 +357,17 @@ export interface OfficeProps {
   onCommand?: (kind: OfficeCommandKind, agent: OfficeAgent) => void
   events?: import('../../shared/domain').DomainEvent[]
   onAttentionAction?: (agent: OfficeAgent) => void
+  now?: string
 }
 
-export function Office({ selectedAgentId, selectedTaskId, offlineAgentIds, onSelectAgent, onSelectTask, onClearSelection, onCommand, events = [], onAttentionAction }: OfficeProps) {
+export function Office({ selectedAgentId, selectedTaskId, offlineAgentIds, onSelectAgent, onSelectTask, onClearSelection, onCommand, events = [], onAttentionAction, now: suppliedNow }: OfficeProps) {
   const { agents, tasks, executions, connections, approvals, messages, policy } = useAppStore()
   const reducedMotion = useReducedMotion()
   const [showQueue, setShowQueue] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
   const attention = useMemo(() => projectAttention(events), [events])
-  const scene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds, attention }), [agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds, attention])
+  const scene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds, attention, now: suppliedNow ?? new Date(now).toISOString() }), [agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds, attention, now, suppliedNow])
   const hud = useMemo(() => projectOfficeHud(scene), [scene])
   const restIndexByAgent = useMemo(() => new Map(scene.agents.filter((agent) => agent.zone === 'rest-area').map((agent, index) => [agent.id, index])), [scene])
 
@@ -398,22 +405,22 @@ export function Office({ selectedAgentId, selectedTaskId, offlineAgentIds, onSel
           cardinality changes. This keeps async event hydration from leaving a
           canvas with the initial empty scene in browser renderers. */}
       <Application key={`${scene.agents.length}:${scene.stations.length}:${scene.rooms.length}`} width={OFFICE_WIDTH} height={OFFICE_HEIGHT} background="#EEF1F6" antialias={false} resolution={1}>
-        <FloorScene scene={scene} selectedAgentId={selectedAgentId} selectedTaskId={selectedTaskId} reducedMotion={reducedMotion} />
+        <FloorScene scene={scene} selectedAgentId={selectedAgentId} selectedTaskId={selectedTaskId} reducedMotion={reducedMotion} now={suppliedNow ? Date.parse(suppliedNow) : now} />
       </Application>
       {showQueue && <section id="attention-queue" className="attention-queue" tabIndex={-1} aria-label="Fila Precisa de você">
         {attentionQueue(attention).map(({ agentId, needsYou }) => { const agent = scene.agents.find((item) => item.id === agentId); return agent ? <article key={agentId}><strong>{agent.name}</strong><span>{attentionReasonLabel(needsYou.reason)}</span><time>{new Date(needsYou.since).toLocaleString('pt-BR')}</time><button type="button" onClick={() => onAttentionAction?.(agent)}>{needsYou.action === 'decide' ? 'Decidir' : needsYou.action === 'review_plan' ? 'Revisar plano' : needsYou.action === 'open_settings' ? 'Abrir Configurações' : needsYou.action === 'view_block' ? 'Ver bloqueio' : 'Ver erro'}</button></article> : null })}
       </section>}
-      <div className="office-dom-layer" aria-label="Agentes no escritório">
+    <div className="office-dom-layer" aria-label="Agentes no escritório">
         {scene.agents.map((agent, index) => {
           const point = targetForAgent(agent, scene, agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index)
           const taskText = agent.taskLabel ? `, tarefa ${agent.taskLabel}` : ''
           return <button id={`office-agent-${index}`} key={agent.id} type="button" className={`office-hit-target ${agent.id === selectedAgentId ? 'selected' : ''} ${agent.role === 'maestro' && agent.id === selectedAgentId ? 'is-maestro' : ''}`}
             style={{ left: `${point.x / OFFICE_WIDTH * 100}%`, top: `${point.y / OFFICE_HEIGHT * 100}%` }}
-            aria-label={`${agent.name}, ${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState}, ${relativeSince(agent.stateSince)}${taskText}`}
+            aria-label={`${agent.name}, ${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState}, ${relativeSince(agent.stateSince, suppliedNow ? Date.parse(suppliedNow) : now)}${taskText}`}
             aria-pressed={agent.id === selectedAgentId}
             onKeyDown={(event) => moveFocus(event, index)}
             onClick={() => onSelectAgent(agent.id, agent.taskId)}>
-            <span>{agent.name}{agent.runtimeLabel ? ` · ${agent.runtimeLabel}` : ''}</span><small>{agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · {relativeSince(agent.stateSince)}</small>
+            <span>{agent.name}{agent.runtimeLabel ? ` · ${agent.runtimeLabel}` : ''}</span><small>{agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · {relativeSince(agent.stateSince, suppliedNow ? Date.parse(suppliedNow) : now)}</small>
           </button>
         })}
         {scene.stations.map((station) => {

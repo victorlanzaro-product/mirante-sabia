@@ -14,7 +14,7 @@ import { Inspector } from './Inspector'
 import { getRecoverySummary } from './recovery'
 import { Operations } from './Operations'
 import { projectOfficeScene, type OfficeAgent, type OfficeCommandKind } from './office-scene-model'
-import { createDemoOfficeEvents } from './demo-office'
+import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMaestroIntent, type MaestroIntentKind } from '../../shared/maestro-intent'
 import { ActivityPage } from './ActivityPage'
@@ -25,7 +25,7 @@ import { runtimeProviderRows } from './runtime-provider-view'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
-import { attentionSelection } from './attention-selection'
+import { attentionActionOutcome } from './attention-action'
 import { viewFromHash, type AppView } from './app-views'
 import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
@@ -88,6 +88,8 @@ export function App() {
   const [exportStatus, setExportStatus] = useState<string | null>(null)
   const [codexAvailability, setCodexAvailability] = useState<{ available: boolean; version?: string; error?: string } | null>(null)
   const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
+  const [sceneNow, setSceneNow] = useState(() => Date.now())
+  useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
 
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
@@ -117,7 +119,7 @@ export function App() {
   const readyTasks = tasks.filter((item) => item.status === 'queued' || item.status === 'failed')
   const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
-  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode])
+  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode, sceneNow])
   const attention = useMemo(() => projectAttention(events), [events])
   const squadNow = useMemo(() => projectSquadNow(officeScene, events, executions, tasks, attention), [officeScene, events, executions, tasks, attention])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
@@ -462,7 +464,7 @@ export function App() {
   const officeWorkspace = <section className="office-workspace" aria-label="Pixel Office">
     <article className="office-frame panel">
       <div className="panel-title"><span>Escritório operacional</span><small>6–12 agentes · projeção do Event Log</small></div>
-      <Office events={events} offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} onAttentionAction={(agent) => { const item = agent.needsYou; if (!item) return; const selection = attentionSelection(agent.id, item.taskId); setSelectedAgentId(selection.agentId); setShowInspector(true); setSelectedTaskId(selection.taskId); if (item.action === 'review_plan') { setShowMaestro(true); setPlanEditorOpen(true) } else if (item.action === 'open_settings') navigate('settings'); else if (item.action === 'view_error') navigate('activity') }} />
+      <Office events={events} now={demoMode ? DEMO_NOW : new Date(sceneNow).toISOString()} offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} onAttentionAction={(agent) => { const item = agent.needsYou; if (!item) return; const outcome = attentionActionOutcome(agent.id, item); setSelectedAgentId(outcome.agentId); setShowInspector(true); setSelectedTaskId(outcome.taskId); if (outcome.openPlan) { setShowMaestro(true); setPlanEditorOpen(true) } if (outcome.view) navigate(outcome.view) }} />
     </article>
     <aside className="office-sidebar panel" aria-label="Comando e detalhes">
       <MaestroCommandCenter
@@ -483,7 +485,7 @@ export function App() {
         onDecidePlan={(approved) => void decidePlan(approved)}
         onDecideApproval={(approved) => { if (commandApprovalTask) setSelectedTaskId(commandApprovalTask.id); void decideCommandApproval(approved) }}
       />
-      <SquadNow rows={squadNow} selectedAgentId={selectedAgentId} onSelect={(agent) => {
+      <SquadNow rows={squadNow} now={demoMode ? Date.parse(DEMO_NOW) : sceneNow} selectedAgentId={selectedAgentId} onSelect={(agent) => {
         setSelectedAgentId(agent.id)
         if (agent.taskId) setSelectedTaskId(agent.taskId)
         setShowInspector(true)

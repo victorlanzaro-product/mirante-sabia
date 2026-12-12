@@ -83,6 +83,28 @@ describe('projectAttention replay projection', () => {
     expect(projectAttention(events).a).toMatchObject({ reason: 'gate', action: 'decide' })
   })
 
+  it.each([
+    ['gate', 'plan', 'gate'], ['gate', 'failure', 'gate'], ['gate', 'pre', 'gate'], ['gate', 'blocked', 'gate'],
+    ['plan', 'failure', 'plan'], ['plan', 'pre', 'plan'], ['plan', 'blocked', 'plan'],
+    ['failure', 'pre', 'failed'], ['failure', 'blocked', 'failed'], ['pre', 'blocked', 'provider_unavailable']
+  ] as const)('orders %s above %s', (higher, lower, expected) => {
+    const plan = event(5, 'plan.proposed', 'a', { plan: { id: 'matrix-plan', projectId: 'p', goal: 'fixture', summary: 'fixture', specialists: [], tasks: [], status: 'proposed', createdAt: at(5) } })
+    const dispatch = event(6, 'policy.evaluated', 'human', { decision: { id: 'matrix-dispatch', projectId: 'p', action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'a', reason: 'Provider indisponível', occurredAt: at(6) } })
+    const blocked = event(7, 'agent.status.changed', 'human', { agentId: 'a', status: 'blocked', reason: 'Dependência fictícia' })
+    const failure = failed(4, 'matrix-run', 'a', 't')
+    const gateEvent = gate(3, 'matrix-gate', 't')
+    const candidates = { gate: gateEvent, plan, failure, pre: dispatch, blocked }
+    const winner = projectAttention([agent('a'), task('t', 'a'), candidates[higher], candidates[lower]])
+    expect(winner.a.reason).toBe(expected)
+  })
+
+  it.each([
+    [failed(4, 'earlier-fail', 'a', 't', 'failed'), failed(5, 'later-timeout', 'a', 't', 'timed_out'), 'failed'],
+    [event(4, 'policy.evaluated', 'human', { decision: { id: 'provider', projectId: 'p', action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'a', reason: 'Provider indisponível', occurredAt: at(4) } }), event(5, 'policy.evaluated', 'human', { decision: { id: 'profile', projectId: 'p', action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'a', reason: 'Sem perfil provider', occurredAt: at(5) } }), 'provider_unavailable']
+  ] as const)('breaks same-class ties by earliest since', (first, second, reason) => {
+    expect(projectAttention([agent('a'), task('t', 'a'), first, second]).a.reason).toBe(reason)
+  })
+
   it('projects timed_out with the ver erro action when it is the only attention reason', () => {
     expect(projectAttention([agent('a'), task('t', 'a'), failed(5, 'timeout-only', 'a', 't', 'timed_out')]).a).toMatchObject({ reason: 'timed_out', action: 'view_error' })
   })

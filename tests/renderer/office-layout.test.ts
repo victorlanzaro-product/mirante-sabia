@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
+import { projectEvents } from '../../src/core/projector'
+import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
+import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
 const command = { kind: 'inspect' as const, label: 'Inspecionar', enabled: true }
@@ -52,6 +55,20 @@ describe('Pixel Office safe layout', () => {
         const overlaps = a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
         expect(overlaps, `${a.name} overlaps ${b.name}`).toBe(false)
       }
+    }
+  })
+  it('keeps every pair of demo 6 agents activity bubbles separate at their projected anchors', () => {
+    const events = createDemoOfficeEvents(6)
+    const projected = projectEvents(events)
+    const scene = projectOfficeScene({ agents: Object.values(projected.agents), tasks: Object.values(projected.tasks), executions: Object.values(projected.executions), connections: [], approvals: Object.values(projected.approvals), events, now: '2026-08-28T10:01:10.000Z' })
+    const bubbles = scene.agents.map((item, index) => {
+      const anchor = targetForAgent(item, scene, index)
+      const offset = activityBubblePosition(item.zone === 'hot-desk', index)
+      return { id: item.id, x: anchor.x + offset.x, y: anchor.y + offset.y, width: 152, height: 34 }
+    })
+    for (let left = 0; left < bubbles.length; left += 1) for (let right = left + 1; right < bubbles.length; right += 1) {
+      const a = bubbles[left], b = bubbles[right]
+      expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y, `${a.id} overlaps ${b.id}`).toBe(false)
     }
   })
   it('keeps twelve modular station slots inside the complete office view', () => {

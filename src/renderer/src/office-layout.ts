@@ -6,10 +6,10 @@ export const OFFICE_HEIGHT = 540
 export interface OfficePoint { x: number; y: number }
 
 /** Activity callouts stay above the name/state captions at every desk type. */
-export function activityBubblePosition(sideLabel: boolean): OfficePoint {
+export function activityBubblePosition(sideLabel: boolean, lane = 0): OfficePoint {
   // Side-labeled hot desks use the lower lane; free-standing agents use the
   // upper lane so nearby activity callouts keep distinct vertical bands.
-  return { x: sideLabel ? 18 : -170, y: sideLabel ? -100 : -112 }
+  return { x: sideLabel ? 18 : -170, y: (sideLabel ? -100 : -112) + (lane % 3) * 38 }
 }
 
 export function instructionBubblePosition(nearRightEdge: boolean): OfficePoint { return { x: nearRightEdge ? -178 : 18, y: -58 } }

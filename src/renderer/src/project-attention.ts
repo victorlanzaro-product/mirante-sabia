@@ -51,9 +51,10 @@ export function projectAttention(events: DomainEvent[]): Record<string, NeedsYou
     const recovered = later.some((created, index) => {
       if (created.type !== 'execution.created') return false
       const execution = (created.payload as { execution?: { id?: string; agentId?: string } }).execution
-      if (execution?.agentId !== decision.resourceId || !execution.id) return false
-      const started = later.findIndex((event, after) => after > index && event.type === 'execution.started' && (event.payload as { executionId?: string }).executionId === execution.id)
-      const succeeded = later.findIndex((event, after) => after > started && event.type === 'execution.succeeded' && (event.payload as { executionId?: string }).executionId === execution.id)
+      const executionId = execution?.id
+      if (execution?.agentId !== decision.resourceId || !executionId) return false
+      const started = later.findIndex((event, after) => after > index && event.type === 'execution.started' && (event.payload as { executionId?: string }).executionId === executionId)
+      const succeeded = later.findIndex((event, after) => after > started && event.type === 'execution.succeeded' && (event.payload as { executionId?: string }).executionId === executionId)
       return started >= 0 && succeeded > started
     })
     if (profileSelected || recovered || (reason === 'missing_profile' && configured)) continue
