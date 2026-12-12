@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import { ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
@@ -36,17 +36,17 @@ describe('Pixel Office safe layout', () => {
     expect(['6', '12']).toContain(demo)
     const activity = activityBubblePosition(true)
     const speech = instructionBubblePosition(false)
-    const overlaps = activity.x < speech.x + 158 && activity.x + 152 > speech.x && activity.y < speech.y + 38 && activity.y + 34 > speech.y
+    const overlaps = activity.x < speech.x + 158 && activity.x + ACTIVITY_BUBBLE_RENDER_WIDTH > speech.x && activity.y < speech.y + 38 && activity.y + ACTIVITY_BUBBLE_RENDER_HEIGHT > speech.y
     expect(overlaps).toBe(false)
   })
-  it('keeps the demo Specialist 1, Reviewer 2 and Maestro activity bubbles separate', () => {
+  it('keeps the demo Specialist 1, Reviewer 2 and Maestro rendered activity bubbles separate', () => {
     const bubbles = [
       { name: 'Maestro', anchor: orchestratorDesk, sideLabel: false },
       { name: 'Specialist 1', anchor: stationSeatPosition({ slot: 0 }), sideLabel: true },
       { name: 'Reviewer 2', anchor: roomPosition({ slot: 0 }), sideLabel: false }
     ].map(({ name, anchor, sideLabel }) => {
       const offset = activityBubblePosition(sideLabel)
-      return { name, x: anchor.x + offset.x, y: anchor.y + offset.y, width: 152, height: 34 }
+      return { name, x: anchor.x + offset.x - 0.5, y: anchor.y + offset.y - 2, width: ACTIVITY_BUBBLE_RENDER_WIDTH, height: ACTIVITY_BUBBLE_RENDER_HEIGHT + 4 }
     })
     for (let left = 0; left < bubbles.length; left += 1) {
       for (let right = left + 1; right < bubbles.length; right += 1) {
@@ -57,14 +57,16 @@ describe('Pixel Office safe layout', () => {
       }
     }
   })
-  it('keeps every pair of demo 6 agents activity bubbles separate at their projected anchors', () => {
-    const events = createDemoOfficeEvents(6)
+  it.each([6, 12])('keeps every pair of demo %s rendered activity bubbles separate at projected anchors', (count) => {
+    const events = createDemoOfficeEvents(count)
     const projected = projectEvents(events)
-    const scene = projectOfficeScene({ agents: Object.values(projected.agents), tasks: Object.values(projected.tasks), executions: Object.values(projected.executions), connections: [], approvals: Object.values(projected.approvals), events, now: '2026-08-28T10:01:10.000Z' })
-    const bubbles = scene.agents.map((item, index) => {
-      const anchor = targetForAgent(item, scene, index)
+    const model = projectOfficeScene({ agents: Object.values(projected.agents), tasks: Object.values(projected.tasks), executions: Object.values(projected.executions), connections: [], approvals: Object.values(projected.approvals), events, now: '2026-08-28T10:01:10.000Z' })
+    const bubbles = model.agents.filter((item) => item.currentActivity).map((item) => {
+      const index = model.agents.findIndex((agent) => agent.id === item.id)
+      const anchor = targetForAgent(item, model, index)
       const offset = activityBubblePosition(item.zone === 'hot-desk', index)
-      return { id: item.id, x: anchor.x + offset.x, y: anchor.y + offset.y, width: 152, height: 34 }
+      // Agents can drift by 1.4 px while moving/working; include that and the Pixi stroke.
+      return { id: item.id, x: anchor.x + offset.x - 0.5, y: anchor.y + offset.y - 2, width: ACTIVITY_BUBBLE_RENDER_WIDTH, height: ACTIVITY_BUBBLE_RENDER_HEIGHT + 4 }
     })
     for (let left = 0; left < bubbles.length; left += 1) for (let right = left + 1; right < bubbles.length; right += 1) {
       const a = bubbles[left], b = bubbles[right]

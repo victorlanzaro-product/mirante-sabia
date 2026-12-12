@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useAppStore } from './store'
 import { projectOfficeScene, type OfficeAgent, type OfficeCommandKind, type OfficeSceneModel, type OfficeVisualState } from './office-scene-model'
 import {
-  OFFICE_HEIGHT, OFFICE_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, orchestratorDesk, stationPosition,
+  ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, OFFICE_HEIGHT, OFFICE_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, orchestratorDesk, stationPosition,
   circulationPosition, roomPosition, targetForAgent, type OfficePoint
 } from './office-layout'
 import { projectOfficeHud } from './office-hud'
@@ -309,7 +309,7 @@ function AnimatedAgent({ agent, scene, index, selected, reducedMotion, now }: { 
     </pixiContainer>}
     {showName && <pixiText text={displayName} x={labelX} y={labelY} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: agent.role === 'maestro' ? 10 : 9 }} />}
     {agent.currentActivity && <pixiContainer {...activityBubblePosition(sideLabel, scene.agents.findIndex((item) => item.id === agent.id))}>
-      <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, 152, 34, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
+      <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, ACTIVITY_BUBBLE_RENDER_WIDTH - 1, ACTIVITY_BUBBLE_RENDER_HEIGHT - 1, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
       <pixiText text={`${agent.currentActivity.tool} · ${compactLabel(agent.currentActivity.target, 24)}`} x={5} y={5} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 8, wordWrap: true, wordWrapWidth: 142 }} />
       <pixiText text={`Ações: ${agent.activityCount}`} x={5} y={20} style={{ fill: '#287A62', fontFamily: uiFont, fontSize: 8 }} />
     </pixiContainer>}

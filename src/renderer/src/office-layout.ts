@@ -2,6 +2,9 @@ import type { OfficeAgent, OfficeRoom, OfficeSceneModel, OfficeStation } from '.
 
 export const OFFICE_WIDTH = 960
 export const OFFICE_HEIGHT = 540
+// Rendered bounds include the one pixel Pixi stroke around the callout shape.
+export const ACTIVITY_BUBBLE_RENDER_WIDTH = 153
+export const ACTIVITY_BUBBLE_RENDER_HEIGHT = 35
 
 export interface OfficePoint { x: number; y: number }
 
@@ -9,7 +12,7 @@ export interface OfficePoint { x: number; y: number }
 export function activityBubblePosition(sideLabel: boolean, lane = 0): OfficePoint {
   // Side-labeled hot desks use the lower lane; free-standing agents use the
   // upper lane so nearby activity callouts keep distinct vertical bands.
-  return { x: sideLabel ? 18 : -170, y: (sideLabel ? -100 : -112) + (lane % 3) * 38 }
+  return { x: sideLabel ? 18 : -150, y: (sideLabel ? -100 : -112) + (lane % 3) * 38 }
 }
 
 export function instructionBubblePosition(nearRightEdge: boolean): OfficePoint { return { x: nearRightEdge ? -178 : 18, y: -58 } }
