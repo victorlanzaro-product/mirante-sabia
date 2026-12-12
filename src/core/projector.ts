@@ -160,7 +160,7 @@ function createExecution(event: DomainEvent): Execution | undefined {
     kind: source.kind === 'planning' ? 'planning' : source.kind === 'review' ? 'review' : source.kind === 'consultation' ? 'consultation' : 'implementation',
     agentId,
     provider: providerValue(source.provider),
-    runtimeProfile: source.runtimeProfile === 'codex-personal' ? 'codex-personal' : undefined,
+    runtimeProfile: source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? source.runtimeProfile : undefined,
     model: stringValue(source.model),
     specialistId: stringValue(source.specialistId),
     specialistVersion: stringValue(source.specialistVersion),
@@ -252,7 +252,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         status: source.status === 'completed' || payload.status === 'completed' ? 'completed' : 'active',
         createdAt: stringValue(source.createdAt) ?? stringValue(payload.createdAt) ?? nowFor(event),
         workspacePath: stringValue(source.workspacePath) ?? stringValue(payload.workspacePath),
-        runtimeProfile: source.runtimeProfile === 'codex-personal' ? 'codex-personal' : undefined
+        runtimeProfile: source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? source.runtimeProfile : undefined
       }
       return { ...next, projects: { ...next.projects, [project.id]: project } }
     }
@@ -264,7 +264,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
     }
     case 'project.runtime.profile.selected': {
       const project = next.projects[event.projectId]
-      if (!project || project.workspacePath !== payload.workspacePath || payload.profile !== 'codex-personal') return next
+      if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal')) return next
       return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfile: payload.profile } } }
     }
     case 'project.configured': {

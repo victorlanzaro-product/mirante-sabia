@@ -12,7 +12,7 @@ export type PolicyAction = 'planning' | 'consultation' | 'implementation' | 'bat
 export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
-export type RuntimeProfileId = 'codex-personal'
+export type RuntimeProfileId = 'codex-personal' | 'claude-personal'
 export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string; runtimeProfile?: RuntimeProfileId }
 /**
  * Harness que executa um agente. Persistido em evento: adicionar membro e

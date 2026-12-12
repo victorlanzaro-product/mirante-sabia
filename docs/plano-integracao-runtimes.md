@@ -1,10 +1,10 @@
-# Plano de integração — Claude, Cursor e Codex
+# Histórico de integração de runtimes
 
 Data: 2026-09-29
 
 ## Objetivo
 
-Permitir que o operador escolha, para cada agente do Mirante Sabiá, um runtime e uma identidade de uso verificável: Claude Code da empresa, Cursor da empresa ou Codex pessoal. O Canvas e o Inspetor devem mostrar quem executou cada etapa, com qual runtime, em qual workspace e com qual resultado.
+Documento histórico do planejamento inicial. A implementação F1 atual suporta Codex CLI e Claude Code com perfis pessoais declarados; não implementa Cursor nem seleção de provider na interface.
 
 Este documento é um plano. Nenhuma conta ou credencial foi conectada.
 
@@ -14,26 +14,26 @@ Este documento é um plano. Nenhuma conta ou credencial foi conectada.
 - Somente `codex-cli` possui adapter. `claude-code` existe no domínio, mas ainda não executa; Cursor ainda não possui `ProviderId`.
 - A UI não permite selecionar provider. Maestro, Dev e Reviewer são criados com Codex como padrão.
 - Se o runtime declarado por um agente não estiver registrado, `providerOf()` usa o provider padrão. Para contas separadas, esse comportamento precisa falhar explicitamente.
-- O projeto usa `project-calculator` em vários serviços e um banco local compartilhado. A troca segura entre projetos corporativos e pessoais requer isolamento do histórico por projeto ou por perfil de dados.
-- O Event Log guarda mensagens de execução. O caminho `onOutput()` persiste texto e `parsed` do provider sem passar pelo `redact()`; a sanitização atual por padrões também não garante remoção de dados corporativos sensíveis.
+- O projeto usa `project-calculator` em vários serviços e um banco local compartilhado. A troca segura entre projetos externos e pessoais requer isolamento do histórico por projeto ou por perfil de dados.
+- O Event Log guarda mensagens de execução. O caminho `onOutput()` persiste texto e `parsed` do provider sem passar pelo `redact()`; a sanitização atual por padrões também não garante remoção de dados externos sensíveis.
 
-## Regras de produto
+## Regras históricas de produto
 
-1. **Identidade explícita.** Separar `provider` (Claude/Cursor/Codex) de `perfil` (empresa/pessoal). O runtime não deve ser inferido do primeiro adapter disponível. Antes do dispatch, validar o perfil ativo e exibir o destino da execução.
-2. **Fronteira de dados.** Um projeto corporativo só usa perfis corporativos autorizados pela empresa. Codex pessoal fica restrito a projeto pessoal ou repositório de teste, salvo autorização específica. Um projeto não muda de fronteira de dados durante uma execução.
+1. **Identidade explícita.** Separar `provider` (Claude/Cursor/Codex) de `perfil` (ambiente externo/pessoal). O runtime não deve ser inferido do primeiro adapter disponível. Antes do dispatch, validar o perfil ativo e exibir o destino da execução.
+2. **Fronteira de dados.** Um projeto externo só usa perfis pessoais autorizados pela ambiente externo. Codex pessoal fica restrito a projeto pessoal ou repositório de teste, salvo autorização específica. Um projeto não muda de fronteira de dados durante uma execução.
 3. **Credenciais fora do Event Log.** O Mirante aproveita a autenticação da CLI aprovada; não solicita nem persiste tokens. O processo filho recebe somente o ambiente necessário ao perfil selecionado. Prompt, output, diff e exportação devem ser tratados como dados do projeto.
 4. **Controle humano preservado.** Escrita acontece em worktree isolado; Reviewer e aprovação humana continuam antes da integração no workspace principal. Falha de autenticação ou indisponibilidade bloqueia a execução sem trocar de conta.
 5. **Visibilidade.** Cada cartão de agente e execução mostra runtime, perfil, modo de acesso, disponibilidade, estado, duração e uso reportado pelo provider. Ausência de métrica aparece como desconhecida, sem estimativa inventada.
 
-## Etapas
+## Etapas históricas
 
-### 0. Descoberta e autorização do ambiente corporativo
+### 0. Descoberta e autorização do ambiente externo
 
 - Verificar localmente se as CLIs estão instaladas e qual conta cada uma usa, sem login automático: `claude auth status`, `agent whoami`/`agent status` e `codex login status` quando aplicável.
-- Confirmar com a empresa se Claude Code e Cursor CLI podem ser acionados por um orquestrador local, em quais repositórios, com quais regras de retenção, plugins/MCP e limites de uso. Não assumir que a licença do editor libera automação pela CLI.
-- Definir dois perfis de dados: `pessoal` e `empresa`. Registrar quais workspaces podem usar cada perfil e se o banco local do Mirante pode conter material corporativo.
+- Confirmar com a ambiente externo se Claude Code e Cursor CLI podem ser acionados por um orquestrador local, em quais repositórios, com quais regras de retenção, plugins/MCP e limites de uso. Não assumir que a licença do editor libera automação pela CLI.
+- Definir dois perfis de dados: `pessoal` e `ambiente externo`. Registrar quais workspaces podem usar cada perfil e se o banco local do Mirante pode conter material externo.
 
-**Saída:** matriz de disponibilidade e permissão por runtime. Se a autorização corporativa estiver indefinida, o piloto fica em repositório descartável sem dados da empresa.
+**Saída:** matriz de disponibilidade e permissão por runtime. Se a autorização corporativa estiver indefinida, o piloto fica em repositório descartável sem dados da ambiente externo.
 
 ### 1. Preparar o núcleo para identidades separadas
 
@@ -42,12 +42,12 @@ Este documento é um plano. Nenhuma conta ou credencial foi conectada.
 - Normalizar a persistência de output: selecionar campos seguros do JSONL, aplicar sanitização antes do Event Log e revisar a exportação. Não persistir objeto `parsed` arbitrário nem ambiente do processo.
 - Acrescentar ao registro de execução um identificador de perfil não sensível, preservando provider, modelo, sessão e evidências.
 
-**Aceite:** nenhuma execução troca para Codex por indisponibilidade; eventos e exportações não carregam credenciais; projeto corporativo não consegue escolher perfil pessoal.
+**Aceite:** nenhuma execução troca para Codex por indisponibilidade; eventos e exportações não carregam credenciais; projeto externo não consegue escolher perfil pessoal.
 
-### 2. Conectar um runtime corporativo de cada vez
+### 2. Conectar um runtime externo de cada vez
 
-- **Claude Code:** implementar `ClaudeCodeAdapter` sobre `claude -p --output-format stream-json`, com disponibilidade, parser, timeout, cancelamento, retomada e uso informado. Validar o método de autenticação corporativo real. O modo `--bare` não lê o login da assinatura Claude, então só usá-lo se a empresa fornecer uma forma de autenticação compatível. Controlar explicitamente hooks, plugins, MCP e permissões carregados no modo escolhido.
-- **Cursor:** adicionar `cursor-agent` ao domínio e implementar o adapter. Fazer um spike com `agent -p --output-format stream-json`; para integração com pedidos de permissão e sessões, avaliar `agent acp`, que expõe esse protocolo oficialmente. Escolher um caminho após testar cancelamento, aprovação, erros e retomada na versão instalada pela empresa.
+- **Claude Code:** implementar `ClaudeCodeAdapter` sobre `claude -p --output-format stream-json`, com disponibilidade, parser, timeout, cancelamento, retomada e uso informado. Validar o método de autenticação externo real. O modo `--bare` não lê o login da assinatura Claude, então só usá-lo se a ambiente externo fornecer uma forma de autenticação compatível. Controlar explicitamente hooks, plugins, MCP e permissões carregados no modo escolhido.
+- **Cursor:** adicionar `cursor-agent` ao domínio e implementar o adapter. Fazer um spike com `agent -p --output-format stream-json`; para integração com pedidos de permissão e sessões, avaliar `agent acp`, que expõe esse protocolo oficialmente. Escolher um caminho após testar cancelamento, aprovação, erros e retomada na versão instalada pela ambiente externo.
 - Reusar `RunSpec`, `RuntimeExit` e `RuntimeUsage`; guardar detalhes de CLI e parsing dentro de cada adapter.
 
 **Aceite por adapter:** um resumo somente leitura e uma tarefa de escrita em worktree descartável terminam com provider/perfil corretos, logs legíveis, cancelamento e erro de autenticação controlados.
@@ -64,23 +64,23 @@ Este documento é um plano. Nenhuma conta ou credencial foi conectada.
 ### 4. Pilotos e liberação gradual
 
 1. Pilotar a seleção explícita com Codex pessoal em um repositório de teste, cobrindo planejamento, consulta, escrita, revisão, aprovação e recuperação.
-2. Depois da autorização corporativa, pilotar Claude ou Cursor em um repositório de teste aprovado pela empresa. Começar por leitura, depois escrita isolada, depois o fluxo completo.
-3. Adicionar o segundo runtime corporativo somente após o primeiro passar nos critérios de identidade, permissão, persistência e cancelamento.
+2. Depois da autorização corporativa, pilotar Claude ou Cursor em um repositório de teste aprovado pela ambiente externo. Começar por leitura, depois escrita isolada, depois o fluxo completo.
+3. Adicionar o segundo runtime externo somente após o primeiro passar nos critérios de identidade, permissão, persistência e cancelamento.
 
 **Critério de conclusão:** três perfis verificáveis aparecem no Mirante; cada um só executa nos workspaces permitidos; não há fallback entre contas; o fluxo Dev → Reviewer → humano permanece auditável e recuperável.
 
 ## Ordem sugerida de implementação
 
-`isolamento e fail-closed` → `seleção explícita na UI` → `Claude Code` → `Cursor` → `piloto corporativo`.
+`isolamento e fail-closed` → `seleção explícita na UI` → `Claude Code` → `Cursor` → `piloto externo`.
 
-As etapas 2 e 3 podem ser fatiadas: entregar primeiro a seleção de perfil com o adapter Codex atual, depois incorporar Claude e Cursor sem redesenhar a interface. Claude vem primeiro porque `claude-code` já existe no contrato; a ordem dos dois adapters corporativos pode mudar conforme a autorização e a disponibilidade local. O primeiro teste de ponta a ponta usa Codex pessoal e dados de teste.
+As etapas 2 e 3 podem ser fatiadas: entregar primeiro a seleção de perfil com o adapter Codex atual, depois incorporar Claude e Cursor sem redesenhar a interface. Claude vem primeiro porque `claude-code` já existe no contrato; a ordem dos dois adapters externos pode mudar conforme a autorização e a disponibilidade local. O primeiro teste de ponta a ponta usa Codex pessoal e dados de teste.
 
-## Decisões ainda necessárias
+## Decisões históricas ainda não implementadas
 
-- A empresa permite acionar Claude Code e Cursor CLI por um aplicativo local de orquestração?
-- Os dois acessos corporativos usam login de assinatura/SSO, API corporativa ou gateway gerenciado?
-- O Mirante poderá guardar prompts, outputs e diffs de repositórios corporativos no banco SQLite local? Qual política de retenção/exportação vale?
-- Há repositórios corporativos aprovados para o piloto? O Codex pessoal está explicitamente excluído desses repositórios até confirmação.
+- A ambiente externo permite acionar Claude Code e Cursor CLI por um aplicativo local de orquestração?
+- Os dois acessos externos usam login de assinatura/SSO, API corporativa ou gateway gerenciado?
+- O Mirante poderá guardar prompts, outputs e diffs de repositórios externos no banco SQLite local? Qual política de retenção/exportação vale?
+- Há repositórios externos aprovados para o piloto? O Codex pessoal está explicitamente excluído desses repositórios até confirmação.
 
 ## Referências oficiais
 

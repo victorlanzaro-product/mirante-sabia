@@ -27,7 +27,7 @@ Renderer (Canvas / Activity / Operations / Pixel Office / Inspector)
                                       │
                               RuntimeAdapter
                                       │
-                              Codex CLI Adapter
+            Codex CLI Adapter       Claude Code Adapter
 ```
 
 ### Core (`src/core`)
@@ -43,8 +43,10 @@ mutável.
 `RuntimeUsage`, `RuntimeAvailability` e `RuntimeAdapter`. `registry.ts` resolve adapters por
 `ProviderId`; a orquestração nunca instancia um runtime concreto.
 
-`runtimes/codex/` contém o `CodexCliAdapter` — **o único lugar do sistema que conhece
-`codex exec`, `--sandbox` e `--json`**. Argumentos vão como argv separado, nunca por shell.
+`runtimes/codex/` e `runtimes/claude/` contêm adapters que isolam argv, sondagem e tradução
+dos streams específicos de cada CLI. Ambos iniciam processos sem shell e mantêm saída limitada,
+timeout e cancelamento. Claude read-only usa modo de planejamento sem ferramentas de escrita;
+workspace-write limita as edições ao workspace selecionado.
 
 **Invariante de segurança:** `RunSpec` é serializado em evento e exportado na auditoria, então
 não carrega credenciais, headers nem environment. Segredos entram pela construção do adapter
@@ -82,8 +84,7 @@ Os canais IPC usam o prefixo `mirante:runtime:*` e não nomeiam provider algum.
 
 ## Limites explícitos
 
-- `codex-cli` é o único adapter implementado; `claude-code` e `openai-compatible` existem no
-  contrato e ainda não têm implementação.
+- `codex-cli` e `claude-code` têm adapters; `openai-compatible` permanece sem implementação.
 - `projectId` ainda é a constante `project-calculator` nos serviços do Main; múltiplos projetos
   não são isolados.
 - A UI ainda não oferece a seleção de provider, embora `mirante:runtime:providers` já reporte
