@@ -23,6 +23,12 @@ describe('Pixel Office safe layout', () => {
       expect(overlaps).toBe(false)
     }
   })
+  it('keeps activity bubbles above the task caption attached to a desk', () => {
+    const bubble = activityBubblePosition(true)
+    const deskCaption = { x: 4, y: -34, width: 96, height: 14 }
+    const overlaps = bubble.x < deskCaption.x + deskCaption.width && bubble.x + 152 > deskCaption.x && bubble.y < deskCaption.y + deskCaption.height && bubble.y + 34 > deskCaption.y
+    expect(overlaps).toBe(false)
+  })
   it('keeps twelve modular station slots inside the complete office view', () => {
     for (let slot = 0; slot < 12; slot += 1) {
       expect(pointInOffice(stationPosition({ slot }))).toBe(true)

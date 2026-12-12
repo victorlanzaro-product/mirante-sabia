@@ -7,7 +7,7 @@ export interface OfficePoint { x: number; y: number }
 
 /** Activity callouts stay above the name/state captions at every desk type. */
 export function activityBubblePosition(sideLabel: boolean): OfficePoint {
-  return { x: sideLabel ? 18 : -170, y: -58 }
+  return { x: sideLabel ? 18 : -170, y: -76 }
 }
 
 export const orchestratorDesk: OfficePoint = { x: 142, y: 112 }
