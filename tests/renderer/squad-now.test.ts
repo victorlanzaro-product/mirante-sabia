@@ -17,7 +17,7 @@ const event = (id: string, type: DomainEvent['type'], payload: Record<string, un
 
 describe('Squad agora projection', () => {
   it('uses the same agent and task as the office and the latest relevant persisted activity', () => {
-    const agents = [agent('maestro', 'maestro'), agent('dev')]
+    const agents = [agent('maestro', 'maestro'), { ...agent('dev'), activityCount: 4, currentActivity: { kind: 'tool_started', tool: 'read', target: 'src/app.ts', since: '2026-09-29T10:03:00Z', executionId: 'run-a' } }]
     const scene = projectOfficeScene({ agents, tasks: [task], executions: [execution] })
     const rows = projectSquadNow(scene, [
       event('new-unrelated', 'project.configured', { name: 'Projeto', goal: 'Entrega' }, '2026-09-29T10:05:00Z'),
@@ -29,6 +29,7 @@ describe('Squad agora projection', () => {
     expect(dev.agent.taskId).toBe(task.id)
     expect(dev.activity).toBe('Instrução recebida')
     expect(dev.activityAt).toBe('2026-09-29T10:03:00Z')
+    expect(dev).toMatchObject({ currentActivity: { tool: 'read', target: 'src/app.ts' }, activityCount: 4 })
     expect(rows.find((row) => row.agent.id === 'maestro')?.activity).toBe('Sem atividade registrada')
   })
 

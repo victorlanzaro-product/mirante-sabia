@@ -38,6 +38,7 @@ export interface OfficeCommand {
 export interface OfficeAgent {
   id: string
   name: string
+  runtimeLabel?: string
   role: Agent['role']
   visualState: OfficeVisualState
   zone: OfficeZone
@@ -303,6 +304,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
     return {
       id: agent.id,
       name: agent.name,
+      runtimeLabel: agent.runtime === 'codex-cli' ? 'Codex' : agent.runtime === 'claude-code' ? 'Claude Code' : undefined,
       role: agent.role,
       visualState,
       zone,

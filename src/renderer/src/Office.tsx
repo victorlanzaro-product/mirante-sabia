@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useAppStore } from './store'
 import { projectOfficeScene, type OfficeAgent, type OfficeCommandKind, type OfficeSceneModel, type OfficeVisualState } from './office-scene-model'
 import {
-  OFFICE_HEIGHT, OFFICE_WIDTH, findOfficeRoute, orchestratorDesk, stationPosition,
+  OFFICE_HEIGHT, OFFICE_WIDTH, activityBubblePosition, findOfficeRoute, orchestratorDesk, stationPosition,
   circulationPosition, roomPosition, targetForAgent, type OfficePoint
 } from './office-layout'
 import { projectOfficeHud } from './office-hud'
@@ -308,7 +308,7 @@ function AnimatedAgent({ agent, scene, index, selected, reducedMotion }: { agent
       <pixiText text={compactLabel(instructionPulse.body, 34)} x={7} y={16} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9, wordWrap: true, wordWrapWidth: 142 }} />
     </pixiContainer>}
     {showName && <pixiText text={displayName} x={labelX} y={labelY} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: agent.role === 'maestro' ? 10 : 9 }} />}
-    {agent.currentActivity && <pixiContainer x={sideLabel ? -104 : 18} y={-48}>
+    {agent.currentActivity && <pixiContainer {...activityBubblePosition(sideLabel)}>
       <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, 152, 34, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
       <pixiText text={`${agent.currentActivity.tool} · ${compactLabel(agent.currentActivity.target, 24)}`} x={5} y={5} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 8, wordWrap: true, wordWrapWidth: 142 }} />
       <pixiText text={`Ações: ${agent.activityCount}`} x={5} y={20} style={{ fill: '#287A62', fontFamily: uiFont, fontSize: 8 }} />
@@ -410,7 +410,7 @@ export function Office({ selectedAgentId, selectedTaskId, offlineAgentIds, onSel
             aria-pressed={agent.id === selectedAgentId}
             onKeyDown={(event) => moveFocus(event, index)}
             onClick={() => onSelectAgent(agent.id, agent.taskId)}>
-            <span>{agent.name}</span>
+            <span>{agent.name}{agent.runtimeLabel ? ` · ${agent.runtimeLabel}` : ''}</span>
           </button>
         })}
         {scene.stations.map((station) => {

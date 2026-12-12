@@ -5,6 +5,11 @@ export const OFFICE_HEIGHT = 540
 
 export interface OfficePoint { x: number; y: number }
 
+/** Activity callouts stay above the name/state captions at every desk type. */
+export function activityBubblePosition(sideLabel: boolean): OfficePoint {
+  return { x: sideLabel ? 18 : -170, y: -58 }
+}
+
 export const orchestratorDesk: OfficePoint = { x: 142, y: 112 }
 export const orchestratorVisitor: OfficePoint = { x: 292, y: 132 }
 

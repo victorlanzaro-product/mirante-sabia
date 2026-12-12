@@ -8,7 +8,7 @@ Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — a p
 
 ## Começar (missão real)
 
-O squad só roda no **Electron**. Codex CLI precisa estar no PATH e autenticado.
+O squad só roda no **Electron**. Configure o provider desejado em Configurações e declare um perfil pessoal para o workspace; Codex CLI e Claude Code precisam estar instalados e autenticados.
 
 ```bash
 npm install
@@ -16,13 +16,13 @@ npm run dev
 ```
 
 1. Complete o Welcome (autonomia: o squad segue sozinho ou pede sua aprovação).
-2. Em **Configurações**, confira **Codex CLI** (Disponível / Não encontrado).
+2. Em **Configurações**, confira os providers registrados (Disponível / Não encontrado / Sem login) e declare o perfil pessoal do provider escolhido.
 3. Escolha um workspace (pasta absoluta). Sem isso o Maestro não planeja e o Dev não escreve.
 4. Crie a primeira missão (**Planejar missão** ou **Nova tarefa**). O bootstrap não cria tarefa de exemplo.
 5. Se a autonomia for “pedir aprovação”, clique **Executar Dev**.
 6. O Reviewer corre sozinho. O gate humano aparece no posto de comando.
 
-A UI só pede. O processo principal persiste o Event Bus em SQLite, dispara `codex exec` e aplica o plano.
+A UI só pede. O processo principal persiste o Event Bus em SQLite, escolhe o provider configurado por agente no próximo dispatch e aplica o plano. Execuções antigas preservam o provider registrado no início.
 
 ![Primeira jornada no Welcome](outputs/welcome-natural.png)
 
@@ -32,7 +32,7 @@ A UI só pede. O processo principal persiste o Event Bus em SQLite, dispara `cod
 npm run dev:web
 ```
 
-`npm run dev:web` e `?demo=6` / `?demo=12` são o escritório visual. **Não disparam Codex**, não escolhem workspace e não persistem missão.
+`npm run dev:web` e `?demo=6` / `?demo=12` mostram demonstrações fictícias com runtimes mistos. **Não disparam CLI**, não escolhem workspace e não persistem missão.
 
 ## O que o operador vê
 
@@ -42,7 +42,7 @@ npm run dev:web
 | Posto de comando | Próxima ação concreta (Codex, workspace, missão, Executar Dev, gate) |
 | Canvas | Topologia e conexões que autorizam o fluxo |
 | Atividade | Trilha de eventos persistidos |
-| Configurações | Workspace, Codex CLI, governança e auditoria exportável |
+| Configurações | Workspace, providers registrados e disponibilidade, perfis pessoais por provider, governança e auditoria exportável |
 
 ## Arquitetura (resumo)
 
@@ -52,7 +52,7 @@ Renderer (pede)  →  Main (decide)  →  Codex CLI
 Pixel Office = projeção. Não é fonte de verdade.
 ```
 
-Runtimes disponíveis nesta fatia: **Codex CLI** e **Claude Code**. Cada execução exige perfil pessoal declarado no projeto; indisponibilidade ou falta de login bloqueia a execução sem troca de provider. Segredos não entram no `RunSpec` nem no Event Log; evidências passam por redação.
+Runtimes registrados nesta fatia: **Codex CLI** e **Claude Code**. O operador escolhe provider e modelo por agente no Inspector. Cada execução exige perfil pessoal declarado para aquele provider; indisponibilidade ou falta de login bloqueia a execução sem troca silenciosa. A presença do CLI não prova que a conta seja pessoal. Segredos não entram no `RunSpec` nem no Event Log; evidências passam por redação.
 
 ## Documentação
 

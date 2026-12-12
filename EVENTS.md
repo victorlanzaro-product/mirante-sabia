@@ -17,10 +17,12 @@ renderer envia comandos, o Main valida e emite o evento.
 | `project.created` | `project` ou `name`/`goal` | cria o projeto |
 | `project.configured` | `name`, `goal` | atualiza objetivo |
 | `project.workspace.selected` | `workspacePath` | fixa o workspace ativo |
+| `project.runtime.profile.selected` | `provider?`, `profile`, `workspacePath` | declara perfil pessoal para provider/workspace; eventos antigos sem `provider` significam `codex-cli` |
 | `specialist.registered` | `specialist` | registra definição versionada |
 | `agent.created` | `agent` | adiciona agente ao roster |
 | `connection.created` | `connection` | rota `delegates`, `reviews` ou `approves` |
 | `agent.status.changed` | `agentId`, `status` | presença no Pixel Office |
+| `agent.runtime.changed` | `agentId`, `provider`, `model?` | altera o runtime do agente para os próximos dispatches; recusado para humanos, provider não registrado ou agente com execução ativa |
 
 ## Tarefas
 
@@ -42,7 +44,7 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 | `execution.created` | `execution` (com `provider`, `model`, isolamento) | registra tentativa |
 | `execution.starting` | `executionId`, `taskId` | execução `starting` |
 | `execution.started` | `startedAt` | execução `running` |
-| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `actionCount`, `status?` | atividade atual e contagem de ações reconstruídas por replay; `actionCount` conserva quantas ferramentas começaram numa janela coalescida; alvo redigido e limitado a 120 caracteres |
+| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `actionCount`, `status?`; kind/tool desconhecidos são saneados na projeção (tool vira `other`) | atividade atual e contagem de ações reconstruídas por replay; `actionCount` conserva quantas ferramentas começaram numa janela coalescida; alvo redigido e limitado a 120 caracteres |
 | `execution.succeeded` | `summary`, `evidenceIds`, `providerThreadId`, `usage` | execução `succeeded` |
 | `execution.failed` | `reason`, `providerThreadId`, `usage` | execução `failed` |
 | `execution.cancelled` | `reason`, `usage` | execução `cancelled` |
@@ -50,7 +52,7 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 | `execution.commit.created` | `commitSha` | entrega commitada no worktree |
 | `execution.integrated` | `commitSha`, `integratedAt` | entrega integrada ao workspace base |
 
-`provider` ausente num evento antigo é lido como `codex-cli`. `usage` só aparece quando o provider informa — custo nunca é estimado. Atividade é coalescida para no máximo um evento por agente a cada 500 ms; o Main publica e sanitiza o alvo antes de persistir.
+`provider` ausente num evento antigo de execução é lido como `codex-cli`. `project.runtime.profile.selected` sem provider também é lido como perfil de `codex-cli`; novos eventos carregam o provider explicitamente. A projeção mantém perfis separados por provider e limpa todos quando o workspace muda. Cada `execution.created` congela provider, modelo e perfil daquela execução. `usage` só aparece quando o provider informa — custo nunca é estimado. Atividade é coalescida para no máximo um evento por agente a cada 500 ms; o Main publica e sanitiza o alvo antes de persistir.
 
 ## Evidência, contexto e mensagens
 

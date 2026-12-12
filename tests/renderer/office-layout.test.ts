@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import { activityBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
@@ -15,6 +15,14 @@ const scene = (officeAgent: OfficeAgent): OfficeSceneModel => ({
 })
 
 describe('Pixel Office safe layout', () => {
+  it('keeps activity bubbles clear of name labels for both desk orientations', () => {
+    for (const sideLabel of [false, true]) {
+      const bubble = activityBubblePosition(sideLabel)
+      const label = { x: sideLabel ? -62 : -12, y: sideLabel ? 0 : 24, width: 80, height: 12 }
+      const overlaps = bubble.x < label.x + label.width && bubble.x + 152 > label.x && bubble.y < label.y + label.height && bubble.y + 34 > label.y
+      expect(overlaps).toBe(false)
+    }
+  })
   it('keeps twelve modular station slots inside the complete office view', () => {
     for (let slot = 0; slot < 12; slot += 1) {
       expect(pointInOffice(stationPosition({ slot }))).toBe(true)

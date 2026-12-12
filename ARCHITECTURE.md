@@ -48,7 +48,7 @@ timeout, cancelamento, limite de saída e parsing incremental JSONL. `runtimes/c
 `runtimes/claude/` contêm adapters com argv, sondagem e tradução dos streams de cada provider
 para `RuntimeActivity`. Codex traduz itens JSONL de início e conclusão; Claude traduz `tool_use` e
 `tool_result`. Ferramentas desconhecidas viram `other`. O Main redige e limita alvos a 120
-caracteres e coalesce atividade por agente a cada 500 ms antes de publicar `execution.activity`,
+caracteres e coalesce atividade por agente a cada 500 ms, reiniciando a janela quando começa uma nova execução antes de publicar `execution.activity`,
 preservando no evento quantas ferramentas começaram na janela; o projetor reconstrói a ferramenta
 atual e a contagem real de ações iniciadas por replay.
 
@@ -89,15 +89,16 @@ O preload expõe quatro namespaces: `events` (**apenas `list` e `subscribe`**), 
 `workspace` e o runtime. **Não existe `events.publish`:** o renderer não consegue forjar um fato
 no log. Toda mutação é um comando que o Main valida antes de emitir o evento correspondente.
 
-Os canais IPC usam o prefixo `mirante:runtime:*` e não nomeiam provider algum.
+Os canais IPC usam os prefixos `mirante:runtime:*` e `mirante:commands:*`. `setAgentRuntime` é validado e publicado pelo Main; o provider e o modelo são fixados no evento de execução para preservar o histórico. Disponibilidade e perfil pessoal são verificados antes de preparar/iniciar o dispatch.
 
 ## Limites explícitos
 
 - `codex-cli` e `claude-code` têm adapters; `openai-compatible` permanece sem implementação.
 - `projectId` ainda é a constante `project-calculator` nos serviços do Main; múltiplos projetos
   não são isolados.
-- A UI ainda não oferece a seleção de provider, embora `mirante:runtime:providers` já reporte
-  disponibilidade por adapter.
+- `codex-cli` e `claude-code` têm adapters; cada agente escolhe provider e modelo no Inspector.
+  O projeto declara perfis pessoais por provider; o campo legado `runtimeProfile` segue lido como
+  perfil Codex.
 - `Agent.runtime` mistura provider e natureza do ator (`'human'`), pendente de separação.
 - O Maestro planeja em um disparo; ainda não é um supervisor persistente.
 - SQLite é local por projeto; sincronização e multiusuário estão fora do escopo.
