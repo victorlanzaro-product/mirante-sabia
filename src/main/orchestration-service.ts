@@ -352,8 +352,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     return declared
   }
   const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId } | undefined> }): RuntimeProfileId => {
-    if (provider !== 'codex-cli' || state.projects[projectId]?.runtimeProfile !== 'codex-personal') throw new Error('Selecione o perfil Codex pessoal para este workspace em Configurações antes de executar.')
-    return 'codex-personal'
+    const expected = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : undefined
+    if (!expected || state.projects[projectId]?.runtimeProfile !== expected) throw new Error(provider === 'codex-cli' ? 'Selecione o perfil Codex pessoal para este workspace em Configurações antes de executar.' : `Selecione o perfil pessoal declarado para ${provider} neste workspace em Configurações antes de executar.`)
+    return expected
   }
   /**
    * A directed Maestro instruction is a real flow intervention. If the target

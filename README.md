@@ -52,7 +52,7 @@ Renderer (pede)  →  Main (decide)  →  Codex CLI
 Pixel Office = projeção. Não é fonte de verdade.
 ```
 
-Runtime único hoje: **Codex CLI** (`codex exec`). Sem adapter de Claude/OpenAI nesta fatia. Segredos não entram no Event Log; evidências passam por redação.
+Runtimes disponíveis nesta fatia: **Codex CLI** e **Claude Code**. Cada execução exige perfil pessoal declarado no projeto; indisponibilidade ou falta de login bloqueia a execução sem troca de provider. Segredos não entram no `RunSpec` nem no Event Log; evidências passam por redação.
 
 ## Documentação
 
