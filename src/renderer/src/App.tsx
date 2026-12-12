@@ -24,6 +24,8 @@ import { SettingsPage } from './SettingsPage'
 import { runtimeProviderRows } from './runtime-provider-view'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
+import { projectAttention } from './project-attention'
+import { attentionSelection } from './attention-selection'
 import { viewFromHash, type AppView } from './app-views'
 import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
@@ -116,7 +118,8 @@ export function App() {
   const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode])
-  const squadNow = useMemo(() => projectSquadNow(officeScene, events, executions, tasks), [officeScene, events, executions, tasks])
+  const attention = useMemo(() => projectAttention(events), [events])
+  const squadNow = useMemo(() => projectSquadNow(officeScene, events, executions, tasks, attention), [officeScene, events, executions, tasks, attention])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
 
   useEffect(() => {
@@ -407,6 +410,7 @@ export function App() {
     hasBridge: Boolean(window.mirante),
     demoMode: demoMode === '6' || demoMode === '12',
     codexAvailable: demoMode === '6' || demoMode === '12' ? true : (codexAvailability?.available),
+    claudeAvailable: demoMode === '6' || demoMode === '12' ? true : runtimeProviders.find((item) => item.provider === 'claude-code')?.available,
     usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
@@ -458,7 +462,7 @@ export function App() {
   const officeWorkspace = <section className="office-workspace" aria-label="Pixel Office">
     <article className="office-frame panel">
       <div className="panel-title"><span>Escritório operacional</span><small>6–12 agentes · projeção do Event Log</small></div>
-      <Office offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} />
+      <Office events={events} offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} onAttentionAction={(agent) => { const item = agent.needsYou; if (!item) return; const selection = attentionSelection(agent.id, item.taskId); setSelectedAgentId(selection.agentId); setShowInspector(true); setSelectedTaskId(selection.taskId); if (item.action === 'review_plan') { setShowMaestro(true); setPlanEditorOpen(true) } else if (item.action === 'open_settings') navigate('settings'); else if (item.action === 'view_error') navigate('activity') }} />
     </article>
     <aside className="office-sidebar panel" aria-label="Comando e detalhes">
       <MaestroCommandCenter

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import { activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
@@ -27,6 +27,13 @@ describe('Pixel Office safe layout', () => {
     const bubble = activityBubblePosition(true)
     const deskCaption = { x: 4, y: -34, width: 96, height: 14 }
     const overlaps = bubble.x < deskCaption.x + deskCaption.width && bubble.x + 152 > deskCaption.x && bubble.y < deskCaption.y + deskCaption.height && bubble.y + 34 > deskCaption.y
+    expect(overlaps).toBe(false)
+  })
+  it.each(['6', '12'])('keeps demo %s activity callouts clear of the Maestro speech bubble', (demo) => {
+    expect(['6', '12']).toContain(demo)
+    const activity = activityBubblePosition(true)
+    const speech = instructionBubblePosition(false)
+    const overlaps = activity.x < speech.x + 158 && activity.x + 152 > speech.x && activity.y < speech.y + 38 && activity.y + 34 > speech.y
     expect(overlaps).toBe(false)
   })
   it('keeps the demo Specialist 1, Reviewer 2 and Maestro activity bubbles separate', () => {

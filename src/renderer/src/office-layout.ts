@@ -9,8 +9,10 @@ export interface OfficePoint { x: number; y: number }
 export function activityBubblePosition(sideLabel: boolean): OfficePoint {
   // Side-labeled hot desks use the lower lane; free-standing agents use the
   // upper lane so nearby activity callouts keep distinct vertical bands.
-  return { x: sideLabel ? 18 : -170, y: sideLabel ? -76 : -112 }
+  return { x: sideLabel ? 18 : -170, y: sideLabel ? -100 : -112 }
 }
+
+export function instructionBubblePosition(nearRightEdge: boolean): OfficePoint { return { x: nearRightEdge ? -178 : 18, y: -58 } }
 
 export const orchestratorDesk: OfficePoint = { x: 142, y: 112 }
 export const orchestratorVisitor: OfficePoint = { x: 292, y: 132 }
