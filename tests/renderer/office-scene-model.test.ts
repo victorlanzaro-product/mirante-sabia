@@ -23,11 +23,12 @@ describe('Pixel Office scene projection', () => {
     expect(scene.agents[0]).toMatchObject({ id: 'maestro', zone: 'orchestrator-office', destinationId: 'orchestrator-desk', visualState: 'orchestrating' })
   })
 
-  it('marks an execution without recent signals unknown after two minutes of controlled time', () => {
+  it('marks an execution unknown only after two minutes of controlled time', () => {
     const startedAt = '2026-12-12T10:00:00.000Z'
     const run = { ...execution('run-old', 'old', 'dev'), startedAt }
-    const scene = projectOfficeScene({ agents: [agent('dev', 'developer', 'working')], tasks: [task('old', 'dev')], executions: [run], now: '2026-12-12T10:02:01.000Z' })
-    expect(scene.agents[0].readableState).toBe('desconhecido')
+    const input = { agents: [agent('dev', 'developer', 'working')], tasks: [task('old', 'dev')], executions: [run] }
+    expect(projectOfficeScene({ ...input, now: '2026-12-12T10:01:59.000Z' }).agents[0].readableState).toBe('trabalhando')
+    expect(projectOfficeScene({ ...input, now: '2026-12-12T10:02:01.000Z' }).agents[0].readableState).toBe('desconhecido')
   })
 
   it('creates task-owned hot desks and keeps blocked agents associated with their task', () => {

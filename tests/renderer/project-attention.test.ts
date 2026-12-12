@@ -48,6 +48,36 @@ describe('projectAttention replay projection', () => {
     expect(projectAttention(resolved)).not.toHaveProperty('a')
   })
 
+  it('clears provider unavailable attention when a profile is selected for the current provider', () => {
+    const refusal = event(3, 'policy.evaluated', 'human', { decision: { id: 'd', projectId: 'p', action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'a', reason: 'Provider indisponível', occurredAt: at(3) } })
+    const profile = event(4, 'project.runtime.profile.selected', 'human', { profile: 'codex-personal', provider: 'codex-cli', workspacePath: '/tmp/fictitious' })
+    const created = event(5, 'execution.created', 'a', { execution: { id: 'new', projectId: 'p', taskId: 't', kind: 'implementation', agentId: 'a', provider: 'codex-cli', status: 'queued', attempt: 1 } })
+    const started = event(6, 'execution.started', 'a', { executionId: 'new', taskId: 't' })
+    const succeeded = event(7, 'execution.succeeded', 'a', { executionId: 'new', taskId: 't' })
+    const initial = [event(0, 'project.created', 'human', { project: { id: 'p', name: 'fixture', goal: 'fixture', status: 'active', createdAt: at(0), runtimeProfiles: {} } }), agent('a'), task('t', 'a'), refusal]
+    expect(projectAttention(initial).a.reason).toBe('provider_unavailable')
+    expect(projectAttention([...initial, created])).toHaveProperty('a')
+    expect(projectAttention([...initial, created, started])).toHaveProperty('a')
+    expect(projectAttention([...initial, created, started, succeeded])).not.toHaveProperty('a')
+    expect(projectAttention([...initial, profile])).not.toHaveProperty('a')
+    expect(projectAttention([...initial, profile, created, started])).not.toHaveProperty('a')
+    expect(projectAttention([...initial, profile, created, started, succeeded])).not.toHaveProperty('a')
+  })
+
+  it('clears missing profile attention only after a new execution succeeds', () => {
+    const refusal = event(3, 'policy.evaluated', 'human', { decision: { id: 'd', projectId: 'p', action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'a', reason: 'Sem perfil para provider', occurredAt: at(3) } })
+    const profile = event(4, 'project.runtime.profile.selected', 'human', { profile: 'codex-personal', provider: 'codex-cli', workspacePath: '/tmp/fictitious' })
+    const created = event(5, 'execution.created', 'a', { execution: { id: 'new', projectId: 'p', taskId: 't', kind: 'implementation', agentId: 'a', provider: 'codex-cli', status: 'queued', attempt: 1 } })
+    const started = event(6, 'execution.started', 'a', { executionId: 'new', taskId: 't' })
+    const succeeded = event(7, 'execution.succeeded', 'a', { executionId: 'new', taskId: 't' })
+    const initial = [event(0, 'project.created', 'human', { project: { id: 'p', name: 'fixture', goal: 'fixture', status: 'active', createdAt: at(0), runtimeProfiles: {} } }), agent('a'), task('t', 'a'), refusal]
+    expect(projectAttention(initial).a.reason).toBe('missing_profile')
+    expect(projectAttention([...initial, profile])).not.toHaveProperty('a')
+    expect(projectAttention([...initial, created])).toHaveProperty('a')
+    expect(projectAttention([...initial, created, started])).toHaveProperty('a')
+    expect(projectAttention([...initial, created, started, succeeded])).not.toHaveProperty('a')
+  })
+
   it('replays an approval resolution and a successful new run without stale attention', () => {
     const approval = gate(3, 'g', 't')
     const approved = event(4, 'approval.granted', 'human', { approvalId: 'g', taskId: 't' })
