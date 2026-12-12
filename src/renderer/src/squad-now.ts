@@ -5,6 +5,8 @@ export interface SquadNowRow {
   agent: OfficeAgent
   activity: string
   activityAt?: string
+  currentActivity?: { tool: string; target: string }
+  activityCount: number
 }
 
 const executionActivity: Partial<Record<DomainEvent['type'], string>> = {
@@ -50,6 +52,8 @@ export function projectSquadNow(scene: OfficeSceneModel, events: DomainEvent[], 
     return {
       agent,
       activity: latest ? activityFor(latest, agent, executionById, taskById)! : 'Sem atividade registrada',
+      ...(agent.currentActivity ? { currentActivity: { tool: agent.currentActivity.tool, target: agent.currentActivity.target } } : {}),
+      activityCount: agent.activityCount,
       ...(latest ? { activityAt: latest.occurredAt } : {})
     }
   })

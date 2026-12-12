@@ -9,10 +9,32 @@ export class ActivityCoalescer {
 
   constructor(private readonly publish: (agentId: string, activity: RuntimeActivity, actionCount: number) => void, private readonly intervalMs = 500, private readonly now = () => Date.now()) {}
 
+  beginRun(agentId: string): void {
+    const pending = this.pending.get(agentId)
+    if (pending) {
+      clearTimeout(pending.timer)
+      this.pending.delete(agentId)
+      this.flush(agentId, pending.activity, pending.actionCount)
+    }
+    this.lastAt.delete(agentId)
+  }
+
   submit(agentId: string, activity: RuntimeActivity): void {
     const actionCount = activity.kind === 'tool_started' ? 1 : 0
     const old = this.pending.get(agentId)
     if (old) {
+      if (old.runId !== activity.runId) {
+        clearTimeout(old.timer)
+        this.pending.delete(agentId)
+        this.flush(agentId, old.activity, old.actionCount)
+        const delay = Math.max(0, this.intervalMs - (this.now() - (this.lastAt.get(agentId) ?? 0)))
+        if (delay === 0) this.flush(agentId, activity, actionCount)
+        else {
+          const timer = setTimeout(() => this.flushAgent(agentId), delay)
+          this.pending.set(agentId, { runId: activity.runId, activity, actionCount, timer })
+        }
+        return
+      }
       clearTimeout(old.timer)
       old.activity = activity
       old.runId = activity.runId

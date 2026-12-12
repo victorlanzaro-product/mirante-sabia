@@ -64,6 +64,29 @@ describe('projectEvents', () => {
     expect(projection.projects[project.id].workspacePath).toBe('/workspace/example')
   })
 
+  it('projects provider profiles, reads legacy profile events, and keeps execution providers immutable', () => {
+    const initial = projectEvents([
+      event('project', 'project.created', { project }),
+      event('workspace', 'project.workspace.selected', { workspacePath: '/workspace/example' }, 'human'),
+      event('legacy-profile', 'project.runtime.profile.selected', { profile: 'codex-personal', workspacePath: '/workspace/example' }, 'human'),
+      event('agent', 'agent.created', { agent: { id: 'dev', projectId: project.id, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'idle' } }),
+      event('execution', 'execution.created', { execution: { ...execution, id: 'old', status: 'running' } }),
+      event('runtime', 'agent.runtime.changed', { agentId: 'dev', provider: 'claude-code', model: 'modelo-ficticio' }, 'human'),
+      event('claude-profile', 'project.runtime.profile.selected', { provider: 'claude-code', profile: 'claude-personal', workspacePath: '/workspace/example' }, 'human')
+    ])
+    expect(initial.projects[project.id]).toMatchObject({ runtimeProfile: 'codex-personal', runtimeProfiles: { 'codex-cli': 'codex-personal', 'claude-code': 'claude-personal' } })
+    expect(initial.agents.dev).toMatchObject({ runtime: 'claude-code', model: 'modelo-ficticio' })
+    expect(initial.executions.old.provider).toBe('codex-cli')
+  })
+
+  it('maps unknown activity kind and tool to safe values', () => {
+    const projection = projectEvents([
+      event('agent', 'agent.created', { agent: { id: 'dev', projectId: project.id, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'working' } }),
+      event('activity', 'execution.activity', { executionId: 'r', agentId: 'dev', taskId: 't', kind: 'secret_kind', tool: 'secret_tool', target: 'safe', actionCount: 1 })
+    ])
+    expect(projection.agents.dev.currentActivity).toMatchObject({ kind: 'message', tool: 'other' })
+  })
+
   it('applies operator project configuration', () => {
     const projection = projectEvents([
       event('project', 'project.created', { project }),

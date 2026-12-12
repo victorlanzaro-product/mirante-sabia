@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import { activityBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
@@ -15,6 +15,38 @@ const scene = (officeAgent: OfficeAgent): OfficeSceneModel => ({
 })
 
 describe('Pixel Office safe layout', () => {
+  it('keeps activity bubbles clear of name labels for both desk orientations', () => {
+    for (const sideLabel of [false, true]) {
+      const bubble = activityBubblePosition(sideLabel)
+      const label = { x: sideLabel ? -62 : -12, y: sideLabel ? 0 : 24, width: 80, height: 12 }
+      const overlaps = bubble.x < label.x + label.width && bubble.x + 152 > label.x && bubble.y < label.y + label.height && bubble.y + 34 > label.y
+      expect(overlaps).toBe(false)
+    }
+  })
+  it('keeps activity bubbles above the task caption attached to a desk', () => {
+    const bubble = activityBubblePosition(true)
+    const deskCaption = { x: 4, y: -34, width: 96, height: 14 }
+    const overlaps = bubble.x < deskCaption.x + deskCaption.width && bubble.x + 152 > deskCaption.x && bubble.y < deskCaption.y + deskCaption.height && bubble.y + 34 > deskCaption.y
+    expect(overlaps).toBe(false)
+  })
+  it('keeps the demo Specialist 1, Reviewer 2 and Maestro activity bubbles separate', () => {
+    const bubbles = [
+      { name: 'Maestro', anchor: orchestratorDesk, sideLabel: false },
+      { name: 'Specialist 1', anchor: stationSeatPosition({ slot: 0 }), sideLabel: true },
+      { name: 'Reviewer 2', anchor: roomPosition({ slot: 0 }), sideLabel: false }
+    ].map(({ name, anchor, sideLabel }) => {
+      const offset = activityBubblePosition(sideLabel)
+      return { name, x: anchor.x + offset.x, y: anchor.y + offset.y, width: 152, height: 34 }
+    })
+    for (let left = 0; left < bubbles.length; left += 1) {
+      for (let right = left + 1; right < bubbles.length; right += 1) {
+        const a = bubbles[left]
+        const b = bubbles[right]
+        const overlaps = a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+        expect(overlaps, `${a.name} overlaps ${b.name}`).toBe(false)
+      }
+    }
+  })
   it('keeps twelve modular station slots inside the complete office view', () => {
     for (let slot = 0; slot < 12; slot += 1) {
       expect(pointInOffice(stationPosition({ slot }))).toBe(true)

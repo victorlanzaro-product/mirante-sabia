@@ -17,6 +17,7 @@ import { commandEvidenceFrom } from './evidence-service'
 import { parseReviewDecision } from './review-service'
 import { assembleAgentPrompt } from './prompt-assembler'
 import { ActivityCoalescer } from './activity-coalescer'
+import { profileFor as selectedProfileFor } from './runtime-profile'
 
 const projectId = 'project-calculator'
 
@@ -146,8 +147,11 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
     const provider = providerOf(agentId, state)
-    const runtimeProfile = profileFor(provider, state)
+    let runtimeProfile: RuntimeProfileId
+    try { runtimeProfile = profileFor(provider, state) } catch (error) { throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}; dispatch bloqueado. ${error instanceof Error ? error.message : String(error)}`) }
     await restoreWorkspace()
+    const adapter = adapterFor(provider)
+    if (!adapter.isAvailable(persistedWorkspace)) throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}, indisponível neste computador. Confira instalação e login em Configurações.`)
     const executionId = randomUUID()
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
     const previousImplementation = task.executionIds.map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation' && execution.agentId === agentId && !execution.integratedAt).at(-1)
@@ -161,10 +165,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
       throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
     }
-    const adapter = adapterFor(provider)
-    if (!adapter.isAvailable(executionWorkspace.path)) throw new Error(`O provider ${provider} não está disponível neste computador.`)
     const correlationId = executionId
     const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
+    activityCoalescer.beginRun(agentId)
     activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace, provider })
     if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
     const model = state.agents[agentId]?.model
@@ -363,16 +366,12 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   // Criado na inicializacao para que a sondagem de disponibilidade nao dependa
   // de um primeiro dispatch. Os demais providers entram sob demanda.
   adapterFor(defaultProvider)
-  const providerOf = (agentId: string, state: { agents: Record<string, { runtime?: string } | undefined> }): ProviderId => {
+  const providerOf = (agentId: string, state: { agents: Record<string, { runtime?: string; name?: string } | undefined> }): ProviderId => {
     const declared = state.agents[agentId]?.runtime
-    if (!isProviderId(declared) || !runtimeRegistry.has(declared)) throw new Error(`O agente ${agentId} não possui um runtime disponível. Configure o squad antes de executar.`)
+    if (!isProviderId(declared) || !runtimeRegistry.has(declared)) throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa o provider ${String(declared)}, que não está registrado. Execução bloqueada.`)
     return declared
   }
-  const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId } | undefined> }): RuntimeProfileId => {
-    const expected = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : undefined
-    if (!expected || state.projects[projectId]?.runtimeProfile !== expected) throw new Error(provider === 'codex-cli' ? 'Selecione o perfil Codex pessoal para este workspace em Configurações antes de executar.' : `Selecione o perfil pessoal declarado para ${provider} neste workspace em Configurações antes de executar.`)
-    return expected
-  }
+  const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> } | undefined> }): RuntimeProfileId => selectedProfileFor(provider, state.projects[projectId])
   /**
    * A directed Maestro instruction is a real flow intervention. If the target
    * is already running, stop that provider run so the next safe start/resume
@@ -496,7 +495,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
     await restoreWorkspace()
     const planProvider = providerOf('maestro', state)
-    const runtimeProfile = profileFor(planProvider, state)
+    let runtimeProfile: RuntimeProfileId
+    try { runtimeProfile = profileFor(planProvider, state) } catch (error) { throw new Error(`O agente Maestro usa ${planProvider}; dispatch bloqueado. ${error instanceof Error ? error.message : String(error)}`) }
     const planAdapter = adapterFor(planProvider)
     if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()

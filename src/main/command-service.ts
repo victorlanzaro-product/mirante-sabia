@@ -138,12 +138,30 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
   await emit(bus, 'project.configured', 'human', { name, goal }, `project:${projectId}`)
 }
 
-export async function selectCodexPersonalProfile(bus: EventBus): Promise<void> {
+export async function selectRuntimePersonalProfile(bus: EventBus, provider: ProviderId): Promise<void> {
+  const profile = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : undefined
+  if (!profile) throw new Error(`Não há perfil pessoal suportado para ${provider}.`)
   const state = await projection(bus)
   const workspacePath = state.projects[projectId]?.workspacePath
-  if (!workspacePath) throw new Error('Escolha um workspace antes de selecionar o perfil Codex pessoal.')
-  await emit(bus, 'project.runtime.profile.selected', 'human', { profile: 'codex-personal', workspacePath }, `project:${projectId}`)
+  if (!workspacePath) throw new Error('Escolha um workspace antes de declarar o perfil pessoal.')
+  await emit(bus, 'project.runtime.profile.selected', 'human', { provider, profile, workspacePath }, `project:${projectId}`)
 }
+
+export const selectCodexPersonalProfile = (bus: EventBus) => selectRuntimePersonalProfile(bus, 'codex-cli')
+
+export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; provider: string; model?: string }): Promise<void> {
+  const agentId = requireText(raw?.agentId, 'agentId')
+  if (!isProviderId(raw?.provider) || raw.provider === 'openai-compatible') throw new Error(`Provider não registrado: ${String(raw?.provider)}.`)
+  const model = optionalModel(raw?.model)
+  const state = await projection(bus)
+  const agent = state.agents[agentId]
+  if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
+  if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar runtime para o agente humano.')
+  if (Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) throw new Error(`O agente ${agent.name} tem uma execução ativa; aguarde o término para trocar o runtime.`)
+  // ProviderId is a compile-time union; runtime registration is verified by the app registry before dispatch.
+  await emit(bus, 'agent.runtime.changed', 'human', { agentId, provider: raw.provider, ...(model ? { model } : {}) }, `agent:${agentId}`)
+}
+
 
 export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise<{ agentId: string }> {
   const name = requireText(raw?.name, 'name')
@@ -568,6 +586,8 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
   ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
   ipcMain.handle('mirante:commands:select-codex-personal', () => selectCodexPersonalProfile(bus))
+  ipcMain.handle('mirante:commands:select-runtime-personal', (_event, provider: ProviderId) => selectRuntimePersonalProfile(bus, provider))
+  ipcMain.handle('mirante:commands:set-agent-runtime', (_event, input: { agentId: string; provider: string; model?: string }) => setAgentRuntime(bus, input))
   ipcMain.handle('mirante:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
   ipcMain.handle('mirante:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
   ipcMain.handle('mirante:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))

@@ -21,9 +21,9 @@ import { ActivityPage } from './ActivityPage'
 import { CanvasPage } from './CanvasPage'
 import { OfficeHome } from './OfficeHome'
 import { SettingsPage } from './SettingsPage'
+import { runtimeProviderRows } from './runtime-provider-view'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
-import { codexSettingsStatus } from './codex-settings-status'
 import { viewFromHash, type AppView } from './app-views'
 import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
@@ -85,11 +85,13 @@ export function App() {
   const [limitsDraft, setLimitsDraft] = useState<ResourceLimits>({ timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 })
   const [exportStatus, setExportStatus] = useState<string | null>(null)
   const [codexAvailability, setCodexAvailability] = useState<{ available: boolean; version?: string; error?: string } | null>(null)
+  const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
 
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (demoValue !== '6' && demoValue !== '12') return
     hydrate(createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setSelectedAgentId('maestro')
     setSelectedTaskId('demo-task-1')
   }, [hydrate])
@@ -144,8 +146,8 @@ export function App() {
 
   useEffect(() => {
     if (demoMode === '6' || demoMode === '12' || !window.mirante) return
-    void window.mirante.codex.availability().then(setCodexAvailability).catch((error) => {
-      setCodexAvailability({ available: false, error: error instanceof Error ? error.message : String(error) })
+    void window.mirante.codex.providers().then((items) => { setRuntimeProviders(items); setCodexAvailability(items.find((item) => item.provider === 'codex-cli') ?? null) }).catch((error) => {
+      const value = error instanceof Error ? error.message : String(error); setCodexAvailability({ available: false, error: value })
     })
   }, [demoMode])
 
@@ -163,9 +165,9 @@ export function App() {
     const path = await window.mirante?.workspace.choose()
     if (path) setWorkspace(path)
   })
-  const selectCodexPersonalProfile = () => execute(async () => {
-    if (!window.mirante) throw new Error('A seleção do perfil requer o app Electron.')
-    await window.mirante.commands.selectCodexPersonalProfile()
+  const setAgentRuntime = (input: { agentId: string; provider: import('../../shared/domain').ProviderId; model?: string }) => void execute(async () => {
+    if (!window.mirante) throw new Error('A seleção de runtime requer o app Electron.')
+    await window.mirante.commands.setAgentRuntime(input)
   })
   const createTask = () => execute(async () => {
     if (!window.mirante) throw new Error('A criação da tarefa requer o app Electron.')
@@ -405,6 +407,7 @@ export function App() {
     hasBridge: Boolean(window.mirante),
     demoMode: demoMode === '6' || demoMode === '12',
     codexAvailable: demoMode === '6' || demoMode === '12' ? true : (codexAvailability?.available),
+    usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
     focusedTaskStatus: task?.status
@@ -483,7 +486,7 @@ export function App() {
       }} />
       {maestroChat}
       <OfficeActionPanel agent={selectedOfficeAgent} busy={busy} onCommand={handleOfficeCommand} />
-      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} /></div>}
+      {showInspector && <div className="office-inspector-wrap"><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></div>}
       {task && <section className="focused-task">
         <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
         {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
@@ -497,15 +500,10 @@ export function App() {
     </aside>
   </section>
 
-  const canvasWorkspace = <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} /></div></section>
+  const canvasWorkspace = <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></div></section>
   const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
-  const settingsCodex = codexSettingsStatus({
-    demoMode: demoMode === '6' || demoMode === '12',
-    hasBridge: Boolean(window.mirante),
-    availability: codexAvailability
-  })
-  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Runtime</span><strong>Codex CLI · {settingsCodex.label}</strong><small>{settingsCodex.detail}</small><span>Perfil deste workspace</span><strong>{project?.runtimeProfile === 'codex-personal' ? 'Codex pessoal · declarado' : 'Não selecionado'}</strong><small>O CLI confirma o login, mas não identifica se a conta é pessoal. Use apenas em um workspace pessoal ou de teste.</small><button className="text-action" disabled={busy || !workspacePath || !codexAvailability?.available} onClick={() => void selectCodexPersonalProfile()}>Selecionar Codex pessoal</button></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
+  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Runtimes registrados</span>{runtimeProviderRows(runtimeProviders, { ...project?.runtimeProfiles, ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}) }).map((item) => { const profile = item.profile; const status = item.status; return <article key={item.provider}><strong>{item.label} · {status}</strong>{item.version && <small>Versão {item.version}</small>}<small>{item.error ?? 'CLI disponível e autenticado.'}</small><small>Perfil pessoal: {profile ?? 'não declarado'}</small><button className="text-action" disabled={busy || !workspacePath || !item.canDeclare} onClick={() => void execute(async () => { if (!window.mirante) throw new Error('Requer o app Electron.'); await window.mirante.commands.selectRuntimePersonalProfile(item.provider) })}>Declarar perfil pessoal</button></article>})}<small>A presença do CLI e o status de login não provam que a conta é pessoal. Declare somente perfis pessoais ou de teste.</small></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
 
   const session: OperatorSessionValue = {
     busy, launchError, clearLaunchError: () => setLaunchError(null),
@@ -519,6 +517,7 @@ export function App() {
 
   return <OperatorSessionProvider value={session}>
     <main className="app-shell">
+    {(demoMode === '6' || demoMode === '12') && <div role="status" className="demo-runtime-banner">DEMONSTRAÇÃO FICTÍCIA · Codex e Claude Code simulados · nenhum CLI será executado</div>}
     {onboardingStep && <WelcomeOnboarding step={onboardingStep} busy={busy} onContinue={() => setOnboardingStep('autonomy')} onComplete={(mode) => void completeOnboarding(mode)} />}
     <header className="app-shell-header">
       <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
