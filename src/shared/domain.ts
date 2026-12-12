@@ -37,6 +37,8 @@ export interface SpecialistDefinition {
   createdAt: string
 }
 export interface Agent {
+  currentActivity?: { kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; since: string; executionId: Id }
+  activityCount?: number
   id: Id
   projectId: Id
   name: string
@@ -180,7 +182,7 @@ export type EventType =
   | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
-  | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
+  | 'execution.activity' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
   | 'execution.commit.created' | 'execution.integrated'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
@@ -222,6 +224,7 @@ export interface EventPayloadMap {
   'execution.starting': { executionId: Id; taskId: Id }
   'execution.started': { executionId: Id; taskId: Id; startedAt?: string }
   'execution.succeeded': { executionId: Id; taskId: Id; summary?: string; evidenceIds?: Id[]; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
+  'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; actionCount: number; status?: 'ok' | 'error' }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string }
   'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }

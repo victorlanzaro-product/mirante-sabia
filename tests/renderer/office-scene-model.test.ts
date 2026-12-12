@@ -61,6 +61,12 @@ describe('Pixel Office scene projection', () => {
     expect(scene.agents[0]).toMatchObject({ executionId: 'run-main', visualState: 'working', zone: 'hot-desk', secondaryConsultations: 1 })
   })
 
+  it('projects current runtime activity and execution action count to the office agent', () => {
+    const dev = { ...agent('dev', 'developer', 'working'), currentActivity: { kind: 'tool_started' as const, tool: 'shell' as const, target: 'npm test', since: '2026-12-12T10:00:00Z', executionId: 'run-active' }, activityCount: 7 }
+    const scene = projectOfficeScene({ agents: [dev], tasks: [task('active', 'dev')], executions: [execution('run-active', 'active', 'dev')] })
+    expect(scene.agents[0]).toMatchObject({ currentActivity: { tool: 'shell', target: 'npm test' }, activityCount: 7 })
+  })
+
   it('generates a stable outfit from agent identity', () => {
     const first = agent('frontend-specialist')
     expect(appearanceForAgent(first)).toEqual(appearanceForAgent({ ...first, name: 'Renamed' }))

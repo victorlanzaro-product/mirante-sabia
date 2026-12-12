@@ -16,6 +16,7 @@ import { bounded, redact, text } from './redaction'
 import { commandEvidenceFrom } from './evidence-service'
 import { parseReviewDecision } from './review-service'
 import { assembleAgentPrompt } from './prompt-assembler'
+import { ActivityCoalescer } from './activity-coalescer'
 
 const projectId = 'project-calculator'
 
@@ -80,7 +81,15 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
   const outputEffects = new Map<string, Promise<void>>()
+  const activityEffects = new Map<string, Promise<void>>()
   let coordinationPromise: Promise<RunHandle[]> | undefined
+  const activityCoalescer = new ActivityCoalescer((agentId, item, actionCount) => {
+    const run = activeRuns.get(item.runId)
+    if (!run) return
+    const previous = activityEffects.get(item.runId) ?? Promise.resolve()
+    const effect = previous.then(() => emitForRun(item.runId, 'execution.activity', agentId, { agentId, taskId: run.taskId, kind: item.kind, tool: item.tool, target: bounded(redact(item.target), 119), actionCount, ...(item.status ? { status: item.status } : {}) })).then(() => undefined).catch(() => undefined)
+    activityEffects.set(item.runId, effect)
+  })
 
   const restoreWorkspace = async (): Promise<string> => {
     const persisted = projectEvents(await bus.list(projectId)).projects[projectId]?.workspacePath
@@ -198,10 +207,18 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     return startExecution(taskId, prompt, 'review', reviewerAgentId, subjectExecutionId)
   }
 
+  const onActivity = (activity: import('../runtimes/domain').RuntimeActivity) => {
+    const run = activeRuns.get(activity.runId)
+    if (run) activityCoalescer.submit(run.agentId, activity)
+  }
+
   const onExit = (exit: RuntimeExit) => {
     void (async () => {
       await outputEffects.get(exit.runId)
       outputEffects.delete(exit.runId)
+      await activityCoalescer.flushRun(exit.runId)
+      await activityEffects.get(exit.runId)
+      activityEffects.delete(exit.runId)
       const run = activeRuns.get(exit.runId)
       const taskId = run?.taskId ?? exit.taskId
       if (!taskId) return
@@ -337,7 +354,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   const adapterFor = (provider: ProviderId) => {
     const existing = adapters.get(provider)
     if (existing) return existing
-    const adapter = runtimeRegistry.create(provider, { cwd: defaultWorkspace, onOutput, onExit })
+    const adapter = runtimeRegistry.create(provider, { cwd: defaultWorkspace, onOutput, onExit, onActivity })
     adapters.set(provider, adapter)
     return adapter
   }

@@ -48,7 +48,7 @@ function demoExecution(index: number, taskId: string, agentId: string, kind: Exe
 /** In-memory only fixture used for visual QA. It never reaches the SQLite event repository. */
 export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[] {
   const count = requestedCount === 12 ? 11 : 5
-  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Floor / Squad 12' : 'Floor / Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0) }
+  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0) }
   const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMaestro() })]
   for (let index = 1; index <= count; index += 1) events.push(demoEvent(index + 1, 'agent.created', 'maestro', { agent: demoAgent(index) }))
   const tasks = Array.from({ length: count }, (_, index) => demoTask(index + 1, `demo-agent-${index + 1}`))
@@ -75,5 +75,9 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
       summary: 'Release pronta para decisão do chefe'
     }))
   }
+  events.push(demoEvent(57, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_started', tool: 'shell', target: 'npm test', actionCount: 1 }))
+  events.push(demoEvent(58, 'execution.activity', 'demo-agent-2', { executionId: 'demo-run-2', agentId: 'demo-agent-2', taskId: tasks[1].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts', actionCount: 1 }))
+  events.push(demoEvent(59, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_finished', tool: 'shell', target: 'npm test', actionCount: 0, status: 'ok' }))
+  events.push(demoEvent(60, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts', actionCount: 1 }))
   return events
 }

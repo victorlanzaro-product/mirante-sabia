@@ -76,5 +76,7 @@ describe('runtime contract', () => {
     const forbidden = ['environment', 'env', 'apiKey', 'headers', 'token', 'secret']
     expect(Object.keys(spec).filter((key) => forbidden.includes(key))).toEqual([])
     expect(JSON.parse(JSON.stringify(spec))).toEqual(spec)
+    const activityKeys = ['runId', 'kind', 'tool', 'target', 'status', 'sequence']
+    expect(activityKeys.some((key) => forbidden.includes(key))).toBe(false)
   })
 })
