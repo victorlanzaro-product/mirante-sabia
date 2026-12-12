@@ -53,7 +53,7 @@ describe('Squad agora projection', () => {
       }, summary: 'Aprovação pendente' }, '2026-09-29T10:04:00Z')
     ]
     const attention = projectAttention(events)
-    const scene = projectOfficeScene({ agents: [agent('dev')], tasks: [task], executions: [], approvals: [] })
+    const scene = projectOfficeScene({ agents: [agent('dev')], tasks: [task], executions: [], approvals: [], attention })
     const row = projectSquadNow(scene, events, [], [task], attention).find((item) => item.agent.id === 'dev')!
 
     expect(row.needsYou).toMatchObject({ reason: 'gate' })

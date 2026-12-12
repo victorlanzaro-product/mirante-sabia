@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useAppStore } from './store'
 import { projectOfficeScene, type OfficeAgent, type OfficeCommandKind, type OfficeSceneModel, type OfficeVisualState } from './office-scene-model'
 import {
-  ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, OFFICE_HEIGHT, OFFICE_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, orchestratorDesk, stationPosition,
-  circulationPosition, roomPosition, targetForAgent, type OfficePoint
+  ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, OFFICE_HEIGHT, OFFICE_STATE_FONT_SIZE, OFFICE_WIDTH, findOfficeRoute, initialOfficePosition, layoutOfficeOverlays, officeStaticLabelRects, stationPosition,
+  roomPosition, targetForAgent, type OfficeOverlayPlacement, type OfficeOverlayRequest, type OfficePoint, type OfficeSpeechPlacement
 } from './office-layout'
 import { projectOfficeHud } from './office-hud'
 import { attentionQueue, attentionReasonLabel, projectAttention } from './project-attention'
@@ -244,12 +244,12 @@ function drawPerson(g: Graphics, agent: OfficeAgent, selected: boolean) {
   }
 }
 
-function AnimatedAgent({ agent, scene, index, selected, reducedMotion, now }: { agent: OfficeAgent; scene: OfficeSceneModel; index: number; selected: boolean; reducedMotion: boolean; now: number }) {
+type OfficePositionRegistry = { current: Map<string, OfficePoint> }
+type OfficeOverlayRegistry = { current: Map<string, { labels?: Container | null; activity?: Container | null; speech?: Container | null }> }
+
+function AnimatedAgent({ agent, scene, index, selected, reducedMotion, positions }: { agent: OfficeAgent; scene: OfficeSceneModel; index: number; selected: boolean; reducedMotion: boolean; positions: OfficePositionRegistry }) {
   const target = targetForAgent(agent, scene, index)
-  // Start mobile agents on the circulation lane instead of the rest-area
-  // corner. This keeps the first delegation choreography readable when a
-  // twelve-agent roster hydrates at once.
-  const initial = agent.zone === 'orchestrator-office' ? orchestratorDesk : agent.zone === 'rest-area' ? target : circulationPosition(index)
+  const initial = initialOfficePosition(agent, target, index)
   const container = useRef<Container>(null)
   const current = useRef<OfficePoint>({ ...initial })
   const route = useRef<OfficePoint[]>([])
@@ -289,35 +289,98 @@ function AnimatedAgent({ agent, scene, index, selected, reducedMotion, now }: { 
       ? Math.sin(ticker.lastTime / (moving ? 95 : 180)) * (moving ? 1.4 : 0.6) : 0
     node.x = Math.round(current.current.x)
     node.y = Math.round(current.current.y + ambient)
+    positions.current.set(agent.id, { x: node.x, y: node.y })
   })
 
-  const color = stateColors[agent.visualState]
-  const instructionPulse = scene.pulses.find((pulse) => pulse.agentId === agent.id)
-  const displayName = compactAgentName(agent)
-  const showName = selected || agent.zone !== 'rest-area' || ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState)
-  const sideLabel = agent.zone === 'hot-desk'
-  const labelX = agent.role === 'maestro' ? -26 : sideLabel ? -62 : -12
-  const labelY = sideLabel ? 0 : 24
-  const statusX = sideLabel ? -62 : -18
-  const statusY = sideLabel ? 12 : 36
   return <pixiContainer ref={container} x={initial.x} y={initial.y}>
     <pixiGraphics draw={(g: Graphics) => drawPerson(g, agent, selected)} />
-    {instructionPulse && <pixiContainer {...instructionBubblePosition(target.x > OFFICE_WIDTH - 190)}>
-      <pixiGraphics draw={(g: Graphics) => { g.clear().rect(0, 0, 158, 38).fill('#FFFFFF').stroke({ color: '#E8B923', width: 1 }); g.moveTo(target.x > OFFICE_WIDTH - 190 ? 150 : 0, 34).lineTo(target.x > OFFICE_WIDTH - 190 ? 158 : 8, 38).lineTo(target.x > OFFICE_WIDTH - 190 ? 143 : 15, 38).fill('#FFFFFF') }} />
-      <pixiText text="Grito do Maestro" x={7} y={5} style={{ fill: '#B8860B', fontFamily: uiFont, fontSize: 9 }} />
-      <pixiText text={compactLabel(instructionPulse.body, 34)} x={7} y={16} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9, wordWrap: true, wordWrapWidth: 142 }} />
-    </pixiContainer>}
-    {showName && <pixiText text={displayName} x={labelX} y={labelY} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: agent.role === 'maestro' ? 10 : 9 }} />}
-    {agent.currentActivity && <pixiContainer {...activityBubblePosition(sideLabel, scene.agents.findIndex((item) => item.id === agent.id))}>
-      <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, ACTIVITY_BUBBLE_RENDER_WIDTH - 1, ACTIVITY_BUBBLE_RENDER_HEIGHT - 1, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
-      <pixiText text={`${agent.currentActivity.tool} · ${compactLabel(agent.currentActivity.target, 24)}`} x={5} y={5} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 8, wordWrap: true, wordWrapWidth: 142 }} />
-      <pixiText text={`Ações: ${agent.activityCount}`} x={5} y={20} style={{ fill: '#287A62', fontFamily: uiFont, fontSize: 8 }} />
-    </pixiContainer>}
-    <pixiText text={`${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · ${relativeSince(agent.stateSince, now)}`} x={statusX} y={statusY} style={{ fill: color, fontFamily: uiFont, fontSize: 8 }} />
-    {selected && agent.secondaryConsultations > 0 && <pixiText text={`+${agent.secondaryConsultations} consulta`} x={sideLabel ? -62 : -18} y={sideLabel ? 24 : 47} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9 }} />}
     {agent.visualState === 'offline' && <pixiText text="Off" x={12} y={-18} style={{ fill: '#5C6B7A', fontFamily: uiFont, fontSize: 9 }} />}
     {['blocked', 'failed'].includes(agent.visualState) && <pixiText text="!" x={12} y={-28} style={{ fill: '#E23D28', fontFamily: uiFont, fontSize: 16, fontWeight: 'bold' }} />}
   </pixiContainer>
+}
+
+function overlayRequest(agent: OfficeAgent, index: number, anchor: OfficePoint, selectedAgentId: string | undefined, now: number, speech: boolean): OfficeOverlayRequest {
+  const showName = agent.id === selectedAgentId || agent.zone !== 'rest-area' || ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState)
+  return {
+    id: agent.id,
+    anchor,
+    index,
+    sideLabel: agent.zone === 'hot-desk',
+    maestro: agent.role === 'maestro',
+    ...(showName ? { name: compactAgentName(agent) } : {}),
+    state: `${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · ${relativeSince(agent.stateSince, now)}`,
+    ...(agent.id === selectedAgentId && agent.secondaryConsultations > 0 ? { secondary: `+${agent.secondaryConsultations} consulta` } : {}),
+    activity: Boolean(agent.currentActivity),
+    speech
+  }
+}
+
+function drawSpeechBubble(g: Graphics, speech: OfficeSpeechPlacement) {
+  g.clear().rect(0, 0, speech.width - 1, speech.height - 1).fill('#FFFFFF').stroke({ color: '#E8B923', width: 1 })
+  if (speech.tailSide === 'bottom') g.moveTo(speech.tailOffset - 7, speech.height - 4).lineTo(speech.tailOffset, speech.height - 1).lineTo(speech.tailOffset + 7, speech.height - 4).fill('#FFFFFF')
+  else if (speech.tailSide === 'top') g.moveTo(speech.tailOffset - 7, 4).lineTo(speech.tailOffset, 0).lineTo(speech.tailOffset + 7, 4).fill('#FFFFFF')
+  else if (speech.tailSide === 'left') g.moveTo(4, speech.tailOffset - 6).lineTo(0, speech.tailOffset).lineTo(4, speech.tailOffset + 6).fill('#FFFFFF')
+  else g.moveTo(speech.width - 4, speech.tailOffset - 6).lineTo(speech.width - 1, speech.tailOffset).lineTo(speech.width - 4, speech.tailOffset + 6).fill('#FFFFFF')
+}
+
+function drawLabelBackground(g: Graphics, width: number, height: number) {
+  g.clear().roundRect(0, 0, width, height, 2).fill({ color: '#FFFFFF', alpha: 0.92 })
+    .roundRect(0, 0, width, height, 2).stroke({ color: '#D2D2D7', width: 1 })
+}
+
+function OfficeOverlayLayer({ scene, positions, overlayContainers, selectedAgentId, now }: { scene: OfficeSceneModel; positions: OfficePositionRegistry; overlayContainers: OfficeOverlayRegistry; selectedAgentId?: string; now: number }) {
+  const restIndexByAgent = new Map(scene.agents.filter((agent) => agent.zone === 'rest-area').map((agent, index) => [agent.id, index]))
+  const lastLayout = useRef(new Map<string, OfficeOverlayPlacement>())
+  const fixedObstacles = officeStaticLabelRects(scene)
+  const initialRequests = scene.agents.map((agent, index) => {
+    const targetIndex = agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index
+    const initial = initialOfficePosition(agent, targetForAgent(agent, scene, targetIndex), index)
+    return overlayRequest(agent, index, positions.current.get(agent.id) ?? initial, selectedAgentId, now, scene.pulses.some((pulse) => pulse.agentId === agent.id))
+  })
+  const initialLayout = layoutOfficeOverlays(initialRequests, lastLayout.current, fixedObstacles)
+  lastLayout.current = initialLayout
+
+  useTick(() => {
+    const requests = scene.agents.map((agent, index) => overlayRequest(
+      agent, index, positions.current.get(agent.id) ?? initialRequests[index].anchor, selectedAgentId, now, scene.pulses.some((pulse) => pulse.agentId === agent.id)
+    ))
+    const layout = layoutOfficeOverlays(requests, lastLayout.current, fixedObstacles)
+    lastLayout.current = layout
+    for (const [id, placement] of layout) {
+      const refs = overlayContainers.current.get(id)
+      if (refs?.labels && placement.labels) { refs.labels.x = placement.labels.rect.x; refs.labels.y = placement.labels.rect.y }
+      if (refs?.activity && placement.activity) { refs.activity.x = placement.activity.x; refs.activity.y = placement.activity.y }
+      if (refs?.speech && placement.speech) { refs.speech.x = placement.speech.x; refs.speech.y = placement.speech.y }
+    }
+  })
+
+  return <>{scene.agents.map((agent, index) => {
+    const request = initialRequests[index]
+    const placement: OfficeOverlayPlacement = initialLayout.get(agent.id)!
+    const pulse = scene.pulses.find((item) => item.agentId === agent.id)
+    const showName = Boolean(request.name)
+    const statusColor = stateColors[agent.visualState]
+    const refs = overlayContainers.current.get(agent.id) ?? {}
+    overlayContainers.current.set(agent.id, refs)
+    return <pixiContainer key={agent.id}>
+      <pixiContainer ref={(node: Container | null) => { refs.labels = node }} x={placement.labels.rect.x} y={placement.labels.rect.y}>
+        <pixiGraphics draw={(g: Graphics) => drawLabelBackground(g, placement.labels.rect.width, placement.labels.rect.height)} />
+        {showName && placement.labels.name && <pixiText text={request.name!} x={placement.labels.name.x - placement.labels.rect.x} y={placement.labels.name.y - placement.labels.rect.y} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: agent.role === 'maestro' ? 10 : 9 }} />}
+        <pixiText text={request.state} x={placement.labels.state.x - placement.labels.rect.x} y={placement.labels.state.y - placement.labels.rect.y} style={{ fill: statusColor, fontFamily: uiFont, fontSize: OFFICE_STATE_FONT_SIZE }} />
+        {request.secondary && placement.labels.secondary && <pixiText text={request.secondary} x={placement.labels.secondary.x - placement.labels.rect.x} y={placement.labels.secondary.y - placement.labels.rect.y} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9 }} />}
+      </pixiContainer>
+      {pulse && placement.speech && <pixiContainer ref={(node: Container | null) => { refs.speech = node }} x={placement.speech.x} y={placement.speech.y}>
+        <pixiGraphics draw={(g: Graphics) => drawSpeechBubble(g, placement.speech!)} />
+        <pixiText text="Grito do Maestro" x={7} y={5} style={{ fill: '#B8860B', fontFamily: uiFont, fontSize: 9 }} />
+        <pixiText text={compactLabel(pulse.body, 34)} x={7} y={16} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9, wordWrap: true, wordWrapWidth: 142 }} />
+      </pixiContainer>}
+      {agent.currentActivity && <pixiContainer ref={(node: Container | null) => { refs.activity = node }} x={placement.activity?.x} y={placement.activity?.y}>
+        <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, ACTIVITY_BUBBLE_RENDER_WIDTH - 1, ACTIVITY_BUBBLE_RENDER_HEIGHT - 1, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
+        <pixiText text={`${agent.currentActivity.tool} · ${compactLabel(agent.currentActivity.target, 24)}`} x={5} y={5} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 8, wordWrap: true, wordWrapWidth: 142 }} />
+        <pixiText text={`Ações: ${agent.activityCount}`} x={5} y={20} style={{ fill: '#287A62', fontFamily: uiFont, fontSize: 8 }} />
+      </pixiContainer>}
+    </pixiContainer>
+  })}</>
 }
 
 function DelegationPulse({ active }: { active: boolean }) {
@@ -335,6 +398,13 @@ function DelegationPulse({ active }: { active: boolean }) {
 function FloorScene({ scene, selectedAgentId, selectedTaskId, reducedMotion, now }: { scene: OfficeSceneModel; selectedAgentId?: string; selectedTaskId?: string; reducedMotion: boolean; now: number }) {
   const emptySlots = Math.max(0, 5 - scene.stations.length)
   const restIndexByAgent = new Map(scene.agents.filter((agent) => agent.zone === 'rest-area').map((agent, index) => [agent.id, index]))
+  const positions = useRef(new Map<string, OfficePoint>())
+  const overlayContainers = useRef(new Map<string, { labels?: Container | null; activity?: Container | null; speech?: Container | null }>())
+  scene.agents.forEach((agent, index) => {
+    const targetIndex = agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index
+    if (!positions.current.has(agent.id)) positions.current.set(agent.id, initialOfficePosition(agent, targetForAgent(agent, scene, targetIndex), index))
+    if (!overlayContainers.current.has(agent.id)) overlayContainers.current.set(agent.id, {})
+  })
   return <>
     <pixiGraphics draw={drawFloor} />
     <pixiGraphics draw={drawArchitecture} />
@@ -343,7 +413,8 @@ function FloorScene({ scene, selectedAgentId, selectedTaskId, reducedMotion, now
     <CollaborationRooms scene={scene} />
     {scene.stations.map((station) => <HotDesk key={station.id} station={station} selected={station.taskId === selectedTaskId} />)}
     {Array.from({ length: emptySlots }, (_, index) => <HotDesk key={`empty-${index}`} station={{ id: `empty-${index}`, slot: scene.stations.length + index, taskId: '', taskLabel: '', status: 'draft', alert: 'none' }} selected={false} />)}
-    {scene.agents.map((agent, index) => <AnimatedAgent key={agent.id} agent={agent} scene={scene} index={agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index} selected={agent.id === selectedAgentId} reducedMotion={reducedMotion} now={now} />)}
+    {scene.agents.map((agent, index) => <AnimatedAgent key={agent.id} agent={agent} scene={scene} index={agent.zone === 'rest-area' ? (restIndexByAgent.get(agent.id) ?? index) : index} selected={agent.id === selectedAgentId} reducedMotion={reducedMotion} positions={positions} />)}
+    <OfficeOverlayLayer scene={scene} positions={positions} overlayContainers={overlayContainers} selectedAgentId={selectedAgentId} now={now} />
   </>
 }
 

@@ -119,8 +119,8 @@ export function App() {
   const readyTasks = tasks.filter((item) => item.status === 'queued' || item.status === 'failed')
   const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
-  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, demoMode, sceneNow])
   const attention = useMemo(() => projectAttention(events), [events])
+  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const squadNow = useMemo(() => projectSquadNow(officeScene, events, executions, tasks, attention), [officeScene, events, executions, tasks, attention])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent, circulationPosition } from '../../src/renderer/src/office-layout'
+import { ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, OFFICE_STATE_FONT_SIZE, OFFICE_STATE_LINE_HEIGHT, activityBubblePosition, findOfficeRoute, initialOfficePosition, instructionBubblePosition, layoutOfficeOverlays, maestroVisitorPosition, officeStaticLabelRects, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent, circulationPosition, officeTextWidth, type OfficeOverlayPlacement, type OfficeOverlayRequest } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
@@ -12,14 +12,12 @@ function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
 
-function textWidth(text: string, fontSize: number): number {
-  return [...text].reduce((width, character) => width + (/[ilI.,:;'|! ]/.test(character) ? 0.28 : /[mwMW@%]/.test(character) ? 0.8 : 0.53) * fontSize, 0)
-}
-
 function demoPositions(model: OfficeSceneModel, elapsedMs: number): Map<string, { x: number; y: number }> {
+  const restIndexByAgent = new Map(model.agents.filter((agent) => agent.zone === 'rest-area').map((agent, index) => [agent.id, index]))
   const agents = model.agents.map((item, index) => {
-    const target = targetForAgent(item, model, index)
-    const initial = item.zone === 'orchestrator-office' ? orchestratorDesk : item.zone === 'rest-area' ? target : circulationPosition(index)
+    const targetIndex = item.zone === 'rest-area' ? (restIndexByAgent.get(item.id) ?? index) : index
+    const target = targetForAgent(item, model, targetIndex)
+    const initial = initialOfficePosition(item, target, index)
     const viaOrchestrator = item.role !== 'maestro' && item.zone === 'hot-desk'
     return { item, index, current: { ...initial }, rendered: { x: Math.round(initial.x), y: Math.round(initial.y) }, route: findOfficeRoute(initial, target, item, viaOrchestrator), routeIndex: 0, target }
   })
@@ -51,40 +49,38 @@ function demoPositions(model: OfficeSceneModel, elapsedMs: number): Map<string, 
   return new Map(agents.map(({ item, target, rendered }) => [item.id, rendered ?? target]))
 }
 
-function renderedDemoRects(count: 6 | 12, elapsedMs: number): Array<{ id: string; kind: string; rect: Rect }> {
+function renderedDemoRects(count: 6 | 12, elapsedMs: number, previous?: Map<string, OfficeOverlayPlacement>): { rectangles: Array<{ id: string; kind: string; rect: Rect }>; layout: Map<string, OfficeOverlayPlacement>; fixedRects: Rect[] } {
   const events = createDemoOfficeEvents(count)
   const projected = projectEvents(events)
   const attention = projectAttention(events)
   const model = projectOfficeScene({ agents: Object.values(projected.agents), tasks: Object.values(projected.tasks), executions: Object.values(projected.executions), connections: [], approvals: Object.values(projected.approvals), attention, events, offlineAgentIds: count === 12 ? ['demo-agent-11'] : [], now: '2026-08-28T10:01:10.000Z' })
   const positions = demoPositions(model, elapsedMs)
   const now = Date.parse('2026-08-28T10:01:10.000Z')
-  return model.agents.flatMap((agent, index) => {
+  const requests: OfficeOverlayRequest[] = model.agents.map((agent, index) => {
     const point = positions.get(agent.id)!
     const sideLabel = agent.zone === 'hot-desk'
     const name = agent.name.replace(/^Specialist\s+/i, 'S').replace(/^Reviewer\s+/i, 'R')
     const showName = agent.zone !== 'rest-area' || ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState)
-    const nameX = agent.role === 'maestro' ? -26 : sideLabel ? -62 : -12
-    const nameY = sideLabel ? 0 : 24
-    const statusX = sideLabel ? -62 : -18
-    const statusY = sideLabel ? 12 : 36
     const minutes = Math.max(0, Math.floor((now - Date.parse(agent.stateSince ?? '')) / 60000))
     const since = !agent.stateSince ? 'sem horário' : minutes < 1 ? 'agora' : minutes < 60 ? `há ${minutes} min` : `há ${Math.floor(minutes / 60)} h`
     const state = `${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · ${since}`
-    const rects: Array<{ id: string; kind: string; rect: Rect }> = [{
-      id: agent.id, kind: 'state', rect: { x: point.x + statusX, y: point.y + statusY, width: textWidth(state, 8), height: 10 }
-    }]
-    if (showName) rects.push({ id: agent.id, kind: 'name', rect: { x: point.x + nameX, y: point.y + nameY, width: textWidth(name, agent.role === 'maestro' ? 10 : 9), height: 11 } })
-    const pulse = model.pulses.find((item) => item.agentId === agent.id)
-    if (pulse) {
-      const offset = instructionBubblePosition(point.x > 960 - 190)
-      rects.push({ id: agent.id, kind: 'Maestro speech', rect: { x: point.x + offset.x - 0.5, y: point.y + offset.y - 0.5, width: 159, height: 39 } })
-    }
-    if (agent.currentActivity) {
-      const offset = activityBubblePosition(sideLabel, index)
-      rects.push({ id: agent.id, kind: 'activity', rect: { x: point.x + offset.x - 0.5, y: point.y + offset.y - 2, width: ACTIVITY_BUBBLE_RENDER_WIDTH, height: ACTIVITY_BUBBLE_RENDER_HEIGHT + 4 } })
-    }
-    return rects
+    return { id: agent.id, anchor: point, index, sideLabel, maestro: agent.role === 'maestro', name: showName ? (agent.role === 'maestro' ? agent.name : name) : undefined, state, activity: Boolean(agent.currentActivity), speech: model.pulses.some((item) => item.agentId === agent.id) }
   })
+  const fixedRects = officeStaticLabelRects(model)
+  const layout = layoutOfficeOverlays(requests, previous, fixedRects)
+  const requestById = new Map(requests.map((request) => [request.id, request]))
+  const rectangles = requests.flatMap(({ id }) => {
+    const request = requestById.get(id)!
+    const placement = layout.get(id)!
+    return [
+      { id, kind: 'labels background', rect: placement.labels.rect },
+      { id, kind: 'state', rect: { ...placement.labels.state, width: officeTextWidth(request.state, OFFICE_STATE_FONT_SIZE), height: OFFICE_STATE_LINE_HEIGHT } },
+      ...(placement.labels.name ? [{ id, kind: 'name', rect: { ...placement.labels.name, width: officeTextWidth(request.name!, request.maestro ? 10 : 9), height: 11 } }] : []),
+      ...(placement.activity ? [{ id, kind: 'activity', rect: placement.activity }] : []),
+      ...(placement.speech ? [{ id, kind: 'Maestro speech', rect: placement.speech }] : [])
+    ]
+  })
+  return { rectangles, layout, fixedRects }
 }
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
@@ -102,17 +98,43 @@ const scene = (officeAgent: OfficeAgent): OfficeSceneModel => ({
 describe('Pixel Office safe layout', () => {
   it('keeps rendered callouts, Maestro speech and readable labels clear at rest and sampled movement', () => {
     const collisions: string[] = []
-    const samples = [0, 350, 700, 1050, 1400, 1750, 2100, 2800, 3500, 4200, 4900, 5600, 6300, 7000, 8000, 10000, 14000, 18000]
-    for (const count of [6, 12] as const) for (const elapsedMs of samples) {
-      const rectangles = renderedDemoRects(count, elapsedMs)
-      for (let left = 0; left < rectangles.length; left += 1) for (let right = left + 1; right < rectangles.length; right += 1) {
-        const a = rectangles[left], b = rectangles[right]
-        if (a.id === b.id && a.kind !== 'activity' && a.kind !== 'Maestro speech' && b.kind !== 'activity' && b.kind !== 'Maestro speech') continue
-        if (!overlaps(a.rect, b.rect)) continue
-        collisions.push(`demo ${count} at ${elapsedMs}ms: ${a.id} ${a.kind} intersects ${b.id} ${b.kind}`)
+    const samples = Array.from({ length: 181 }, (_, index) => index * 100)
+    for (const count of [6, 12] as const) {
+      let previous: Map<string, OfficeOverlayPlacement> | undefined
+      for (const elapsedMs of samples) {
+        const { rectangles, layout, fixedRects } = renderedDemoRects(count, elapsedMs, previous)
+        previous = layout
+        for (let left = 0; left < rectangles.length; left += 1) for (let right = left + 1; right < rectangles.length; right += 1) {
+          const a = rectangles[left], b = rectangles[right]
+          if (a.id === b.id && a.kind !== 'activity' && a.kind !== 'Maestro speech' && b.kind !== 'activity' && b.kind !== 'Maestro speech') continue
+          if (!overlaps(a.rect, b.rect)) continue
+          if (collisions.length < 80) collisions.push(`demo ${count} at ${elapsedMs}ms: ${a.id} ${a.kind} ${JSON.stringify(a.rect)} intersects ${b.id} ${b.kind} ${JSON.stringify(b.rect)}`)
+        }
+        for (const item of rectangles) for (const fixed of fixedRects) {
+          if (overlaps(item.rect, fixed) && collisions.length < 80) collisions.push(`demo ${count} at ${elapsedMs}ms: ${item.id} ${item.kind} intersects fixed label ${JSON.stringify(fixed)}`)
+        }
+        for (const item of rectangles) {
+          const { x, y, width, height } = item.rect
+          if ((x < 16 || y < 16 || x + width > 944 || y + height > 524) && collisions.length < 80) collisions.push(`demo ${count} at ${elapsedMs}ms: ${item.id} ${item.kind} leaves the office bounds`)
+        }
       }
     }
-    expect(collisions.slice(0, 30), collisions.join('\n')).toEqual([])
+    expect(collisions, collisions.join('\n')).toEqual([])
+  })
+
+  it('keeps callouts in place while agents move slightly if the current placement remains clear', () => {
+    const requests: OfficeOverlayRequest[] = [
+      { id: 'agent-a', anchor: { x: 360, y: 220 }, index: 0, sideLabel: true, maestro: false, name: 'Specialist 1', state: 'trabalhando · agora', activity: true },
+      { id: 'agent-b', anchor: { x: 620, y: 220 }, index: 1, sideLabel: false, maestro: false, name: 'Reviewer 2', state: 'aguardando você · agora', speech: true }
+    ]
+    const first = layoutOfficeOverlays(requests)
+    const shifted = layoutOfficeOverlays(requests.map((request) => ({ ...request, anchor: { x: request.anchor.x + 1, y: request.anchor.y + 1 } })), first)
+    for (const [id, placement] of first) {
+      expect(shifted.get(id)?.labels.rect.x).toBe(placement.labels.rect.x)
+      expect(shifted.get(id)?.labels.rect.y).toBe(placement.labels.rect.y)
+      if (placement.activity) expect(shifted.get(id)?.activity).toMatchObject({ x: placement.activity.x, y: placement.activity.y })
+      if (placement.speech) expect(shifted.get(id)?.speech).toMatchObject({ x: placement.speech.x, y: placement.speech.y })
+    }
   })
 
   it('keeps activity bubbles clear of name labels for both desk orientations', () => {
