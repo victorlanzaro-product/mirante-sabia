@@ -7,8 +7,8 @@ describe('Inspector runtime edits', () => {
     const reviewer = { id: 'reviewer-2', runtime: 'claude-code' as const, model: undefined }
     const specialistField = modelFieldProps(specialist)
     const reviewerField = modelFieldProps(reviewer)
-    expect(specialistField).toEqual({ key: 'specialist-1', defaultValue: 'modelo-de-exemplo' })
-    expect(reviewerField).toEqual({ key: 'reviewer-2', defaultValue: '' })
+    expect(specialistField).toEqual({ defaultValue: 'modelo-de-exemplo' })
+    expect(reviewerField).toEqual({ defaultValue: '' })
 
     const writes: unknown[] = []
     const change = modelChangeForAgent(reviewer, 'modelo-do-reviewer')

@@ -23,6 +23,14 @@ describe('Pixel Office scene projection', () => {
     expect(scene.agents[0]).toMatchObject({ id: 'maestro', zone: 'orchestrator-office', destinationId: 'orchestrator-desk', visualState: 'orchestrating' })
   })
 
+  it('marks an execution unknown only after two minutes of controlled time', () => {
+    const startedAt = '2026-12-12T10:00:00.000Z'
+    const run = { ...execution('run-old', 'old', 'dev'), startedAt }
+    const input = { agents: [agent('dev', 'developer', 'working')], tasks: [task('old', 'dev')], executions: [run] }
+    expect(projectOfficeScene({ ...input, now: '2026-12-12T10:01:59.000Z' }).agents[0].readableState).toBe('trabalhando')
+    expect(projectOfficeScene({ ...input, now: '2026-12-12T10:02:01.000Z' }).agents[0].readableState).toBe('desconhecido')
+  })
+
   it('creates task-owned hot desks and keeps blocked agents associated with their task', () => {
     const dev = agent('dev', 'developer', 'blocked')
     const blockedTask = task('blocked', dev.id)
@@ -30,6 +38,14 @@ describe('Pixel Office scene projection', () => {
     expect(scene.stations[0]).toMatchObject({ id: 'station-blocked', taskId: 'blocked', occupantAgentId: 'dev', alert: 'blocked' })
     expect(scene.agents[0]).toMatchObject({ visualState: 'blocked', zone: 'hot-desk', destinationId: 'station-blocked', taskId: 'blocked' })
     expect(scene.summary.blocked).toBe(1)
+  })
+
+  it('does not count an awaiting-human gate in summary.blocked', () => {
+    const dev = agent('gate-owner', 'developer', 'working')
+    const gatedTask = task('gate', dev.id, 'awaiting_human')
+    const scene = projectOfficeScene({ agents: [dev], tasks: [gatedTask], executions: [] })
+    expect(scene.agents[0].visualState).toBe('awaiting_human')
+    expect(scene.summary.blocked).toBe(0)
   })
 
   it('moves agents only for active collaboration, never for a static connection', () => {
