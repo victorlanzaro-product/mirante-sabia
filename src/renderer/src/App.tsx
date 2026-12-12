@@ -407,6 +407,7 @@ export function App() {
     hasBridge: Boolean(window.mirante),
     demoMode: demoMode === '6' || demoMode === '12',
     codexAvailable: demoMode === '6' || demoMode === '12' ? true : (codexAvailability?.available),
+    usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
     focusedTaskStatus: task?.status

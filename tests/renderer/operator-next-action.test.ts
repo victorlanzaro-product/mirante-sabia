@@ -5,6 +5,7 @@ const base = {
   hasBridge: true,
   demoMode: false,
   codexAvailable: true as boolean | undefined,
+  usedProviders: ['codex-cli'] as Array<'codex-cli' | 'claude-code'>,
   workspaceReady: true,
   taskCount: 1,
   focusedTaskStatus: 'queued' as string | undefined
@@ -17,6 +18,10 @@ describe('nextOperatorAction', () => {
 
   it('asks for Codex when the probe failed', () => {
     expect(nextOperatorAction({ ...base, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined, codexAvailable: false }).kind).toBe('install_codex')
+  })
+
+  it('does not ask to install Codex when the squad only uses Claude', () => {
+    expect(nextOperatorAction({ ...base, usedProviders: ['claude-code'], codexAvailable: false, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined }).kind).toBe('choose_workspace')
   })
 
   it('skips the Codex probe while it is still loading', () => {

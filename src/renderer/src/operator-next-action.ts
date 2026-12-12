@@ -1,3 +1,5 @@
+import type { ProviderId } from '../../shared/domain'
+
 export type NextOperatorKind =
   | 'web_preview'
   | 'install_codex'
@@ -11,6 +13,7 @@ export interface NextOperatorInput {
   demoMode: boolean
   /** `undefined` means the probe has not returned yet. */
   codexAvailable?: boolean
+  usedProviders?: ProviderId[]
   workspaceReady: boolean
   taskCount: number
   focusedTaskStatus?: string
@@ -94,7 +97,7 @@ export function resolveOperatorActionRow(
 function resolveKind(input: NextOperatorInput): NextOperatorKind {
   if (input.demoMode) return 'watch_squad'
   if (!input.hasBridge) return 'web_preview'
-  if (input.codexAvailable === false) return 'install_codex'
+  if (input.codexAvailable === false && (input.usedProviders ?? ['codex-cli']).includes('codex-cli')) return 'install_codex'
   if (!input.workspaceReady) return 'choose_workspace'
   if (input.taskCount === 0) return 'create_mission'
   if (input.focusedTaskStatus === 'queued' || input.focusedTaskStatus === 'failed') return 'start_dev'

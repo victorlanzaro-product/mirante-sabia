@@ -2,6 +2,15 @@ import { useAppStore } from './store'
 import type { ProviderId } from '../../shared/domain'
 import { runtimeSelectorOptions } from './runtime-provider-view'
 
+export function runtimeChangeForAgent(agent: { id: string }, provider: ProviderId) {
+  return { agentId: agent.id, provider, model: undefined }
+}
+
+export function modelChangeForAgent(agent: { id: string; runtime: ProviderId | 'unsupported'; model?: string }, value: string) {
+  const model = value.trim() || undefined
+  return model !== agent.model ? { agentId: agent.id, provider: agent.runtime as ProviderId, model } : undefined
+}
+
 const contextLabels = {
   operator_instruction: 'Orientação do operador',
   consultation_summary: 'Análise do squad',
@@ -38,9 +47,9 @@ export function Inspector({ agentId, taskId, providers = [], onSetRuntime }: { a
       <div><span className="inspector-role">{agent.role}</span><h3>{agent.name}</h3></div>
       <span className={`inspector-status ${agent.status}`}>{agent.status}</span>
     </div>
-    {agent.runtime !== 'human' && <div className="agent-runtime"><label>Runtime <select value={agent.runtime} disabled={runtimeBusy} onChange={(event) => { const provider = event.target.value as ProviderId; onSetRuntime?.({ agentId: agent.id, provider, model: agent.model }) }}>
+    {agent.runtime !== 'human' && <div className="agent-runtime"><label>Runtime <select value={agent.runtime} disabled={runtimeBusy} onChange={(event) => { const provider = event.target.value as ProviderId; onSetRuntime?.(runtimeChangeForAgent(agent, provider)) }}>
       {runtimeSelectorOptions(providers).map((item) => <option key={item.provider} value={item.provider} disabled={item.disabled}>{item.label}{item.reason ? ` — ${item.reason}` : ''}</option>)}
-    </select></label><label>Modelo (opcional) <input aria-label="Modelo (opcional)" disabled={runtimeBusy} defaultValue={agent.model ?? ''} placeholder="Padrão do provider" onBlur={(event) => { const provider = agent.runtime as ProviderId; const model = event.currentTarget.value.trim() || undefined; if (model !== agent.model) onSetRuntime?.({ agentId: agent.id, provider, model }) }} /></label><p>Perfil: <strong>{project?.runtimeProfiles?.[agent.runtime as ProviderId] ?? (agent.runtime === 'codex-cli' ? project?.runtimeProfile : undefined) ?? 'pendente'}</strong>{agent.specialistVersion ? <> · especialista <strong>v{agent.specialistVersion}</strong></> : null}</p></div>}
+    </select></label><label>Modelo (opcional) <input key={agent.id} aria-label="Modelo (opcional)" disabled={runtimeBusy} defaultValue={agent.model ?? ''} placeholder="Padrão do provider" onBlur={(event) => { const change = modelChangeForAgent({ ...agent, runtime: agent.runtime as ProviderId | 'unsupported' }, event.currentTarget.value); if (change) onSetRuntime?.(change) }} /></label><p>Perfil: <strong>{project?.runtimeProfiles?.[agent.runtime as ProviderId] ?? (agent.runtime === 'codex-cli' ? project?.runtimeProfile : undefined) ?? 'pendente'}</strong>{agent.specialistVersion ? <> · especialista <strong>v{agent.specialistVersion}</strong></> : null}</p></div>}
     {agent.mission && <p className="agent-mission">{agent.mission}</p>}
 
     {!task && <p className="inspector-hint">Este agente não tem uma tarefa atual. Selecione uma tarefa para ver execuções, contexto e evidências.</p>}
