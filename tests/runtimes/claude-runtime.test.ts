@@ -31,13 +31,33 @@ describe('ClaudeCodeAdapter', () => {
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl })
     await adapter.start(spec({ model: 'claude-fixture', resumeSessionId: 'session-fixture' }))
     const argv = spawnImpl.mock.calls[0]?.[1] as string[]
-    expect(argv).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'claude-fixture', '--permission-mode', 'plan', '--resume', 'session-fixture', 'inspect'])
+    expect(argv).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'claude-fixture', '--tools', 'Read,Grep,Glob', '--permission-mode', 'plan', '--resume', 'session-fixture', '--', 'inspect'])
     child.emit('close', 0, null)
     const child2 = new FakeChild(); const spawn2 = vi.fn(() => child2 as never)
     const writable = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: spawn2 })
     await writable.start(spec({ mode: 'workspace-write' }))
     expect(spawn2.mock.calls[0]?.[1]).toContain('acceptEdits')
     child2.emit('close', 0, null)
+  })
+
+  it('restricts read-only to exactly Read, Grep and Glob, with no write or exec tool', async () => {
+    const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+    await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec())
+    const argv = spawnImpl.mock.calls[0]?.[1] as string[]
+    const tools = argv[argv.indexOf('--tools') + 1]?.split(',')
+    expect(tools).toEqual(['Read', 'Grep', 'Glob'])
+    for (const forbidden of ['Edit', 'MultiEdit', 'Write', 'Bash', 'NotebookEdit', 'WebFetch', 'Task']) expect(argv.join(' ')).not.toContain(forbidden)
+    expect(argv.filter((arg) => arg === '--tools')).toHaveLength(1)
+    expect(argv.slice(-2)).toEqual(['--', 'inspect'])
+    child.emit('close', 0, null)
+  })
+
+  it('keeps a dash-leading prompt after -- so it cannot become a flag or tool name', async () => {
+    const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+    await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec({ prompt: '--dangerously-skip-permissions' }))
+    const argv = spawnImpl.mock.calls[0]?.[1] as string[]
+    expect(argv.slice(-2)).toEqual(['--', '--dangerously-skip-permissions'])
+    child.emit('close', 0, null)
   })
 
   it('reports fictional provider errors and omits usage when absent', async () => {

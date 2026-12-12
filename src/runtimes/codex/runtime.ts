@@ -23,8 +23,8 @@ export class CodexCliAdapter extends CommonCliRuntime {
     const modelArgs = model ? ['--model', model] : []
     const session = spec.resumeSessionId?.trim()
     return session
-      ? ['exec', 'resume', session, ...modelArgs, '--json', '--skip-git-repo-check', spec.prompt]
-      : ['exec', ...modelArgs, '--json', '--skip-git-repo-check', '--sandbox', spec.mode, spec.prompt]
+      ? ['exec', 'resume', session, ...modelArgs, '--json', '--skip-git-repo-check', '--', spec.prompt]
+      : ['exec', ...modelArgs, '--json', '--skip-git-repo-check', '--sandbox', spec.mode, '--', spec.prompt]
   }
 
   protected translateLine(state: RunState, line: ParsedJsonlLine): void {

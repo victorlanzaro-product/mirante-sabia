@@ -44,9 +44,17 @@ mutável.
 `ProviderId`; a orquestração nunca instancia um runtime concreto.
 
 `runtimes/cli-runtime.ts` executa CLIs com argv separado e sem shell, controla os processos,
-timeout, cancelamento, limite de saída e parsing incremental JSONL. `runtimes/codex/` e `runtimes/claude/` contêm adapters com argv, sondagem e tradução dos streams de cada provider para `RuntimeActivity`. Codex traduz itens JSONL de início e conclusão; Claude traduz `tool_use` e `tool_result`. Ferramentas desconhecidas viram `other`. O Main redige e limita alvos a 120 caracteres e coalesce atividade por agente a cada 500 ms antes de publicar `execution.activity`; o projetor reconstrói atividade atual e contagem por replay.
-Claude read-only usa modo de planejamento sem ferramentas de escrita; workspace-write limita as
-edições ao cwd selecionado.
+timeout, cancelamento, limite de saída e parsing incremental JSONL. `runtimes/codex/` e
+`runtimes/claude/` contêm adapters com argv, sondagem e tradução dos streams de cada provider
+para `RuntimeActivity`. Codex traduz itens JSONL de início e conclusão; Claude traduz `tool_use` e
+`tool_result`. Ferramentas desconhecidas viram `other`. O Main redige e limita alvos a 120
+caracteres e coalesce atividade por agente a cada 500 ms antes de publicar `execution.activity`; o
+projetor reconstrói atividade atual e contagem por replay.
+
+Claude read-only combina `--permission-mode plan` com a lista positiva `--tools Read,Grep,Glob`,
+então Edit, Write, Bash, NotebookEdit e demais ferramentas de escrita/execução não ficam
+disponíveis; workspace-write usa `acceptEdits` e limita as edições ao cwd selecionado. Os dois
+adapters passam o prompt após `--`, para que ele nunca seja lido como flag.
 
 **Invariante de segurança:** `RunSpec` é serializado em evento e exportado na auditoria, então
 não carrega credenciais, headers nem environment. Segredos entram pela construção do adapter
