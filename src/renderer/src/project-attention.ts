@@ -59,6 +59,7 @@ export function projectAttention(events: DomainEvent[]): Record<string, NeedsYou
     })
     if (profileSelected || recovered || (reason === 'missing_profile' && configured)) continue
     if (runtimeChange) {
+      if (configured) continue
       candidates.push({ agentId: decision.resourceId, value: { reason: 'missing_profile', since: runtimeChange.occurredAt, action: 'open_settings', detail: `Sem perfil para ${provider ?? 'provider selecionado'}` } })
       continue
     }

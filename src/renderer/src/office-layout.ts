@@ -10,9 +10,9 @@ export interface OfficePoint { x: number; y: number }
 
 /** Activity callouts stay above the name/state captions at every desk type. */
 export function activityBubblePosition(sideLabel: boolean, lane = 0): OfficePoint {
-  // Side-labeled hot desks use the lower lane; free-standing agents use the
-  // upper lane so nearby activity callouts keep distinct vertical bands.
-  return { x: sideLabel ? 18 : -150, y: (sideLabel ? -100 : -112) + (lane % 3) * 38 }
+  // Keep every hot-desk lane above Maestro instructions and the agent labels.
+  // Free-standing agents use their own upper-left lane.
+  return { x: sideLabel ? 18 : -150, y: sideLabel ? -100 - (lane % 3) * 42 : -112 + (lane % 3) * 38 }
 }
 
 export function instructionBubblePosition(nearRightEdge: boolean): OfficePoint { return { x: nearRightEdge ? -178 : 18, y: -58 } }
