@@ -7,7 +7,9 @@ export interface OfficePoint { x: number; y: number }
 
 /** Activity callouts stay above the name/state captions at every desk type. */
 export function activityBubblePosition(sideLabel: boolean): OfficePoint {
-  return { x: sideLabel ? 18 : -170, y: -76 }
+  // Side-labeled hot desks use the lower lane; free-standing agents use the
+  // upper lane so nearby activity callouts keep distinct vertical bands.
+  return { x: sideLabel ? 18 : -170, y: sideLabel ? -76 : -112 }
 }
 
 export const orchestratorDesk: OfficePoint = { x: 142, y: 112 }
