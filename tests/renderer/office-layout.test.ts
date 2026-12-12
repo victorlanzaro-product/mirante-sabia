@@ -39,6 +39,17 @@ describe('Pixel Office safe layout', () => {
     const overlaps = activity.x < speech.x + 158 && activity.x + ACTIVITY_BUBBLE_RENDER_WIDTH > speech.x && activity.y < speech.y + 38 && activity.y + ACTIVITY_BUBBLE_RENDER_HEIGHT > speech.y
     expect(overlaps).toBe(false)
   })
+  it.each([1, 2])('keeps demo 6 activity lane %i clear of instruction and state labels', (lane) => {
+    const activity = activityBubblePosition(true, lane)
+    const bubble = { x: activity.x, y: activity.y, width: ACTIVITY_BUBBLE_RENDER_WIDTH, height: ACTIVITY_BUBBLE_RENDER_HEIGHT }
+    const instruction = { x: 18, y: -58, width: 158, height: 38 }
+    const name = { x: -62, y: 0, width: 80, height: 12 }
+    const state = { x: -62, y: 12, width: 130, height: 12 }
+    const intersects = (a: typeof bubble, b: typeof instruction) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+    expect(intersects(bubble, instruction), `lane ${lane} overlaps Maestro instruction`).toBe(false)
+    expect(intersects(bubble, name), `lane ${lane} overlaps agent name`).toBe(false)
+    expect(intersects(bubble, state), `lane ${lane} overlaps agent state`).toBe(false)
+  })
   it('keeps the demo Specialist 1, Reviewer 2 and Maestro rendered activity bubbles separate', () => {
     const bubbles = [
       { name: 'Maestro', anchor: orchestratorDesk, sideLabel: false },
