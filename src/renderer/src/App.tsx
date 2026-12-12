@@ -1,4 +1,3 @@
-import { Canvas } from './Canvas'
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useState } from 'react'
 import { Office } from './Office'
@@ -18,7 +17,6 @@ import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMaestroIntent, type MaestroIntentKind } from '../../shared/maestro-intent'
 import { ActivityPage } from './ActivityPage'
-import { CanvasPage } from './CanvasPage'
 import { OfficeHome } from './OfficeHome'
 import { SettingsPage } from './SettingsPage'
 import { runtimeProviderRows } from './runtime-provider-view'
@@ -27,7 +25,7 @@ import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
 import { viewFromHash, type AppView } from './app-views'
-import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
+import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
 const labels: Record<string, string> = {
   'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
@@ -65,14 +63,6 @@ export function App() {
   const [showProjectForm, setShowProjectForm] = useState(false)
   const [projectNameDraft, setProjectNameDraft] = useState('')
   const [projectGoalDraft, setProjectGoalDraft] = useState('')
-  const [showSquadForm, setShowSquadForm] = useState(false)
-  const [agentName, setAgentName] = useState('')
-  const [agentRole, setAgentRole] = useState<'developer' | 'reviewer'>('developer')
-  const [agentMission, setAgentMission] = useState('')
-  const [agentModel, setAgentModel] = useState('')
-  const [routeDeveloperId, setRouteDeveloperId] = useState('dev')
-  const [routeReviewerId, setRouteReviewerId] = useState('reviewer')
-  const [connectionKind, setConnectionKind] = useState<ConnectionKind>('reviews')
   const [consultantIds, setConsultantIds] = useState<string[]>([])
   const [showMaestro, setShowMaestro] = useState(false)
   const [planEditorOpen, setPlanEditorOpen] = useState(false)
@@ -102,9 +92,6 @@ export function App() {
   const task = tasks.find((item) => item.id === selectedTaskId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
   const developers = agents.filter((agent) => agent.role === 'developer')
-  const reviewers = agents.filter((agent) => agent.role === 'reviewer')
-  const connectionSources = connectionKind === 'reviews' ? developers : connectionKind === 'approves' ? reviewers : agents.filter((agent) => agent.role === 'maestro')
-  const connectionTargets = connectionKind === 'reviews' ? reviewers : connectionKind === 'approves' ? agents.filter((agent) => agent.role === 'human') : agents.filter((agent) => agent.runtime !== 'human' && agent.role !== 'maestro')
   const consultants = agents.filter((agent) => agent.runtime !== 'human' && agent.role !== 'maestro' && agent.id !== task?.assigneeId)
   const taskExecutions = task ? executions.filter((execution) => execution.taskId === task.id) : []
   const activeExecutions = taskExecutions.filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
@@ -137,11 +124,6 @@ export function App() {
     if (!tasks.length) return
     if (!tasks.some((item) => item.id === selectedTaskId)) setSelectedTaskId([...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].id)
   }, [selectedTaskId, tasks])
-
-  useEffect(() => {
-    if (!connectionSources.some((agent) => agent.id === routeDeveloperId)) setRouteDeveloperId(connectionSources[0]?.id ?? '')
-    if (!connectionTargets.some((agent) => agent.id === routeReviewerId)) setRouteReviewerId(connectionTargets[0]?.id ?? '')
-  }, [connectionKind, agents])
 
   useEffect(() => {
     const syncView = () => setActiveView(viewFromHash())
@@ -180,23 +162,6 @@ export function App() {
     const result = await window.mirante.commands.createTask({ title: taskTitle, objective: taskObjective, scope: taskScope || undefined, acceptanceCriteria, assigneeId: taskAssigneeId || undefined, dependencyIds: taskDependencyIds })
     setSelectedTaskId(result.taskId)
     setTaskTitle(''); setTaskObjective(''); setTaskScope(''); setTaskCriteria(''); setTaskDependencyIds([]); setShowTaskForm(false)
-  })
-  const createAgent = () => execute(async () => {
-    if (!window.mirante) throw new Error('O roster requer o app Electron.')
-    const result = await window.mirante.commands.createAgent({ name: agentName, role: agentRole, mission: agentMission, model: agentModel.trim() || undefined })
-    setSelectedAgentId(result.agentId)
-    if (agentRole === 'developer') setRouteDeveloperId(result.agentId)
-    else setRouteReviewerId(result.agentId)
-    setAgentName(''); setAgentMission(''); setAgentModel('')
-  })
-  const connectReviewer = () => execute(async () => {
-    if (!window.mirante) throw new Error('A conexão requer o app Electron.')
-    await window.mirante.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: 'reviews' })
-  })
-  const connectConnection = () => execute(async () => {
-    if (!window.mirante) throw new Error('A conexão requer o app Electron.')
-    if (!routeDeveloperId || !routeReviewerId) throw new Error('Escolha a origem e o destino da conexão.')
-    await window.mirante.commands.createConnection({ sourceId: routeDeveloperId, targetId: routeReviewerId, kind: connectionKind })
   })
   const openProjectForm = () => {
     setProjectNameDraft(project?.name ?? '')
@@ -440,14 +405,6 @@ export function App() {
     {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p>{pendingPlan.impactSummary && <div className="plan-impact-warning"><strong>Última revisão registrada</strong><ul>{pendingPlan.impactSummary.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}</div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => setPlanEditorOpen(true)}>Editar proposta</button><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>)}
   </section>
 
-  const squadConfiguration = showSquadForm && <>
-    <section className="squad-config panel">
-      <div className="panel-title"><span>Configurar squad</span><small>especialistas e aparência persistente</small></div>
-      <div className="squad-config-grid"><div className="specialist-builder"><h3>Novo especialista</h3><label>Nome<input value={agentName} onChange={(event) => setAgentName(event.target.value)} placeholder="Ex.: Frontend" /></label><label>Papel<select value={agentRole} onChange={(event) => setAgentRole(event.target.value as typeof agentRole)}><option value="developer">Developer</option><option value="reviewer">Reviewer</option></select></label><label>Modelo Codex <small className="field-hint">opcional; vazio usa o padrão</small><input value={agentModel} onChange={(event) => setAgentModel(event.target.value)} placeholder="Ex.: modelo-de-exemplo" /></label><label>Missão<textarea rows={2} value={agentMission} onChange={(event) => setAgentMission(event.target.value)} placeholder="Responsabilidade e limites deste especialista" /></label><button disabled={busy || !agentName.trim() || !agentMission.trim()} onClick={() => void createAgent()}>Adicionar agente</button></div><div className="route-builder"><h3>Conexões controlam rotas</h3><p>Uma conexão autoriza o fluxo; ela não move personagens até existir colaboração real.</p><button className="secondary" onClick={() => setShowSquadForm(false)}>Concluir configuração</button></div></div>
-    </section>
-    <section className="connection-config panel"><div className="panel-title"><span>Conectar agentes</span><small>delegação · revisão · aprovação</small></div><div className="connection-form"><label>Tipo de ligação<select value={connectionKind} onChange={(event) => setConnectionKind(event.target.value as ConnectionKind)}><option value="delegates">Maestro delega</option><option value="reviews">Dev envia para Reviewer</option><option value="approves">Reviewer pede aprovação humana</option></select></label><label>Origem<select value={routeDeveloperId} onChange={(event) => setRouteDeveloperId(event.target.value)}>{connectionSources.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}</select></label><label>Destino<select value={routeReviewerId} onChange={(event) => setRouteReviewerId(event.target.value)}>{connectionTargets.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.role}</option>)}</select></label><button disabled={busy || !routeDeveloperId || !routeReviewerId} onClick={() => void connectConnection()}>Registrar ligação</button></div></section>
-  </>
-
   const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do squad</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button className="secondary" onClick={() => setShowProjectForm(false)}>Cancelar</button><button disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
 
   const policyConfiguration = showPolicy && <section className="policy-panel panel">
@@ -506,7 +463,6 @@ export function App() {
     </aside>
   </section>
 
-  const canvasWorkspace = <section className="canvas-only panel"><div className="panel-title"><span>Quadro do squad</span><small>conexões autorizam o fluxo; o escritório mostra a execução</small></div><div className="canvas-workspace"><Canvas selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={(id) => { setSelectedAgentId(id); setShowInspector(true) }} /><Inspector agentId={selectedAgentId} taskId={task?.id} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></div></section>
   const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
   const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Runtimes registrados</span>{runtimeProviderRows(runtimeProviders, { ...project?.runtimeProfiles, ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}) }).map((item) => { const profile = item.profile; const status = item.status; return <article key={item.provider}><strong>{item.label} · {status}</strong>{item.version && <small>Versão {item.version}</small>}<small>{item.error ?? 'CLI disponível e autenticado.'}</small><small>Perfil pessoal: {profile ?? 'não declarado'}</small><button className="text-action" disabled={busy || !workspacePath || !item.canDeclare} onClick={() => void execute(async () => { if (!window.mirante) throw new Error('Requer o app Electron.'); await window.mirante.commands.selectRuntimePersonalProfile(item.provider) })}>Declarar perfil pessoal</button></article>})}<small>A presença do CLI e o status de login não provam que a conta é pessoal. Declare somente perfis pessoais ou de teste.</small></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
@@ -515,10 +471,10 @@ export function App() {
     busy, launchError, clearLaunchError: () => setLaunchError(null),
     projectName, projectGoal, tasks, selectedTaskId, setSelectedTaskId, navigate,
     openSettings: () => { if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }; setShowPolicy(true); navigate('settings') },
-    recoveryPanel, maestroPanel, maestroChat, taskForm, squadConfiguration, projectConfiguration, policyConfiguration,
-    officeWorkspace, canvasWorkspace, operationsBoard, activityTimeline, settingsSummary,
+    recoveryPanel, maestroPanel, maestroChat, taskForm, projectConfiguration, policyConfiguration,
+    officeWorkspace, operationsBoard, activityTimeline, settingsSummary,
     showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
-    toggleTaskForm: () => setShowTaskForm((value) => !value), toggleSquadForm: () => setShowSquadForm((value) => !value)
+    toggleTaskForm: () => setShowTaskForm((value) => !value)
   }
 
   return <OperatorSessionProvider value={session}>
@@ -528,7 +484,7 @@ export function App() {
     <header className="app-shell-header">
       <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
       <nav className="app-navigation" aria-label="Visualizações do projeto">
-        {([['office', 'Escritório'], ['canvas', 'Canvas'], ['activity', 'Atividade'], ['settings', 'Configurações']] as Array<[AppView, string]>).map(([view, label]) => <button key={view} type="button" className={'app-nav-button ' + (activeView === view ? 'active' : '')} aria-current={activeView === view ? 'page' : undefined} onClick={() => {
+        {([['office', 'Escritório'], ['activity', 'Atividade'], ['settings', 'Configurações']] as Array<[AppView, string]>).map(([view, label]) => <button key={view} type="button" className={'app-nav-button ' + (activeView === view ? 'active' : '')} aria-current={activeView === view ? 'page' : undefined} onClick={() => {
           if (view === 'settings') session.openSettings()
           else navigate(view)
         }}>{label}</button>)}
@@ -538,7 +494,6 @@ export function App() {
 
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
     {activeView === 'office' && <OfficeHome />}
-    {activeView === 'canvas' && <CanvasPage />}
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
   </main>

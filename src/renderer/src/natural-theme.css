@@ -113,21 +113,12 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .view-heading h2 { color: var(--natural-ink) !important; }
 .global-error { border-color: var(--natural-brick) !important; background: #fff2f1 !important; color: #9b1c16 !important; border-radius: 12px; }
 
-.canvas, .react-flow { background: var(--natural-paper-deep) !important; border-radius: 12px; }
 .agent-node { min-width: 0; box-sizing: border-box; border-color: var(--natural-line) !important; background: var(--natural-surface) !important; border-radius: 12px; box-shadow: var(--ui-elev) !important; }
-.react-flow__node.selected .agent-node { border-color: var(--natural-blue) !important; box-shadow: 0 0 0 3px rgba(10, 31, 68, .18) !important; transform: none; }
 .agent-node small { color: var(--natural-muted) !important; text-transform: none; }
 .agent-node strong { display: block; min-width: 0; overflow-wrap: anywhere; line-height: 1.18; color: var(--natural-ink) !important; font-family: var(--ui-font) !important; }
 .agent-node .agent-model, .status { color: var(--natural-muted) !important; }
 .status.working, .status.reviewing { color: var(--natural-sage-deep) !important; }
 .agent-node em { color: var(--natural-sage-deep) !important; }
-.react-flow__edge-text { fill: var(--natural-ink) !important; }
-.react-flow__edge-path { stroke: var(--natural-line-strong) !important; }
-.react-flow__edge.animated .react-flow__edge-path { stroke: var(--natural-blue) !important; }
-.react-flow__controls { border-color: var(--natural-line) !important; border-radius: 12px; box-shadow: var(--ui-elev) !important; overflow: hidden; }
-.react-flow__controls-button { background: var(--natural-surface) !important; border-color: var(--natural-line) !important; color: var(--natural-ink) !important; }
-.react-flow__controls-button:hover { background: var(--natural-surface-muted) !important; }
-.react-flow__background pattern circle { fill: var(--natural-line) !important; }
 
 .office-frame { border: 0 !important; background: transparent !important; box-shadow: none !important; }
 .office-frame > .panel-title { display: none !important; }
