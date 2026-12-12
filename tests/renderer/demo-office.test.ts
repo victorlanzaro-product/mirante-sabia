@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
+import { projectAttention } from '../../src/renderer/src/project-attention'
 
 describe('in-memory visual QA fixtures', () => {
   it('creates a six-agent office without persisting anything', () => {
@@ -27,11 +28,15 @@ describe('in-memory visual QA fixtures', () => {
   it('creates the twelve-agent scale and preserves one agent per character', () => {
     const events = createDemoOfficeEvents(12)
     const projection = projectEvents(events)
-    const scene = projectOfficeScene({ agents: Object.values(projection.agents), tasks: Object.values(projection.tasks), executions: Object.values(projection.executions), connections: [], approvals: [], offlineAgentIds: ['demo-agent-11'] })
+    const attention = projectAttention(events)
+    const scene = projectOfficeScene({ agents: Object.values(projection.agents), tasks: Object.values(projection.tasks), executions: Object.values(projection.executions), connections: [], approvals: Object.values(projection.approvals), attention, events, offlineAgentIds: ['demo-agent-11'], now: '2026-12-12T00:00:00.000Z' })
     expect(scene.agents).toHaveLength(12)
     expect(new Set(scene.agents.map((agent) => agent.id)).size).toBe(12)
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-4')?.secondaryConsultations).toBe(1)
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-6')?.visualState).toBe('completed')
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-11')?.visualState).toBe('offline')
+    expect(new Set(Object.values(attention).map((item) => item.reason))).toEqual(new Set(['gate', 'plan', 'failed', 'timed_out', 'provider_unavailable', 'missing_profile', 'blocked']))
+    expect(scene.agents.find((agent) => agent.id === 'demo-agent-11')?.readableState).toBe('desconhecido')
+    expect(projection.projects['project-demo-office'].name).toContain('Demonstração fictícia')
   })
 })

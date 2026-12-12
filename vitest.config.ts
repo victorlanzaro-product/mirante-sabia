@@ -6,5 +6,6 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     restoreMocks: true,
     clearMocks: true,
+    api: { host: 'localhost' },
   },
 })

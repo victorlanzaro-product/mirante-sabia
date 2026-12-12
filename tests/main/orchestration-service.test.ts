@@ -72,6 +72,9 @@ describe('Dev -> Reviewer orchestration', () => {
     const service = registerOrchestrationService(bus, '/workspace')
     await expect(service.start(taskId, 'implement calculator')).rejects.toThrow('Selecione o perfil Codex pessoal')
     expect(runtimeInstances[0].starts).toHaveLength(0)
+    expect((await bus.list(projectId)).filter((event) => event.type === 'policy.evaluated')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ payload: expect.objectContaining({ decision: expect.objectContaining({ allowed: false, reason: expect.stringContaining('Sem perfil'), resourceId: 'dev' }) }) })
+    ]))
 
     await selectCodexPersonalProfile(bus)
     const run = await service.start(taskId, 'implement calculator')

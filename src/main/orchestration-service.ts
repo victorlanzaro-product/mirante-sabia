@@ -146,11 +146,25 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
     const provider = providerOf(agentId, state)
+    const recordDispatchRefusal = async (reason: string) => {
+      await emit('policy.evaluated', agentId, { decision: {
+        id: randomUUID(), projectId, action: kind === 'consultation' ? 'consultation' : 'implementation', effect: 'deny', allowed: false,
+        actorId: agentId, resourceId: agentId, reason, occurredAt: new Date().toISOString()
+      } }, randomUUID())
+    }
     let runtimeProfile: RuntimeProfileId
-    try { runtimeProfile = profileFor(provider, state) } catch (error) { throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}; dispatch bloqueado. ${error instanceof Error ? error.message : String(error)}`) }
+    try { runtimeProfile = profileFor(provider, state) } catch (error) {
+      const reason = `Sem perfil para ${provider}: ${error instanceof Error ? error.message : String(error)}`
+      await recordDispatchRefusal(reason)
+      throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}; dispatch bloqueado. ${reason}`)
+    }
     await restoreWorkspace()
     const adapter = adapterFor(provider)
-    if (!adapter.isAvailable(persistedWorkspace)) throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}, indisponível neste computador. Confira instalação e login em Configurações.`)
+    if (!adapter.isAvailable(persistedWorkspace)) {
+      const reason = `Provider ${provider} indisponível neste computador.`
+      await recordDispatchRefusal(reason)
+      throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}, indisponível neste computador. Confira instalação e login em Configurações.`)
+    }
     const executionId = randomUUID()
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
     const previousImplementation = task.executionIds.map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation' && execution.agentId === agentId && !execution.integratedAt).at(-1)
