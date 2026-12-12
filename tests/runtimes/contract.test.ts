@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { codexAdapterFactory, createDefaultRuntimeRegistry } from '../../src/runtimes/codex/factory'
 import { CodexCliAdapter } from '../../src/runtimes/codex/runtime'
+import { ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { CommonCliRuntime } from '../../src/runtimes/cli-runtime'
 import type { RunSpec } from '../../src/runtimes/domain'
 
 describe('runtime contract', () => {
@@ -18,6 +20,11 @@ describe('runtime contract', () => {
     expect(codexAdapterFactory.provider).toBe('codex-cli')
     expect(adapter.provider).toBe('codex-cli')
     expect(adapter).toBeInstanceOf(CodexCliAdapter)
+  })
+
+  it('runs both providers through the shared CLI executor', () => {
+    expect(codexAdapterFactory.create({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
+    expect(new ClaudeCodeAdapter({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
   })
 
   it('exposes the whole adapter surface the orchestration depends on', () => {
