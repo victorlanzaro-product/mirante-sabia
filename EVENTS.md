@@ -54,6 +54,8 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 
 `provider` ausente num evento antigo de execução é lido como `codex-cli`. `project.runtime.profile.selected` sem provider também é lido como perfil de `codex-cli`; novos eventos carregam o provider explicitamente. A projeção mantém perfis separados por provider e limpa todos quando o workspace muda. Cada `execution.created` congela provider, modelo e perfil daquela execução. `usage` só aparece quando o provider informa — custo nunca é estimado. Atividade é coalescida para no máximo um evento por agente a cada 500 ms; o Main publica e sanitiza o alvo antes de persistir.
 
+G1 não adiciona tipos de evento. `projectAttention` deriva atenção do log existente; dispatch recusado por perfil ausente ou provider indisponível é registrado como `policy.evaluated` negado, com o agente em `resourceId`. O motivo de bloqueio usa o detalhe opcional do payload existente `agent.status.changed`.
+
 ## Evidência, contexto e mensagens
 
 | Evento | Payload | Efeito na projeção |

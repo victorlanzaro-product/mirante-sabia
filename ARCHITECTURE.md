@@ -37,6 +37,13 @@ publicado é validado, persistido e entregue aos assinantes. `projectEvents()` t
 snapshot de UI. **Toda leitura de estado passa por replay do log** — não há tabela de estado
 mutável.
 
+`src/renderer/src/project-attention.ts` implementa `projectAttention(events)`: função pura que
+reconstrói approvals, planos, execuções, dispatch recusado e bloqueios por replay e escolhe um
+único `needsYou` por agente com prioridade determinística. HUD, escritório e Squad agora consomem
+essa projeção; a fila ordena por `since` e id. A projeção não depende da cena nem do Canvas e pode
+ser reutilizada pela ADE e pela visualização “Ver no escritório”. Estados legíveis e sinal de
+provider são outra derivação dos eventos/estado replayado, sem porcentagens inventadas.
+
 ### Runtimes (`src/runtimes`)
 
 `domain.ts` define o contrato provider-agnostic: `RunSpec`, `RuntimeRun`, `RuntimeExit`,

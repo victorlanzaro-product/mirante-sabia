@@ -1,5 +1,6 @@
 import type { DomainEvent, Execution, Task } from '../../shared/domain'
 import type { OfficeAgent, OfficeSceneModel } from './office-scene-model'
+import type { NeedsYou } from './project-attention'
 
 export interface SquadNowRow {
   agent: OfficeAgent
@@ -7,6 +8,7 @@ export interface SquadNowRow {
   activityAt?: string
   currentActivity?: { tool: string; target: string }
   activityCount: number
+  needsYou?: NeedsYou
 }
 
 const executionActivity: Partial<Record<DomainEvent['type'], string>> = {
@@ -43,7 +45,7 @@ function activityFor(event: DomainEvent, agent: OfficeAgent, executions: Map<str
   return undefined
 }
 
-export function projectSquadNow(scene: OfficeSceneModel, events: DomainEvent[], executions: Execution[], tasks: Task[]): SquadNowRow[] {
+export function projectSquadNow(scene: OfficeSceneModel, events: DomainEvent[], executions: Execution[], tasks: Task[], attention: Record<string, NeedsYou> = {}): SquadNowRow[] {
   const executionById = new Map(executions.map((execution) => [execution.id, execution]))
   const taskById = new Map(tasks.map((task) => [task.id, task]))
   const recentEvents = [...events].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
@@ -54,6 +56,7 @@ export function projectSquadNow(scene: OfficeSceneModel, events: DomainEvent[], 
       activity: latest ? activityFor(latest, agent, executionById, taskById)! : 'Sem atividade registrada',
       ...(agent.currentActivity ? { currentActivity: { tool: agent.currentActivity.tool, target: agent.currentActivity.target } } : {}),
       activityCount: agent.activityCount,
+      ...(attention[agent.id] ? { needsYou: attention[agent.id] } : {}),
       ...(latest ? { activityAt: latest.occurredAt } : {})
     }
   })

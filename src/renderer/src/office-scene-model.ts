@@ -1,4 +1,5 @@
 import type { Agent, Approval, Connection, Execution, Message, PolicyConfig, Task } from '../../shared/domain'
+import type { NeedsYou } from './project-attention'
 
 export type OfficeVisualState =
   | 'orchestrating'
@@ -51,6 +52,9 @@ export interface OfficeAgent {
   commands: OfficeCommand[]
   currentActivity?: Agent['currentActivity']
   activityCount: number
+  needsYou?: NeedsYou
+  readableState: 'trabalhando' | 'aguardando você' | 'pronto' | 'falhou' | 'ocioso' | 'desconhecido'
+  stateSince?: string
 }
 
 export interface OfficeStation {
@@ -95,6 +99,9 @@ export interface OfficeSceneInput {
   policy?: PolicyConfig
   /** Optional adapter hint for runtimes that report availability separately. */
   offlineAgentIds?: string[]
+  attention?: Record<string, NeedsYou>
+  events?: import('../../shared/domain').DomainEvent[]
+  now?: string
 }
 
 const activeExecutionStatuses = new Set<Execution['status']>(['queued', 'starting', 'running'])
@@ -197,6 +204,7 @@ function taskForAgent(agent: Agent, principal: Execution | undefined, tasks: Tas
 }
 
 export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
+  const now = Date.parse(input.now ?? new Date().toISOString())
   const sceneAgents = input.agents.filter((agent) => agent.role !== 'human').sort((left, right) => left.id.localeCompare(right.id))
   const activeExecutions = input.executions.filter((execution) => activeExecutionStatuses.has(execution.status))
   const principalByAgent = new Map<string, Execution>()
@@ -301,6 +309,11 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
           : zone === 'rest-area' ? 'rest-area'
             : 'circulation'
     const secondaryConsultations = activeExecutions.filter((execution) => execution.agentId === agent.id && execution.kind === 'consultation' && execution.id !== principal?.id).length
+    const latestMessage = input.messages?.filter((message) => message.from === agent.id || message.to === agent.id).map((message) => message.occurredAt).sort().at(-1)
+    const lastSignal = [agent.currentActivity?.since, latestMessage].filter((value): value is string => Boolean(value)).sort().at(-1)
+    const executionStart = principal?.startedAt ?? (principal ? input.events?.filter((event) => (event.type === 'execution.started' || event.type === 'execution.created') && ((event.payload as { executionId?: string; execution?: { id?: string } }).executionId === principal.id || (event.payload as { execution?: { id?: string } }).execution?.id === principal.id)).at(-1)?.occurredAt : undefined)
+    const staleRunning = principal?.status === 'running' && now - Date.parse(executionStart ?? '') > 120000 && (!lastSignal || now - Date.parse(lastSignal) > 120000)
+    const stateSince = lastSignal ?? executionStart ?? task?.updatedAt
     return {
       id: agent.id,
       name: agent.name,
@@ -316,6 +329,14 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
       secondaryConsultations,
       currentActivity: agent.currentActivity,
       activityCount: agent.activityCount ?? 0,
+      ...(input.attention?.[agent.id] ? { needsYou: input.attention[agent.id] } : {}),
+      readableState: input.attention?.[agent.id] ? 'aguardando você'
+        : task?.status === 'failed' || principal?.status === 'failed' || principal?.status === 'timed_out' ? 'falhou'
+          : task?.status === 'completed' || principal?.status === 'succeeded' ? 'pronto'
+            : staleRunning ? 'desconhecido'
+              : ['queued', 'starting', 'running'].includes(principal?.status ?? '') || agent.status === 'working' || agent.status === 'reviewing' ? 'trabalhando'
+                : agent.status === 'waiting' || visualState === 'available' ? 'pronto' : 'ocioso',
+      ...(stateSince ? { stateSince } : {}),
       commands: commandsFor(agent, principal, input.policy)
     }
   })
@@ -327,7 +348,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
     pulses,
     summary: {
       working: agents.filter((agent) => ['delegating', 'starting', 'working', 'consulting', 'reviewing'].includes(agent.visualState)).length,
-      blocked: agents.filter((agent) => ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState)).length,
+      blocked: agents.filter((agent) => ['blocked', 'failed'].includes(agent.visualState)).length,
       activeTasks: stations.length
     }
   }
