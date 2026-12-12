@@ -57,8 +57,6 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
   // and the fourth carries a secondary consultation without being cloned.
   events.push(demoEvent(50, 'execution.created', 'demo-agent-1', { execution: demoExecution(1, tasks[0].id, 'demo-agent-1') }))
   events.push(demoEvent(51, 'execution.created', 'demo-agent-2', { execution: demoExecution(2, tasks[1].id, 'demo-agent-2', 'review') }))
-  events.push(demoEvent(57, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_started', tool: 'shell', target: 'npm test' }))
-  events.push(demoEvent(58, 'execution.activity', 'demo-agent-2', { executionId: 'demo-run-2', agentId: 'demo-agent-2', taskId: tasks[1].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts' }))
   events.push(demoEvent(52, 'agent.status.changed', 'human', { agentId: 'demo-agent-3', status: 'blocked' }))
   if (count >= 5) events.push(demoEvent(53, 'execution.created', 'demo-agent-4', { execution: demoExecution(4, tasks[3].id, 'demo-agent-4') }))
   if (count >= 5) events.push(demoEvent(54, 'execution.created', 'demo-agent-4', { execution: demoExecution(5, tasks[0].id, 'demo-agent-4', 'consultation') }))
@@ -77,5 +75,9 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
       summary: 'Release pronta para decisão do chefe'
     }))
   }
+  events.push(demoEvent(57, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_started', tool: 'shell', target: 'npm test', actionCount: 1 }))
+  events.push(demoEvent(58, 'execution.activity', 'demo-agent-2', { executionId: 'demo-run-2', agentId: 'demo-agent-2', taskId: tasks[1].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts', actionCount: 1 }))
+  events.push(demoEvent(59, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_finished', tool: 'shell', target: 'npm test', actionCount: 0, status: 'ok' }))
+  events.push(demoEvent(60, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts', actionCount: 1 }))
   return events
 }

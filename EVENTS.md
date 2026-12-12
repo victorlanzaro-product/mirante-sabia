@@ -42,7 +42,7 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 | `execution.created` | `execution` (com `provider`, `model`, isolamento) | registra tentativa |
 | `execution.starting` | `executionId`, `taskId` | execução `starting` |
 | `execution.started` | `startedAt` | execução `running` |
-| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `status?` | atividade atual e contagem reconstruídas por replay; alvo redigido e limitado a 120 caracteres |
+| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `actionCount`, `status?` | atividade atual e contagem de ações reconstruídas por replay; `actionCount` conserva quantas ferramentas começaram numa janela coalescida; alvo redigido e limitado a 120 caracteres |
 | `execution.succeeded` | `summary`, `evidenceIds`, `providerThreadId`, `usage` | execução `succeeded` |
 | `execution.failed` | `reason`, `providerThreadId`, `usage` | execução `failed` |
 | `execution.cancelled` | `reason`, `usage` | execução `cancelled` |

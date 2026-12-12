@@ -48,8 +48,9 @@ timeout, cancelamento, limite de saída e parsing incremental JSONL. `runtimes/c
 `runtimes/claude/` contêm adapters com argv, sondagem e tradução dos streams de cada provider
 para `RuntimeActivity`. Codex traduz itens JSONL de início e conclusão; Claude traduz `tool_use` e
 `tool_result`. Ferramentas desconhecidas viram `other`. O Main redige e limita alvos a 120
-caracteres e coalesce atividade por agente a cada 500 ms antes de publicar `execution.activity`; o
-projetor reconstrói atividade atual e contagem por replay.
+caracteres e coalesce atividade por agente a cada 500 ms antes de publicar `execution.activity`,
+preservando no evento quantas ferramentas começaram na janela; o projetor reconstrói a ferramenta
+atual e a contagem real de ações iniciadas por replay.
 
 Claude read-only combina `--permission-mode plan` com a lista positiva `--tools Read,Grep,Glob`,
 então Edit, Write, Bash, NotebookEdit e demais ferramentas de escrita/execução não ficam

@@ -9,28 +9,28 @@ describe('ActivityCoalescer', () => {
 
   it('keeps only the latest activity for an agent inside each 500 ms window', () => {
     vi.useFakeTimers()
-    const published: RuntimeActivity[] = []
-    const coalescer = new ActivityCoalescer((_agent, item) => published.push(item))
+    const published: Array<{ activity: RuntimeActivity; actionCount: number }> = []
+    const coalescer = new ActivityCoalescer((_agent, activity, actionCount) => published.push({ activity, actionCount }))
     coalescer.submit('dev', activity(1))
     vi.advanceTimersByTime(100)
     coalescer.submit('dev', activity(2))
     vi.advanceTimersByTime(100)
     coalescer.submit('dev', activity(3))
-    expect(published.map((item) => item.sequence)).toEqual([1])
+    expect(published.map(({ activity, actionCount }) => [activity.sequence, actionCount])).toEqual([[1, 1]])
     vi.advanceTimersByTime(300)
-    expect(published.map((item) => item.sequence)).toEqual([1, 3])
+    expect(published.map(({ activity, actionCount }) => [activity.sequence, actionCount])).toEqual([[1, 1], [3, 2]])
   })
 
   it('publishes the latest pending activity before its run is finalized', async () => {
     vi.useFakeTimers()
-    const published: RuntimeActivity[] = []
-    const coalescer = new ActivityCoalescer((_agent, item) => published.push(item))
+    const published: Array<{ activity: RuntimeActivity; actionCount: number }> = []
+    const coalescer = new ActivityCoalescer((_agent, activity, actionCount) => published.push({ activity, actionCount }))
     coalescer.submit('dev', activity(1))
     vi.advanceTimersByTime(10)
     coalescer.submit('dev', activity(2))
     const flushed = coalescer.flushRun('run-a')
     await vi.advanceTimersByTimeAsync(500)
     await flushed
-    expect(published.map((item) => item.sequence)).toEqual([1, 2])
+    expect(published.map(({ activity, actionCount }) => [activity.sequence, actionCount])).toEqual([[1, 1], [2, 1]])
   })
 })

@@ -224,7 +224,7 @@ export interface EventPayloadMap {
   'execution.starting': { executionId: Id; taskId: Id }
   'execution.started': { executionId: Id; taskId: Id; startedAt?: string }
   'execution.succeeded': { executionId: Id; taskId: Id; summary?: string; evidenceIds?: Id[]; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
-  'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; status?: 'ok' | 'error' }
+  'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; actionCount: number; status?: 'ok' | 'error' }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string }
   'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }

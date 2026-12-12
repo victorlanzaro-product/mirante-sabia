@@ -61,6 +61,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const activityEvent = (await bus.list(projectId)).find((event) => event.type === 'execution.activity')
     expect((activityEvent?.payload as { target: string }).target).toMatch(/^token=\[REDACTED\] \[REDACTED_API_KEY\] x+…$/)
     expect((activityEvent?.payload as { target: string }).target.length).toBeLessThanOrEqual(120)
+    expect((activityEvent?.payload as { actionCount: number }).actionCount).toBe(1)
     const outputEvent = (await bus.list(projectId)).find((event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId)
     expect(outputEvent?.payload).toMatchObject({ body: 'token=[REDACTED] [REDACTED_API_KEY]' })
     expect(outputEvent?.payload).not.toHaveProperty('parsed')

@@ -83,11 +83,11 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   const outputEffects = new Map<string, Promise<void>>()
   const activityEffects = new Map<string, Promise<void>>()
   let coordinationPromise: Promise<RunHandle[]> | undefined
-  const activityCoalescer = new ActivityCoalescer((agentId, item) => {
+  const activityCoalescer = new ActivityCoalescer((agentId, item, actionCount) => {
     const run = activeRuns.get(item.runId)
     if (!run) return
     const previous = activityEffects.get(item.runId) ?? Promise.resolve()
-    const effect = previous.then(() => emitForRun(item.runId, 'execution.activity', agentId, { agentId, taskId: run.taskId, kind: item.kind, tool: item.tool, target: bounded(redact(item.target), 119), ...(item.status ? { status: item.status } : {}) })).then(() => undefined).catch(() => undefined)
+    const effect = previous.then(() => emitForRun(item.runId, 'execution.activity', agentId, { agentId, taskId: run.taskId, kind: item.kind, tool: item.tool, target: bounded(redact(item.target), 119), actionCount, ...(item.status ? { status: item.status } : {}) })).then(() => undefined).catch(() => undefined)
     activityEffects.set(item.runId, effect)
   })
 

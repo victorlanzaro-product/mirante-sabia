@@ -349,7 +349,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const taskId = stringValue(payload.taskId)
       const agent = agentId ? next.agents[agentId] : undefined
       if (!agent || !executionId || !taskId) return next
-      const activityCount = (agent.activityCount ?? 0) + 1
+      const actionCount = typeof payload.actionCount === 'number' && Number.isFinite(payload.actionCount) ? Math.max(0, Math.floor(payload.actionCount)) : 0
+      const activityCount = (agent.activityCount ?? 0) + actionCount
       return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, activityCount, currentActivity: { kind: payload.kind as NonNullable<Agent['currentActivity']>['kind'], tool: payload.tool as NonNullable<Agent['currentActivity']>['tool'], target: stringValue(payload.target) ?? '', since: event.occurredAt, executionId } } } }
     }
     case 'execution.starting':
