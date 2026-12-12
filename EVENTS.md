@@ -42,6 +42,7 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 | `execution.created` | `execution` (com `provider`, `model`, isolamento) | registra tentativa |
 | `execution.starting` | `executionId`, `taskId` | execução `starting` |
 | `execution.started` | `startedAt` | execução `running` |
+| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `status?` | atividade atual e contagem reconstruídas por replay; alvo redigido e limitado a 120 caracteres |
 | `execution.succeeded` | `summary`, `evidenceIds`, `providerThreadId`, `usage` | execução `succeeded` |
 | `execution.failed` | `reason`, `providerThreadId`, `usage` | execução `failed` |
 | `execution.cancelled` | `reason`, `usage` | execução `cancelled` |
@@ -49,8 +50,7 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 | `execution.commit.created` | `commitSha` | entrega commitada no worktree |
 | `execution.integrated` | `commitSha`, `integratedAt` | entrega integrada ao workspace base |
 
-`provider` ausente num evento antigo é lido como `codex-cli`. `usage` só aparece quando o
-provider informa — custo nunca é estimado.
+`provider` ausente num evento antigo é lido como `codex-cli`. `usage` só aparece quando o provider informa — custo nunca é estimado. Atividade é coalescida para no máximo um evento por agente a cada 500 ms; o Main publica e sanitiza o alvo antes de persistir.
 
 ## Evidência, contexto e mensagens
 
