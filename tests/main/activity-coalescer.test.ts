@@ -1,0 +1,36 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ActivityCoalescer } from '../../src/main/activity-coalescer'
+import type { RuntimeActivity } from '../../src/runtimes/domain'
+
+const activity = (sequence: number, target = `item-${sequence}`): RuntimeActivity => ({ runId: 'run-a', kind: 'tool_started', tool: 'read', target, sequence })
+
+describe('ActivityCoalescer', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('keeps only the latest activity for an agent inside each 500 ms window', () => {
+    vi.useFakeTimers()
+    const published: RuntimeActivity[] = []
+    const coalescer = new ActivityCoalescer((_agent, item) => published.push(item))
+    coalescer.submit('dev', activity(1))
+    vi.advanceTimersByTime(100)
+    coalescer.submit('dev', activity(2))
+    vi.advanceTimersByTime(100)
+    coalescer.submit('dev', activity(3))
+    expect(published.map((item) => item.sequence)).toEqual([1])
+    vi.advanceTimersByTime(300)
+    expect(published.map((item) => item.sequence)).toEqual([1, 3])
+  })
+
+  it('publishes the latest pending activity before its run is finalized', async () => {
+    vi.useFakeTimers()
+    const published: RuntimeActivity[] = []
+    const coalescer = new ActivityCoalescer((_agent, item) => published.push(item))
+    coalescer.submit('dev', activity(1))
+    vi.advanceTimersByTime(10)
+    coalescer.submit('dev', activity(2))
+    const flushed = coalescer.flushRun('run-a')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushed
+    expect(published.map((item) => item.sequence)).toEqual([1, 2])
+  })
+})

@@ -7,14 +7,14 @@ import { join } from 'node:path'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
 type FakeSpec = { runId: string; taskId: string; provider: string; prompt: string; cwd: string; mode: string; timeoutMs: number; model?: string; resumeSessionId?: string }
-const runtimeInstances: Array<{ options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }; starts: FakeSpec[] }> = []
+const runtimeInstances: Array<{ options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void; onActivity?: (activity: any) => void }; starts: FakeSpec[] }> = []
 
 vi.mock('../../src/runtimes/codex/runtime', () => ({
   CodexCliAdapter: class FakeCodexAdapter {
     readonly provider = 'codex-cli'
-    readonly options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }
+    readonly options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void; onActivity?: (activity: any) => void }
     readonly starts: FakeSpec[] = []
-    constructor(options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void }) {
+    constructor(options: { onExit?: (exit: unknown) => void; onOutput?: (output: unknown) => void; onActivity?: (activity: any) => void }) {
       this.options = options
       runtimeInstances.push(this)
     }
@@ -56,6 +56,11 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(projectEvents(await bus.list(projectId)).executions[run.executionId].runtimeProfile).toBe('codex-personal')
     runtimeInstances[0].options.onOutput?.({ runId: run.executionId, stream: 'stdout', text: 'token=abc123 sk-abcdefghijklmnop', parsed: { rawSecret: 'sk-abcdefghijklmnop' } })
     await settle()
+    runtimeInstances[0].options.onActivity?.({ runId: run.executionId, kind: 'tool_started', tool: 'read', target: `token=demo sk-abcdefghijklmnop ${'x'.repeat(150)}`, sequence: 1 })
+    await settle()
+    const activityEvent = (await bus.list(projectId)).find((event) => event.type === 'execution.activity')
+    expect((activityEvent?.payload as { target: string }).target).toMatch(/^token=\[REDACTED\] \[REDACTED_API_KEY\] x+…$/)
+    expect((activityEvent?.payload as { target: string }).target.length).toBeLessThanOrEqual(120)
     const outputEvent = (await bus.list(projectId)).find((event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId)
     expect(outputEvent?.payload).toMatchObject({ body: 'token=[REDACTED] [REDACTED_API_KEY]' })
     expect(outputEvent?.payload).not.toHaveProperty('parsed')
