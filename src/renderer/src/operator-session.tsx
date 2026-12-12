@@ -20,7 +20,6 @@ export interface OperatorSessionValue {
   taskForm: ReactNode
   projectConfiguration: ReactNode
   policyConfiguration: ReactNode
-  officeWorkspace: ReactNode
   operationsBoard: ReactNode
   activityTimeline: ReactNode
   settingsSummary: ReactNode
