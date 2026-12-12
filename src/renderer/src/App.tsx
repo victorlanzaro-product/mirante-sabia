@@ -25,7 +25,7 @@ import { runtimeProviderRows } from './runtime-provider-view'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
-import { attentionActionOutcome } from './attention-action'
+import { handleAttentionAction } from './attention-action'
 import { viewFromHash, type AppView } from './app-views'
 import type { ConnectionKind, PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
@@ -464,7 +464,7 @@ export function App() {
   const officeWorkspace = <section className="office-workspace" aria-label="Pixel Office">
     <article className="office-frame panel">
       <div className="panel-title"><span>Escritório operacional</span><small>6–12 agentes · projeção do Event Log</small></div>
-      <Office events={events} now={demoMode ? DEMO_NOW : new Date(sceneNow).toISOString()} offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} onAttentionAction={(agent) => { const item = agent.needsYou; if (!item) return; const outcome = attentionActionOutcome(agent.id, item); setSelectedAgentId(outcome.agentId); setShowInspector(true); setSelectedTaskId(outcome.taskId); if (outcome.openPlan) { setShowMaestro(true); setPlanEditorOpen(true) } if (outcome.view) navigate(outcome.view) }} />
+      <Office events={events} now={demoMode ? DEMO_NOW : new Date(sceneNow).toISOString()} offlineAgentIds={demoMode === '12' ? ['demo-agent-11'] : []} selectedAgentId={selectedAgentId} selectedTaskId={task?.id} onSelectAgent={selectOfficeAgent} onSelectTask={setSelectedTaskId} onClearSelection={() => { setSelectedAgentId(''); setShowInspector(false) }} onCommand={handleOfficeCommand} onAttentionAction={(agent) => { const item = agent.needsYou; if (!item) return; handleAttentionAction(agent.id, item, { selectAgent: setSelectedAgentId, showInspector: () => setShowInspector(true), selectTask: setSelectedTaskId, openPlan: () => { setShowMaestro(true); setPlanEditorOpen(true) }, navigate }) }} />
     </article>
     <aside className="office-sidebar panel" aria-label="Comando e detalhes">
       <MaestroCommandCenter
