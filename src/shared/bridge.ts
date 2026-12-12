@@ -7,7 +7,7 @@ export interface MiranteBridge {
     subscribe(listener: (event: DomainEvent) => void): () => void
   }
   commands: {
-    bootstrap(projectId?: string): Promise<void>
+    bootstrap(): Promise<void>
     configureProject(input: ConfigureProjectInput): Promise<void>
     selectCodexPersonalProfile(projectId?: string): Promise<void>
     selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>

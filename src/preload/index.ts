@@ -11,7 +11,7 @@ const bridge: MiranteBridge = {
     }
   },
   commands: {
-    bootstrap: (projectId) => ipcRenderer.invoke('mirante:commands:bootstrap', projectId),
+    bootstrap: () => ipcRenderer.invoke('mirante:commands:bootstrap'),
     configureProject: (input) => ipcRenderer.invoke('mirante:commands:configure-project', input),
     selectCodexPersonalProfile: (projectId) => ipcRenderer.invoke('mirante:commands:select-codex-personal', projectId),
     selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),

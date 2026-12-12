@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMaestroIntent, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMaestroIntent, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
@@ -13,6 +14,18 @@ const projectId = 'project-calculator'
 async function emit(bus: EventBus, event: DomainEvent) { await bus.publish(event) }
 
 describe('command service', () => {
+  it('does not expose project creation through a forged bootstrap IPC projectId', async () => {
+    vi.mocked(ipcMain.handle).mockClear()
+    const bus = new EventBus(new MemoryEventRepository())
+    registerCommandService(bus)
+    const handler = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === 'mirante:commands:bootstrap')?.[1]
+    expect(handler).toBeDefined()
+    await (handler as (event: never, ...args: unknown[]) => Promise<void>)({} as never, 'renderer-invented-id')
+
+    await expect(bus.list('renderer-invented-id')).resolves.toEqual([])
+    expect(projectEvents(await bus.list(projectId)).projects[projectId]).toBeDefined()
+  })
+
   it('starts a fresh installation without a demo task and accepts project configuration', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
