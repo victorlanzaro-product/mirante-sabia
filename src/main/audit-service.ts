@@ -2,9 +2,7 @@ import { dialog } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
-import type { DomainEvent } from '../shared/domain'
-
-const projectId = 'project-calculator'
+import { LEGACY_PROJECT_ID, type DomainEvent } from '../shared/domain'
 
 function sanitizeString(value: string): string {
   return value
@@ -21,7 +19,7 @@ function sanitize(value: unknown, key = ''): unknown {
   return value
 }
 
-export function buildAuditBundle(events: DomainEvent[], exportedAt = new Date().toISOString()) {
+export function buildAuditBundle(events: DomainEvent[], exportedAt = new Date().toISOString(), projectId = events[0]?.projectId ?? LEGACY_PROJECT_ID) {
   const safeEvents = sanitize(events) as DomainEvent[]
   return {
     schemaVersion: 1,
@@ -34,10 +32,12 @@ export function buildAuditBundle(events: DomainEvent[], exportedAt = new Date().
   }
 }
 
-export async function exportAuditBundle(bus: EventBus): Promise<{ cancelled: boolean; path?: string; eventCount?: number }> {
+export async function exportAuditBundle(bus: EventBus, projectId = LEGACY_PROJECT_ID): Promise<{ cancelled: boolean; path?: string; eventCount?: number }> {
   const events = await bus.list(projectId)
-  const bundle = buildAuditBundle(events)
-  const projectName = projectEvents(events).projects[projectId]?.name ?? 'mirante-sabia'
+  const state = projectEvents(events)
+  if (!state.projects[projectId]) throw new Error('Project does not exist.')
+  const bundle = buildAuditBundle(events, undefined, projectId)
+  const projectName = state.projects[projectId].name
   const safeName = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mirante-sabia'
   const result = await dialog.showSaveDialog({
     title: 'Exportar auditoria do projeto',

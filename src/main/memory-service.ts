@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
+import { projectScope } from './project-context'
 import type { Context, DomainEvent } from '../shared/domain'
 
-const projectId = 'project-calculator'
 const bounded = (value: string, max = 12_000) => value.length > max ? `${value.slice(0, max)}…` : value
 
-export async function compactTaskMemory(bus: EventBus, taskId: string): Promise<Context> {
+export async function compactTaskMemory(bus: EventBus, taskId: string, requestedProjectId?: string): Promise<Context> {
   if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('taskId is required.')
+  const { projectId, projection } = projectScope(bus, requestedProjectId)
+  await projection(bus)
   const events = await bus.list(projectId)
   const state = projectEvents(events)
   const task = state.tasks[taskId]
@@ -46,7 +48,9 @@ export async function compactTaskMemory(bus: EventBus, taskId: string): Promise<
   return context
 }
 
-export async function shouldCompactTaskMemory(bus: EventBus, taskId: string, agentId: string): Promise<boolean> {
+export async function shouldCompactTaskMemory(bus: EventBus, taskId: string, agentId: string, requestedProjectId?: string): Promise<boolean> {
+  const { projectId, projection } = projectScope(bus, requestedProjectId)
+  await projection(bus)
   const state = projectEvents(await bus.list(projectId))
   const relevantContexts = Object.values(state.contexts).filter((context) => context.taskId === taskId && context.audienceIds.includes(agentId))
   const relevantMessages = Object.values(state.messages).filter((message) => message.taskId === taskId && message.to === agentId && message.executionId === undefined)

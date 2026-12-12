@@ -11,6 +11,17 @@ const projectId = 'project-calculator'
 const taskId = 'task-calculator'
 
 describe('operational memory', () => {
+  it('writes task memory only to the project supplied by the command', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true, projectId: 'project-a' })
+    await bootstrapProject(bus, { includeExampleTask: true, projectId: 'project-b' })
+    const memory = await compactTaskMemory(bus, taskId, 'project-a')
+
+    expect(memory.projectId).toBe('project-a')
+    expect(Object.values(projectEvents(await bus.list('project-a')).contexts)).toContainEqual(expect.objectContaining({ id: memory.id }))
+    expect(Object.values(projectEvents(await bus.list('project-b')).contexts).some((context) => context.kind === 'memory_summary')).toBe(false)
+  })
+
   it('condenses long task history into one idempotent, audience-scoped Context Pack', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })

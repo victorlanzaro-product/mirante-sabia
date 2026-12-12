@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { projectEvents } from '../core/projector'
-import { isProviderId } from '../shared/domain'
+import { isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
 import { EventBus } from '../core/event-bus'
-import type { Agent, Approval, Connection, ConnectionKind, Context, DomainEvent, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
+import { projectScope } from './project-context'
+import type { Agent, Approval, Connection, ConnectionKind, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
 import type { AgentInstructionInput, MaestroIntentInput, MaestroIntentResult, PlanEditInput, PlanEditResult } from '../shared/bridge'
 import { autonomyRules, formatSquadStatus, resolveMaestroIntent } from '../shared/maestro-intent'
 import { integrateWriterCommit, removeWriterWorkspace } from './git-workspace'
@@ -12,13 +12,13 @@ import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
 
-const projectId = 'project-calculator'
 const taskId = 'task-calculator'
 const correlationId = 'run-calculator'
 
 const now = () => new Date().toISOString()
 
 export interface ReviewDecisionInput {
+  projectId?: string
   taskId: string
   reviewExecutionId: string
   subjectExecutionId: string
@@ -28,13 +28,15 @@ export interface ReviewDecisionInput {
 }
 
 export interface ApprovalDecisionInput {
+  projectId?: string
   approvalId: string
   approved: boolean
   reason?: string
 }
-export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string }
+export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string; projectId?: string }
 
 export interface ShareContextInput {
+  projectId?: string
   taskId: string
   content: string
   /** Additional recipients; task assignee and its connected reviewers are automatic. */
@@ -42,6 +44,7 @@ export interface ShareContextInput {
 }
 
 export interface CreateTaskInput {
+  projectId?: string
   title: string
   objective: string
   scope?: string
@@ -50,10 +53,10 @@ export interface CreateTaskInput {
   dependencyIds?: string[]
 }
 
-export interface ConfigureProjectInput { name: string; goal: string }
-export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform' }
-export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId }
-export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind }
+export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
+export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
+export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 const requireText = (value: unknown, name: string): string => {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} is required.`)
@@ -68,14 +71,8 @@ const optionalModel = (value: unknown): string | undefined => {
   return model
 }
 
-const emit = (bus: EventBus, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>, correlation = correlationId) =>
-  bus.publish({ id: randomUUID(), type, projectId, actorId, payload, correlationId: correlation, occurredAt: now() })
-
-async function projection(bus: EventBus) {
-  return projectEvents(await bus.list(projectId))
-}
-
 export async function shareTaskContext(bus: EventBus, raw: ShareContextInput): Promise<Context> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const taskIdValue = requireText(raw?.taskId, 'taskId')
   const content = requireText(raw?.content, 'content')
   const additionalAudienceIds = Array.isArray(raw?.audienceIds)
@@ -98,6 +95,7 @@ export async function shareTaskContext(bus: EventBus, raw: ShareContextInput): P
 }
 
 export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{ taskId: string }> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const title = requireText(raw?.title, 'title')
   const objective = requireText(raw?.objective, 'objective')
   const scope = typeof raw?.scope === 'string' && raw.scope.trim() ? raw.scope.trim() : undefined
@@ -131,6 +129,7 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
 }
 
 export async function configureProject(bus: EventBus, raw: ConfigureProjectInput): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const name = requireText(raw?.name, 'name')
   const goal = requireText(raw?.goal, 'goal')
   const state = await projection(bus)
@@ -138,7 +137,8 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
   await emit(bus, 'project.configured', 'human', { name, goal }, `project:${projectId}`)
 }
 
-export async function selectRuntimePersonalProfile(bus: EventBus, provider: ProviderId): Promise<void> {
+export async function selectRuntimePersonalProfile(bus: EventBus, provider: ProviderId, requestedProjectId?: string): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
   const profile = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : undefined
   if (!profile) throw new Error(`Não há perfil pessoal suportado para ${provider}.`)
   const state = await projection(bus)
@@ -147,9 +147,10 @@ export async function selectRuntimePersonalProfile(bus: EventBus, provider: Prov
   await emit(bus, 'project.runtime.profile.selected', 'human', { provider, profile, workspacePath }, `project:${projectId}`)
 }
 
-export const selectCodexPersonalProfile = (bus: EventBus) => selectRuntimePersonalProfile(bus, 'codex-cli')
+export const selectCodexPersonalProfile = (bus: EventBus, projectId?: string) => selectRuntimePersonalProfile(bus, 'codex-cli', projectId ?? LEGACY_PROJECT_ID)
 
-export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; provider: string; model?: string }): Promise<void> {
+export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; provider: string; model?: string; projectId?: string }): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const agentId = requireText(raw?.agentId, 'agentId')
   if (!isProviderId(raw?.provider) || raw.provider === 'openai-compatible') throw new Error(`Provider não registrado: ${String(raw?.provider)}.`)
   const model = optionalModel(raw?.model)
@@ -164,6 +165,7 @@ export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; pro
 
 
 export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise<{ agentId: string }> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const name = requireText(raw?.name, 'name')
   const mission = requireText(raw?.mission, 'mission')
   const model = optionalModel(raw?.model)
@@ -184,6 +186,7 @@ export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise
 }
 
 export async function createConnection(bus: EventBus, raw: CreateConnectionInput): Promise<{ connectionId: string }> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const sourceId = requireText(raw?.sourceId, 'sourceId')
   const targetId = requireText(raw?.targetId, 'targetId')
   if (raw?.kind !== 'delegates' && raw?.kind !== 'reviews' && raw?.kind !== 'approves') throw new Error('Connection kind must be delegates, reviews or approves.')
@@ -203,6 +206,7 @@ export async function createConnection(bus: EventBus, raw: CreateConnectionInput
 }
 
 export async function sendOperatorMessage(bus: EventBus, raw: SendMessageInput): Promise<{ messageId: string }> {
+  const { projectId, projection } = projectScope(bus, raw?.projectId)
   const taskIdValue = requireText(raw?.taskId, 'taskId')
   const to = requireText(raw?.to, 'to')
   const body = requireText(raw?.body, 'body')
@@ -218,7 +222,8 @@ export async function sendOperatorMessage(bus: EventBus, raw: SendMessageInput):
   return { messageId }
 }
 
-export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean } = {}): Promise<void> {
+export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean; projectId?: string } = {}): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, options.projectId, true)
   const state = await projection(bus)
   if (state.projects[projectId]) return
   const createdAt = now()
@@ -254,6 +259,7 @@ export async function bootstrapProject(bus: EventBus, options: { includeExampleT
 }
 
 export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInput): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const input = {
     taskId: requireText(raw?.taskId, 'taskId'),
     reviewExecutionId: requireText(raw?.reviewExecutionId, 'reviewExecutionId'),
@@ -300,6 +306,7 @@ export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInp
 }
 
 export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionInput): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const approvalId = requireText(raw?.approvalId, 'approvalId')
   if (typeof raw?.approved !== 'boolean') throw new Error('approved must be a boolean.')
   const state = await projection(bus)
@@ -309,7 +316,7 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
   if (!task || task.status !== 'awaiting_human') throw new Error('Task is not awaiting human approval.')
   const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
   const implementation = state.executions[approval.executionId]
-  if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true })
+  if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true }, projectId)
   if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
     await integrateWriterCommit(implementation.baseWorkspacePath ?? '', implementation.commitSha)
   }
@@ -363,6 +370,7 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
 }
 
 export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const planId = requireText(raw?.planId, 'planId')
   if (typeof raw?.approved !== 'boolean') throw new Error('approved must be a boolean.')
   const state = await projection(bus)
@@ -373,7 +381,7 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
     await emit(bus, 'plan.rejected', 'human', { planId, reason: typeof raw.reason === 'string' ? raw.reason.trim() : undefined, decidedAt }, `plan:${planId}`)
     return
   }
-  await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true })
+  await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
   const agentIdsByKey = new Map<string, string>()
   for (const specialist of plan.specialists) {
     const agentId = `plan-agent:${plan.id}:${specialist.key}`
@@ -457,6 +465,7 @@ function planImpactSummary(before: PlanProposal, after: { goal: string; summary:
 }
 
 export async function editPlanProposal(bus: EventBus, raw: PlanEditInput): Promise<PlanEditResult> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const planId = requireText(raw?.planId, 'planId')
   const state = await projection(bus)
   const current = state.plans[planId]
@@ -474,6 +483,7 @@ export async function editPlanProposal(bus: EventBus, raw: PlanEditInput): Promi
  * the pulse leaving his room and the Event Log keeps the command auditable.
  */
 export async function issueAgentInstruction(bus: EventBus, raw: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const taskIdValue = requireText(raw?.taskId, 'taskId')
   const agentId = requireText(raw?.agentId, 'agentId')
   const body = requireText(raw?.body, 'body')
@@ -524,6 +534,7 @@ export async function recordMaestroIntent(
   raw: MaestroIntentInput,
   runtime: MaestroRuntimeActions = maestroRuntime
 ): Promise<MaestroIntentResult> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const body = requireText(raw?.body, 'body')
   const taskIdValue = typeof raw?.taskId === 'string' && raw.taskId.trim() ? raw.taskId.trim() : undefined
   const selectedAgentId = typeof raw?.selectedAgentId === 'string' && raw.selectedAgentId.trim() ? raw.selectedAgentId.trim() : undefined
@@ -549,7 +560,7 @@ export async function recordMaestroIntent(
   let reply = resolved.reply
   let impacts: string[] | undefined
   if (resolved.kind === 'set_autonomy' && resolved.autonomy) {
-    await configurePolicy(bus, autonomyRules(resolved.autonomy))
+    await configurePolicy(bus, autonomyRules(resolved.autonomy), undefined, projectId)
   } else if (resolved.kind === 'apply_plan' && pendingPlan) {
     await decidePlanProposal(bus, { planId: pendingPlan.id, approved: true })
   } else if (resolved.kind === 'approve_delivery' && pendingApproval) {
@@ -583,11 +594,11 @@ export async function recordMaestroIntent(
 }
 
 export function registerCommandService(bus: EventBus) {
-  ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
+  ipcMain.handle('mirante:commands:bootstrap', (_event, projectId?: string) => bootstrapProject(bus, { projectId }))
   ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
-  ipcMain.handle('mirante:commands:select-codex-personal', () => selectCodexPersonalProfile(bus))
-  ipcMain.handle('mirante:commands:select-runtime-personal', (_event, provider: ProviderId) => selectRuntimePersonalProfile(bus, provider))
-  ipcMain.handle('mirante:commands:set-agent-runtime', (_event, input: { agentId: string; provider: string; model?: string }) => setAgentRuntime(bus, input))
+  ipcMain.handle('mirante:commands:select-codex-personal', (_event, projectId?: string) => selectCodexPersonalProfile(bus, projectId))
+  ipcMain.handle('mirante:commands:select-runtime-personal', (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, projectId))
+  ipcMain.handle('mirante:commands:set-agent-runtime', (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, input))
   ipcMain.handle('mirante:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
   ipcMain.handle('mirante:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
   ipcMain.handle('mirante:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))
@@ -599,8 +610,8 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:edit-plan', (_event, input: PlanEditInput) => editPlanProposal(bus, input))
   ipcMain.handle('mirante:commands:issue-agent-instruction', (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, input))
   ipcMain.handle('mirante:commands:record-maestro-intent', (_event, input: MaestroIntentInput) => recordMaestroIntent(bus, input))
-  ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string) => compactTaskMemory(bus, taskId))
-  ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits))
-  ipcMain.handle('mirante:commands:export-audit', () => exportAuditBundle(bus))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), selectCodexPersonalProfile: () => selectCodexPersonalProfile(bus), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string) => compactTaskMemory(bus, taskId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>) => configurePolicy(bus, rules, limits) }
+  ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId))
+  ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId))
+  ipcMain.handle('mirante:commands:export-audit', (_event, projectId?: string) => exportAuditBundle(bus, projectId))
+  return { bootstrap: (projectId?: string) => bootstrapProject(bus, { projectId }), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }

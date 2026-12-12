@@ -7,11 +7,11 @@ export interface MiranteBridge {
     subscribe(listener: (event: DomainEvent) => void): () => void
   }
   commands: {
-    bootstrap(): Promise<void>
+    bootstrap(projectId?: string): Promise<void>
     configureProject(input: ConfigureProjectInput): Promise<void>
-    selectCodexPersonalProfile(): Promise<void>
-    selectRuntimePersonalProfile(provider: ProviderId): Promise<void>
-    setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string }): Promise<void>
+    selectCodexPersonalProfile(projectId?: string): Promise<void>
+    selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>
+    setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
     createAgent(input: CreateAgentInput): Promise<{ agentId: string }>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
@@ -23,11 +23,11 @@ export interface MiranteBridge {
     editPlan(input: PlanEditInput): Promise<PlanEditResult>
     issueAgentInstruction(input: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }>
     recordMaestroIntent(input: MaestroIntentInput): Promise<MaestroIntentResult>
-    compactMemory(taskId: string): Promise<void>
-    configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>): Promise<void>
-    exportAudit(): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
+    compactMemory(taskId: string, projectId?: string): Promise<void>
+    configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string): Promise<void>
+    exportAudit(projectId?: string): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
   }
-  workspace: { choose(): Promise<string | null>; current(): Promise<string> }
+  workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
   codex: {
     available(): Promise<boolean>
     availability(): Promise<CodexAvailability>
@@ -44,26 +44,27 @@ export interface MiranteBridge {
   }
 }
 
-export interface ReviewDecisionInput { taskId: string; reviewExecutionId: string; subjectExecutionId: string; approved: boolean; notes: string; evidenceIds?: string[] }
-export interface ApprovalDecisionInput { approvalId: string; approved: boolean; reason?: string }
-export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string }
+export interface ReviewDecisionInput { taskId: string; reviewExecutionId: string; subjectExecutionId: string; approved: boolean; notes: string; evidenceIds?: string[]; projectId?: string }
+export interface ApprovalDecisionInput { approvalId: string; approved: boolean; reason?: string; projectId?: string }
+export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string; projectId?: string }
 export interface PlanEditInput {
   planId: string
+  projectId?: string
   goal: string
   summary: string
   specialists: Array<{ key: string; name: string; role: 'developer' | 'reviewer'; mission: string }>
   tasks: Array<{ key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; developerKey: string; reviewerKey: string; dependencyKeys: string[] }>
 }
 export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts: string[] }
-export interface AgentInstructionInput { taskId: string; agentId: string; body: string }
-export interface MaestroIntentInput { body: string; taskId?: string; selectedAgentId?: string }
+export interface AgentInstructionInput { taskId: string; agentId: string; body: string; projectId?: string }
+export interface MaestroIntentInput { body: string; taskId?: string; selectedAgentId?: string; projectId?: string }
 export interface MaestroIntentResult { messageId: string; replyId: string; kind: MaestroIntentKind; reply: string; impacts?: string[] }
-export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[] }
-export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[] }
-export interface ConfigureProjectInput { name: string; goal: string }
-export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform' }
-export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string }
-export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind }
+export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
+export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
+export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
+export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
+export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 export type CodexStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'completed' | 'failed' | 'cancelled' | 'timed_out'
 
