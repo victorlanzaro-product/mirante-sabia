@@ -92,11 +92,19 @@ export type RuntimeExit = {
  * Evento normalizado do runtime. Qualquer provider fala este vocabulario; a
  * orquestracao nunca ve JSONL, SSE ou o formato nativo de ninguem.
  *
- * Uso do provider viaja em `RuntimeExit.usage` em vez de evento proprio, e
- * chamadas de ferramenta ainda nao sao extraidas do stream: nao ha consumidor
- * para elas hoje, e evento sem consumidor e contrato morto.
+ * Uso do provider viaja em `RuntimeExit.usage`; atividade de ferramenta usa
+ * um callback normalizado separado, sem expor os streams nativos ao core.
  */
-export type RuntimeEvent = RuntimeLifecycleEvent
+export type RuntimeEvent = RuntimeLifecycleEvent | { type: 'activity'; activity: RuntimeActivity }
+
+export type RuntimeActivity = {
+  runId: Id
+  kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'
+  tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'
+  target: string
+  status?: 'ok' | 'error'
+  sequence: number
+}
 
 export type RuntimeLifecycleEvent =
   | { type: 'starting' | 'running'; run: RuntimeRun }
@@ -118,6 +126,7 @@ export interface RuntimeAdapterOptions {
   onOutput?: (output: RuntimeOutput) => void
   onExit?: (exit: RuntimeExit) => void
   onLifecycle?: (event: RuntimeLifecycleEvent) => void
+  onActivity?: (activity: RuntimeActivity) => void
 }
 
 /**

@@ -8,6 +8,7 @@ import type {
   RuntimeExit,
   RuntimeLifecycleEvent,
   RuntimeOutput,
+  RuntimeActivity,
   RuntimeRun,
   RuntimeStatus,
   RunSpec
@@ -27,6 +28,7 @@ export interface CommonCliRuntimeOptions {
   onOutput?: (output: RuntimeOutput) => void
   onExit?: (exit: RuntimeExit) => void
   onLifecycle?: (event: RuntimeLifecycleEvent) => void
+  onActivity?: (activity: RuntimeActivity) => void
   /** Dependency injection keeps lifecycle tests independent of a CLI install. */
   spawnImpl?: typeof spawn
   spawnSyncImpl?: typeof spawnSync
@@ -88,6 +90,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   private readonly onOutput?: (output: RuntimeOutput) => void
   private readonly onExit?: (exit: RuntimeExit) => void
   private readonly onLifecycle?: (event: RuntimeLifecycleEvent) => void
+  private readonly onActivity?: (activity: RuntimeActivity) => void
   private readonly spawnImpl: typeof spawn
   private readonly spawnSyncImpl: typeof spawnSync
   private readonly idFactory: () => Id
@@ -108,6 +111,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     this.onOutput = options.onOutput
     this.onExit = options.onExit
     this.onLifecycle = options.onLifecycle
+    this.onActivity = options.onActivity
     this.spawnImpl = options.spawnImpl ?? spawn
     this.spawnSyncImpl = options.spawnSyncImpl ?? spawnSync
     this.idFactory = options.idFactory ?? randomUUID
@@ -142,6 +146,11 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     } catch (error) {
       return { available: false, error: error instanceof Error ? error.message : String(error) }
     }
+  }
+
+  protected emitActivity(state: RunState, activity: Omit<RuntimeActivity, 'runId' | 'sequence'>) {
+    const event: RuntimeActivity = { ...activity, runId: state.run.id, sequence: ++state.sequence }
+    try { this.onActivity?.(event) } catch { /* observers must not break process handling */ }
   }
 
   /** Provider adapters supply argv; execution invariants remain here. */

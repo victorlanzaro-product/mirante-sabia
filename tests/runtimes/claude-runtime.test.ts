@@ -17,6 +17,15 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[0].usage?.estimatedCostUsd).toBeUndefined()
   })
 
+  it('normalizes fictional Claude tool_use and tool_result stream blocks', async () => {
+    const child = new FakeChild(); const activity: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item) })
+    await adapter.start(spec())
+    child.stdout.emit('data', Buffer.from('{"type":"assistant","message":{"content":[{"type":"tool_use","id":"fixture-1","name":"Read","input":{"file_path":"src/demo.ts"}}]}}\n{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"fixture-1","content":"fixture only"}]}}\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([{ kind: 'tool_started', tool: 'read', target: 'src/demo.ts' }, { kind: 'tool_finished', tool: 'read', target: 'src/demo.ts', status: 'ok' }])
+  })
+
   it('uses distinct read-only and workspace-write argv, preserves resume/model as argv values', async () => {
     const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl })

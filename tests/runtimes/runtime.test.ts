@@ -18,6 +18,16 @@ class FakeChild extends EventEmitter {
 const now = () => new Date('2026-08-23T12:00:00.000Z')
 
 describe('CodexCliAdapter', () => {
+  it('normalizes Codex command start and completion without retaining command arguments', async () => {
+    const child = new FakeChild(); const activity: any[] = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', idFactory: () => 'activity-run', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item) })
+    await runtime.start(spec())
+    child.stdout.emit('data', Buffer.from('{"type":"item.started","item":{"type":"command_execution","command":"npm test -- --run secret=never-log"}}\n{"type":"item.completed","item":{"type":"command_execution","command":"npm test -- --run secret=never-log","exit_code":0}}\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([{ kind: 'tool_started', tool: 'shell', target: 'npm' }, { kind: 'tool_finished', tool: 'shell', target: 'npm', status: 'ok' }])
+    expect(JSON.stringify(activity)).not.toContain('never-log')
+  })
+
   it('starts with argv and emits parsed stdout plus one terminal result', async () => {
     const child = new FakeChild()
     const output: RuntimeOutput[] = []

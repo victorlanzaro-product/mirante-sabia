@@ -35,10 +35,17 @@ export class CodexCliAdapter extends CommonCliRuntime {
       const error = record.message ?? record.error
       if (typeof error === 'string') state.providerError = error
     }
-    if (record.type === 'item.completed') {
-      const item = record.item
-      if (item && typeof item === 'object' && (item as Record<string, unknown>).type === 'agent_message') {
-        const text = (item as Record<string, unknown>).text
+    if (record.type === 'item.started' || record.type === 'item.completed') {
+      const item = record.item && typeof record.item === 'object' ? record.item as Record<string, unknown> : {}
+      const completed = record.type === 'item.completed'
+      const itemType = String(item.type ?? '')
+      const tool = itemType === 'command_execution' ? 'shell' : /file|edit|patch/i.test(itemType) ? 'edit' : /read/i.test(itemType) ? 'read' : /search/i.test(itemType) ? 'search' : 'other'
+      if (/command_execution|file_change|patch|search|read/i.test(itemType)) {
+        const rawTarget = itemType === 'command_execution' ? String(item.command ?? '').trim().split(/\s+/)[0] : String(item.path ?? item.query ?? item.file_path ?? '')
+        this.emitActivity(state, { kind: completed ? 'tool_finished' : 'tool_started', tool, target: rawTarget || itemType, ...(completed ? { status: item.exit_code === 0 || item.status === 'completed' ? 'ok' as const : 'error' as const } : {}) })
+      }
+      if (completed && itemType === 'agent_message') {
+        const text = item.text
         if (typeof text === 'string') state.finalMessage = text
       }
     }
