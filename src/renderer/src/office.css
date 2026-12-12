@@ -56,8 +56,6 @@ body { min-width:920px; background:var(--paper); }
 .attention-queue { position:absolute; z-index:8; top:58px; left:12px; display:grid; gap:6px; max-height:55%; overflow:auto; padding:10px; background:#fff; border:1px solid #b7c6d6; border-radius:8px; box-shadow:0 8px 24px #0a1f4433; }
 .attention-queue article { display:grid; grid-template-columns:minmax(100px,1fr) minmax(140px,2fr) auto auto; align-items:center; gap:10px; font-size:12px; }
 .attention-queue button { min-height:32px; }
-.office-hit-target small { position:absolute; right:50%; bottom:-34px; max-width:160px; padding:2px 4px; background:#ffffffd9; color:#0a1f44; font:8px system-ui,sans-serif; opacity:0; transform:translateX(50%); white-space:nowrap; }
-.office-hit-target:hover small,.office-hit-target:focus-visible small,.office-hit-target.selected small { opacity:1; }
 .office-stage-wrap { position:relative; width:100%; aspect-ratio:16 / 9; max-height:calc(100vh - 280px); overflow:hidden; background:#eef1f6; }
 .office-stage-wrap canvas { display:block; width:100% !important; height:100% !important; object-fit:contain; image-rendering:pixelated; }
 .office-dom-layer { position:absolute; inset:0; pointer-events:none; }
