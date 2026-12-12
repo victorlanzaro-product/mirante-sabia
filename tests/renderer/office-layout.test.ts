@@ -1,9 +1,91 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent } from '../../src/renderer/src/office-layout'
+import { ACTIVITY_BUBBLE_RENDER_HEIGHT, ACTIVITY_BUBBLE_RENDER_WIDTH, activityBubblePosition, instructionBubblePosition, findOfficeRoute, maestroVisitorPosition, orchestratorDesk, pointInOffice, restPosition, roomPosition, stationPosition, stationSeatPosition, targetForAgent, circulationPosition } from '../../src/renderer/src/office-layout'
 import type { OfficeAgent, OfficeSceneModel } from '../../src/renderer/src/office-scene-model'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
+import { projectAttention } from '../../src/renderer/src/project-attention'
+
+interface Rect { x: number; y: number; width: number; height: number }
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+}
+
+function textWidth(text: string, fontSize: number): number {
+  return [...text].reduce((width, character) => width + (/[ilI.,:;'|! ]/.test(character) ? 0.28 : /[mwMW@%]/.test(character) ? 0.8 : 0.53) * fontSize, 0)
+}
+
+function demoPositions(model: OfficeSceneModel, elapsedMs: number): Map<string, { x: number; y: number }> {
+  const agents = model.agents.map((item, index) => {
+    const target = targetForAgent(item, model, index)
+    const initial = item.zone === 'orchestrator-office' ? orchestratorDesk : item.zone === 'rest-area' ? target : circulationPosition(index)
+    const viaOrchestrator = item.role !== 'maestro' && item.zone === 'hot-desk'
+    return { item, index, current: { ...initial }, rendered: { x: Math.round(initial.x), y: Math.round(initial.y) }, route: findOfficeRoute(initial, target, item, viaOrchestrator), routeIndex: 0, target }
+  })
+  const frames = Math.ceil(elapsedMs / (1000 / 60))
+  for (let frame = 0; frame < frames; frame += 1) {
+    for (const entry of agents) {
+      const destination = entry.route[entry.routeIndex]
+      let moving = false
+      if (destination) {
+        const dx = destination.x - entry.current.x
+        const dy = destination.y - entry.current.y
+        const distance = Math.hypot(dx, dy)
+        if (distance <= 2) {
+          entry.current = { ...destination }
+          entry.routeIndex += 1
+        } else {
+          const step = Math.min(distance, 2.15)
+          entry.current.x += dx / distance * step
+          entry.current.y += dy / distance * step
+          moving = true
+        }
+      }
+      const lastTime = (frame + 1) * (1000 / 60)
+      const active = ['working', 'consulting', 'reviewing'].includes(entry.item.visualState)
+      const ambient = moving || active ? Math.sin(lastTime / (moving ? 95 : 180)) * (moving ? 1.4 : 0.6) : 0
+      entry.rendered = { x: Math.round(entry.current.x), y: Math.round(entry.current.y + ambient) }
+    }
+  }
+  return new Map(agents.map(({ item, target, rendered }) => [item.id, rendered ?? target]))
+}
+
+function renderedDemoRects(count: 6 | 12, elapsedMs: number): Array<{ id: string; kind: string; rect: Rect }> {
+  const events = createDemoOfficeEvents(count)
+  const projected = projectEvents(events)
+  const attention = projectAttention(events)
+  const model = projectOfficeScene({ agents: Object.values(projected.agents), tasks: Object.values(projected.tasks), executions: Object.values(projected.executions), connections: [], approvals: Object.values(projected.approvals), attention, events, offlineAgentIds: count === 12 ? ['demo-agent-11'] : [], now: '2026-08-28T10:01:10.000Z' })
+  const positions = demoPositions(model, elapsedMs)
+  const now = Date.parse('2026-08-28T10:01:10.000Z')
+  return model.agents.flatMap((agent, index) => {
+    const point = positions.get(agent.id)!
+    const sideLabel = agent.zone === 'hot-desk'
+    const name = agent.name.replace(/^Specialist\s+/i, 'S').replace(/^Reviewer\s+/i, 'R')
+    const showName = agent.zone !== 'rest-area' || ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState)
+    const nameX = agent.role === 'maestro' ? -26 : sideLabel ? -62 : -12
+    const nameY = sideLabel ? 0 : 24
+    const statusX = sideLabel ? -62 : -18
+    const statusY = sideLabel ? 12 : 36
+    const minutes = Math.max(0, Math.floor((now - Date.parse(agent.stateSince ?? '')) / 60000))
+    const since = !agent.stateSince ? 'sem horário' : minutes < 1 ? 'agora' : minutes < 60 ? `há ${minutes} min` : `há ${Math.floor(minutes / 60)} h`
+    const state = `${agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · ${since}`
+    const rects: Array<{ id: string; kind: string; rect: Rect }> = [{
+      id: agent.id, kind: 'state', rect: { x: point.x + statusX, y: point.y + statusY, width: textWidth(state, 8), height: 10 }
+    }]
+    if (showName) rects.push({ id: agent.id, kind: 'name', rect: { x: point.x + nameX, y: point.y + nameY, width: textWidth(name, agent.role === 'maestro' ? 10 : 9), height: 11 } })
+    const pulse = model.pulses.find((item) => item.agentId === agent.id)
+    if (pulse) {
+      const offset = instructionBubblePosition(point.x > 960 - 190)
+      rects.push({ id: agent.id, kind: 'Maestro speech', rect: { x: point.x + offset.x - 0.5, y: point.y + offset.y - 0.5, width: 159, height: 39 } })
+    }
+    if (agent.currentActivity) {
+      const offset = activityBubblePosition(sideLabel, index)
+      rects.push({ id: agent.id, kind: 'activity', rect: { x: point.x + offset.x - 0.5, y: point.y + offset.y - 2, width: ACTIVITY_BUBBLE_RENDER_WIDTH, height: ACTIVITY_BUBBLE_RENDER_HEIGHT + 4 } })
+    }
+    return rects
+  })
+}
 
 const appearance = { skin: '#fff', hair: '#111', shirt: '#0ff', trousers: '#222', accessory: 'none' as const, badge: 'developer' as const }
 const command = { kind: 'inspect' as const, label: 'Inspecionar', enabled: true }
@@ -18,6 +100,21 @@ const scene = (officeAgent: OfficeAgent): OfficeSceneModel => ({
 })
 
 describe('Pixel Office safe layout', () => {
+  it('keeps rendered callouts, Maestro speech and readable labels clear at rest and sampled movement', () => {
+    const collisions: string[] = []
+    const samples = [0, 350, 700, 1050, 1400, 1750, 2100, 2800, 3500, 4200, 4900, 5600, 6300, 7000, 8000, 10000, 14000, 18000]
+    for (const count of [6, 12] as const) for (const elapsedMs of samples) {
+      const rectangles = renderedDemoRects(count, elapsedMs)
+      for (let left = 0; left < rectangles.length; left += 1) for (let right = left + 1; right < rectangles.length; right += 1) {
+        const a = rectangles[left], b = rectangles[right]
+        if (a.id === b.id && a.kind !== 'activity' && a.kind !== 'Maestro speech' && b.kind !== 'activity' && b.kind !== 'Maestro speech') continue
+        if (!overlaps(a.rect, b.rect)) continue
+        collisions.push(`demo ${count} at ${elapsedMs}ms: ${a.id} ${a.kind} intersects ${b.id} ${b.kind}`)
+      }
+    }
+    expect(collisions.slice(0, 30), collisions.join('\n')).toEqual([])
+  })
+
   it('keeps activity bubbles clear of name labels for both desk orientations', () => {
     for (const sideLabel of [false, true]) {
       const bubble = activityBubblePosition(sideLabel)
