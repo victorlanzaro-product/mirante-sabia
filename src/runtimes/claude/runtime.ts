@@ -15,6 +15,9 @@ const optionalUsage = (value: unknown): ProviderUsage | undefined => {
   return Object.fromEntries(Object.entries(parsed).filter(([, metric]) => metric !== undefined)) as ProviderUsage
 }
 
+/** Lista positiva do modo read-only: nenhuma ferramenta de escrita ou execução (Edit, Write, Bash, NotebookEdit...). */
+export const CLAUDE_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const
+
 export class ClaudeCodeAdapter extends CommonCliRuntime {
   constructor(options: ClaudeRuntimeOptions)
   constructor(cwd: string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void)
@@ -27,10 +30,13 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const model = spec.model?.trim()
     const modelArgs = model ? ['--model', model] : []
     const session = spec.resumeSessionId?.trim()
-    const access = spec.mode === 'read-only' ? ['--permission-mode', 'plan'] : ['--permission-mode', 'acceptEdits']
+    const access = spec.mode === 'read-only'
+      ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
+      : ['--permission-mode', 'acceptEdits']
+    // '--tools' é variadico no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
-      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--resume', session, spec.prompt]
-      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, spec.prompt]
+      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--resume', session, '--', spec.prompt]
+      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--', spec.prompt]
   }
 
   protected translateLine(state: RunState, line: ParsedJsonlLine): void {
