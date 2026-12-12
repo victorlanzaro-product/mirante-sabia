@@ -1,0 +1,117 @@
+import type { Agent, DomainEvent, Execution, Message, ProviderId, Task } from '../../shared/domain'
+import type { PaletteToken } from './palette'
+import { attentionQueue, attentionReasonLabel, type NeedsYou } from './project-attention'
+
+/** Os quatro estados aprovados, mais `unknown` para status vindo de log antigo ou novo demais. */
+export type AdeState = 'working' | 'needs_you' | 'blocked' | 'idle' | 'unknown'
+
+/** Um estado, uma cor e um texto: o mesmo no selo, no ponto, na cena e na legenda. */
+export const adeStates: Record<AdeState, { label: string; token: PaletteToken; mark: string }> = {
+  working: { label: 'Trabalhando', token: 'stateWorking', mark: '●' },
+  needs_you: { label: 'Aguardando você', token: 'stateNeedsYou', mark: '?' },
+  blocked: { label: 'Bloqueado', token: 'stateBlocked', mark: '×' },
+  idle: { label: 'Ocioso', token: 'stateIdle', mark: '–' },
+  // Sem cor própria: usa a de ocioso, e o texto diz que o estado não é conhecido.
+  unknown: { label: 'desconhecido', token: 'stateIdle', mark: '–' }
+}
+
+const statusToState: Record<string, AdeState> = { working: 'working', reviewing: 'working', blocked: 'blocked', idle: 'idle', waiting: 'idle' }
+
+export function adeStateFor(status: string, needsYou?: NeedsYou): AdeState {
+  if (needsYou) return needsYou.reason === 'blocked' ? 'blocked' : 'needs_you'
+  return statusToState[status] ?? 'unknown'
+}
+
+export interface AdeAgentRow { id: string; name: string; runtime: Agent['runtime']; state: AdeState; needsYou?: NeedsYou; reason?: string }
+
+/**
+ * Agentes do projeto ativo para a coluna esquerda. Quem precisa de você vem primeiro,
+ * na ordem da fila do G1 (`attentionQueue`); o resto mantém a ordem do Event Log.
+ * O operador humano não é agente e não entra.
+ */
+export function adeAgentRows(agents: Agent[], attention: Record<string, NeedsYou>, projectId?: string): AdeAgentRow[] {
+  const eligible = agents.filter((agent) => agent.runtime !== 'human' && (!projectId || agent.projectId === projectId))
+  const byId = new Map(eligible.map((agent) => [agent.id, agent]))
+  const queued = attentionQueue(attention).map((item) => byId.get(item.agentId)).filter((agent): agent is Agent => Boolean(agent))
+  const queuedIds = new Set(queued.map((agent) => agent.id))
+  return [...queued, ...eligible.filter((agent) => !queuedIds.has(agent.id))].map((agent) => {
+    const needsYou = attention[agent.id]
+    return {
+      id: agent.id, name: agent.name, runtime: agent.runtime, state: adeStateFor(agent.status, needsYou),
+      ...(needsYou ? { needsYou, reason: needsYou.detail ?? attentionReasonLabel(needsYou.reason) } : {})
+    }
+  })
+}
+
+export interface AdeSessionItem { id: string; at: string; text: string }
+export interface AdeSession { agent: AdeAgentRow; activity: AdeSessionItem[]; messages: AdeSessionItem[] }
+
+const toolLabel: Record<string, string> = { shell: 'Comando', edit: 'Edição', read: 'Leitura', search: 'Busca', web: 'Web', other: 'Ferramenta' }
+
+/** Sessão do agente selecionado: só eventos dele. Trocar de A para B não carrega nada de A. */
+export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], messages: Message[], limit = 12): AdeSession | undefined {
+  if (!row) return undefined
+  const activity = events
+    .filter((event) => event.type === 'execution.activity' && (event.payload as { agentId?: string }).agentId === row.id)
+    .slice(-limit)
+    .map((event) => {
+      const payload = event.payload as { kind?: string; tool?: string; target?: string }
+      const verb = payload.kind === 'tool_finished' ? 'terminou' : payload.kind === 'tool_started' ? 'começou' : payload.kind === 'thinking' ? 'pensando' : 'mensagem'
+      return { id: event.id, at: event.occurredAt, text: `${toolLabel[payload.tool ?? 'other'] ?? 'Ferramenta'} ${verb}: ${payload.target ?? ''}`.trim() }
+    })
+  const agentMessages = messages
+    .filter((message) => message.from === row.id || message.to === row.id)
+    .slice(-limit)
+    .map((message) => ({ id: message.id, at: message.occurredAt, text: `${message.from === row.id ? 'Enviou' : 'Recebeu'}: ${message.body}` }))
+  return { agent: row, activity, messages: agentMessages }
+}
+
+export type BoardColumnId = 'ideas' | 'doing' | 'review' | 'done'
+export const boardColumns: Array<{ id: BoardColumnId; title: string; statuses: Task['status'][] }> = [
+  { id: 'ideas', title: 'Ideias', statuses: ['draft', 'queued'] },
+  { id: 'doing', title: 'Em curso', statuses: ['in_progress', 'failed'] },
+  { id: 'review', title: 'Revisão', statuses: ['in_review', 'awaiting_human'] },
+  { id: 'done', title: 'Entregue', statuses: ['completed'] }
+]
+
+export const taskStatusText: Record<Task['status'], string> = {
+  draft: 'rascunho', queued: 'na fila', in_progress: 'em execução', failed: 'falhou', in_review: 'em revisão', awaiting_human: 'aguardando você', completed: 'entregue'
+}
+
+export function boardFor(tasks: Task[]): Array<{ id: BoardColumnId; title: string; tasks: Task[] }> {
+  return boardColumns.map((column) => ({ id: column.id, title: column.title, tasks: tasks.filter((task) => column.statuses.includes(task.status)) }))
+}
+
+/**
+ * Sinais que cada provider envia hoje, lidos no código dos adapters (ver ARCHITECTURE.md).
+ * A barra "Uso" só mostra o que está aqui como `true`; o resto aparece como "sem dado".
+ */
+export const providerSignals: Record<'codex-cli' | 'claude-code', { messages: boolean; tools: boolean; state: boolean; model: boolean; tokens: boolean; cost: boolean; diff: boolean }> = {
+  'codex-cli': { messages: true, tools: true, state: true, model: false, tokens: true, cost: false, diff: false },
+  'claude-code': { messages: true, tools: true, state: true, model: false, tokens: true, cost: true, diff: false }
+}
+
+export const NO_DATA = 'sem dado'
+export interface UsageRow { provider: 'codex-cli' | 'claude-code'; label: string; inputTokens: string; outputTokens: string; cost: string }
+const providerLabel = { 'codex-cli': 'Codex', 'claude-code': 'Claude' } as const
+
+function sum(values: Array<number | undefined>): number | undefined {
+  const present = values.filter((value): value is number => typeof value === 'number')
+  return present.length ? present.reduce((total, value) => total + value, 0) : undefined
+}
+
+export function usageRows(executions: Execution[]): UsageRow[] {
+  return (Object.keys(providerSignals) as Array<'codex-cli' | 'claude-code'>).map((provider) => {
+    const signals = providerSignals[provider]
+    const usage = executions.filter((execution) => execution.provider === (provider as ProviderId)).map((execution) => execution.usage)
+    const input = signals.tokens ? sum(usage.map((item) => item?.inputTokens)) : undefined
+    const output = signals.tokens ? sum(usage.map((item) => item?.outputTokens)) : undefined
+    const cost = signals.cost ? sum(usage.map((item) => item?.estimatedCostUsd)) : undefined
+    return {
+      provider, label: providerLabel[provider],
+      inputTokens: input === undefined ? NO_DATA : `${input.toLocaleString('pt-BR')} tokens`,
+      outputTokens: output === undefined ? NO_DATA : `${output.toLocaleString('pt-BR')} tokens`,
+      cost: cost === undefined ? NO_DATA : `US$ ${cost.toFixed(2)}`
+    }
+  })
+}
