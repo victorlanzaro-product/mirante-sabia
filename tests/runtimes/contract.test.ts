@@ -4,11 +4,11 @@ import { CodexCliAdapter } from '../../src/runtimes/codex/runtime'
 import type { RunSpec } from '../../src/runtimes/domain'
 
 describe('runtime contract', () => {
-  it('registers codex-cli as the only provider available today', () => {
+  it('registers Codex and Claude adapters, leaving OpenAI compatible unimplemented', () => {
     const registry = createDefaultRuntimeRegistry()
 
-    expect(registry.providers()).toEqual(['codex-cli'])
-    expect(registry.has('claude-code')).toBe(false)
+    expect(registry.providers()).toEqual(['codex-cli', 'claude-code'])
+    expect(registry.has('claude-code')).toBe(true)
     expect(registry.has('openai-compatible')).toBe(false)
   })
 
