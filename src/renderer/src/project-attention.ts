@@ -41,12 +41,24 @@ export function projectAttention(events: DomainEvent[]): Record<string, NeedsYou
     const reason: AttentionReason | undefined = /indispon|unavailable/.test(text) ? 'provider_unavailable' : /perfil|profile/.test(text) ? 'missing_profile' : undefined
     if (!reason || !decision.resourceId) continue
     const decisionIndex = events.findIndex((event) => event.type === 'policy.evaluated' && (event.payload as { decision?: { id?: string } }).decision?.id === decision.id)
-    const runtimeChange = events.slice(decisionIndex + 1).find((event) => event.type === 'agent.runtime.changed' && (event.payload as { agentId?: string }).agentId === decision.resourceId)
+    const later = events.slice(decisionIndex + 1)
+    const runtimeChange = [...later].reverse().find((event) => event.type === 'agent.runtime.changed' && (event.payload as { agentId?: string }).agentId === decision.resourceId)
+    const agent = state.agents[decision.resourceId]
+    const provider = runtimeChange ? (runtimeChange.payload as { provider?: string }).provider : agent?.runtime
+    const project = state.projects[decision.projectId]
+    const configured = provider === 'codex-cli' ? project?.runtimeProfiles?.['codex-cli'] ?? project?.runtimeProfile : project?.runtimeProfiles?.[provider as keyof typeof project.runtimeProfiles]
+    const profileSelected = later.some((event) => event.type === 'project.runtime.profile.selected' && (event.payload as { provider?: string; profile?: string }).provider === provider && Boolean((event.payload as { profile?: string }).profile))
+    const recovered = later.some((created, index) => {
+      if (created.type !== 'execution.created') return false
+      const execution = (created.payload as { execution?: { id?: string; agentId?: string } }).execution
+      if (execution?.agentId !== decision.resourceId || !execution.id) return false
+      const started = later.findIndex((event, after) => after > index && event.type === 'execution.started' && (event.payload as { executionId?: string }).executionId === execution.id)
+      const succeeded = later.findIndex((event, after) => after > started && event.type === 'execution.succeeded' && (event.payload as { executionId?: string }).executionId === execution.id)
+      return started >= 0 && succeeded > started
+    })
+    if (profileSelected || recovered || (reason === 'missing_profile' && configured)) continue
     if (runtimeChange) {
-      const provider = (runtimeChange.payload as { provider?: string }).provider
-      const project = state.projects[decision.projectId]
-      const configured = provider === 'codex-cli' ? project?.runtimeProfiles?.['codex-cli'] ?? project?.runtimeProfile : project?.runtimeProfiles?.[provider as keyof typeof project.runtimeProfiles]
-      if (!configured) candidates.push({ agentId: decision.resourceId, value: { reason: 'missing_profile', since: runtimeChange.occurredAt, action: 'open_settings', detail: `Sem perfil para ${provider ?? 'provider selecionado'}` } })
+      candidates.push({ agentId: decision.resourceId, value: { reason: 'missing_profile', since: runtimeChange.occurredAt, action: 'open_settings', detail: `Sem perfil para ${provider ?? 'provider selecionado'}` } })
       continue
     }
     candidates.push({ agentId: decision.resourceId, value: { reason, since: decision.occurredAt, action: 'open_settings', detail: decision.reason } })
