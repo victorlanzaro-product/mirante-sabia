@@ -32,6 +32,14 @@ describe('Pixel Office scene projection', () => {
     expect(scene.summary.blocked).toBe(1)
   })
 
+  it('does not count an awaiting-human gate in summary.blocked', () => {
+    const dev = agent('gate-owner', 'developer', 'working')
+    const gatedTask = task('gate', dev.id, 'awaiting_human')
+    const scene = projectOfficeScene({ agents: [dev], tasks: [gatedTask], executions: [] })
+    expect(scene.agents[0].visualState).toBe('awaiting_human')
+    expect(scene.summary.blocked).toBe(0)
+  })
+
   it('moves agents only for active collaboration, never for a static connection', () => {
     const dev = agent('dev', 'developer', 'waiting')
     const reviewer = agent('reviewer', 'reviewer', 'reviewing')
