@@ -45,12 +45,16 @@ describe('Dev -> Reviewer orchestration', () => {
   it('does not reuse a runtime profile selected in another project', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { projectId: 'project-a' })
-    await bootstrapProject(bus, { projectId: 'project-b' })
+    for (const id of ['project-a', 'project-b']) await bus.publish({
+      id: `created:${id}`, type: 'project.created', projectId: id, actorId: 'human', correlationId: id,
+      occurredAt: '2026-08-27T10:00:00Z', payload: { project: { id, name: id, goal: '', status: 'active', createdAt: '2026-08-27T10:00:00Z' } }
+    })
     await recordWorkspaceSelection(bus, '/workspace-a', 'project-a')
     await recordWorkspaceSelection(bus, '/workspace-b', 'project-b')
     await selectRuntimePersonalProfile(bus, 'codex-cli', 'project-a')
+    const developer = await createAgent(bus, { projectId: 'project-b', name: 'Dev', role: 'developer', mission: 'Executar B.' })
     const task = await createTask(bus, { projectId: 'project-b', title: 'B task', objective: 'B objective', acceptanceCriteria: ['B accepted'] })
+    expect(projectEvents(await bus.list('project-b')).tasks[task.taskId].assigneeId).toBe(developer.agentId)
     const service = registerOrchestrationService(bus, '/fallback', undefined, 'project-b')
 
     expect(projectEvents(await bus.list('project-a')).projects['project-a'].runtimeProfiles).toMatchObject({ 'codex-cli': 'codex-personal' })

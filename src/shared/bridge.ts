@@ -9,6 +9,7 @@ export interface MiranteBridge {
   commands: {
     bootstrap(): Promise<void>
     configureProject(input: ConfigureProjectInput): Promise<void>
+    createProject(input: CreateProjectInput): Promise<{ projectId: string }>
     selectCodexPersonalProfile(projectId?: string): Promise<void>
     selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
@@ -62,6 +63,7 @@ export interface MaestroIntentResult { messageId: string; replyId: string; kind:
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
 export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }

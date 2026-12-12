@@ -1,5 +1,7 @@
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { realpath, stat } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import { isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
@@ -54,6 +56,7 @@ export interface CreateTaskInput {
 }
 
 export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
 export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
@@ -222,8 +225,27 @@ export async function sendOperatorMessage(bus: EventBus, raw: SendMessageInput):
   return { messageId }
 }
 
-export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean; projectId?: string } = {}): Promise<void> {
-  const { projectId, projection, emit } = projectScope(bus, options.projectId, true)
+export async function createProject(bus: EventBus, raw: CreateProjectInput): Promise<{ projectId: string }> {
+  const name = requireText(raw?.name, 'name')
+  const requestedPath = requireText(raw?.workspacePath, 'workspacePath')
+  if (!isAbsolute(requestedPath)) throw new Error('Project folder must be an absolute path.')
+  if (requestedPath.split(/[\\/]+/).includes('..')) throw new Error('Project folder must not contain .. segments.')
+  let workspacePath: string
+  try {
+    workspacePath = await realpath(requestedPath)
+    if (!(await stat(workspacePath)).isDirectory()) throw new Error('not a directory')
+  } catch {
+    throw new Error('Project folder must be an existing directory.')
+  }
+  const projectId = randomUUID()
+  const createdAt = now()
+  const project: Project = { id: projectId, name, goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt, workspacePath }
+  await bus.publish({ id: randomUUID(), type: 'project.created', projectId, actorId: 'human', correlationId: `project:${projectId}`, occurredAt: createdAt, payload: { project } })
+  return { projectId }
+}
+
+export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean } = {}): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, LEGACY_PROJECT_ID, true)
   const state = await projection(bus)
   if (state.projects[projectId]) return
   const createdAt = now()
@@ -598,6 +620,7 @@ export function registerCommandService(bus: EventBus) {
   // are created by createProject after Main validates their folder.
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
   ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
+  ipcMain.handle('mirante:commands:create-project', (_event, input: CreateProjectInput) => createProject(bus, input))
   ipcMain.handle('mirante:commands:select-codex-personal', (_event, projectId?: string) => selectCodexPersonalProfile(bus, projectId))
   ipcMain.handle('mirante:commands:select-runtime-personal', (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, projectId))
   ipcMain.handle('mirante:commands:set-agent-runtime', (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, input))
@@ -615,5 +638,5 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId))
   ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId))
   ipcMain.handle('mirante:commands:export-audit', (_event, projectId?: string) => exportAuditBundle(bus, projectId))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }

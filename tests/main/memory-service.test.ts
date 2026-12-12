@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, createAgent, createTask, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { compactTaskMemory, shouldCompactTaskMemory } from '../../src/main/memory-service'
 
 const projectId = 'project-calculator'
@@ -13,9 +13,13 @@ const taskId = 'task-calculator'
 describe('operational memory', () => {
   it('writes task memory only to the project supplied by the command', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true, projectId: 'project-a' })
-    await bootstrapProject(bus, { includeExampleTask: true, projectId: 'project-b' })
-    const memory = await compactTaskMemory(bus, taskId, 'project-a')
+    for (const id of ['project-a', 'project-b']) await bus.publish({
+      id: `created:${id}`, type: 'project.created', projectId: id, actorId: 'human', correlationId: id,
+      occurredAt: '2026-08-27T10:00:00Z', payload: { project: { id, name: id, goal: '', status: 'active', createdAt: '2026-08-27T10:00:00Z' } }
+    })
+    const developer = await createAgent(bus, { projectId: 'project-a', name: 'Dev', role: 'developer', mission: 'Executar A.' })
+    const task = await createTask(bus, { projectId: 'project-a', title: 'A task', objective: 'A objective', acceptanceCriteria: ['A accepted'], assigneeId: developer.agentId })
+    const memory = await compactTaskMemory(bus, task.taskId, 'project-a')
 
     expect(memory.projectId).toBe('project-a')
     expect(Object.values(projectEvents(await bus.list('project-a')).contexts)).toContainEqual(expect.objectContaining({ id: memory.id }))
