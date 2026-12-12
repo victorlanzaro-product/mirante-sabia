@@ -33,4 +33,16 @@ describe('ActivityCoalescer', () => {
     await flushed
     expect(published.map(({ activity, actionCount }) => [activity.sequence, actionCount])).toEqual([[1, 1], [2, 1]])
   })
+
+  it('flushes pending state and resets the window when a new execution begins', () => {
+    vi.useFakeTimers()
+    const published: Array<{ runId: string; actionCount: number }> = []
+    const coalescer = new ActivityCoalescer((_agent, item, actionCount) => published.push({ runId: item.runId, actionCount }))
+    coalescer.submit('dev', { ...activity(1), kind: 'tool_started' })
+    coalescer.submit('dev', { ...activity(2), target: 'pending-a', kind: 'tool_started' })
+    coalescer.submit('dev', { ...activity(3), runId: 'run-b', kind: 'tool_started' })
+    expect(published).toEqual([{ runId: 'run-a', actionCount: 1 }, { runId: 'run-a', actionCount: 1 }])
+    vi.advanceTimersByTime(500)
+    expect(published.at(-1)).toEqual({ runId: 'run-b', actionCount: 1 })
+  })
 })

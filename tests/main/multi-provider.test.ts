@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
+import { profileFor } from '../../src/main/runtime-profile'
 import { RuntimeRegistry } from '../../src/runtimes/registry'
 import type { ProviderId, RunSpec, RuntimeAdapter, RuntimeAdapterFactory, RuntimeAdapterOptions } from '../../src/runtimes/domain'
 import type { DomainEvent } from '../../src/shared/domain'
@@ -44,6 +45,11 @@ const legacyExecution = (provider?: string): DomainEvent => ({
 })
 
 describe('multi-provider domain', () => {
+  it('selects the declared profile for the requested provider', () => {
+    expect(profileFor('claude-code', { runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } })).toBe('claude-personal')
+    expect(profileFor('codex-cli', { runtimeProfile: 'codex-personal' })).toBe('codex-personal')
+    expect(() => profileFor('claude-code', { runtimeProfile: 'codex-personal' })).toThrow('claude-code')
+  })
   it('resolves an adapter per provider from the registry', () => {
     const codex = recordingFactory('codex-cli')
     const claude = recordingFactory('claude-code')

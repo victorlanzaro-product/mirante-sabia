@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMaestroIntent, sendOperatorMessage, shareTaskContext, submitReviewDecision } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMaestroIntent, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
@@ -33,6 +33,18 @@ describe('command service', () => {
     })
     const created = projectEvents(await bus.list(projectId)).tasks[result.taskId]
     expect(created).toMatchObject({ title: 'Criar autenticação', objective: 'Permitir login seguro', scope: 'src/auth', status: 'queued', assigneeId: 'dev' })
+  })
+
+  it('changes runtime for executable agents and rejects humans, unregistered providers, and active runs', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await expect(setAgentRuntime(bus, { agentId: 'human', provider: 'claude-code' })).rejects.toThrow('humano')
+    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'openai-compatible' })).rejects.toThrow('não registrado')
+    await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code', model: 'modelo-ficticio' })
+    expect(projectEvents(await bus.list(projectId)).agents.dev).toMatchObject({ runtime: 'claude-code', model: 'modelo-ficticio' })
+    const active: Execution = { id: 'active-run', projectId, taskId: 'task-calculator', kind: 'implementation', agentId: 'dev', provider: 'claude-code', status: 'running', attempt: 1 }
+    await emit(bus, { id: 'active-execution', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'active', occurredAt: new Date().toISOString(), payload: { execution: active } })
+    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'codex-cli' })).rejects.toThrow('execução ativa')
   })
 
   it('creates specialists and uses a configurable review route', async () => {

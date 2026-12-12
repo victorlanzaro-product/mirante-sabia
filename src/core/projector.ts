@@ -252,7 +252,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         status: source.status === 'completed' || payload.status === 'completed' ? 'completed' : 'active',
         createdAt: stringValue(source.createdAt) ?? stringValue(payload.createdAt) ?? nowFor(event),
         workspacePath: stringValue(source.workspacePath) ?? stringValue(payload.workspacePath),
-        runtimeProfile: source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? source.runtimeProfile : undefined
+        ...(source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? { runtimeProfile: source.runtimeProfile } : {}),
+        ...(source.runtimeProfiles && Object.keys(record(source.runtimeProfiles)).length ? { runtimeProfiles: record(source.runtimeProfiles) as Project['runtimeProfiles'] } : {})
       }
       return { ...next, projects: { ...next.projects, [project.id]: project } }
     }
@@ -260,12 +261,14 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const project = next.projects[event.projectId]
       const workspacePath = stringValue(payload.workspacePath)
       if (!project || !workspacePath) return next
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, runtimeProfile: project.workspacePath === workspacePath ? project.runtimeProfile : undefined } } }
+      const sameWorkspace = project.workspacePath === workspacePath
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined }) } } }
     }
     case 'project.runtime.profile.selected': {
       const project = next.projects[event.projectId]
       if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal')) return next
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfile: payload.profile } } }
+      const provider = payload.provider === 'claude-code' || payload.provider === 'openai-compatible' ? payload.provider : 'codex-cli'
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfiles: { ...project.runtimeProfiles, [provider]: payload.profile }, runtimeProfile: provider === 'codex-cli' ? payload.profile : project.runtimeProfile } } }
     }
     case 'project.configured': {
       const project = next.projects[event.projectId]
@@ -349,9 +352,11 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const taskId = stringValue(payload.taskId)
       const agent = agentId ? next.agents[agentId] : undefined
       if (!agent || !executionId || !taskId) return next
+      const kind = ['tool_started', 'tool_finished', 'thinking', 'message'].includes(String(payload.kind)) ? payload.kind as NonNullable<Agent['currentActivity']>['kind'] : 'message'
+      const tool = ['shell', 'edit', 'read', 'search', 'web', 'other'].includes(String(payload.tool)) ? payload.tool as NonNullable<Agent['currentActivity']>['tool'] : 'other'
       const actionCount = typeof payload.actionCount === 'number' && Number.isFinite(payload.actionCount) ? Math.max(0, Math.floor(payload.actionCount)) : 0
       const activityCount = (agent.activityCount ?? 0) + actionCount
-      return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, activityCount, currentActivity: { kind: payload.kind as NonNullable<Agent['currentActivity']>['kind'], tool: payload.tool as NonNullable<Agent['currentActivity']>['tool'], target: stringValue(payload.target) ?? '', since: event.occurredAt, executionId } } } }
+      return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, activityCount, currentActivity: { kind, tool, target: stringValue(payload.target) ?? '', since: event.occurredAt, executionId } } } }
     }
     case 'execution.starting':
     case 'execution.started':
@@ -453,6 +458,13 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const status = isGranted ? 'granted' : event.type === 'approval.rejected' ? 'rejected' : 'expired'
       try { next = applyTaskTransition(next, taskId, { type: isGranted ? 'approval.granted' : status === 'rejected' ? 'approval.rejected' : 'approval.expired' }, event.occurredAt) } catch { return next }
       return { ...next, approvals: { ...next.approvals, [approval.id]: { ...approval, status, decidedBy: event.actorId, reason: stringValue(payload.reason), decidedAt: nowFor(event) } } }
+    }
+    case 'agent.runtime.changed': {
+      const agentId = stringValue(payload.agentId)
+      const agent = agentId ? next.agents[agentId] : undefined
+      if (!agent || !isProviderId(payload.provider)) return next
+      const model = stringValue(payload.model)
+      return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, runtime: payload.provider, model } } }
     }
     case 'agent.status.changed': {
       const agentId = stringValue(payload.agentId)
