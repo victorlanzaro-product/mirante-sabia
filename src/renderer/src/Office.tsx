@@ -491,7 +491,7 @@ export function Office({ selectedAgentId, selectedTaskId, offlineAgentIds, onSel
             aria-pressed={agent.id === selectedAgentId}
             onKeyDown={(event) => moveFocus(event, index)}
             onClick={() => onSelectAgent(agent.id, agent.taskId)}>
-            <span>{agent.name}{agent.runtimeLabel ? ` · ${agent.runtimeLabel}` : ''}</span><small>{agent.readableState === 'desconhecido' ? 'sem sinal do provider' : agent.readableState} · {relativeSince(agent.stateSince, suppliedNow ? Date.parse(suppliedNow) : now)}</small>
+            <span>{agent.name}{agent.runtimeLabel ? ` · ${agent.runtimeLabel}` : ''}</span>
           </button>
         })}
         {scene.stations.map((station) => {
