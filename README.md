@@ -6,7 +6,7 @@ Desktop local para coordenar um squad de agentes de IA. O Maestro planeja, o Dev
 
 Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o log guarda o que aconteceu e responde por cada decisão.
 
-## Começar (missão real)
+## Como rodar (missão real)
 
 O squad só roda no **Electron**. Configure o provider desejado em Configurações e declare um perfil pessoal para o workspace; Codex CLI e Claude Code precisam estar instalados e autenticados.
 
@@ -26,6 +26,13 @@ A UI só pede. O processo principal persiste o Event Bus em SQLite, escolhe o pr
 
 ![Primeira jornada no Welcome](outputs/welcome-natural.png)
 
+## Demo e uso
+
+O preview abaixo é a forma mais rápida de conhecer as telas sem autenticar
+providers. `?demo=6` e `?demo=12` exibem estados fictícios; não executam CLIs,
+não selecionam workspace e não gravam missões. A imagem acima mostra o escritório
+pixel; a imagem do Welcome registra a primeira etapa da jornada.
+
 ## Preview no navegador
 
 ```bash
@@ -44,6 +51,8 @@ npm run dev:web
 | Atividade | Trilha de eventos persistidos |
 | Configurações | Workspace, providers registrados e disponibilidade, perfis pessoais por provider, governança e auditoria exportável |
 
+No escritório, **Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. O Squad agora também anuncia e descreve a atenção pendente. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
+
 ## Arquitetura (resumo)
 
 ```text
@@ -59,3 +68,8 @@ Runtimes registrados nesta fatia: **Codex CLI** e **Claude Code**. O operador es
 - [SPEC.md](SPEC.md) — jornada e entidades
 - [ARCHITECTURE.md](ARCHITECTURE.md) — camadas e invariantes
 - [EVENTS.md](EVENTS.md) — catálogo do Event Bus
+
+## Licença
+
+O código e a documentação deste repositório usam a licença MIT, disponível em
+[LICENSE](LICENSE).

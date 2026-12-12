@@ -471,7 +471,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const status = payload.status
       if (!agentId || !next.agents[agentId]) return next
       const allowed = status === 'idle' || status === 'working' || status === 'reviewing' || status === 'waiting' || status === 'blocked'
-      return allowed ? { ...next, agents: { ...next.agents, [agentId]: { ...next.agents[agentId], status } } } : next
+      return { ...next, agents: { ...next.agents, [agentId]: { ...next.agents[agentId], status: allowed ? status : 'idle' } } }
     }
     case 'context.shared': {
       const source = record(payload.context)

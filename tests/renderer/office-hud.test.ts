@@ -17,20 +17,26 @@ const agent = (visualState: OfficeSceneModel['agents'][number]['visualState']): 
 })
 
 describe('office HUD', () => {
-  it('leads with working count when nobody waits on the human gate', () => {
+  it('counts only agents carrying the shared attention projection', () => {
     const hud = projectOfficeHud(scene([agent('working'), agent('blocked')], { working: 1, blocked: 1, activeTasks: 2 }))
-    expect(hud.first).toEqual({ label: 'Trabalhando', value: 1, kind: 'flow' })
+    expect(hud.needsYou).toBe(0)
     expect(hud.blocked).toBe(1)
     expect(hud.tasks).toBe(2)
   })
 
-  it('leads with Sua vez and keeps blocked separate from the gate', () => {
+  it('uses exact needsYou cardinality and keeps blocked separate', () => {
     const hud = projectOfficeHud(scene(
-      [agent('awaiting_human'), agent('blocked'), agent('failed'), agent('working')],
+      [{ ...agent('awaiting_human'), needsYou: { reason: 'gate', since: '2026-01-01T00:00:00Z', action: 'decide' } }, agent('blocked'), agent('failed'), agent('working')],
       { working: 1, blocked: 3, activeTasks: 4 }
     ))
-    expect(hud.first).toEqual({ label: 'Sua vez', value: 1, kind: 'turn' })
+    expect(hud.needsYou).toBe(1)
     expect(hud.blocked).toBe(2)
     expect(hud.tasks).toBe(4)
+  })
+
+  it('does not count a human gate as blocked', () => {
+    const gateAgent = { ...agent('awaiting_human'), needsYou: { reason: 'gate' as const, since: '2026-01-01T00:00:00Z', action: 'decide' as const } }
+    const hud = projectOfficeHud(scene([gateAgent], { working: 0, blocked: 0, activeTasks: 1 }))
+    expect(hud).toEqual({ needsYou: 1, blocked: 0, tasks: 1 })
   })
 })
