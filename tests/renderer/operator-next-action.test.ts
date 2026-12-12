@@ -20,8 +20,17 @@ describe('nextOperatorAction', () => {
     expect(nextOperatorAction({ ...base, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined, codexAvailable: false }).kind).toBe('install_codex')
   })
 
+  it('uses Codex as the provider default when the squad is empty', () => {
+    expect(nextOperatorAction({ ...base, usedProviders: [], codexAvailable: false, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined }).label).toBe('Codex CLI não encontrado')
+  })
+
   it('does not ask to install Codex when the squad only uses Claude', () => {
     expect(nextOperatorAction({ ...base, usedProviders: ['claude-code'], codexAvailable: false, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined }).kind).toBe('choose_workspace')
+  })
+
+  it('shows Claude setup when the only configured provider is unavailable', () => {
+    const action = nextOperatorAction({ ...base, usedProviders: ['claude-code'], claudeAvailable: false, codexAvailable: true, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined })
+    expect(action).toMatchObject({ kind: 'install_codex', label: 'Claude Code não encontrado' })
   })
 
   it('skips the Codex probe while it is still loading', () => {

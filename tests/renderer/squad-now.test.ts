@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 import { projectSquadNow } from '../../src/renderer/src/squad-now'
+import { projectAttention } from '../../src/renderer/src/project-attention'
 import type { Agent, DomainEvent, Execution, Task } from '../../src/shared/domain'
 
 const projectId = 'project-calculator'
@@ -42,5 +43,20 @@ describe('Squad agora projection', () => {
     expect(rows.find((row) => row.agent.id === 'reviewer')).toMatchObject({
       agent: { taskId: undefined }, activity: 'Revisão solicitada', activityAt: '2026-09-29T10:04:00Z'
     })
+  })
+
+  it('shows an attention state instead of Pronto when Precisa de você is present', () => {
+    const events = [
+      event('task-created', 'task.created', { task }, '2026-09-29T10:00:00Z'),
+      event('approval', 'approval.requested', { approval: {
+        id: 'approval-a', projectId, taskId: task.id, executionId: 'run-a', status: 'pending', requestedBy: 'maestro', requestedAt: '2026-09-29T10:04:00Z'
+      }, summary: 'Aprovação pendente' }, '2026-09-29T10:04:00Z')
+    ]
+    const attention = projectAttention(events)
+    const scene = projectOfficeScene({ agents: [agent('dev')], tasks: [task], executions: [], approvals: [], attention })
+    const row = projectSquadNow(scene, events, [], [task], attention).find((item) => item.agent.id === 'dev')!
+
+    expect(row.needsYou).toMatchObject({ reason: 'gate' })
+    expect(row.agent.readableState).toBe('aguardando você')
   })
 })
