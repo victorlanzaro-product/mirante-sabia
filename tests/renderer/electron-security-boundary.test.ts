@@ -1,0 +1,66 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import ts from 'typescript'
+import { describe, expect, it } from 'vitest'
+
+function property(object: ts.ObjectLiteralExpression, name: string): ts.PropertyAssignment | undefined {
+  return object.properties.find((entry): entry is ts.PropertyAssignment =>
+    ts.isPropertyAssignment(entry) &&
+    ((ts.isIdentifier(entry.name) && entry.name.text === name) ||
+      (ts.isStringLiteral(entry.name) && entry.name.text === name))
+  )
+}
+
+function rendererSources(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = resolve(directory, entry.name)
+    if (entry.isDirectory()) return rendererSources(path)
+    return entry.isFile() && /\.tsx?$/.test(entry.name) ? [path] : []
+  })
+}
+
+describe('Electron renderer security boundary', () => {
+  it('keeps contextIsolation enabled and nodeIntegration disabled in webPreferences', () => {
+    const mainPath = resolve(process.cwd(), 'src/main/index.ts')
+    const mainSource = readFileSync(mainPath, 'utf8')
+    const mainFile = ts.createSourceFile(mainPath, mainSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    let webPreferences: ts.ObjectLiteralExpression | undefined
+
+    const visit = (node: ts.Node): void => {
+      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'BrowserWindow') {
+        const options = node.arguments?.[0]
+        if (options && ts.isObjectLiteralExpression(options)) {
+          const preferences = property(options, 'webPreferences')?.initializer
+          if (preferences && ts.isObjectLiteralExpression(preferences)) webPreferences = preferences
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(mainFile)
+
+    expect(webPreferences, 'BrowserWindow webPreferences').toBeDefined()
+    const contextIsolation = property(webPreferences!, 'contextIsolation')?.initializer
+    const nodeIntegration = property(webPreferences!, 'nodeIntegration')?.initializer
+    expect(contextIsolation?.kind).toBe(ts.SyntaxKind.TrueKeyword)
+    expect(nodeIntegration?.kind).toBe(ts.SyntaxKind.FalseKeyword)
+  })
+
+  it('does not let renderer source access require or process', () => {
+    const root = resolve(process.cwd(), 'src/renderer')
+    const usages: string[] = []
+
+    for (const path of rendererSources(root)) {
+      const source = readFileSync(path, 'utf8')
+      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+      const visit = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) && (node.text === 'require' || node.text === 'process')) {
+          usages.push(`${path}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1} ${node.text}`)
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(file)
+    }
+
+    expect(usages).toEqual([])
+  })
+})
