@@ -40,7 +40,8 @@ export function projectAttention(events: DomainEvent[]): Record<string, NeedsYou
     const text = decision.reason.toLowerCase()
     const reason: AttentionReason | undefined = /indispon|unavailable/.test(text) ? 'provider_unavailable' : /perfil|profile/.test(text) ? 'missing_profile' : undefined
     if (!reason || !decision.resourceId) continue
-    const runtimeChange = [...events].reverse().find((event) => event.type === 'agent.runtime.changed' && (event.payload as { agentId?: string }).agentId === decision.resourceId && event.occurredAt > decision.occurredAt)
+    const decisionIndex = events.findIndex((event) => event.type === 'policy.evaluated' && (event.payload as { decision?: { id?: string } }).decision?.id === decision.id)
+    const runtimeChange = events.slice(decisionIndex + 1).find((event) => event.type === 'agent.runtime.changed' && (event.payload as { agentId?: string }).agentId === decision.resourceId)
     if (runtimeChange) {
       const provider = (runtimeChange.payload as { provider?: string }).provider
       const project = state.projects[decision.projectId]

@@ -31,6 +31,8 @@ describe('projectAttention replay projection', () => {
     const changed = event(4, 'agent.runtime.changed', 'human', { agentId: 'a', provider: 'claude-code' })
     expect(projectAttention([agent('a'), refusal]).a).toMatchObject({ reason: 'provider_unavailable', since: at(3) })
     expect(projectAttention([agent('a'), refusal, changed]).a).toMatchObject({ reason: 'missing_profile', action: 'open_settings', since: at(4) })
+    const sameTimestampChange = { ...event(3, 'agent.runtime.changed', 'human', { agentId: 'a', provider: 'claude-code' }), id: 'runtime-same-ms' }
+    expect(projectAttention([agent('a'), refusal, sameTimestampChange]).a.reason).toBe('missing_profile')
   })
 
   it('replays an approval resolution and a successful new run without stale attention', () => {
