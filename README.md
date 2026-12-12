@@ -44,6 +44,8 @@ npm run dev:web
 | Atividade | Trilha de eventos persistidos |
 | Configurações | Workspace, providers registrados e disponibilidade, perfis pessoais por provider, governança e auditoria exportável |
 
+No escritório, **Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. O Squad agora também anuncia e descreve a atenção pendente. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
+
 ## Arquitetura (resumo)
 
 ```text
