@@ -41,6 +41,20 @@ describe('projectEvents', () => {
     expect(projection.events).toHaveLength(events.length)
   })
 
+  it('replays current activity and action count, then clears current activity on execution end', () => {
+    const initial = [
+      event('agent', 'agent.created', { agent: { id: 'dev', projectId: project.id, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'working' } }),
+      event('task', 'task.created', { task }),
+      event('execution', 'execution.created', { execution: { ...execution, status: 'running' } }),
+      event('activity-1', 'execution.activity', { executionId: execution.id, agentId: 'dev', taskId: task.id, kind: 'tool_started', tool: 'shell', target: 'npm', }, 'dev'),
+      event('activity-2', 'execution.activity', { executionId: execution.id, agentId: 'dev', taskId: task.id, kind: 'tool_finished', tool: 'shell', target: 'npm', status: 'ok' }, 'dev')
+    ]
+    expect(projectEvents(initial).agents.dev).toMatchObject({ activityCount: 2, currentActivity: { tool: 'shell', target: 'npm', executionId: execution.id, since: base.occurredAt } })
+    const ended = projectEvents([...initial, event('finished', 'execution.succeeded', { executionId: execution.id, taskId: task.id })])
+    expect(ended.agents.dev.currentActivity).toBeUndefined()
+    expect(ended.agents.dev.activityCount).toBe(2)
+  })
+
   it('persists the selected workspace in the project projection', () => {
     const projection = projectEvents([
       event('project', 'project.created', { project }),

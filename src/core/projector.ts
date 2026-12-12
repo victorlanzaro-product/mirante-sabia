@@ -339,7 +339,18 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const execution = createExecution(event)
       if (!execution) return next
       next = { ...next, executions: { ...next.executions, [execution.id]: execution } }
+      const owner = next.agents[execution.agentId]
+      if (owner) next = { ...next, agents: { ...next.agents, [owner.id]: { ...owner, activityCount: 0, currentActivity: undefined } } }
       return withTaskExecution(next, execution)
+    }
+    case 'execution.activity': {
+      const agentId = stringValue(payload.agentId)
+      const executionId = stringValue(payload.executionId)
+      const taskId = stringValue(payload.taskId)
+      const agent = agentId ? next.agents[agentId] : undefined
+      if (!agent || !executionId || !taskId) return next
+      const activityCount = (agent.activityCount ?? 0) + 1
+      return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, activityCount, currentActivity: { kind: payload.kind as NonNullable<Agent['currentActivity']>['kind'], tool: payload.tool as NonNullable<Agent['currentActivity']>['tool'], target: stringValue(payload.target) ?? '', since: event.occurredAt, executionId } } } }
     }
     case 'execution.starting':
     case 'execution.started':
@@ -352,6 +363,10 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       try { next = updateExecution(next, executionId, event.type, payload, nowFor(event)) } catch { return next }
       const execution = next.executions[executionId]
       if (!execution) return next
+      if (['execution.succeeded', 'execution.failed', 'execution.cancelled', 'execution.timed_out'].includes(event.type)) {
+        const owner = next.agents[execution.agentId]
+        if (owner?.currentActivity?.executionId === executionId) next = { ...next, agents: { ...next.agents, [owner.id]: { ...owner, currentActivity: undefined } } }
+      }
       if (event.type === 'execution.started' && execution.kind === 'implementation') {
         try { next = applyTaskTransition(next, execution.taskId, { type: 'execution.started', kind: execution.kind }, event.occurredAt) } catch { /* projector remains tolerant of old/out-of-order logs */ }
       }
