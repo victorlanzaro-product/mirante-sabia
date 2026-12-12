@@ -308,6 +308,11 @@ function AnimatedAgent({ agent, scene, index, selected, reducedMotion }: { agent
       <pixiText text={compactLabel(instructionPulse.body, 34)} x={7} y={16} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9, wordWrap: true, wordWrapWidth: 142 }} />
     </pixiContainer>}
     {showName && <pixiText text={displayName} x={labelX} y={labelY} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: agent.role === 'maestro' ? 10 : 9 }} />}
+    {agent.currentActivity && <pixiContainer x={sideLabel ? -104 : 18} y={-48}>
+      <pixiGraphics draw={(g: Graphics) => g.clear().roundRect(0, 0, 152, 34, 4).fill('#FFFDF5').stroke({ color: '#0A1F44', width: 1 })} />
+      <pixiText text={`${agent.currentActivity.tool} · ${compactLabel(agent.currentActivity.target, 24)}`} x={5} y={5} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 8, wordWrap: true, wordWrapWidth: 142 }} />
+      <pixiText text={`Ações: ${agent.activityCount}`} x={5} y={20} style={{ fill: '#287A62', fontFamily: uiFont, fontSize: 8 }} />
+    </pixiContainer>}
     {showStatus && <pixiText text={spriteStateLabels[agent.visualState]} x={statusX} y={statusY} style={{ fill: color, fontFamily: uiFont, fontSize: (selected && agent.role === 'maestro') || ['blocked', 'failed', 'awaiting_human'].includes(agent.visualState) ? 11 : 9 }} />}
     {selected && agent.secondaryConsultations > 0 && <pixiText text={`+${agent.secondaryConsultations} consulta`} x={sideLabel ? -62 : -18} y={sideLabel ? 24 : 47} style={{ fill: '#0A1F44', fontFamily: uiFont, fontSize: 9 }} />}
     {agent.visualState === 'offline' && <pixiText text="Off" x={12} y={-18} style={{ fill: '#5C6B7A', fontFamily: uiFont, fontSize: 9 }} />}

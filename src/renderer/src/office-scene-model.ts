@@ -48,6 +48,8 @@ export interface OfficeAgent {
   appearance: AgentAppearance
   secondaryConsultations: number
   commands: OfficeCommand[]
+  currentActivity?: Agent['currentActivity']
+  activityCount: number
 }
 
 export interface OfficeStation {
@@ -310,6 +312,8 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
       executionId: principal?.id,
       appearance: appearanceForAgent(agent),
       secondaryConsultations,
+      currentActivity: agent.currentActivity,
+      activityCount: agent.activityCount ?? 0,
       commands: commandsFor(agent, principal, input.policy)
     }
   })
