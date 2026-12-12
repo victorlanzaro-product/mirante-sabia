@@ -1,4 +1,6 @@
 export type Id = string
+/** Project id used when replaying event logs written before project scoping. */
+export const LEGACY_PROJECT_ID = 'project-calculator'
 export type AgentRole = 'maestro' | 'developer' | 'reviewer' | 'human'
 export type AgentStatus = 'idle' | 'working' | 'reviewing' | 'waiting' | 'blocked'
 export type TaskStatus = 'draft' | 'queued' | 'in_progress' | 'in_review' | 'awaiting_human' | 'completed' | 'failed'
@@ -254,6 +256,10 @@ export interface EventPayloadMap {
 
 export interface DomainEvent<T = Record<string, unknown>> {
   id: Id; type: EventType; projectId: Id; actorId: Id; correlationId: Id; occurredAt: string; payload: T
+}
+
+export function normalizeEventProjectId(event: DomainEvent | { projectId?: unknown }): DomainEvent {
+  return { ...event, projectId: typeof event.projectId === 'string' && event.projectId ? event.projectId : LEGACY_PROJECT_ID } as DomainEvent
 }
 
 export type TypedDomainEvent<K extends EventType> = Omit<DomainEvent<EventPayloadMap[K]>, 'type'> & { type: K }

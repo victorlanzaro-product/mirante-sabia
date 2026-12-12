@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import initSqlJs, { type Database } from 'sql.js'
-import type { DomainEvent } from '../../shared/domain'
+import { LEGACY_PROJECT_ID, normalizeEventProjectId, type DomainEvent } from '../../shared/domain'
 import type { EventRepository } from '../../core/event-bus'
 
 /** Main-process adapter. Never import this module from the renderer. */
@@ -81,10 +81,14 @@ export class SqliteEventRepository implements EventRepository {
     return appended
   }
   async list(projectId: string): Promise<DomainEvent[]> {
-    const statement = this.db.prepare('SELECT body FROM events WHERE project_id = ? ORDER BY sequence ASC, occurred_at ASC, rowid ASC')
-    statement.bind([projectId])
+    const statement = this.db.prepare('SELECT project_id, body FROM events WHERE project_id = ? OR (? = ? AND (project_id IS NULL OR project_id = \'\')) ORDER BY sequence ASC, occurred_at ASC, rowid ASC')
+    statement.bind([projectId, projectId, LEGACY_PROJECT_ID])
     const events: DomainEvent[] = []
-    while (statement.step()) events.push(JSON.parse(statement.getAsObject().body as string) as DomainEvent)
+    while (statement.step()) {
+      const row = statement.getAsObject()
+      const event = JSON.parse(row.body as string) as DomainEvent
+      events.push(normalizeEventProjectId({ ...event, projectId: event.projectId || row.project_id }))
+    }
     statement.free()
     return events
   }

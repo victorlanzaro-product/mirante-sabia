@@ -1,4 +1,4 @@
-import { isProviderId } from '../shared/domain'
+import { isProviderId, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, Execution, ExecutionStatus, Message, SpecialistDefinition,
   PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
@@ -542,5 +542,5 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
 }
 
 export function projectEvents(events: DomainEvent[]): Projection {
-  return events.reduce(reduceProjection, emptyProjection())
+  return events.map(normalizeEventProjectId).reduce(reduceProjection, emptyProjection())
 }

@@ -1,0 +1,5 @@
+[
+  { "id": "legacy-project-created", "type": "project.created", "actorId": "system", "correlationId": "legacy-project", "occurredAt": "2026-08-27T10:00:00Z", "payload": { "project": { "name": "Fixture legada", "goal": "Replay compatível", "status": "active", "createdAt": "2026-08-27T10:00:00Z" } } },
+  { "id": "legacy-agent-created", "type": "agent.created", "actorId": "system", "correlationId": "legacy-agent", "occurredAt": "2026-08-27T10:00:01Z", "payload": { "agent": { "id": "same-agent", "name": "Agente", "role": "developer", "runtime": "codex-cli", "status": "idle" } } },
+  { "id": "new-agent-status", "type": "agent.status.changed", "projectId": "project-calculator", "actorId": "system", "correlationId": "legacy-agent", "occurredAt": "2026-08-27T10:00:02Z", "payload": { "agentId": "same-agent", "status": "working" } }
+]
