@@ -40,9 +40,9 @@ export class CodexCliAdapter extends CommonCliRuntime {
       const completed = record.type === 'item.completed'
       const itemType = String(item.type ?? '')
       const tool = itemType === 'command_execution' ? 'shell' : /file|edit|patch/i.test(itemType) ? 'edit' : /read/i.test(itemType) ? 'read' : /search/i.test(itemType) ? 'search' : 'other'
-      if (/command_execution|file_change|patch|search|read/i.test(itemType)) {
+      if (itemType !== 'agent_message') {
         const rawTarget = itemType === 'command_execution' ? String(item.command ?? '').trim().split(/\s+/)[0] : String(item.path ?? item.query ?? item.file_path ?? '')
-        this.emitActivity(state, { kind: completed ? 'tool_finished' : 'tool_started', tool, target: rawTarget || itemType, ...(completed ? { status: item.exit_code === 0 || item.status === 'completed' ? 'ok' as const : 'error' as const } : {}) })
+        this.emitActivity(state, { kind: completed ? 'tool_finished' : 'tool_started', tool, target: rawTarget || itemType, ...(completed ? { status: (typeof item.exit_code === 'number' && item.exit_code !== 0) || item.status === 'failed' ? 'error' as const : 'ok' as const } : {}) })
       }
       if (completed && itemType === 'agent_message') {
         const text = item.text

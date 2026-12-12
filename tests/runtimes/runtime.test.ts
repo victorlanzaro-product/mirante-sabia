@@ -28,6 +28,16 @@ describe('CodexCliAdapter', () => {
     expect(JSON.stringify(activity)).not.toContain('never-log')
   })
 
+  it('maps unknown Codex item types to other without failing the run', async () => {
+    const child = new FakeChild(); const activity: any[] = []; const exits: RuntimeExit[] = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item), onExit: (item) => exits.push(item) })
+    await runtime.start(spec())
+    child.stdout.emit('data', Buffer.from('{"type":"item.started","item":{"type":"future_widget","name":"fixture"}}\n{"type":"item.completed","item":{"type":"future_widget","name":"fixture"}}\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([{ tool: 'other', kind: 'tool_started' }, { tool: 'other', kind: 'tool_finished', status: 'ok' }])
+    expect(exits[0].status).toBe('succeeded')
+  })
+
   it('starts with argv and emits parsed stdout plus one terminal result', async () => {
     const child = new FakeChild()
     const output: RuntimeOutput[] = []
