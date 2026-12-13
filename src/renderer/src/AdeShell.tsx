@@ -5,7 +5,8 @@ import { palette, paletteCssVariables } from './palette'
 import type { Task } from '../../shared/domain'
 
 export interface AdeShellProps {
-  projects: Array<{ id: string; name: string; goal: string }>
+  projects: Array<{ id: string; name: string; goal: string; workspacePath?: string }>
+  projectPicker?: ReactNode
   activeProjectId?: string
   rows: AdeAgentRow[]
   selectedAgentId?: string
@@ -58,7 +59,8 @@ export function AdeShell(props: AdeShellProps) {
       <button type="button" className="ade-collapse" aria-expanded={!props.leftCollapsed} onClick={props.onToggleLeft}>{props.leftCollapsed ? 'Mostrar projetos' : 'Recolher projetos'}</button>
       {!props.leftCollapsed && <>
         <h2>Projetos</h2>
-        <ul className="ade-projects">{props.projects.map((project) => <li key={project.id} aria-current={project.id === activeProject?.id ? 'true' : undefined}><strong>{project.name}</strong><small>{project.goal}</small></li>)}</ul>
+        <ul className="ade-projects">{props.projects.map((project) => <li key={project.id} aria-current={project.id === activeProject?.id ? 'true' : undefined}><strong>{project.name}</strong><small>{props.projectPicker ? project.workspacePath ?? 'Sem pasta vinculada' : project.goal}</small></li>)}</ul>
+        {props.projectPicker}
         <h2 id="ade-agents-title">Agentes</h2>
         {rows.length ? <ul className="ade-agents" aria-labelledby="ade-agents-title">{rows.map((row, index) => <li key={row.id}>
           <button type="button" className={'ade-agent' + (row.id === selectedAgentId ? ' is-selected' : '')} aria-current={row.id === selectedAgentId ? 'true' : undefined}

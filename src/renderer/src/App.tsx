@@ -6,7 +6,8 @@ import { MaestroCommandCenter } from './MaestroCommandCenter'
 import { PlanEditor } from './PlanEditor'
 import { MaestroChat } from './MaestroChat'
 import { useAppStore } from './store'
-import { useEventStream } from './events'
+import { ProjectPicker } from './ProjectPicker'
+import { isDemoSearch, useEventStream } from './events'
 import { Inspector } from './Inspector'
 import { getRecoverySummary } from './recovery'
 import { Operations } from './Operations'
@@ -39,7 +40,7 @@ const labels: Record<string, string> = {
   'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
 }
 export function App() {
-  useEventStream()
+  const projectError = useEventStream()
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
   const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const [launchError, setLaunchError] = useState<string | null>(null)
@@ -361,6 +362,7 @@ export function App() {
 
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
+  const headerDetail = leftCollapsed && project?.workspacePath ? project.workspacePath : projectGoal
   const taskStatus = task?.status.replace('_', ' ') ?? 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
@@ -480,7 +482,7 @@ export function App() {
           }} />
         <div>
           <h1>Mirante Sabiá</h1>
-          <p>{project && projectName !== 'Mirante Sabiá' && <>{projectName} · </>}{projectGoal}</p>
+          <p>{project && projectName !== 'Mirante Sabiá' && <>{projectName} · </>}{headerDetail}</p>
         </div>
       </div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} onOpenActivity={() => navigate('activity')} onOpenSettings={() => session.openSettings()} />
@@ -488,10 +490,13 @@ export function App() {
     </header>
     {onboardingOpen && <WelcomeOnboarding busy={busy} onComplete={(mode) => void completeOnboarding(mode)} onDismiss={() => setOnboardingOpen(false)} />}
 
+    {projectError && <div className="global-error" role="alert">{projectError}</div>}
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
     {selectedTab(activeView) && <div role="tabpanel" id={tabPanelId} aria-labelledby={tabId(selectedTab(activeView)!)} className="app-tab-panel">
     {activeView === 'ade' && <AdeShell
       projects={projects} activeProjectId={project?.id}
+      projectPicker={project && typeof window !== 'undefined' && window.mirante?.projects && !isDemoSearch(window.location.search)
+        ? <ProjectPicker activeId={project.id} busy={busy} /> : undefined}
       rows={adeRows} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent}
       session={adeSessionView} needsYouActions={needsYouActions}
       sessionExtras={<>{recoveryPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}
