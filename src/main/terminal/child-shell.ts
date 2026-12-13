@@ -2,11 +2,17 @@
 // Sem PTY: serve para testes de integração com shell real e como reserva até o node-pty compilar
 // no servidor (A1b, risco: falta `make`). A interface é a mesma do node-pty.
 import { spawn } from 'node:child_process'
-import type { ShellFactory } from './terminal-sessions'
+import { accessSync, constants } from 'node:fs'
+import { TerminalRequestError, type ShellFactory } from './terminal-sessions'
 
 export const childShellFactory: ShellFactory = (options) => {
+  try { accessSync(options.command, constants.X_OK) } catch (error) { throw new TerminalRequestError(`shell não iniciou: ${(error as NodeJS.ErrnoException).code ?? 'erro'} ${options.command}`) }
   const child = spawn(options.command, options.args, { cwd: options.cwd, env: options.env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
-  if (child.pid === undefined) throw new Error('shell não iniciou')
+  // Sem este listener, um shell ausente ou sem permissão vira 'error' não tratado e derruba o Main.
+  let failure: Error | undefined
+  child.on('error', (error) => { failure = error })
+  child.stdin.on('error', () => {})
+  if (child.pid === undefined) throw new TerminalRequestError(`shell não iniciou: ${failure?.message ?? options.command}`)
   return {
     pid: child.pid,
     write: (data) => { child.stdin.write(data) },

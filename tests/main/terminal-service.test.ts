@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { childShellFactory } from '../../src/main/terminal/child-shell'
 import { TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
-import { listWorktrees, registerTerminalService, worktreeId } from '../../src/main/terminal/terminal-service'
+import { closeInterrupted, listWorktrees, registerTerminalService, worktreeId } from '../../src/main/terminal/terminal-service'
+import { TerminalSessions } from '../../src/main/terminal/terminal-sessions'
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -41,7 +42,8 @@ describe('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, child_proc
     const bus = new EventBus(new MemoryEventRepository())
     const { ipc, invoke, sent, handlers } = fakeIpc()
     process.env.MIRANTE_TESTE_SEGREDO = 'nao-pode-vazar'
-    const sessions = registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: childShellFactory, ipc })
+    const { sessions, ready } = registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: childShellFactory, ipc })
+    expect(await ready).toBe(0)
     expect(handlers.has(TERMINAL_CHANNELS.worktrees)).toBe(true)
 
     expect(await invoke(TERMINAL_CHANNELS.open, { worktreeId: worktreeId(repo) })).toEqual({ error: 'worktree não encontrado' })
@@ -64,5 +66,66 @@ describe('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, child_proc
     expect(JSON.stringify(events)).not.toContain('CONTEUDO_SECRETO')
     expect(JSON.stringify(events)).not.toContain('nao-pode-vazar')
     delete process.env.MIRANTE_TESTE_SEGREDO
+  })
+})
+
+describe('A1b-1 · correções do FAIL de 6bed09a', () => {
+  it('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
+    const repo = tempDir()
+    const noExec = join(repo, 'sem-permissao.sh'); writeFileSync(noExec, '#!/bin/sh\n', { mode: 0o644 })
+    const unhandled: unknown[] = []; const onError = (error: unknown) => unhandled.push(error)
+    process.on('uncaughtException', onError)
+    try {
+      for (const shell of ['/nao/existe/shell', noExec]) {
+        const bus = new EventBus(new MemoryEventRepository())
+        const { ipc, invoke } = fakeIpc()
+        const saved = process.env.SHELL; process.env.SHELL = shell
+        registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: childShellFactory, ipc })
+        const [wt] = await invoke(TERMINAL_CHANNELS.worktrees) as Array<{ id: string }>
+        const result = await invoke(TERMINAL_CHANNELS.open, { worktreeId: wt.id }) as { error?: string }
+        process.env.SHELL = saved
+        expect(result.error).toMatch(/^shell não iniciou: .*(ENOENT|EACCES)/)
+        expect(await bus.list('p1')).toEqual([])
+      }
+      await new Promise((r) => setTimeout(r, 100))
+      expect(unhandled).toEqual([])
+    } finally { process.off('uncaughtException', onError) }
+  })
+
+  it('ao fechar, a tela e os assinantes somem da memória; só o status fica', async () => {
+    let exit: (code: number) => void = () => {}; let emit: (d: string) => void = () => {}
+    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: '/' }], exists: () => true, sourceEnv: {}, kill: () => {},
+      spawn: () => ({ pid: 1, write: () => {}, resize: () => {}, onData: (l) => { emit = l }, onExit: (l) => { exit = l } }) })
+    const { sessionId } = sessions.open({ worktreeId: 'w' })
+    emit('SEGREDO_NA_TELA'); exit(0)
+    expect(sessions.status(sessionId)).toEqual({ state: 'closed', exitCode: 0, message: 'sessão encerrada (código 0)' })
+    expect(() => sessions.subscribe(sessionId, () => {})).toThrow('sessão encerrada')
+    expect(JSON.stringify(sessions)).not.toContain('SEGREDO_NA_TELA')
+  })
+
+  it('guarda no máximo 50 status de sessões encerradas', () => {
+    const exits: Array<(code: number) => void> = []
+    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: '/' }], exists: () => true, sourceEnv: {}, kill: () => {},
+      spawn: () => ({ pid: 1, write: () => {}, resize: () => {}, onData: () => {}, onExit: (l) => { exits.push(l) } }) })
+    const ids = Array.from({ length: 60 }, () => { const { sessionId } = sessions.open({ worktreeId: 'w' }); exits.at(-1)!(0); return sessionId })
+    expect(sessions.status(ids[0])).toBeUndefined()
+    expect(sessions.status(ids[59])?.state).toBe('closed')
+  })
+
+  it('na abertura do app, opened sem closed ganha closed app_crashed, sem processo novo, e rodar de novo não duplica', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    const base = { projectId: 'p1', actorId: 'user', occurredAt: '2026-12-13T00:00:00Z' }
+    await bus.publish({ ...base, id: 'e1', type: 'terminal.opened', correlationId: 's1', payload: { sessionId: 's1', worktreeId: 'w1', openedAt: 'x' } })
+    await bus.publish({ ...base, id: 'e2', type: 'terminal.opened', correlationId: 's2', payload: { sessionId: 's2', worktreeId: 'w2', openedAt: 'x' } })
+    await bus.publish({ ...base, id: 'e3', type: 'terminal.closed', correlationId: 's2', payload: { sessionId: 's2', worktreeId: 'w2', closedAt: 'x', exitCode: 0, reason: 'exited' } })
+    let spawned = 0
+    const { ipc } = fakeIpc()
+    const { ready } = registerTerminalService({ bus, projectId: 'p1', workspace: async () => '/', spawn: () => { spawned++; throw new Error('não deveria') }, ipc })
+    expect(await ready).toBe(1)
+    expect(await closeInterrupted(bus, 'p1')).toBe(0)
+    const closed = (await bus.list('p1')).filter((e) => e.type === 'terminal.closed').map((e) => e.payload)
+    expect(closed).toContainEqual(expect.objectContaining({ sessionId: 's1', reason: 'app_crashed', exitCode: null }))
+    expect(closed).toHaveLength(2)
+    expect(spawned).toBe(0)
   })
 })

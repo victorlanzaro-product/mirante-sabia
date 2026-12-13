@@ -37,7 +37,9 @@ app.whenReady().then(async () => {
     cancel: (executionId) => orchestrationService!.cancel(executionId)
   })
   // Sem node-pty compilado neste servidor (falta make/g++): shell por child_process, mesma interface.
-  terminalSessions = registerTerminalService({ bus: eventBus, projectId: 'project-calculator', workspace: () => orchestrationService!.currentWorkspace(), spawn: childShellFactory, ipc: ipcMain })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: 'project-calculator', workspace: () => orchestrationService!.currentWorkspace(), spawn: childShellFactory, ipc: ipcMain })
+  terminalSessions = terminal.sessions
+  await terminal.ready
   await orchestrationService.reconcile()
   void orchestrationService.coordinate()
   createWindow()

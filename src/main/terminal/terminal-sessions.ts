@@ -77,6 +77,8 @@ export const closedMessage = (exitCode: number | null) => `sessão encerrada (c�
 export class TerminalSessions {
   private readonly sessions = new Map<string, Session>()
   private readonly byWorktree = new Map<string, string>()
+  /** Sessões encerradas guardam só o status (sem tela nem assinantes), no máximo as 50 últimas. */
+  private readonly closed = new Map<string, SessionStatus>()
   constructor(private readonly deps: TerminalDeps) {}
 
   /**
@@ -122,13 +124,13 @@ export class TerminalSessions {
   /** Assina a saída de uma sessão; devolve primeiro o que já está na tela (só em memória). */
   subscribe(sessionId: string, listener: (data: string) => void): () => void {
     const session = this.sessions.get(sessionId)
-    if (!session) throw new TerminalRequestError('sessão não encontrada')
+    if (!session) throw new TerminalRequestError(this.closed.has(sessionId) ? 'sessão encerrada' : 'sessão não encontrada')
     if (session.screen) listener(session.screen)
     session.listeners.add(listener)
     return () => session.listeners.delete(listener)
   }
 
-  status(sessionId: string): SessionStatus | undefined { return this.sessions.get(sessionId)?.status }
+  status(sessionId: string): SessionStatus | undefined { return this.sessions.get(sessionId)?.status ?? this.closed.get(sessionId) }
   sessionFor(worktreeId: string): string | undefined { return this.byWorktree.get(worktreeId) }
 
   /** Fecha o grupo de processos: primeiro SIGTERM, depois SIGKILL após o prazo. */
@@ -153,11 +155,20 @@ export class TerminalSessions {
     if (session.status.state === 'closed') return
     if (session.killTimer) clearTimeout(session.killTimer)
     session.status = { state: 'closed', exitCode, message: closedMessage(exitCode) }
+    // A tela pode conter segredos: some da memória assim que a sessão termina.
+    session.screen = ''
+    session.listeners.clear()
+    this.sessions.delete(session.id)
+    if (this.byWorktree.get(session.worktreeId) === session.id) this.byWorktree.delete(session.worktreeId)
+    this.closed.set(session.id, session.status)
+    while (this.closed.size > 50) this.closed.delete(this.closed.keys().next().value!)
     void this.deps.publish({ type: 'terminal.closed', projectId: this.deps.projectId, payload: { sessionId: session.id, worktreeId: session.worktreeId, closedAt: this.now(), exitCode, reason: session.closeReason ?? 'exited' } })
   }
 
   private running(sessionId: string): Session {
     const session = this.sessions.get(sessionId)
+    const closed = this.closed.get(sessionId)
+    if (!session && closed?.state === 'closed') throw new TerminalRequestError(closed.message)
     if (!session) throw new TerminalRequestError('sessão não encontrada')
     if (session.status.state !== 'running') throw new TerminalRequestError(session.status.message)
     return session
