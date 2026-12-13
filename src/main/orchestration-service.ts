@@ -145,7 +145,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     ...(parentExecutionId ? { parentExecutionId } : {})
   })
 
-  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string, baseSha?: string): Promise<RunHandle> => {
+  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string, baseSha?: string, slotId?: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('taskId is required.')
     if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('prompt is required.')
@@ -195,6 +195,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
     activityCoalescer.beginRun(agentId)
     activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace, provider })
+    // A vaga reservada vira esta run no mesmo passo: nunca contada duas vezes, nunca solta no meio.
+    if (slotId) pendingSlots.delete(slotId)
     if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
     const model = state.agents[agentId]?.model
     const specialist = state.agents[agentId]
@@ -435,38 +437,53 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     void adapterFor(active.provider).cancel(active.executionId).catch(() => undefined)
   })
   /**
-   * Reserva em memória de tarefa e agente de escrita. Checar e reservar acontecem no mesmo
-   * passo síncrono, então clique duplo, outro lote e o despacho do Maestro não iniciam duas vezes.
+   * Admissão: único ponto que decide se uma execução de implementação ou consulta pode começar.
+   * Checa tarefa, agente e vaga global e reserva tudo no mesmo passo síncrono (sem await),
+   * para `start`, `startBatch`, `coordinate`/Maestro e `consult`. Cada pedido aceito recebe um
+   * ticket de vaga que vira run em `startExecution`; `releaseAdmission` devolve o que sobrou.
    */
   const reservedTasks = new Set<string>()
   const reservedAgents = new Set<string>()
+  const pendingSlots = new Set<string>()
   const isLive = (status: string) => ['queued', 'starting', 'running'].includes(status)
-  const busyReason = (state: ReturnType<typeof projectEvents>, taskId: string, agentId: string): string | undefined => {
-    const task = state.tasks[taskId]
-    if (reservedTasks.has(taskId) || [...activeRuns.values()].some((run) => run.taskId === taskId && run.kind === 'implementation') || Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'implementation' && isLive(execution.status))) {
-      return `A tarefa ${task?.title ?? taskId} já está sendo iniciada ou em execução.`
+  type AdmissionRequest = { agentId: string; taskId?: string }
+  type Admission = AdmissionRequest & { slotId: string }
+  const busyReason = (state: ReturnType<typeof projectEvents>, request: AdmissionRequest): string | undefined => {
+    const { taskId, agentId } = request
+    if (taskId && (reservedTasks.has(taskId) || [...activeRuns.values()].some((run) => run.taskId === taskId && run.kind === 'implementation') || Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'implementation' && isLive(execution.status)))) {
+      return `A tarefa ${state.tasks[taskId]?.title ?? taskId} já está sendo iniciada ou em execução.`
     }
     if (reservedAgents.has(agentId) || [...activeRuns.values()].some((run) => run.agentId === agentId) || Object.values(state.executions).some((execution) => execution.agentId === agentId && isLive(execution.status))) {
       return `${state.agents[agentId]?.name ?? agentId} já possui uma execução ativa.`
     }
     return undefined
   }
-  /**
-   * Vagas: execuções vivas (eventos e `activeRuns`, sem contar duas vezes) mais tarefas reservadas
-   * que ainda não viraram run. Global para `start`, `startBatch` e `coordinate`, checada no mesmo
-   * passo síncrono que reserva.
-   */
-  const capacityReason = (state: ReturnType<typeof projectEvents>, limit: number, requested: number): string | undefined => {
+  const admit = (state: ReturnType<typeof projectEvents>, limit: number, requests: AdmissionRequest[]): Admission[] => {
+    for (const request of requests) {
+      const busy = busyReason(state, request)
+      if (busy) throw new Error(busy)
+    }
+    // Vagas ocupadas: execuções vivas (eventos e `activeRuns`, sem contar duas vezes) + tickets ainda não convertidos.
     const live = new Set([...Object.values(state.executions).filter((execution) => isLive(execution.status)).map((execution) => execution.id), ...activeRuns.keys()])
-    const pending = [...reservedTasks].filter((taskId) => ![...activeRuns.values()].some((run) => run.taskId === taskId && run.kind === 'implementation')).length
-    return live.size + pending + requested > limit ? `Limite de ${limit} execuções simultâneas atingido.` : undefined
+    if (live.size + pendingSlots.size + requests.length > limit) throw new Error(`Limite de ${limit} execuções simultâneas atingido.`)
+    return requests.map((request) => {
+      const slotId = randomUUID()
+      pendingSlots.add(slotId)
+      reservedAgents.add(request.agentId)
+      if (request.taskId) reservedTasks.add(request.taskId)
+      return { ...request, slotId }
+    })
   }
-  const release = (taskId: string, agentId: string) => { reservedTasks.delete(taskId); reservedAgents.delete(agentId) }
-  const startReserved = async (taskId: string, prompt: string, agentId: string, resourcesPreflighted: boolean, resumeThreadId?: string, baseSha?: string): Promise<RunHandle> => {
+  const releaseAdmission = (admission: Admission) => {
+    pendingSlots.delete(admission.slotId)
+    reservedAgents.delete(admission.agentId)
+    if (admission.taskId) reservedTasks.delete(admission.taskId)
+  }
+  const startReserved = async (admission: Admission & { taskId: string }, prompt: string, resourcesPreflighted: boolean, resumeThreadId?: string, baseSha?: string): Promise<RunHandle> => {
     try {
-      await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true }, projectId)
-      return await startExecution(taskId, prompt, 'implementation', agentId, undefined, resourcesPreflighted, resumeThreadId, baseSha)
-    } finally { release(taskId, agentId) }
+      await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: admission.taskId, humanConfirmed: true }, projectId)
+      return await startExecution(admission.taskId, prompt, 'implementation', admission.agentId, undefined, resourcesPreflighted, resumeThreadId, baseSha, admission.slotId)
+    } finally { releaseAdmission(admission) }
   }
   const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
     const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
@@ -476,12 +493,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && isLive(execution.status))) {
       throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
     }
-    // Daqui até reservar, nenhum await: tarefa, agente e vaga são reservados juntos ou recusados.
-    const busy = busyReason(state, taskId, task.assigneeId) ?? capacityReason(state, maxConcurrentExecutions, 1)
-    if (busy) throw new Error(busy)
-    reservedTasks.add(taskId)
-    reservedAgents.add(task.assigneeId)
-    return startReserved(taskId, prompt, task.assigneeId, resourcesPreflighted, resumeThreadId)
+    const [admission] = admit(state, maxConcurrentExecutions, [{ taskId, agentId: task.assigneeId }])
+    return startReserved({ ...admission, taskId }, prompt, resourcesPreflighted, resumeThreadId)
   }
   const resume = async (taskId: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
@@ -503,7 +516,6 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       const agent = state.agents[agentId]
       if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error(`Agente ${agentId} não pode ser consultado.`)
       if (agentId === task.assigneeId) throw new Error('O Dev responsável não deve ser incluído como consultor.')
-      if (Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) throw new Error(`${agent.name} já possui uma execução ativa.`)
     }
     const criteria = task.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
     const prompt = [
@@ -514,7 +526,12 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       `Critérios de aceite:\n${criteria}`,
       'Analise o workspace sob a perspectiva da sua missão. Entregue recomendações concretas, riscos e referências a arquivos relevantes. Seu resumo será compartilhado com o Dev responsável.'
     ].filter(Boolean).join('\n\n')
-    return Promise.all(agentIds.map((agentId) => startExecution(taskId, prompt, 'consultation', agentId, undefined, true)))
+    // Mesma admissão das implementações: estado lido depois dos awaits acima, reserva sem await no meio.
+    const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
+    const admissions = admit(projectEvents(await bus.list(projectId)), maxConcurrentExecutions, agentIds.map((agentId) => ({ agentId })))
+    return Promise.all(admissions.map(async (admission) => {
+      try { return await startExecution(taskId, prompt, 'consultation', admission.agentId, undefined, true, undefined, undefined, admission.slotId) } finally { releaseAdmission(admission) }
+    }))
   }
   /**
    * Lote manual: valida o par inteiro e reserva todas as tarefas e agentes antes de iniciar
@@ -550,20 +567,13 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       }
       agentIds.push(task.assigneeId)
     }
-    // Checar e reservar sem nenhum await no meio: o par é reservado inteiro ou recusado.
-    for (const item of items) {
-      const busy = busyReason(state, item.taskId, state.tasks[item.taskId].assigneeId)
-      if (busy) throw new Error(busy)
-    }
-    // O par inteiro precisa caber; se não couber, nenhum escritor inicia.
-    const full = capacityReason(state, maxConcurrentExecutions, items.length)
-    if (full) throw new Error(full)
-    items.forEach((item, index) => { reservedTasks.add(item.taskId); reservedAgents.add(agentIds[index]) })
+    // O par é admitido inteiro (tarefas, agentes e vagas) ou recusado; nenhum escritor inicia antes.
+    const admissions = admit(state, maxConcurrentExecutions, items.map((item, index) => ({ taskId: item.taskId, agentId: agentIds[index] })))
     // Um item por vez evita disputa de `git worktree add` no mesmo repositório; os providers seguem rodando juntos.
     const results: BatchItemResult[] = []
     for (const [index, item] of items.entries()) {
       try {
-        const handle = await startReserved(item.taskId, item.prompt, agentIds[index], true, undefined, baseSha)
+        const handle = await startReserved({ ...admissions[index], taskId: item.taskId }, item.prompt, true, undefined, baseSha)
         // O runtime pode resolver já encerrado (ex.: falha ao criar o processo) sem lançar erro.
         results.push(['queued', 'starting', 'running'].includes(handle.status)
           ? { taskId: item.taskId, ok: true, handle }

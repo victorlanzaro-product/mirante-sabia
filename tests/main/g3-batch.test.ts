@@ -7,9 +7,9 @@ import { join } from 'node:path'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
-type FakeSpec = { runId: string; taskId: string; cwd: string }
+type FakeSpec = { runId: string; taskId: string; cwd: string; prompt: string }
 /** `onStart` pode devolver o status com que o runtime resolve (ex.: 'failed' sem lançar erro). */
-const hooks: { onStart?: (spec: FakeSpec) => void | string | Promise<void | string> } = {}
+const hooks: { onStart?: (spec: FakeSpec) => void | string | Promise<void | string>; onPrepare?: () => Promise<void> } = {}
 /** `onExit` do adapter, para simular o fim de uma execução. */
 const exits: { onExit?: (exit: { runId: string; taskId: string; status: string; code: number | null; finishedAt: string }) => void } = {}
 const starts: FakeSpec[] = []
@@ -29,6 +29,12 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
     async shutdown() {}
   }
 }))
+
+// Permite segurar a preparação do worktree: é antes de existir execução registrada, onde a corrida acontece.
+vi.mock('../../src/main/git-workspace', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/git-workspace')>()
+  return { ...actual, prepareWriterWorkspace: async (...args: Parameters<typeof actual.prepareWriterWorkspace>) => { await hooks.onPrepare?.(); return actual.prepareWriterWorkspace(...args) } }
+})
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
@@ -51,6 +57,7 @@ const fakeRepo = () => { const repo = mkdtempSync(join(tmpdir(), 'mirante-g3-'))
 async function setup(options: { sameAgent?: boolean } = {}) {
   starts.length = 0
   hooks.onStart = undefined
+  hooks.onPrepare = undefined
   const repo = fakeRepo()
   const bus = new EventBus(new MemoryEventRepository())
   await bootstrapProject(bus)
@@ -263,6 +270,127 @@ describe('G3-1 · achados automáticos do #27 após 7544328', () => {
     const results = await service.startBatch(pair)
     expect(results[0]).toMatchObject({ taskId: busca, ok: true })
     expect(results[1]).toMatchObject({ taskId: guia, ok: false, reason: 'O provider encerrou ao iniciar (failed).' })
+    await service.shutdown()
+  })
+})
+
+describe('G3-1 · admissão única: consultas e implementações sob o mesmo limite (regressão Helena #27 em 40bddde, limite 2)', () => {
+  const gate = () => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve }); return { wait, open } }
+  const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5)) }
+  const isConsult = (spec: FakeSpec) => spec.prompt.includes('consultor independente')
+  /** Dora e Eva consultam; Fábio fica com uma terceira tarefa. */
+  const squad = async (bus: EventBus) => {
+    const dora = (await createAgent(bus, { name: 'Dora', role: 'developer', mission: 'Consultar acessibilidade.' })).agentId
+    const eva = (await createAgent(bus, { name: 'Eva', role: 'developer', mission: 'Consultar desempenho.' })).agentId
+    const fabio = (await createAgent(bus, { name: 'Fábio', role: 'developer', mission: 'Índice.' })).agentId
+    const indice = (await createTask(bus, { title: 'Índice da busca', objective: 'Reindexar', acceptanceCriteria: ['ok'], assigneeId: fabio })).taskId
+    return { dora, eva, indice }
+  }
+  const limit2 = async (bus: EventBus) => configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+
+  it('cenário da Helena: preparo do worktree segurado + consult concorrente de 2 com 1 vaga → consult recusado, nunca 3', async () => {
+    const { bus, service, busca } = await setup()
+    await limit2(bus)
+    const { dora, eva } = await squad(bus)
+    const held = gate()
+    let entered = 0
+    hooks.onPrepare = async () => { entered++; await held.wait }
+    const single = service.start(busca, 'corrigir a busca')
+    await until(() => entered > 0)
+    await expect(service.consult(busca, [dora, eva])).rejects.toThrow('Limite de 2 execuções simultâneas')
+    held.open()
+    await single
+    expect(starts.filter(isConsult)).toHaveLength(0)
+    expect(service.activeRunCount()).toBe(1)
+    await service.shutdown()
+  })
+
+  it('sem vaga: par do lote segurado no preparo, consult de 1 é recusado; nunca 3', async () => {
+    const { bus, service, pair, guia } = await setup()
+    await limit2(bus)
+    const { dora, indice } = await squad(bus)
+    const held = gate()
+    let entered = 0
+    hooks.onStart = async () => { entered++; await held.wait }
+    const batch = service.startBatch(pair)
+    await until(() => entered > 0)
+    await expect(service.consult(indice, [dora])).rejects.toThrow('Limite de 2 execuções simultâneas')
+    held.open()
+    expect((await batch).every((item) => item.ok)).toBe(true)
+    expect(starts.filter(isConsult)).toHaveLength(0)
+    expect(service.activeRunCount()).toBe(2)
+    void guia
+    await service.shutdown()
+  })
+
+  it('caminho cruzado: consult segurado ocupa 1 vaga; lote de 2 e start + Maestro somam no máximo 2', async () => {
+    const { bus, service, busca, guia, pair } = await setup()
+    await limit2(bus)
+    const { dora, indice } = await squad(bus)
+    await configurePolicy(bus, { implementation: 'allow' }, { maxConcurrentExecutions: 2 })
+    const held = gate()
+    let entered = 0
+    hooks.onStart = async (spec) => { if (isConsult(spec)) { entered++; await held.wait } }
+    const consulting = service.consult(indice, [dora])
+    await until(() => entered > 0)
+    await expect(service.startBatch(pair)).rejects.toThrow('Limite de 2 execuções simultâneas')
+    const outcomes = await Promise.allSettled([service.start(busca, 'a'), service.start(guia, 'b'), service.coordinate()])
+    held.open()
+    await consulting
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected').length).toBeGreaterThanOrEqual(1)
+    expect(service.activeRunCount()).toBeLessThanOrEqual(2)
+    expect(starts.length).toBeLessThanOrEqual(2)
+    await service.shutdown()
+  })
+
+  it('consult que falha ao iniciar libera a vaga: depois cabem 2 implementações', async () => {
+    const { bus, service, busca, guia } = await setup()
+    await limit2(bus)
+    const { dora, indice } = await squad(bus)
+    hooks.onStart = (spec) => { if (isConsult(spec)) throw new Error('Provider fictício recusou Dora') }
+    await expect(service.consult(indice, [dora])).rejects.toThrow('Provider fictício recusou Dora')
+    hooks.onStart = undefined
+    await service.start(busca, 'a')
+    await expect(service.start(guia, 'b')).resolves.toMatchObject({ taskId: guia })
+    expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+
+  it('consult que termina libera a vaga para a próxima implementação', async () => {
+    const { bus, service, busca, guia } = await setup()
+    await limit2(bus)
+    const { dora, indice } = await squad(bus)
+    await service.consult(indice, [dora])
+    await service.start(busca, 'a')
+    await expect(service.start(guia, 'b')).rejects.toThrow('Limite de 2')
+    const consultSpec = starts.find(isConsult)!
+    exits.onExit?.({ runId: consultSpec.runId, taskId: consultSpec.taskId, status: 'succeeded', code: 0, finishedAt: '2026-12-13T10:06:00.000Z' })
+    await until(() => service.activeRunCount() === 1)
+    await expect(service.start(guia, 'b')).resolves.toMatchObject({ taskId: guia })
+    expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+})
+
+describe('G3-1 · admissão única: corrida no preparo do worktree', () => {
+  it('preparo segurado (sem execução registrada ainda) + consult de 1 com 1 vaga: cabe; o próximo start é recusado', async () => {
+    const { bus, service, busca, guia } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+    const dora = (await createAgent(bus, { name: 'Dora', role: 'developer', mission: 'Consultar.' })).agentId
+    const fabio = (await createAgent(bus, { name: 'Fábio', role: 'developer', mission: 'Índice.' })).agentId
+    const indice = (await createTask(bus, { title: 'Índice', objective: 'x', acceptanceCriteria: ['ok'], assigneeId: fabio })).taskId
+    let open!: () => void
+    const wait = new Promise<void>((resolve) => { open = resolve })
+    let entered = 0
+    hooks.onPrepare = async () => { entered++; await wait }
+    const single = service.start(busca, 'a')
+    for (let i = 0; i < 200 && !entered; i++) await new Promise((resolve) => setTimeout(resolve, 5))
+    await service.consult(indice, [dora])
+    await expect(service.start(guia, 'b')).rejects.toThrow('Limite de 2')
+    open()
+    await single
+    expect(service.activeRunCount()).toBe(2)
     await service.shutdown()
   })
 })
