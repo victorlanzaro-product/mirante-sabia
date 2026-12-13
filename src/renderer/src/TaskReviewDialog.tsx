@@ -1,0 +1,93 @@
+import { useEffect, useRef, type KeyboardEvent } from 'react'
+import type { Execution } from '../../shared/domain'
+import { paletteCssVariables } from './palette'
+import { shortSha, type TaskReview } from './task-review-model'
+
+const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento' }
+const STATUS_LABEL: Record<Execution['status'], string> = {
+  queued: 'Na fila', starting: 'Iniciando', running: 'Em execução', succeeded: 'Concluída', failed: 'Falhou', cancelled: 'Cancelada', timed_out: 'Tempo esgotado'
+}
+const PROVIDER_LABEL: Record<string, string> = { 'codex-cli': 'Codex', 'claude-code': 'Claude Code', 'openai-compatible': 'Compatível com OpenAI' }
+
+/** Frase curta anunciada ao leitor de tela; nunca lê o diff. */
+export function reviewAnnouncement(review: TaskReview): string {
+  const state = review.state
+  switch (state.kind) {
+    case 'no_implementation': return 'Sem execução de implementação nesta tarefa.'
+    case 'running': return 'Execução em andamento. Diff disponível ao concluir.'
+    case 'failed': return state.permission ? 'Falha registrada por falta de permissão.' : 'Falha registrada nesta execução.'
+    case 'no_diff': return 'Sem diff registrado nesta execução.'
+    case 'diff': return state.completeness === 'partial' ? 'Diff parcial registrado.' : state.completeness === 'possibly_incomplete' ? 'Diff registrado; prévia possivelmente incompleta.' : 'Diff registrado.'
+  }
+}
+
+function Sha({ label, value, missing }: { label: string; value?: string; missing: string }) {
+  return <div><dt>{label}</dt><dd>{value ? <code title={value} aria-label={`${label} ${value}`}>{shortSha(value)}</code> : missing}</dd></div>
+}
+
+function StateBody({ review }: { review: TaskReview }) {
+  const state = review.state
+  const execution = review.execution
+  switch (state.kind) {
+    case 'no_implementation':
+      return <p className="task-review-note">Sem execução de implementação registrada.{state.otherKinds.length > 0 && <> Há {state.otherKinds.map((kind) => KIND_LABEL[kind]).join(', ')}, que não escreve diff.</>}</p>
+    case 'running':
+      return <p className="task-review-note">Diff disponível ao concluir.{execution?.commitSha && <> Commit registrado; a comparação ainda não chegou.</>}</p>
+    case 'failed':
+      return <div className="task-review-note"><p>{state.permission ? 'Sem permissão: a falha registrada cita acesso negado.' : 'Falha registrada ao preparar ou executar a entrega.'}</p>{state.reason && <p>Motivo registrado: {state.reason}</p>}</div>
+    case 'no_diff':
+      return <p className="task-review-note">{state.shared ? 'Cópia compartilhada: esta execução não registra diff.' : 'Sem diff registrado nesta execução.'} Ausência de diff não significa zero mudanças.</p>
+    case 'diff':
+      return <>
+        {state.completeness === 'partial' && <p className="task-review-warning" role="note">Diff parcial: o registro foi cortado e não mostra todas as mudanças.</p>}
+        {state.completeness === 'possibly_incomplete' && <p className="task-review-warning" role="note">Prévia possivelmente incompleta: o registro termina em reticências e pode ter sido cortado.</p>}
+        <p className="task-review-meta">{state.evidence.label} · registrado em {new Date(state.evidence.createdAt).toLocaleString('pt-BR')}</p>
+        <p className="task-review-legend">Linhas com + foram adicionadas; linhas com − foram removidas.</p>
+        <pre className="task-review-diff" tabIndex={0} role="region" aria-label="Diff registrado, somente leitura">
+          {state.lines.map((line, index) => <span key={index} className={`diff-${line.kind}`}>{line.text}{'\n'}</span>)}
+        </pre>
+      </>
+  }
+}
+
+export function TaskReviewDialog({ review, onClose }: { review: TaskReview; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { titleRef.current?.focus() }, [])
+  const execution = review.execution
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // O painel é modal: nenhum atalho (terminal, abas) recebe teclas enquanto ele está aberto.
+    event.stopPropagation()
+    if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+    if (event.key !== 'Tab') return
+    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button, [tabindex="0"]') ?? [])
+    if (!focusable.length) return
+    const first = focusable[0]; const last = focusable[focusable.length - 1]
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+  }
+  return <div className="task-review-backdrop" style={paletteCssVariables}>
+    <div ref={dialogRef} className="task-review" role="dialog" aria-modal="true" aria-labelledby="task-review-title" onKeyDown={onKeyDown}>
+      <header>
+        <h2 id="task-review-title" ref={titleRef} tabIndex={-1}>Revisar tarefa · {review.taskTitle}</h2>
+        <button type="button" onClick={onClose}>Fechar</button>
+      </header>
+      <div className="task-review-body">
+        <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
+        {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
+        <dl className="task-review-facts">
+          <div><dt>Tarefa</dt><dd>{review.taskStatus.replace('_', ' ')}</dd></div>
+          {execution && <>
+            <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
+            <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
+            <div><dt>Cópia de trabalho</dt><dd>{review.workspaceMode}</dd></div>
+            <Sha label="Base" value={execution.isolationBaseSha} missing="Base indisponível" />
+            <Sha label="Commit" value={execution.commitSha} missing="Sem commit registrado" />
+            {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
+          </>}
+        </dl>
+        <StateBody review={review} />
+      </div>
+    </div>
+  </div>
+}

@@ -1,0 +1,198 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type { Agent, Evidence, Execution, Task } from '../../src/shared/domain'
+import { projectEvents } from '../../src/core/projector'
+import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
+import { contrastRatio } from '../../src/renderer/src/palette'
+import { diffCompleteness, latestImplementationId, PATCH_TRUNCATION_MARKER, taskReview, type ReviewInput } from '../../src/renderer/src/task-review-model'
+import { reviewAnnouncement, TaskReviewDialog } from '../../src/renderer/src/TaskReviewDialog'
+
+const P = 'project-a'
+const at = (n: number) => `2026-12-13T10:${String(n).padStart(2, '0')}:00.000Z`
+const task = (id: string, executionIds: string[], projectId = P): Task => ({ id, projectId, title: `Tarefa ${id}`, objective: 'o', acceptanceCriteria: [], dependencyIds: [], assigneeId: 'dev', status: 'in_progress', artifactIds: [], executionIds, createdAt: at(0), updatedAt: at(0) })
+const exec = (id: string, taskId: string, extra: Partial<Execution> = {}): Execution => ({ id, projectId: P, taskId, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1, ...extra })
+const diffEvidence = (executionId: string, taskId: string, content: string, extra: Partial<Evidence> = {}): Evidence => ({ id: `evidence:${executionId}:git-diff`, projectId: P, taskId, executionId, kind: 'file', label: 'Diff Git · 1 arquivo(s)', content, createdAt: at(5), ...extra })
+const agents: Agent[] = [{ id: 'dev', projectId: P, name: 'Dev Um', role: 'developer', runtime: 'codex-cli', status: 'working' }, { id: 'rev', projectId: P, name: 'Revisora', role: 'reviewer', runtime: 'claude-code', status: 'working' }]
+const input = (t: Task | undefined, executions: Execution[], evidence: Evidence[] = [], projectId: string | undefined = P): ReviewInput => ({ projectId, task: t, executions, evidence, agents })
+const html = (view: NonNullable<ReturnType<typeof taskReview>>) => renderToStaticMarkup(createElement(TaskReviewDialog, { review: view, onClose: () => {} }))
+
+describe('G2 · fixa a implementação certa', () => {
+  it('demo 12, tarefa 1: fixa demo-run-1 (implementação) e não a consulta demo-run-5 nem o agente selecionado', () => {
+    const state = projectEvents(createDemoOfficeEvents(12))
+    const t = state.tasks['demo-task-1']
+    const view = taskReview({ projectId: 'project-demo-office', task: t, executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) })!
+    expect(t.executionIds).toContain('demo-run-5')
+    expect(view.execution?.id).toBe('demo-run-1')
+    expect(view.execution?.provider).toBe('claude-code')
+    expect(view.agentName).toBe(state.agents['demo-agent-1'].name)
+    expect(view.state).toEqual({ kind: 'running' })
+    expect(view.activity?.target).toBe('src/demo/calculadora.ts')
+    expect(html(view)).toContain('Diff disponível ao concluir')
+  })
+
+  it('consulta e revisão posteriores não substituem a implementação', () => {
+    const t = task('t1', ['i1', 'c1', 'r1'])
+    const executions = [exec('i1', 't1'), exec('c1', 't1', { kind: 'consultation', agentId: 'rev' }), exec('r1', 't1', { kind: 'review', agentId: 'rev' })]
+    expect(latestImplementationId(t, executions, P)).toBe('i1')
+    expect(taskReview(input(t, executions))!.agentName).toBe('Dev Um')
+  })
+
+  it('nova tentativa não troca a execução fixada; avisa para fechar e reabrir', () => {
+    const t = task('t1', ['i1', 'i2'])
+    const executions = [exec('i1', 't1', { commitSha: 'a'.repeat(40) }), exec('i2', 't1', { attempt: 2, status: 'running' })]
+    const pinned = taskReview(input(t, executions), 'i1')!
+    expect(pinned.execution?.id).toBe('i1')
+    expect(pinned.newerAttempt).toBe(true)
+    expect(html(pinned)).toContain('Feche e reabra')
+    expect(taskReview(input(t, executions))!.execution?.id).toBe('i2')
+  })
+
+  it('empate de horário usa a ordem registrada em task.executionIds, não a do array', () => {
+    const t = task('t1', ['i2', 'i1'])
+    expect(latestImplementationId(t, [exec('i2', 't1', { startedAt: at(1) }), exec('i1', 't1', { startedAt: at(1) })], P)).toBe('i1')
+  })
+
+  it('sem implementação: informa os tipos que existem, sem atribuir diff', () => {
+    const view = taskReview(input(task('t1', ['c1']), [exec('c1', 't1', { kind: 'consultation' })]))!
+    expect(view.state).toEqual({ kind: 'no_implementation', otherKinds: ['consultation'] })
+    expect(html(view)).toContain('Há consulta, que não escreve diff')
+  })
+})
+
+describe('G2 · modo da cópia e SHAs só como registrados', () => {
+  it.each([
+    [{ isolation: 'git_worktree' as const }, 'Isolada · sem branch'],
+    [{ isolation: 'shared' as const }, 'Compartilhada'],
+    [{}, 'Não informado']
+  ])('%o → %s, sem inventar branch ou main', (extra, label) => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', extra)]))!
+    expect(view.workspaceMode).toBe(label)
+    const markup = html(view)
+    expect(markup).toContain('Base indisponível')
+    expect(markup).not.toMatch(/branch (atual|main)|\bmain\b/i)
+  })
+
+  it('SHA abreviado com o valor integral acessível', () => {
+    const base = '1234567890abcdef1234567890abcdef12345678'
+    const markup = html(taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree', isolationBaseSha: base })]))!)
+    expect(markup).toContain('>1234567<')
+    expect(markup).toContain(`title="${base}"`)
+  })
+})
+
+describe('G2 · estados e evidência da mesma execução', () => {
+  it('em execução com commit já registrado: mostra o SHA e diz que a comparação não chegou', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'running', commitSha: 'b'.repeat(40) })]))!
+    expect(view.state.kind).toBe('running')
+    expect(html(view)).toContain('a comparação ainda não chegou')
+  })
+
+  it('evidência de outra execução, tarefa ou projeto é ignorada; a tardia da execução fixada é aceita', () => {
+    const t = task('t1', ['i1'])
+    const executions = [exec('i1', 't1')]
+    const foreign = [
+      diffEvidence('i9', 't1', '+outra execução'),
+      diffEvidence('i1', 't2', '+outra tarefa'),
+      diffEvidence('i1', 't1', '+outro projeto', { projectId: 'project-b' }),
+      { ...diffEvidence('i1', 't1', '+id errado'), id: 'evidence:i1:summary' }
+    ]
+    const before = taskReview(input(t, executions, foreign))!
+    expect(before.state).toEqual({ kind: 'no_diff', shared: false })
+    expect(html(before)).toContain('Ausência de diff não significa zero mudanças')
+    const late = taskReview(input(t, executions, [...foreign, diffEvidence('i1', 't1', ' 1 file changed\n\n+certa')]), 'i1')!
+    expect(late.state.kind).toBe('diff')
+    expect(html(late)).toContain('+certa')
+    expect(html(late)).not.toContain('outra')
+  })
+
+  it('projeto do painel diferente do projeto da tarefa: nada é mostrado', () => {
+    expect(taskReview(input(task('t1', ['i1'], 'project-b'), [exec('i1', 't1')]))).toBeUndefined()
+    expect(taskReview(input(task('t1', ['i1']), [exec('i1', 't1')], [], ''))).toBeUndefined()
+  })
+
+  it('duas tarefas simultâneas ficam separadas', () => {
+    const executions = [exec('i1', 't1', { status: 'running' }), exec('i2', 't2')]
+    const evidence = [diffEvidence('i2', 't2', '+só da t2')]
+    expect(taskReview(input(task('t1', ['i1']), executions, evidence))!.state.kind).toBe('running')
+    expect(html(taskReview(input(task('t2', ['i2']), executions, evidence))!)).toContain('+só da t2')
+  })
+
+  it('compartilhada sem Git: sucesso sem evidência não vira "sem mudanças"', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'shared' })]))!
+    expect(view.state).toEqual({ kind: 'no_diff', shared: true })
+    expect(html(view)).not.toMatch(/sem mudanças|0 arquivo/i)
+  })
+
+  it('falha registrada mostra o motivo; permissão só quando o motivo diz', () => {
+    const fail = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'failed', error: 'Não foi possível preparar a entrega isolada: conflito' })]))!
+    expect(fail.state).toMatchObject({ kind: 'failed', permission: false })
+    expect(html(fail)).toContain('Motivo registrado: Não foi possível preparar a entrega isolada')
+    const denied = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'failed', error: 'EACCES: permission denied, open' })]))!
+    expect(denied.state).toMatchObject({ kind: 'failed', permission: true })
+    expect(reviewAnnouncement(denied)).toBe('Falha registrada por falta de permissão.')
+  })
+})
+
+describe('G2 · limites da evidência', () => {
+  const patch60k = `${'+'.repeat(60_000)}\n${PATCH_TRUNCATION_MARKER}`
+  it('marcador do corte de 60.000 → Diff parcial antes do código', () => {
+    const markup = html(taskReview(input(task('t1', ['i1']), [exec('i1', 't1')], [diffEvidence('i1', 't1', ` 1 file changed\n\n${patch60k}`)]))!)
+    expect(markup.indexOf('Diff parcial')).toBeGreaterThan(-1)
+    expect(markup.indexOf('Diff parcial')).toBeLessThan(markup.indexOf('<pre'))
+  })
+
+  it('corte agregado de 64.000 esconde o marcador → Prévia possivelmente incompleta', () => {
+    const aggregated = `${'x'.repeat(5_000)}\n\n${patch60k}`.slice(0, 64_000) + '…'
+    expect(aggregated).not.toContain(PATCH_TRUNCATION_MARKER)
+    expect(diffCompleteness(aggregated)).toBe('possibly_incomplete')
+    expect(html(taskReview(input(task('t1', ['i1']), [exec('i1', 't1')], [diffEvidence('i1', 't1', aggregated)]))!)).toContain('Prévia possivelmente incompleta')
+  })
+
+  it('binário e rename aparecem como o texto registrado; conteúdo não confiável vira texto', () => {
+    const content = ' img.png | Bin 0 -> 10 bytes\n\ndiff --git a/a.ts b/b.ts\nrename from a.ts\nrename to b.ts\nBinary files /dev/null and b/img.png differ\n+<img src=x onerror=alert(1)><script>x</script>'
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1')], [diffEvidence('i1', 't1', content)]))!
+    expect(view.state).toMatchObject({ kind: 'diff', completeness: 'as_recorded' })
+    const markup = html(view)
+    expect(markup).toContain('rename from a.ts')
+    expect(markup).toContain('Binary files /dev/null and b/img.png differ')
+    expect(markup).not.toContain('<script>')
+    expect(markup).not.toContain('<img')
+    expect(markup).toContain('&lt;script&gt;')
+    expect(markup).not.toMatch(/completo/i)
+  })
+})
+
+describe('G2 · fronteira e acessibilidade', () => {
+  const files = ['src/renderer/src/task-review-model.ts', 'src/renderer/src/TaskReviewDialog.tsx'].map((path) => readFileSync(path, 'utf8'))
+  it('painel não chama Main, rede, shell nem injeta HTML', () => {
+    for (const source of files) expect(source).not.toMatch(/window\.mirante|ipcRenderer|fetch\(|child_process|dangerouslySetInnerHTML|commands\.|events\.list/)
+  })
+  it('painel não importa a ponte do Main', () => {
+    for (const source of files) expect(source).not.toMatch(/shared\/bridge|preload/)
+  })
+  it('diálogo nomeado, estado anunciado sem o diff, região rolável focável', () => {
+    const markup = html(taskReview(input(task('t1', ['i1']), [exec('i1', 't1')], [diffEvidence('i1', 't1', '+a\n-b')]))!)
+    expect(markup).toContain('role="dialog"')
+    expect(markup).toContain('aria-modal="true"')
+    expect(markup).toContain('aria-labelledby="task-review-title"')
+    expect(markup).toMatch(/role="status"[^>]*>Diff registrado\.</)
+    expect(markup).toContain('tabindex="0" role="region"')
+    expect(markup).toContain('Linhas com + foram adicionadas; linhas com − foram removidas.')
+  })
+  it('cores do painel passam AA', () => {
+    const pairs: Array<[string, string, number]> = [
+      ['#f5f7fc', '#19233a', 4.5], ['#c1d0e6', '#19233a', 4.5], ['#f5f7fc', '#10182b', 4.5], ['#c1d0e6', '#10182b', 4.5],
+      ['#86e5cc', '#10182b', 4.5], ['#ff9db4', '#10182b', 4.5], ['#ffffff', '#00846c', 4.5], ['#ffd181', '#19233a', 3]
+    ]
+    for (const [fg, bg, min] of pairs) expect(contrastRatio(fg, bg), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(min)
+  })
+  it('CSS do painel não anima', () => {
+    const css = readFileSync('src/renderer/src/ade.css', 'utf8')
+    const block = css.slice(css.indexOf('G2 · Revisar tarefa'))
+    expect(block).not.toMatch(/transition|animation/)
+    // natural-theme.css pinta todo h2 com !important; sem isto o título fica escuro sobre o painel escuro (achado no Electron).
+    expect(block).toContain('.task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text) !important; }')
+  })
+})
