@@ -20,6 +20,7 @@ import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
 import { viewFromHash, type AppView } from './app-views'
+import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { AdeShell } from './AdeShell'
 import { EixoScene, pageOf } from './EixoScene'
 import { adeAgentRows, adeSession, boardFor, usageRows } from './ade-model'
@@ -146,12 +147,14 @@ export function App() {
     if (agentTaskId) setSelectedTaskId(agentTaskId)
   }
   const focusSelectedAgent = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.ade-agent.is-selected')?.focus())
-  const openOffice = () => {
+  const openOffice = (moveFocus = true) => {
     if (activeView !== 'office') setReturnView(activeView)
     setScenePage(pageOf(adeRows, selectedAgentId))
     navigate('office')
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('.eixo-hit.is-selected')?.focus())
+    if (moveFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.eixo-hit.is-selected')?.focus())
   }
+  // Pelas abas o foco fica na aba (padrão WAI-ARIA); agente, tarefa e sessão vivem no App e não mudam.
+  const selectTab = (tab: AppTab) => { if (tab === 'office') openOffice(false); else navigate('ade') }
   const backFromOffice = () => { navigate(returnView); if (returnView === 'ade') focusSelectedAgent() }
   const openSessionFromOffice = (agentId: string) => { selectAgent(agentId); navigate('ade'); focusSelectedAgent() }
   useEffect(() => {
@@ -463,18 +466,13 @@ export function App() {
     {(demoMode === '6' || demoMode === '12') && <div role="status" className="demo-runtime-banner">DEMONSTRAÇÃO FICTÍCIA · Codex e Claude Code simulados · nenhum CLI será executado</div>}
     <header className="app-shell-header">
       <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
-      <nav className="app-navigation" aria-label="Visualizações do projeto">
-        {([['ade', 'ADE'], ['office', 'Escritório'], ['activity', 'Atividade'], ['settings', 'Configurações']] as Array<[AppView, string]>).map(([view, label]) => <button key={view} type="button" className={'app-nav-button ' + (activeView === view ? 'active' : '')} aria-current={activeView === view ? 'page' : undefined} onClick={() => {
-          if (view === 'settings') session.openSettings()
-          else if (view === 'office') openOffice()
-          else navigate(view)
-        }}>{label}</button>)}
-      </nav>
+      <AppTabs activeView={activeView} onSelectTab={selectTab} onOpenActivity={() => navigate('activity')} onOpenSettings={() => session.openSettings()} />
       <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
     </header>
     {onboardingOpen && <WelcomeOnboarding busy={busy} onComplete={(mode) => void completeOnboarding(mode)} onDismiss={() => setOnboardingOpen(false)} />}
 
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
+    {selectedTab(activeView) && <div role="tabpanel" id={tabPanelId} aria-labelledby={tabId(selectedTab(activeView)!)} className="app-tab-panel">
     {activeView === 'ade' && <AdeShell
       projects={projects} activeProjectId={project?.id}
       rows={adeRows} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent}
@@ -485,13 +483,14 @@ export function App() {
       usage={usage}
       leftCollapsed={leftCollapsed} rightCollapsed={rightCollapsed}
       onToggleLeft={() => setLeftCollapsed((value) => !value)} onToggleRight={() => setRightCollapsed((value) => !value)}
-      onOpenOffice={openOffice}
+      onOpenOffice={() => openOffice()}
     />}
     {activeView === 'office' && <EixoScene
       projectName={projectName} rows={adeRows} board={board} agentNames={Object.fromEntries(agents.map((agent) => [agent.id, agent.name]))}
       selectedAgentId={selectedAgentId} page={scenePage} paused={scenePaused} demo={demoMode === '6' || demoMode === '12'}
       onOpenSession={openSessionFromOffice} onPage={setScenePage} onTogglePause={() => setScenePaused((value) => !value)} onBack={backFromOffice}
     />}
+    </div>}
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
   </main>

@@ -394,3 +394,11 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   button, .app-shell-header { transition: opacity 200ms ease !important; transform: none !important; }
 }
 .plan-summary > span { color: var(--natural-sage-deep) !important; }
+
+/* T2: duas abas (ADE, Escritório) e, ao lado, Atividade e Configurações como ações secundárias. */
+.app-navigation-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.app-secondary-nav { display: flex; gap: 4px; }
+.app-secondary-nav .app-secondary-button { padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--natural-muted); font: 590 12px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; box-shadow: none; }
+.app-secondary-nav .app-secondary-button:hover, .app-secondary-nav .app-secondary-button.active { background: rgba(255,255,255,.7); color: var(--natural-ink); }
+.app-navigation .app-nav-button:focus-visible, .app-secondary-nav .app-secondary-button:focus-visible { outline: 2px solid var(--natural-sage-deep); outline-offset: 2px; }
+.app-tab-panel { display: contents; }
