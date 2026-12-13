@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, BrowserWindow: { getAllWindows: () => [] } }))
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { createAgent, createTask } from '../../src/main/command-service'
 import type { DomainEvent } from '../../src/shared/domain'
+import { forwardProjectEvents } from '../../src/main/event-service'
 
 const project = (id: string): DomainEvent => ({ id: `created:${id}`, type: 'project.created', projectId: id, actorId: 'human', correlationId: id, occurredAt: '2026-08-27T10:00:00Z', payload: { project: { id, name: id, goal: '', status: 'active', createdAt: '2026-08-27T10:00:00Z' } } })
 
@@ -49,6 +50,19 @@ describe('project command isolation', () => {
     expect(eventsA.some((event) => event.type === 'task.queued' && event.payload.taskId === taskA.taskId)).toBe(true)
     expect(eventsB.some((event) => event.type === 'task.queued' && event.payload.taskId === taskB.taskId)).toBe(true)
     expect(eventsB.some((event) => event.type === 'task.created' && (event.payload as { task?: { title?: string } }).task?.title === 'A')).toBe(false)
+  })
+
+  it('only forwards events of the visible project to the renderer: project B never reaches the legacy view', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    const sent: DomainEvent[] = []
+    forwardProjectEvents(bus, 'project-calculator', (event) => sent.push(event))
+    await bus.publish(project('project-calculator'))
+    await bus.publish(project('project-b'))
+    await createAgent(bus, { projectId: 'project-b', name: 'Só em B', role: 'developer', mission: 'B' })
+    await createAgent(bus, { projectId: 'project-calculator', name: 'Legado', role: 'developer', mission: 'L' })
+    expect(sent.every((event) => event.projectId === 'project-calculator')).toBe(true)
+    expect(sent.some((event) => event.type === 'agent.created')).toBe(true)
+    expect(JSON.stringify(sent)).not.toContain('Só em B')
   })
 
   it('rejects a command that names a project which does not exist in Main', async () => {

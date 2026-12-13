@@ -3,7 +3,8 @@ import { access, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EventBus } from '../core/event-bus'
 import { SqliteEventRepository } from '../infrastructure/sqlite/event-repository'
-import type { DomainEvent } from '../shared/domain'
+import { LEGACY_PROJECT_ID, type DomainEvent } from '../shared/domain'
+import type { EventBus as Bus } from '../core/event-bus'
 
 const DATABASE_FILE = 'mirante-sabia.db'
 const LEGACY_DATABASE_FILE = 'maestri-pixel.db'
@@ -34,7 +35,12 @@ export async function registerEventService(userDataPath: string) {
   const repository = await SqliteEventRepository.open(join(userDataPath, DATABASE_FILE))
   const bus = new EventBus(repository)
 
-  bus.subscribe((event) => BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:event', event)))
+  forwardProjectEvents(bus, LEGACY_PROJECT_ID, (event) => BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:event', event)))
   ipcMain.handle('mirante:events:list', (_event, projectId: string) => repository.list(projectId))
   return bus
+}
+
+/** O renderer projeta só o projeto que mostra (hoje, o legado): eventos de outro projeto não saem do Main. */
+export function forwardProjectEvents(bus: Pick<Bus, 'subscribe'>, visibleProjectId: string, send: (event: DomainEvent) => void) {
+  return bus.subscribe((event) => { if ((event.projectId ?? LEGACY_PROJECT_ID) === visibleProjectId) send(event) })
 }

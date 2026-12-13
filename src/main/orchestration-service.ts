@@ -589,8 +589,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     if (!result.canceled && result.filePaths[0]) {
+      // Valida e grava antes de trocar a pasta em memória: projeto recusado não deixa efeito colateral.
+      await recordWorkspaceSelection(bus, result.filePaths[0], requestedProjectId ?? projectId)
       workspace = result.filePaths[0]
-      await recordWorkspaceSelection(bus, workspace, requestedProjectId ?? projectId)
     }
     return result.canceled ? null : workspace
   })
