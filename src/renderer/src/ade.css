@@ -101,3 +101,11 @@
 @media (prefers-reduced-motion: reduce) {
   .app-shell *, .app-shell *::before, .app-shell *::after { animation: none !important; transition: none !important; }
 }
+
+.ade .project-picker { display: grid; gap: 8px; margin-top: 8px; overflow-wrap: anywhere; }
+.ade .project-picker button { width: 100%; border-color: var(--ade-text-muted); }
+.ade .project-picker button:hover { border-color: var(--ade-focus); }
+.ade .project-picker summary { cursor: pointer; padding: 6px; }
+.ade .project-picker ul { max-height: 32vh; overflow: auto; padding: 6px; }
+.ade .project-picker small { display: block; font-weight: 400; }
+.ade .project-picker [role="alert"] { color: var(--ade-state-blocked); }

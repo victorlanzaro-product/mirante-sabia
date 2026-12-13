@@ -25,20 +25,26 @@ export function sessionMembers(sid: number): number[] {
   try { return execFileSync('pgrep', ['-s', String(sid)], { encoding: 'utf8', timeout: 2000 }).split('\n').map(Number).filter((pid) => pid > 0 && pid !== sid) } catch { return [] }
 }
 
-export interface TerminalServiceOptions { bus: EventBus; projectId: string; workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike }
+export interface TerminalServiceOptions { bus: EventBus; projectId: string | (() => string); workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike }
 
 export function registerTerminalService({ bus, projectId, workspace, spawn, ipc }: TerminalServiceOptions) {
+  const activeId = () => typeof projectId === 'function' ? projectId() : projectId
+  let owner: string | undefined
   let known: KnownWorktree[] = []
   const sessions = new TerminalSessions({
-    projectId, spawn, knownWorktrees: () => known, exists: existsSync, sourceEnv: process.env, kill: process.kill.bind(process), sessionMembers,
+    projectId, spawn, knownWorktrees: () => owner === activeId() ? known : [], exists: existsSync, sourceEnv: process.env, kill: process.kill.bind(process), sessionMembers,
     publish: (event) => bus.publish({ id: randomUUID(), type: event.type, projectId: event.projectId, actorId: 'user', correlationId: event.payload.sessionId, occurredAt: new Date().toISOString(), payload: event.payload })
   })
   ipc.handle(TERMINAL_CHANNELS.worktrees, async () => {
-    known = listWorktrees(await workspace())
+    const requested = activeId()
+    const path = await workspace()
+    if (requested !== activeId()) return []
+    owner = requested
+    known = listWorktrees(path)
     return known.map(({ id, path }) => ({ id, path, sessionId: sessions.sessionFor(id) ?? null }))
   })
   registerTerminalIpc(ipc, sessions)
-  return { sessions, ready: closeInterrupted(bus, projectId) }
+  return { sessions, ready: closeInterrupted(bus, activeId()) }
 }
 
 /**

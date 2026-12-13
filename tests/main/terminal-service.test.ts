@@ -133,3 +133,17 @@ describe('A1b-1 · correções do FAIL de 6bed09a', () => {
     expect(spawned).toBe(0)
   })
 })
+
+it('descarta pastas conhecidas do terminal ao trocar o projeto ativo', async () => {
+  const repo = tempDir()
+  const { ipc, invoke } = fakeIpc()
+  let active = 'origem'
+  const { ready } = registerTerminalService({
+    bus: new EventBus(new MemoryEventRepository()), projectId: () => active, workspace: async () => repo,
+    spawn: () => { throw new Error('não deve abrir terminal') }, ipc
+  })
+  await ready
+  await invoke(TERMINAL_CHANNELS.worktrees)
+  active = 'destino'
+  expect(await invoke(TERMINAL_CHANNELS.open, { worktreeId: worktreeId(repo) })).toEqual({ error: 'worktree não encontrado' })
+})

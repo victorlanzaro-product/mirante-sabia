@@ -23,12 +23,10 @@ export interface AppState {
   hydrate: (events: DomainEvent[]) => void
 }
 
-const projectId = 'project-calculator'
-
 function viewFromEvents(events: DomainEvent[]): Pick<AppState, 'project' | 'projects' | 'specialists' | 'agents' | 'tasks' | 'connections' | 'executions' | 'evidence' | 'approvals' | 'contexts' | 'artifacts' | 'messages' | 'plans' | 'policy' | 'policyDecisions'> {
   const projection = projectEvents(events)
   return {
-    project: projection.projects[projectId] ?? Object.values(projection.projects)[0],
+    project: Object.values(projection.projects)[0],
     projects: Object.values(projection.projects),
     specialists: Object.values(projection.specialists),
     agents: Object.values(projection.agents),
@@ -64,5 +62,3 @@ export const useAppStore = create<AppState>((set) => ({
     return { ...state, events: uniqueEvents, ...viewFromEvents(uniqueEvents) }
   })
 }))
-
-export { projectId }

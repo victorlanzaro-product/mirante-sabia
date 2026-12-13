@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { projectEvents } from '../core/projector'
-import { LEGACY_PROJECT_ID, type DomainEvent, type EventType } from '../shared/domain'
+import { type DomainEvent, type EventType } from '../shared/domain'
 import type { EventBus } from '../core/event-bus'
+import { getActiveProjectId } from './active-project'
 
 export function requestedProjectId(value?: unknown): string {
-  if (value === undefined) return LEGACY_PROJECT_ID
+  if (value === undefined) return getActiveProjectId()
   if (typeof value !== 'string' || !value.trim()) throw new Error('projectId is required.')
   return value.trim()
 }

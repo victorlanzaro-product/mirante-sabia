@@ -1,0 +1,152 @@
+import { execFile } from 'node:child_process'
+import { realpath, stat } from 'node:fs/promises'
+import { basename, isAbsolute } from 'node:path'
+import { promisify } from 'node:util'
+import { projectEvents } from '../core/projector'
+import { LEGACY_PROJECT_ID, type Project } from '../shared/domain'
+import type { EventBus } from '../core/event-bus'
+import type { ProjectList } from '../shared/bridge'
+import { activateProject, getActiveProjectId, isKnownProject, knownProjectIds } from './active-project'
+import { createProject } from './command-service'
+
+const runFile = promisify(execFile)
+export const RECENT_LIMIT = 10
+
+export const rejectPath = (reason: string) => new Error(`project path rejected: ${reason}`)
+
+export interface ProjectServiceDeps {
+  bus: EventBus
+  /** Abre o seletor nativo; null = cancelado. */
+  pickFolder: () => Promise<string | null>
+  /** Bloqueia a troca (ex.: execuções ativas); devolve o motivo ou undefined. */
+  switchBlocked?: () => string | undefined
+  /** Chamado depois da troca de ID (ex.: fechar terminais do projeto anterior). */
+  onSwitched?: (projectId: string) => void
+}
+
+/** Canoniza e valida uma pasta escolhida no Main. Nunca roda git init. */
+export async function validateProjectFolder(candidate: string): Promise<string> {
+  if (typeof candidate !== 'string' || !candidate.trim() || !isAbsolute(candidate)) throw rejectPath('caminho inválido')
+  let canonical: string
+  try {
+    canonical = await realpath(candidate)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    throw rejectPath(code === 'EACCES' || code === 'EPERM' ? 'sem permissão para ler a pasta' : 'pasta não existe')
+  }
+  try {
+    if (!(await stat(canonical)).isDirectory()) throw rejectPath('não é uma pasta')
+  } catch (error) {
+    if ((error as Error).message.startsWith('project path rejected')) throw error
+    throw rejectPath('sem permissão para ler a pasta')
+  }
+  let top: string
+  try {
+    top = (await runFile('git', ['-C', canonical, 'rev-parse', '--show-toplevel'], { timeout: 10_000 })).stdout.trim()
+  } catch {
+    throw rejectPath('não é um repositório Git')
+  }
+  if ((await realpath(top).catch(() => top)) !== canonical) throw rejectPath('escolha a raiz do repositório Git')
+  try {
+    await runFile('git', ['-C', canonical, 'rev-parse', '--verify', '--quiet', 'HEAD'], { timeout: 10_000 })
+  } catch {
+    throw rejectPath('repositório Git sem commits')
+  }
+  return canonical
+}
+
+async function projectOf(bus: EventBus, projectId: string): Promise<Project | undefined> {
+  return projectEvents(await bus.list(projectId)).projects[projectId]
+}
+
+export function createProjectService({ bus, pickFolder, switchBlocked, onSwitched }: ProjectServiceDeps) {
+  let queue: Promise<unknown> = Promise.resolve()
+  const serialized = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work, work)
+    queue = next.catch(() => undefined)
+    return next
+  }
+
+  const ensureCanSwitch = (target: string) => {
+    if (target === getActiveProjectId()) return
+    const blocked = switchBlocked?.()
+    if (blocked) throw new Error(`project switch blocked: ${blocked}`)
+  }
+
+  const activate = async (projectId: string) => {
+    const previous = getActiveProjectId()
+    await activateProject(projectId)
+    if (previous !== projectId) onSwitched?.(projectId)
+  }
+
+  /** Abre (ou retoma) o projeto de uma pasta já escolhida. Serializado: mesma pasta real = um projeto. */
+  const openFolder = (candidate: string): Promise<Project> => serialized(async () => {
+    const canonical = await validateProjectFolder(candidate)
+    for (const id of new Set([...knownProjectIds(), LEGACY_PROJECT_ID])) {
+      const known = await projectOf(bus, id)
+      if (known?.workspacePath === canonical) {
+        ensureCanSwitch(id)
+        await activate(id)
+        return known
+      }
+    }
+    ensureCanSwitch('')
+    const { projectId } = await createProject(bus, { name: basename(canonical) || canonical, workspacePath: canonical })
+    await activate(projectId)
+    return (await projectOf(bus, projectId))!
+  })
+
+  return {
+    async list(): Promise<ProjectList> {
+      const activeId = getActiveProjectId()
+      const active = await projectOf(bus, activeId)
+      if (!active) throw new Error('project rejected: projeto ativo não existe')
+      const recent: Project[] = []
+      const head = knownProjectIds().slice(0, RECENT_LIMIT)
+      // Legado sempre listado: é o caminho de volta para a tarefa inicial.
+      const ids = head.includes(LEGACY_PROJECT_ID) ? head : [...head, LEGACY_PROJECT_ID]
+      for (const id of ids) {
+        const project = await projectOf(bus, id)
+        if (project) recent.push(project)
+      }
+      return { active, recent }
+    },
+    async choose(): Promise<Project | null> {
+      const folder = await pickFolder()
+      if (!folder) return null
+      return openFolder(folder)
+    },
+    resume(rawId: unknown): Promise<Project> {
+      return serialized(async () => {
+        if (typeof rawId !== 'string' || !isKnownProject(rawId)) throw new Error('project rejected: projeto recente desconhecido')
+        const project = await projectOf(bus, rawId)
+        if (!project) throw new Error('project rejected: projeto recente desconhecido')
+        // O projeto legado (tarefa inicial) volta sempre, mesmo sem pasta: Victor não perde acesso a ele.
+        if (rawId === LEGACY_PROJECT_ID) {
+          ensureCanSwitch(rawId)
+          await activate(rawId)
+          return project
+        }
+        if (!project.workspacePath) throw new Error('project rejected: projeto recente desconhecido')
+        const canonical = await validateProjectFolder(project.workspacePath)
+        if (canonical !== project.workspacePath) throw rejectPath('a pasta do projeto mudou de lugar')
+        ensureCanSwitch(rawId)
+        await activate(rawId)
+        return project
+      })
+    },
+    openFolder
+  }
+}
+
+export type ProjectService = ReturnType<typeof createProjectService>
+
+/** IPC: o renderer só chama list/choose/resume; nenhum caminho cru entra pelo IPC. */
+export function registerProjectIpc(ipc: { handle: (channel: string, listener: (event: unknown, ...args: any[]) => unknown) => void }, service: ProjectService) {
+  ipc.handle('mirante:projects:list', () => service.list())
+  ipc.handle('mirante:projects:choose', async (_event, ...args) => {
+    if (args.length) throw rejectPath('caminho inválido')
+    return service.choose()
+  })
+  ipc.handle('mirante:projects:resume', (_event, id: unknown) => service.resume(id))
+}

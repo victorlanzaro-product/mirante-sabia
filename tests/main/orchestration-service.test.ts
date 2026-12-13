@@ -64,16 +64,15 @@ describe('Dev -> Reviewer orchestration', () => {
     await service.shutdown()
   })
 
-  it('choosing a folder for a missing project is refused without changing the current workspace', async () => {
-    const { ipcMain, dialog } = await import('electron')
+  it('choosing a folder for a project other than the active one is refused without changing the current workspace', async () => {
+    const { ipcMain } = await import('electron')
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { projectId: 'project-calculator' })
     const handle = vi.mocked(ipcMain.handle)
     handle.mockClear()
     const service = registerOrchestrationService(bus, '/fallback')
     const choose = handle.mock.calls.find(([channel]) => channel === 'mirante:workspace:choose')![1] as (event: unknown, projectId?: string) => Promise<string | null>
-    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: ['/workspace-novo'] })
-    await expect(choose({}, 'missing-project')).rejects.toThrow('Project does not exist.')
+    await expect(choose({}, 'missing-project')).rejects.toThrow('project rejected')
     expect(await service.currentWorkspace()).toBe('/fallback')
     await service.shutdown()
   })

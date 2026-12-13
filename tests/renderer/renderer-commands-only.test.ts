@@ -42,9 +42,10 @@ describe('o renderer só envia comandos, nunca publica evento (borda A1a)', () =
     expect(eventCalls).toEqual(['events.list', 'events.subscribe'])
   })
 
-  it('tudo o que o renderer pede ao Main passa por commands, workspace ou runtime', () => {
+  it('tudo o que o renderer pede ao Main passa por commands, projects, workspace, events ou runtime', () => {
     const groups = new Set(bridgeCalls().map((call) => call.split('.')[0]))
-    expect([...groups].sort()).toEqual(['codex', 'commands', 'events', 'workspace'])
+    expect([...groups].sort()).toEqual(['codex', 'commands', 'events', 'projects', 'workspace'])
+    expect(bridgeCalls().filter(call => call.startsWith('projects.'))).toEqual(['projects.choose', 'projects.list', 'projects.resume'])
   })
 
   it('o renderer não importa o barramento, o repositório nem ipcRenderer', () => {

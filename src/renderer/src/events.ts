@@ -1,36 +1,36 @@
-import { useEffect } from 'react'
-import { projectId, useAppStore } from './store'
-import type { DomainEvent } from '../../shared/domain'
+import { useEffect, useState } from 'react'
+import { useAppStore } from './store'
+import { LEGACY_PROJECT_ID, type DomainEvent } from '../../shared/domain'
 
 /** The renderer receives state changes exclusively through the event stream. */
 export function useEventStream() {
+  const [error, setError] = useState<string>()
   const apply = useAppStore((state) => state.apply)
   const hydrate = useAppStore((state) => state.hydrate)
   useEffect(() => {
     // Demo fictícia (?demo=6|12) é hidratada pelo App; o log real não pode sobrescrevê-la.
     if (!window.mirante || isDemoSearch(window.location.search)) return
     let active = true
-    let hydrating = true
+    let visibleId: string | undefined
     const pending: DomainEvent[] = []
     const unsubscribe = window.mirante.events.subscribe((event) => {
-      if (hydrating) pending.push(event)
-      else apply(event)
+      if (!visibleId) pending.push(event)
+      else if ((event.projectId ?? LEGACY_PROJECT_ID) === visibleId) apply(event)
     })
     void window.mirante.commands.bootstrap()
-      .then(() => window.mirante!.events.list(projectId))
-      .then((events) => {
+      .then(() => Promise.all([window.mirante!.projects.list(), window.mirante!.events.list()]))
+      .then(([{ active: project }, events]) => {
         if (!active) return
-        hydrate([...events, ...pending])
+        visibleId = project.id
+        hydrate([...events, ...pending].filter(event => (event.projectId ?? LEGACY_PROJECT_ID) === visibleId))
         pending.length = 0
-        hydrating = false
       })
       .catch(() => {
-        if (!active) return
-        hydrating = false
-        pending.splice(0).forEach(apply)
+        if (active) setError('Não foi possível carregar o projeto. Reabra o Mirante para tentar novamente.')
       })
     return () => { active = false; unsubscribe() }
   }, [apply, hydrate])
+  return error
 }
 
 /** `?demo=6` ou `?demo=12`: o renderer mostra a demo fictícia em vez do Event Log local. */
