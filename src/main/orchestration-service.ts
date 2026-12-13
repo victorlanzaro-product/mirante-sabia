@@ -180,9 +180,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     }
     const executionId = randomUUID()
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
-    const previousImplementation = task.executionIds.map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation' && execution.agentId === agentId && !execution.integratedAt).at(-1)
+    const previousImplementation = lastImplementation(state, taskId, agentId)
     const executionWorkspace: PreparedWorkspace = kind === 'implementation'
-      ? previousImplementation?.workspacePath && previousImplementation.isolation === 'git_worktree' && existsSync(previousImplementation.workspacePath)
+      ? reusableWorktree(previousImplementation)
         ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
         : await prepareWriterWorkspace(workspace, executionId, baseSha)
       : kind === 'review' && parentExecution?.workspacePath
@@ -250,6 +250,13 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const run = activeRuns.get(activity.runId)
     if (run) activityCoalescer.submit(run.agentId, activity)
   }
+
+  /** Última implementação não integrada do agente na tarefa; o retrabalho reaproveita o worktree dela. */
+  const lastImplementation = (state: ReturnType<typeof projectEvents>, taskId: string, agentId: string) =>
+    (state.tasks[taskId]?.executionIds ?? []).map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation' && execution.agentId === agentId && !execution.integratedAt).at(-1)
+  type Implementation = NonNullable<ReturnType<typeof lastImplementation>>
+  const reusableWorktree = (execution: Implementation | undefined): execution is Implementation & { workspacePath: string } =>
+    Boolean(execution?.workspacePath && execution.isolation === 'git_worktree' && existsSync(execution.workspacePath))
 
   const onExit = (exit: RuntimeExit) => {
     void (async () => {
@@ -380,7 +387,11 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: status === 'cancelled' ? 'idle' : 'blocked' })
       }
       activeRuns.delete(exit.runId)
-    })().catch(() => { activeRuns.delete(exit.runId) })
+    })().catch(() => { activeRuns.delete(exit.runId) }).finally(() => {
+      // Agente e vaga liberados: tarefa pronta que esperava por eles pode começar agora.
+      // Só `queued`: tarefa que acabou de falhar não é refeita sozinha.
+      if (!closed) void coordinate(['queued'])
+    })
   }
 
   // A orquestracao resolve o adapter pelo registry: ela conhece um ProviderId,
@@ -533,6 +544,10 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       const agent = state.agents[task.assigneeId]
       if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error(`A tarefa ${task.title} precisa de um agente de implementação atribuído.`)
       if (agentIds.includes(task.assigneeId)) throw new Error(`${agent.name} está atribuído a mais de uma tarefa do lote. Atribua cada tarefa a um agente distinto.`)
+      const previous = lastImplementation(state, task.id, task.assigneeId)
+      if (reusableWorktree(previous) && previous?.isolationBaseSha !== baseSha) {
+        throw new Error(`A tarefa ${task.title} retoma um worktree de outra base. Inicie-a sozinha para não misturar bases no lote.`)
+      }
       agentIds.push(task.assigneeId)
     }
     // Checar e reservar sem nenhum await no meio: o par é reservado inteiro ou recusado.
@@ -548,25 +563,34 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const results: BatchItemResult[] = []
     for (const [index, item] of items.entries()) {
       try {
-        results.push({ taskId: item.taskId, ok: true, handle: await startReserved(item.taskId, item.prompt, agentIds[index], true, undefined, baseSha) })
+        const handle = await startReserved(item.taskId, item.prompt, agentIds[index], true, undefined, baseSha)
+        // O runtime pode resolver já encerrado (ex.: falha ao criar o processo) sem lançar erro.
+        results.push(['queued', 'starting', 'running'].includes(handle.status)
+          ? { taskId: item.taskId, ok: true, handle }
+          : { taskId: item.taskId, ok: false, reason: `O provider encerrou ao iniciar (${handle.status}).` })
       } catch (error) {
         results.push({ taskId: item.taskId, ok: false, reason: error instanceof Error ? error.message : String(error) })
       }
     }
     return results
   }
-  const coordinate = async (): Promise<RunHandle[]> => {
+  let coordinateAgain = false
+  const coordinate = async (statuses: string[] = ['queued', 'failed']): Promise<RunHandle[]> => {
     if (closed) return []
-    if (coordinationPromise) return coordinationPromise
+    if (coordinationPromise) {
+      // Uma rodada já está percorrendo a fila com um estado antigo: repete ao final.
+      coordinateAgain = true
+      return coordinationPromise
+    }
     const pending = (async () => {
       const state = projectEvents(await bus.list(projectId))
       if (state.policies[`policy:${projectId}`]?.rules.implementation !== 'allow') return []
       if (!state.projects[projectId]?.workspacePath) return []
       const handles: RunHandle[] = []
-      const candidates = Object.values(state.tasks).filter((task) => task.status === 'queued' || task.status === 'failed')
+      const candidates = Object.values(state.tasks).filter((task) => statuses.includes(task.status))
       for (const candidate of candidates) {
         const latest = projectEvents(await bus.list(projectId))
-        if (latest.tasks[candidate.id]?.status !== 'queued' && latest.tasks[candidate.id]?.status !== 'failed') continue
+        if (!statuses.includes(latest.tasks[candidate.id]?.status ?? '')) continue
         if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
         const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
@@ -583,7 +607,10 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       return handles
     })()
     coordinationPromise = pending
-    try { return await pending } finally { if (coordinationPromise === pending) coordinationPromise = undefined }
+    try { return await pending } finally {
+      if (coordinationPromise === pending) coordinationPromise = undefined
+      if (coordinateAgain) { coordinateAgain = false; void coordinate(['queued']) }
+    }
   }
   const unsubscribeCoordination = bus.subscribe((event) => {
     if (event.projectId !== projectId) return

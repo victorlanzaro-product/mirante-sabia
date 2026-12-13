@@ -8,19 +8,22 @@ import { join } from 'node:path'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
 type FakeSpec = { runId: string; taskId: string; cwd: string }
-const hooks: { onStart?: (spec: FakeSpec) => void | Promise<void> } = {}
+/** `onStart` pode devolver o status com que o runtime resolve (ex.: 'failed' sem lançar erro). */
+const hooks: { onStart?: (spec: FakeSpec) => void | string | Promise<void | string> } = {}
+/** `onExit` do adapter, para simular o fim de uma execução. */
+const exits: { onExit?: (exit: { runId: string; taskId: string; status: string; code: number | null; finishedAt: string }) => void } = {}
 const starts: FakeSpec[] = []
 
 vi.mock('../../src/runtimes/codex/runtime', () => ({
   CodexCliAdapter: class FakeCodexAdapter {
     readonly provider = 'codex-cli'
-    constructor(_options: unknown) {}
+    constructor(options: { onExit?: typeof exits.onExit }) { exits.onExit = options.onExit }
     isAvailable() { return true }
     async checkAvailability() { return { available: true } }
     async start(spec: FakeSpec) {
-      await hooks.onStart?.(spec)
+      const status = (await hooks.onStart?.(spec)) || 'running'
       starts.push(spec)
-      return { id: spec.runId, taskId: spec.taskId, provider: 'codex-cli' as const, status: 'running' as const, startedAt: '2026-12-13T10:00:00.000Z', pid: 1 }
+      return { id: spec.runId, taskId: spec.taskId, provider: 'codex-cli' as const, status, startedAt: '2026-12-13T10:00:00.000Z', pid: 1 }
     }
     async cancel() {}
     async shutdown() {}
@@ -217,6 +220,49 @@ describe('G3-1 · vaga global de execução (regressão Helena #27, limite 2)', 
     hooks.onStart = undefined
     await expect(service.start(indice, 'reindexar')).resolves.toMatchObject({ taskId: indice })
     expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+})
+
+describe('G3-1 · achados automáticos do #27 após 7544328', () => {
+  const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5)) }
+  const fail = (spec: FakeSpec) => exits.onExit?.({ runId: spec.runId, taskId: spec.taskId, status: 'failed', code: 1, finishedAt: '2026-12-13T10:05:00.000Z' })
+
+  it('Maestro: segunda tarefa pronta do mesmo agente começa quando a primeira termina', async () => {
+    const { bus, service, busca, lia } = await setup()
+    const outra = (await createTask(bus, { title: 'Filtro da busca', objective: 'Filtrar', acceptanceCriteria: ['ok'], assigneeId: lia })).taskId
+    await configurePolicy(bus, { implementation: 'allow' })
+    await service.coordinate()
+    await until(() => starts.length > 0)
+    const first = starts.filter((spec) => spec.taskId === busca || spec.taskId === outra)
+    expect(first).toHaveLength(1)
+    const waiting = first[0].taskId === busca ? outra : busca
+    fail(first[0])
+    await until(() => startsOf(waiting) > 0)
+    expect(startsOf(waiting)).toBe(1)
+    // A que falhou não é refeita sozinha.
+    expect(startsOf(first[0].taskId)).toBe(1)
+    await service.shutdown()
+  })
+
+  it('lote: tarefa failed com worktree de base antiga é recusada antes de qualquer escritor', async () => {
+    const { repo, bus, service, busca, pair } = await setup()
+    await service.start(busca, 'primeira tentativa')
+    fail(starts[0])
+    await until(() => service.activeRunCount() === 0)
+    commit(repo, 'main-andou.txt')
+    const before = starts.length
+    await expect(service.startBatch(pair)).rejects.toThrow('Busca por acentos retoma um worktree de outra base')
+    expect(starts.length).toBe(before)
+    await service.shutdown()
+  })
+
+  it('lote: runtime resolve com status failed sem lançar erro → item reportado como falha', async () => {
+    const { service, busca, guia, pair } = await setup()
+    hooks.onStart = (spec) => spec.taskId === guia ? 'failed' : undefined
+    const results = await service.startBatch(pair)
+    expect(results[0]).toMatchObject({ taskId: busca, ok: true })
+    expect(results[1]).toMatchObject({ taskId: guia, ok: false, reason: 'O provider encerrou ao iniciar (failed).' })
     await service.shutdown()
   })
 })
