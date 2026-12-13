@@ -58,6 +58,8 @@ export interface OrchestrationService {
   /** Disponibilidade por provider: a UI so oferece o que existe nesta maquina. */
   providers(): Promise<Array<RuntimeAvailability & { provider: ProviderId }>>
   shutdown(): Promise<void>
+  /** Pasta do projeto em uso (a mesma de `mirante:workspace:current`). */
+  currentWorkspace(): Promise<string>
 }
 
 
@@ -566,6 +568,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   }
 
   const service: OrchestrationService = {
+    currentWorkspace: () => restoreWorkspace(),
     start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
     availability: () => adapterFor(defaultProvider).checkAvailability(workspace),

@@ -132,9 +132,6 @@ body { min-width:920px; background:var(--paper); }
 .office-drawer { position:fixed; z-index:50; top:98px; right:22px; width:min(560px, calc(100vw - 44px)); max-height:calc(100vh - 120px); overflow:auto; filter:drop-shadow(0 16px 28px #05070acc); }
 .office-drawer .task-create { margin:0; }
 
-.canvas-only { margin-top:0; }
-.canvas-only .canvas-workspace { min-height:590px; }
-.canvas-only .canvas { height:590px; }
 .activity-view .operations { margin-top:0; }
 .activity-timeline { margin-top:16px; }
 .activity-timeline ol { max-height:430px; margin:0; padding:0; overflow:auto; list-style:none; }

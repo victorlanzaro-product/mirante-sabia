@@ -18,11 +18,8 @@ export interface OperatorSessionValue {
   maestroPanel: ReactNode
   maestroChat: ReactNode
   taskForm: ReactNode
-  squadConfiguration: ReactNode
   projectConfiguration: ReactNode
   policyConfiguration: ReactNode
-  officeWorkspace: ReactNode
-  canvasWorkspace: ReactNode
   operationsBoard: ReactNode
   activityTimeline: ReactNode
   settingsSummary: ReactNode
@@ -32,7 +29,6 @@ export interface OperatorSessionValue {
   openProjectForm: () => void
   exportAudit: () => void
   toggleTaskForm: () => void
-  toggleSquadForm: () => void
 }
 
 const OperatorSessionContext = createContext<OperatorSessionValue | null>(null)

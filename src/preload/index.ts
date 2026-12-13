@@ -35,6 +35,20 @@ const bridge: MiranteBridge = {
     choose: (projectId) => ipcRenderer.invoke('mirante:workspace:choose', projectId),
     current: () => ipcRenderer.invoke('mirante:workspace:current')
   },
+  terminal: {
+    worktrees: () => ipcRenderer.invoke('mirante:terminal:worktrees'),
+    open: (input) => ipcRenderer.invoke('mirante:terminal:open', input),
+    input: (input) => ipcRenderer.invoke('mirante:terminal:input', input),
+    resize: (sessionId, cols, rows) => ipcRenderer.invoke('mirante:terminal:resize', sessionId, cols, rows),
+    close: (sessionId) => ipcRenderer.invoke('mirante:terminal:close', sessionId),
+    status: (sessionId) => ipcRenderer.invoke('mirante:terminal:status', sessionId),
+    subscribe: (sessionId, listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, id: string, data: string) => { if (id === sessionId) listener(data) }
+      ipcRenderer.on('mirante:terminal:data', handler)
+      void ipcRenderer.invoke('mirante:terminal:subscribe', sessionId)
+      return () => ipcRenderer.removeListener('mirante:terminal:data', handler)
+    }
+  },
   codex: {
     available: () => ipcRenderer.invoke('mirante:runtime:available'),
     availability: () => ipcRenderer.invoke('mirante:runtime:availability'),

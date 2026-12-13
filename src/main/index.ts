@@ -1,15 +1,26 @@
-import { app, BrowserWindow } from 'electron'
+/// <reference types="electron-vite/node" />
+import { app, BrowserWindow, ipcMain, nativeImage } from 'electron'
+import iconPath from '../brand/guara-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
 import { bindMaestroRuntime, registerCommandService } from './command-service'
+import { registerTerminalService } from './terminal/terminal-service'
+import { LEGACY_PROJECT_ID } from '../shared/domain'
+import { ptyShellFactory } from './terminal/pty-shell'
+import type { TerminalSessions } from './terminal/terminal-sessions'
 
 let orchestrationService: OrchestrationService | undefined
 let shuttingDown = false
+let terminalSessions: TerminalSessions | undefined
 
 const createWindow = () => {
+  const icon = nativeImage.createFromPath(iconPath)
+  const validIcon = icon.getSize().width === 512 && icon.getSize().height === 512
+  if (validIcon) app.dock?.setIcon(icon)
   const window = new BrowserWindow({
+    icon: validIcon ? icon : undefined,
     width: 1440, height: 900, minWidth: 980, minHeight: 680,
     backgroundColor: '#EEF1F6',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
@@ -26,6 +37,9 @@ app.whenReady().then(async () => {
     proposePlan: (goal) => orchestrationService!.proposePlan(goal),
     cancel: (executionId) => orchestrationService!.cancel(executionId)
   })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: LEGACY_PROJECT_ID, workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  terminalSessions = terminal.sessions
+  await terminal.ready
   await orchestrationService.reconcile()
   void orchestrationService.coordinate()
   createWindow()
@@ -33,9 +47,11 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', (event) => {
+  terminalSessions?.closeAll()
   if (shuttingDown || !orchestrationService) return
   event.preventDefault()
   shuttingDown = true
   void orchestrationService.shutdown().catch(() => undefined).finally(() => app.quit())
 })
+app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

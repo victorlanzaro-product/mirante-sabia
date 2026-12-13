@@ -28,6 +28,16 @@ export interface MiranteBridge {
     exportAudit(projectId?: string): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
+  /** Terminal por worktree (A1b-1). O renderer só escolhe o worktree; comando, pasta e ambiente ficam no Main. */
+  terminal: {
+    worktrees(): Promise<Array<{ id: string; path: string; sessionId: string | null }>>
+    open(input: { worktreeId: string }): Promise<{ sessionId: string; reused: boolean } | { error: string }>
+    input(input: { sessionId: string; data: string; kind: 'key' | 'paste' }): Promise<void | { error: string }>
+    resize(sessionId: string, cols: number, rows: number): Promise<void | { error: string }>
+    close(sessionId: string): Promise<void | { error: string }>
+    status(sessionId: string): Promise<TerminalSessionStatus | null | { error: string }>
+    subscribe(sessionId: string, listener: (data: string) => void): () => void
+  }
   codex: {
     available(): Promise<boolean>
     availability(): Promise<CodexAvailability>
@@ -85,3 +95,5 @@ export interface CodexAvailability {
 }
 
 declare global { interface Window { mirante?: MiranteBridge } }
+
+export type TerminalSessionStatus = { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }

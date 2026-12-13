@@ -4,6 +4,7 @@ import type { Agent, Approval, Artifact, Connection, Context, DomainEvent, Evide
 
 export interface AppState {
   project?: Project
+  projects: Project[]
   specialists: SpecialistDefinition[]
   agents: Agent[]
   tasks: Task[]
@@ -24,10 +25,11 @@ export interface AppState {
 
 const projectId = 'project-calculator'
 
-function viewFromEvents(events: DomainEvent[]): Pick<AppState, 'project' | 'specialists' | 'agents' | 'tasks' | 'connections' | 'executions' | 'evidence' | 'approvals' | 'contexts' | 'artifacts' | 'messages' | 'plans' | 'policy' | 'policyDecisions'> {
+function viewFromEvents(events: DomainEvent[]): Pick<AppState, 'project' | 'projects' | 'specialists' | 'agents' | 'tasks' | 'connections' | 'executions' | 'evidence' | 'approvals' | 'contexts' | 'artifacts' | 'messages' | 'plans' | 'policy' | 'policyDecisions'> {
   const projection = projectEvents(events)
   return {
     project: projection.projects[projectId] ?? Object.values(projection.projects)[0],
+    projects: Object.values(projection.projects),
     specialists: Object.values(projection.specialists),
     agents: Object.values(projection.agents),
     tasks: Object.values(projection.tasks),
@@ -46,6 +48,7 @@ function viewFromEvents(events: DomainEvent[]): Pick<AppState, 'project' | 'spec
 
 export const useAppStore = create<AppState>((set) => ({
   project: undefined,
+  projects: [],
   specialists: [],
   agents: [],
   tasks: [],
