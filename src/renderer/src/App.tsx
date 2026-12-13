@@ -44,7 +44,7 @@ export function App() {
   const [launchError, setLaunchError] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
-  const [messageDraft, setMessageDraft] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
   const [maestroChatFeedback, setMaestroChatFeedback] = useState<string | null>(null)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
@@ -274,6 +274,10 @@ export function App() {
     if (!window.mirante) throw new Error('A memória persistida requer o app Electron.')
     await window.mirante.commands.compactMemory(task.id)
   })
+  // A resposta de um envio pode chegar depois de mudar de agente ou tarefa.
+  const draftKey = JSON.stringify([project?.id, selectedAgentId, selectedAgent?.runtime, task?.id])
+  const messageDraft = drafts[draftKey] ?? ''
+  const setMessageDraft = (value: string) => setDrafts(current => ({ ...current, [draftKey]: value }))
   const sendMessage = () => {
     const body = messageDraft.trim()
     const requestedAutonomy = selectedAgent?.role === 'maestro' ? autonomyModeFromMessage(body) : undefined
@@ -291,7 +295,7 @@ export function App() {
       } else if (task) {
         await window.mirante.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body, act: messageAct })
       }
-      setMessageDraft('')
+      setDrafts(current => current[draftKey] === messageDraft ? { ...current, [draftKey]: '' } : current)
     })
   }
   const handleMaestroIntent = (value: string) => {
@@ -489,7 +493,8 @@ export function App() {
       projects={projects} activeProjectId={project?.id}
       rows={adeRows} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent}
       session={adeSessionView} needsYouActions={needsYouActions}
-      sessionExtras={<>{recoveryPanel}{maestroPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}</>}
+      sessionExtras={<>{recoveryPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}
+        {maestroPanel && <section className="ade-plan"><h3>Plano do projeto</h3>{maestroPanel}</section>}</>}
       board={board} selectedTaskId={selectedTaskId} onSelectTask={setSelectedTaskId}
       tasksExtras={<>{commandCenter}{focusedTask}<button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}</>}
       usage={usage}
