@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import guara from '../../brand/guara-32.png'
 import { buildTaskPrompt, runWithCodex } from './actions'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MaestroCommandCenter } from './MaestroCommandCenter'
 import { PlanEditor } from './PlanEditor'
 import { MaestroChat } from './MaestroChat'
@@ -27,6 +27,8 @@ import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { AdeShell } from './AdeShell'
 import { TerminalPanel } from './TerminalPanel'
 import { EixoScene, pageOf } from './EixoScene'
+import { TaskReviewDialog } from './TaskReviewDialog'
+import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, adeSession, boardFor, usageRows } from './ade-model'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
@@ -60,6 +62,9 @@ export function App() {
   const [selectedAgentId, setSelectedAgentId] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
   const [showTaskForm, setShowTaskForm] = useState(false)
+  // G2: a revisão fixa projeto, tarefa, agente selecionado e a implementação no momento em que abre.
+  const [reviewTarget, setReviewTarget] = useState<{ projectId: string; taskId: string; agentId: string; executionId?: string } | null>(null)
+  const reviewButtonRef = useRef<HTMLButtonElement>(null)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskObjective, setTaskObjective] = useState('')
   const [taskScope, setTaskScope] = useState('')
@@ -118,6 +123,21 @@ export function App() {
   const selectedRow = adeRows.find((row) => row.id === selectedAgentId)
   const adeSessionView = useMemo(() => adeSession(selectedRow, events, messages), [selectedRow, events, messages])
   const board = useMemo(() => boardFor(tasks), [tasks])
+  const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
+    ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents }, reviewTarget.executionId)
+    : undefined, [reviewTarget, project?.id, tasks, executions, evidence, agents])
+  const openReview = () => {
+    if (!project || !task) return
+    setReviewTarget({ projectId: project.id, taskId: task.id, agentId: selectedAgentId, executionId: latestImplementationId(task, executions, project.id) })
+  }
+  const closeReview = () => {
+    setReviewTarget(null)
+    requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('active-task'))?.focus())
+  }
+  // Trocar projeto, tarefa ou agente invalida a revisão aberta; rascunhos e seleção ficam como estão.
+  useEffect(() => {
+    if (reviewTarget && (reviewTarget.projectId !== project?.id || reviewTarget.taskId !== selectedTaskId || reviewTarget.agentId !== selectedAgentId)) closeReview()
+  })
   const usage = useMemo(() => usageRows(executions), [executions])
   // Abrir o app já mostra quem precisa de você: sem seleção válida, vale o topo da fila do G1.
   useEffect(() => {
@@ -432,8 +452,10 @@ export function App() {
       />
   </div>
   const focusedTask = <>
+      {!task && <p className="task-review-empty">Escolha uma tarefa para revisar</p>}
       {task && <section className="focused-task">
         <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
+        <button type="button" ref={reviewButtonRef} className="secondary full-action" aria-haspopup="dialog" onClick={openReview}>Revisar tarefa</button>
         {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
         {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
         {task.status === 'awaiting_human' && pendingApproval && <div className="approval-actions"><button disabled={busy} onClick={() => void decideApproval(true)}>Aprovar entrega</button><button className="secondary" disabled={busy} onClick={() => void decideApproval(false)}>Solicitar ajustes</button></div>}
@@ -473,7 +495,7 @@ export function App() {
   return <OperatorSessionProvider value={session}>
     <main className="app-shell">
     {(demoMode === '6' || demoMode === '12') && <div role="status" className="demo-runtime-banner">DEMONSTRAÇÃO FICTÍCIA · Codex e Claude Code simulados · nenhum CLI será executado</div>}
-    <header className="app-shell-header">
+    <header className="app-shell-header" inert={Boolean(review) || undefined}>
       <div className="app-brand">
         <img src={guara} width="32" height="32" alt=""
           onError={({ currentTarget }) => { currentTarget.hidden = true }}
@@ -492,7 +514,7 @@ export function App() {
 
     {projectError && <div className="global-error" role="alert">{projectError}</div>}
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
-    {selectedTab(activeView) && <div role="tabpanel" id={tabPanelId} aria-labelledby={tabId(selectedTab(activeView)!)} className="app-tab-panel">
+    {selectedTab(activeView) && <div inert={Boolean(review) || undefined} role="tabpanel" id={tabPanelId} aria-labelledby={tabId(selectedTab(activeView)!)} className="app-tab-panel">
     {activeView === 'ade' && <AdeShell
       projects={projects} activeProjectId={project?.id}
       projectPicker={project && typeof window !== 'undefined' && window.mirante?.projects && !isDemoSearch(window.location.search)
@@ -518,6 +540,7 @@ export function App() {
     </div>}
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
+    {review && <TaskReviewDialog review={review} onClose={closeReview} />}
   </main>
   </OperatorSessionProvider>
 }

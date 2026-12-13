@@ -1,0 +1,103 @@
+import type { Agent, Evidence, Execution, Task } from '../../shared/domain'
+
+/** Marcador que o Main acrescenta ao patch cortado em 60.000 caracteres (git-workspace.ts). */
+export const PATCH_TRUNCATION_MARKER = '… diff truncado'
+const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
+const FAILED: ReadonlyArray<Execution['status']> = ['failed', 'cancelled', 'timed_out']
+
+export type WorkspaceMode = 'Isolada · sem branch' | 'Compartilhada' | 'Não informado'
+export type DiffCompleteness = 'partial' | 'possibly_incomplete' | 'as_recorded'
+export type DiffLineKind = 'added' | 'removed' | 'context' | 'meta'
+export interface DiffLine { kind: DiffLineKind; text: string }
+
+export type ReviewState =
+  | { kind: 'no_implementation'; otherKinds: Execution['kind'][] }
+  | { kind: 'running' }
+  | { kind: 'failed'; reason?: string; permission: boolean }
+  | { kind: 'no_diff'; shared: boolean }
+  | { kind: 'diff'; evidence: Evidence; completeness: DiffCompleteness; lines: DiffLine[] }
+
+export interface TaskReview {
+  projectId: string
+  taskId: string
+  taskTitle: string
+  taskStatus: Task['status']
+  execution?: Execution
+  agentName?: string
+  activity?: NonNullable<Agent['currentActivity']>
+  workspaceMode?: WorkspaceMode
+  /** Há implementação mais nova que a fixada: o painel pede para fechar e reabrir. */
+  newerAttempt: boolean
+  state: ReviewState
+}
+
+export interface ReviewInput {
+  projectId: string | undefined
+  task: Task | undefined
+  executions: Execution[]
+  evidence: Evidence[]
+  agents: Agent[]
+}
+
+/** Implementação mais recente pela ordem de criação registrada na tarefa (task.executionIds). */
+export function latestImplementationId(task: Task, executions: Execution[], projectId: string): string | undefined {
+  const byId = new Map(executions.map((execution) => [execution.id, execution]))
+  for (let index = task.executionIds.length - 1; index >= 0; index -= 1) {
+    const execution = byId.get(task.executionIds[index])
+    if (execution && execution.kind === 'implementation' && execution.taskId === task.id && execution.projectId === projectId) return execution.id
+  }
+  return undefined
+}
+
+export function workspaceModeOf(execution: Execution): WorkspaceMode {
+  return execution.isolation === 'git_worktree' ? 'Isolada · sem branch' : execution.isolation === 'shared' ? 'Compartilhada' : 'Não informado'
+}
+
+/** O corte agregado de 64.000 só acrescenta "…" e pode esconder o marcador do patch: reticências finais ficam ambíguas. */
+export function diffCompleteness(content: string): DiffCompleteness {
+  if (content.includes(PATCH_TRUNCATION_MARKER)) return 'partial'
+  if (content.trimEnd().endsWith('…')) return 'possibly_incomplete'
+  return 'as_recorded'
+}
+
+export function diffLines(content: string): DiffLine[] {
+  return content.split('\n').map((text) => {
+    if (text.startsWith('+++') || text.startsWith('---') || text.startsWith('@@') || text.startsWith('diff ')) return { kind: 'meta', text }
+    if (text.startsWith('+')) return { kind: 'added', text }
+    if (text.startsWith('-')) return { kind: 'removed', text }
+    return { kind: 'context', text }
+  })
+}
+
+const PERMISSION = /permiss|EACCES|EPERM|permission denied/i
+
+/**
+ * Leitura de revisão da tarefa, só com a projeção já carregada do projeto ativo.
+ * `pinnedExecutionId` é a implementação fixada ao abrir; execuções novas não a substituem.
+ */
+export function taskReview(input: ReviewInput, pinnedExecutionId?: string): TaskReview | undefined {
+  const { projectId, task } = input
+  if (!projectId || !task || task.projectId !== projectId) return undefined
+  const latestId = latestImplementationId(task, input.executions, projectId)
+  const executionId = pinnedExecutionId ?? latestId
+  const execution = input.executions.find((item) => item.id === executionId && item.taskId === task.id && item.projectId === projectId && item.kind === 'implementation')
+  const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
+  if (!execution) {
+    const otherKinds = [...new Set(input.executions.filter((item) => item.taskId === task.id && item.projectId === projectId).map((item) => item.kind))]
+    return { ...base, state: { kind: 'no_implementation', otherKinds } }
+  }
+  const agent = input.agents.find((item) => item.id === execution.agentId)
+  const activity = agent?.currentActivity?.executionId === execution.id ? agent.currentActivity : undefined
+  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution) }
+  const evidenceId = `evidence:${execution.id}:git-diff`
+  const evidence = input.evidence.find((item) => item.id === evidenceId && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId)
+  if (evidence) {
+    const content = evidence.content ?? ''
+    return { ...view, state: { kind: 'diff', evidence, completeness: diffCompleteness(content), lines: diffLines(content) } }
+  }
+  if (ACTIVE.includes(execution.status)) return { ...view, state: { kind: 'running' } }
+  if (FAILED.includes(execution.status)) return { ...view, state: { kind: 'failed', reason: execution.error, permission: PERMISSION.test(execution.error ?? '') } }
+  return { ...view, state: { kind: 'no_diff', shared: execution.isolation === 'shared' } }
+}
+
+export const shortSha = (sha: string) => sha.slice(0, 7)

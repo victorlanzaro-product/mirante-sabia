@@ -105,6 +105,8 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (terminalShortcut(event) !== 'open') return
+      // Um diálogo modal (ex.: Revisar tarefa) deixa a ADE inerte, inclusive este atalho.
+      if (document.querySelector('[aria-modal="true"]')) return
       event.preventDefault()
       if (controller.current?.current.phase === 'open') term.current?.focus()
       else void controller.current?.open()
