@@ -12,7 +12,7 @@ describe('attention queue actions', () => {
   })
 
   it('renderer bridge exposes event list and subscription without event publishing', () => {
-    expect(bridge).toContain('list(projectId: string)')
+    expect(bridge).toContain('list(projectId?: string)')
     expect(bridge).toContain('subscribe(listener: (event: DomainEvent) => void)')
     expect(bridge).not.toMatch(/events:\s*\{[^}]*publish\s*\(/s)
   })

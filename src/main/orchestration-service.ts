@@ -1,3 +1,4 @@
+import { ipcProjectId, onActiveProjectChange } from './active-project'
 import { dialog, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -60,6 +61,8 @@ export interface OrchestrationService {
   shutdown(): Promise<void>
   /** Pasta do projeto em uso (a mesma de `mirante:workspace:current`). */
   currentWorkspace(): Promise<string>
+  /** Execuções em andamento: com alguma, o Main não troca de projeto. */
+  activeRunCount(): number
 }
 
 
@@ -78,7 +81,10 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
  * Resolve o adapter pelo registry e coordena execucoes sem conhecer qual CLI
  * roda por baixo: argv, streaming e sessao sao problema do adapter.
  */
-export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID): OrchestrationService {
+export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), initialProjectId = LEGACY_PROJECT_ID, followActiveProject = false): OrchestrationService {
+  // Escopo do orquestrador = projeto ativo do Main. A troca só acontece sem execução ativa (ProjectService bloqueia).
+  let projectId = initialProjectId
+  const stopFollowing = followActiveProject ? onActiveProjectChange((next) => { projectId = next; workspace = defaultWorkspace }) : () => undefined
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
@@ -568,6 +574,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   }
 
   const service: OrchestrationService = {
+    activeRunCount: () => activeRuns.size,
     currentWorkspace: () => restoreWorkspace(),
     start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
@@ -580,12 +587,14 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       closed = true
       unsubscribeCoordination()
       unsubscribeInstruction()
+      stopFollowing()
       await Promise.all([...adapters.values()].map((adapter) => adapter.shutdown().catch(() => undefined)))
       activeRuns.clear()
     }
   }
 
-  ipcMain.handle('mirante:workspace:choose', async (_event, requestedProjectId?: string) => {
+  ipcMain.handle('mirante:workspace:choose', async (_event, rawProjectId?: unknown) => {
+    const requestedProjectId = ipcProjectId(rawProjectId)
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     if (!result.canceled && result.filePaths[0]) {

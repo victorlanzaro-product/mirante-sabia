@@ -13,6 +13,7 @@ import { topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
+import { ipcProjectId, ipcScoped } from './active-project'
 
 const taskId = 'task-calculator'
 const correlationId = 'run-calculator'
@@ -619,24 +620,24 @@ export function registerCommandService(bus: EventBus) {
   // The renderer can only bootstrap the legacy/default project. New projects
   // are created by createProject after Main validates their folder.
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
-  ipcMain.handle('mirante:commands:configure-project', (_event, input: ConfigureProjectInput) => configureProject(bus, input))
-  ipcMain.handle('mirante:commands:create-project', (_event, input: CreateProjectInput) => createProject(bus, input))
-  ipcMain.handle('mirante:commands:select-codex-personal', (_event, projectId?: string) => selectCodexPersonalProfile(bus, projectId))
-  ipcMain.handle('mirante:commands:select-runtime-personal', (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, projectId))
-  ipcMain.handle('mirante:commands:set-agent-runtime', (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, input))
-  ipcMain.handle('mirante:commands:create-agent', (_event, input: CreateAgentInput) => createAgent(bus, input))
-  ipcMain.handle('mirante:commands:create-connection', (_event, input: CreateConnectionInput) => createConnection(bus, input))
-  ipcMain.handle('mirante:commands:create-task', (_event, input: CreateTaskInput) => createTask(bus, input))
-  ipcMain.handle('mirante:commands:send-message', (_event, input: SendMessageInput) => sendOperatorMessage(bus, input))
-  ipcMain.handle('mirante:commands:share-context', (_event, input: ShareContextInput) => shareTaskContext(bus, input))
-  ipcMain.handle('mirante:commands:submit-review', (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, input))
-  ipcMain.handle('mirante:commands:decide-approval', (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, input))
-  ipcMain.handle('mirante:commands:decide-plan', (_event, input: PlanDecisionInput) => decidePlanProposal(bus, input))
-  ipcMain.handle('mirante:commands:edit-plan', (_event, input: PlanEditInput) => editPlanProposal(bus, input))
-  ipcMain.handle('mirante:commands:issue-agent-instruction', (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, input))
-  ipcMain.handle('mirante:commands:record-maestro-intent', (_event, input: MaestroIntentInput) => recordMaestroIntent(bus, input))
-  ipcMain.handle('mirante:commands:compact-memory', (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId))
-  ipcMain.handle('mirante:commands:configure-policy', (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId))
-  ipcMain.handle('mirante:commands:export-audit', (_event, projectId?: string) => exportAuditBundle(bus, projectId))
+  ipcMain.handle('mirante:commands:configure-project', async (_event, input: ConfigureProjectInput) => configureProject(bus, ipcScoped(input)))
+  // Sem create-project no IPC: projetos novos só nascem de window.mirante.projects.choose() (pasta escolhida no Main).
+  ipcMain.handle('mirante:commands:select-codex-personal', async (_event, projectId?: string) => selectCodexPersonalProfile(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => createTask(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:share-context', async (_event, input: ShareContextInput) => shareTaskContext(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:submit-review', async (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:decide-approval', async (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:decide-plan', async (_event, input: PlanDecisionInput) => decidePlanProposal(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:edit-plan', async (_event, input: PlanEditInput) => editPlanProposal(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:issue-agent-instruction', async (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:record-maestro-intent', async (_event, input: MaestroIntentInput) => recordMaestroIntent(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
   return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }

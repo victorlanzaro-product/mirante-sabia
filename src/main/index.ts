@@ -1,13 +1,16 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, ipcMain, nativeImage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
 import iconPath from '../brand/guara-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
 import { bindMaestroRuntime, registerCommandService } from './command-service'
-import { registerTerminalService } from './terminal/terminal-service'
+import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
+import { projectEvents } from '../core/projector'
+import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry } from './active-project'
+import { createProjectService, registerProjectIpc } from './project-service'
 import { ptyShellFactory } from './terminal/pty-shell'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
@@ -30,16 +33,28 @@ const createWindow = () => {
 }
 
 app.whenReady().then(async () => {
+  await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   const eventBus = await registerEventService(app.getPath('userData'))
+  // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
+  if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
   registerCommandService(eventBus)
-  orchestrationService = registerOrchestrationService(eventBus, process.cwd())
+  orchestrationService = registerOrchestrationService(eventBus, process.cwd(), undefined, getActiveProjectId(), true)
   bindMaestroRuntime({
     proposePlan: (goal) => orchestrationService!.proposePlan(goal),
     cancel: (executionId) => orchestrationService!.cancel(executionId)
   })
-  const terminal = registerTerminalService({ bus: eventBus, projectId: LEGACY_PROJECT_ID, workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
   terminalSessions = terminal.sessions
   await terminal.ready
+  for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
+  registerProjectIpc(ipcMain, createProjectService({
+    bus: eventBus,
+    pickFolder: async () => {
+      const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
+      return result.canceled ? null : result.filePaths[0] ?? null
+    },
+    switchBlocked: () => (orchestrationService!.activeRunCount() > 0 ? 'há execuções em andamento' : terminalSessions?.hasRunning() ? 'feche os terminais abertos' : undefined)
+  }))
   await orchestrationService.reconcile()
   void orchestrationService.coordinate()
   createWindow()

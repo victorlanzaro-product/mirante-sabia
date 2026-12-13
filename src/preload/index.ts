@@ -13,7 +13,6 @@ const bridge: MiranteBridge = {
   commands: {
     bootstrap: () => ipcRenderer.invoke('mirante:commands:bootstrap'),
     configureProject: (input) => ipcRenderer.invoke('mirante:commands:configure-project', input),
-    createProject: (input) => ipcRenderer.invoke('mirante:commands:create-project', input),
     selectCodexPersonalProfile: (projectId) => ipcRenderer.invoke('mirante:commands:select-codex-personal', projectId),
     selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),
     setAgentRuntime: (input) => ipcRenderer.invoke('mirante:commands:set-agent-runtime', input),
@@ -31,6 +30,11 @@ const bridge: MiranteBridge = {
     compactMemory: (taskId, projectId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId, projectId),
     configurePolicy: (rules, limits, projectId) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits, projectId),
     exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId)
+  },
+  projects: {
+    list: () => ipcRenderer.invoke('mirante:projects:list'),
+    choose: () => ipcRenderer.invoke('mirante:projects:choose'),
+    resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id)
   },
   workspace: {
     choose: (projectId) => ipcRenderer.invoke('mirante:workspace:choose', projectId),

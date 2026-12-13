@@ -1,15 +1,15 @@
-import type { ConnectionKind, DomainEvent, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+import type { ConnectionKind, DomainEvent, Project, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 import type { MaestroIntentKind } from './maestro-intent'
 
 export interface MiranteBridge {
   events: {
-    list(projectId: string): Promise<DomainEvent[]>
+    /** Sem argumento: eventos do projeto ativo. Com id diferente do ativo: `project rejected`. */
+    list(projectId?: string): Promise<DomainEvent[]>
     subscribe(listener: (event: DomainEvent) => void): () => void
   }
   commands: {
     bootstrap(): Promise<void>
     configureProject(input: ConfigureProjectInput): Promise<void>
-    createProject(input: CreateProjectInput): Promise<{ projectId: string }>
     selectCodexPersonalProfile(projectId?: string): Promise<void>
     selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
@@ -27,6 +27,14 @@ export interface MiranteBridge {
     compactMemory(taskId: string, projectId?: string): Promise<void>
     configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string): Promise<void>
     exportAudit(projectId?: string): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
+  }
+  /** Projetos: só o Main escolhe pasta e valida; o renderer nunca envia caminho nem projectId arbitrário. */
+  projects: {
+    list(): Promise<ProjectList>
+    /** Seletor nativo. null = cancelado (ativo não muda). Erros: `project path rejected: <motivo>`, `project switch blocked: <motivo>`. */
+    choose(): Promise<Project | null>
+    /** Só projeto recente conhecido (inclui o legado). Erros: `project rejected: ...`, `project path rejected: ...`, `project switch blocked: ...`. */
+    resume(id: string): Promise<Project>
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
   /** Terminal por worktree (A1b-1). O renderer só escolhe o worktree; comando, pasta e ambiente ficam no Main. */
@@ -73,6 +81,7 @@ export interface MaestroIntentResult { messageId: string; replyId: string; kind:
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface ProjectList { active: Project; recent: Project[] }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
 export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }

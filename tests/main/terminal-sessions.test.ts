@@ -275,3 +275,16 @@ describe('A1b-2 · assinar de novo a mesma sessão (trocar de agente e voltar)',
     expect(sent.filter((m) => m[2] === 'UMA_VEZ')).toHaveLength(1)
   })
 })
+
+describe('GP-a-UI · terminal no escopo do projeto ativo', () => {
+  it('abre no projeto ativo e fecha no mesmo projeto mesmo depois da troca', () => {
+    let active = 'project-a'
+    const { sessions, fake, events } = setup({ projectId: () => active })
+    sessions.open({ worktreeId: 'wt-a' })
+    active = 'project-b'
+    fake.spawned[0].exit(0)
+    sessions.open({ worktreeId: 'wt-b' })
+    expect(events.map((event) => [event.type, event.projectId])).toEqual([['terminal.opened', 'project-a'], ['terminal.closed', 'project-a'], ['terminal.opened', 'project-b']])
+    expect(sessions.hasRunning()).toBe(true)
+  })
+})

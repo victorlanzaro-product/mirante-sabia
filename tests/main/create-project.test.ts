@@ -8,17 +8,18 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { registerCommandService, type CreateProjectInput } from '../../src/main/command-service'
+import { createProject, registerCommandService, type CreateProjectInput } from '../../src/main/command-service'
 
-async function createThroughMain(bus: EventBus, input: CreateProjectInput) {
-  vi.mocked(ipcMain.handle).mockClear()
-  registerCommandService(bus)
-  const handler = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === 'mirante:commands:create-project')?.[1]
-  if (!handler) throw new Error('create-project IPC handler was not registered')
-  return (handler as (event: never, input: CreateProjectInput) => Promise<{ projectId: string }>)(undefined as never, input)
-}
+// GP-a-UI: o renderer não cria projeto por caminho cru; createProject só é chamado pelo ProjectService no Main.
+const createThroughMain = (bus: EventBus, input: CreateProjectInput) => createProject(bus, input)
 
 describe('Main create project command', () => {
+  it('does not expose create-project over IPC (no raw path from the renderer)', () => {
+    vi.mocked(ipcMain.handle).mockClear()
+    registerCommandService(new EventBus(new MemoryEventRepository()))
+    expect(vi.mocked(ipcMain.handle).mock.calls.map(([channel]) => channel)).not.toContain('mirante:commands:create-project')
+  })
+
   it('creates projects for existing absolute folders and gives equal names distinct ids', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mirante-project-'))
     try {

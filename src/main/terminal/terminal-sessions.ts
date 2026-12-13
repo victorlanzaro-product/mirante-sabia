@@ -22,7 +22,8 @@ export type TerminalEvent =
   | { type: 'terminal.closed'; projectId: string; payload: { sessionId: string; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' } }
 
 export interface TerminalDeps {
-  projectId: string
+  /** Projeto ativo do Main, lido na abertura; a sessão guarda o seu até fechar. */
+  projectId: string | (() => string)
   spawn: ShellFactory
   publish: (event: TerminalEvent) => void | Promise<unknown>
   /** Worktrees conhecidos do projeto; o Main é a única fonte da lista. */
@@ -75,7 +76,7 @@ export function parseInput(input: unknown): { sessionId: string; data: string; k
 }
 
 export type SessionStatus = { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }
-interface Session { id: string; worktreeId: string; process: ShellProcess; status: SessionStatus; screen: string; listeners: Set<(data: string) => void>; killTimer?: ReturnType<typeof setTimeout>; closeReason?: 'closed_by_user' | 'app_quit' }
+interface Session { id: string; projectId: string; worktreeId: string; process: ShellProcess; status: SessionStatus; screen: string; listeners: Set<(data: string) => void>; killTimer?: ReturnType<typeof setTimeout>; closeReason?: 'closed_by_user' | 'app_quit' }
 
 export const closedMessage = (exitCode: number | null) => `sessão encerrada (código ${exitCode ?? '?'})`
 
@@ -102,7 +103,7 @@ export class TerminalSessions {
     const command = env.SHELL && isAbsolute(env.SHELL) ? env.SHELL : '/bin/sh'
     const shell = this.deps.spawn({ command, args: [], cwd: worktree.path, env, cols: 80, rows: 24 })
     const id = (this.deps.newId ?? randomUUID)()
-    const session: Session = { id, worktreeId, process: shell, status: { state: 'running' }, screen: '', listeners: new Set() }
+    const session: Session = { id, projectId: typeof this.deps.projectId === 'function' ? this.deps.projectId() : this.deps.projectId, worktreeId, process: shell, status: { state: 'running' }, screen: '', listeners: new Set() }
     this.sessions.set(id, session)
     this.byWorktree.set(worktreeId, id)
     shell.onData((data) => {
@@ -111,7 +112,7 @@ export class TerminalSessions {
       for (const listener of session.listeners) listener(data)
     })
     shell.onExit((exitCode) => this.finish(session, exitCode))
-    void this.deps.publish({ type: 'terminal.opened', projectId: this.deps.projectId, payload: { sessionId: id, worktreeId, openedAt: this.now() } })
+    void this.deps.publish({ type: 'terminal.opened', projectId: session.projectId, payload: { sessionId: id, worktreeId, openedAt: this.now() } })
     return { sessionId: id, reused: false }
   }
 
@@ -136,6 +137,7 @@ export class TerminalSessions {
   }
 
   status(sessionId: string): SessionStatus | undefined { return this.sessions.get(sessionId)?.status ?? this.closed.get(sessionId) }
+  hasRunning(): boolean { return [...this.sessions.values()].some((session) => session.status.state === 'running') }
   sessionFor(worktreeId: string): string | undefined { return this.byWorktree.get(worktreeId) }
 
   /** Fecha o grupo de processos: primeiro SIGTERM, depois SIGKILL após o prazo. */
@@ -175,7 +177,7 @@ export class TerminalSessions {
     if (this.byWorktree.get(session.worktreeId) === session.id) this.byWorktree.delete(session.worktreeId)
     this.closed.set(session.id, session.status)
     while (this.closed.size > 50) this.closed.delete(this.closed.keys().next().value!)
-    void this.deps.publish({ type: 'terminal.closed', projectId: this.deps.projectId, payload: { sessionId: session.id, worktreeId: session.worktreeId, closedAt: this.now(), exitCode, reason: session.closeReason ?? 'exited' } })
+    void this.deps.publish({ type: 'terminal.closed', projectId: session.projectId, payload: { sessionId: session.id, worktreeId: session.worktreeId, closedAt: this.now(), exitCode, reason: session.closeReason ?? 'exited' } })
   }
 
   private running(sessionId: string): Session {
