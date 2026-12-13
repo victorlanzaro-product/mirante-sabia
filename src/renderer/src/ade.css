@@ -63,3 +63,8 @@
 .eixo-steam { animation: eixo-mist 2s steps(4) infinite alternate; }
 .eixo.is-still g { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .eixo g { animation: none !important; } .eixo-motion { display: none; } }
+
+/* C13: painéis herdados do tema claro (chat e posto do Maestro) dentro da ADE escura. */
+.ade .maestro-chat-heading h3, .ade .maestro-command-header h2 { color: var(--ade-text) !important; }
+.ade .maestro-command-label, .ade .maestro-command-kicker, .ade .maestro-command-header p, .ade .maestro-command-hint, .ade .maestro-chat-heading small, .ade .maestro-chat label, .ade summary { color: var(--ade-text-muted) !important; }
+.ade .maestro-command-next .maestro-command-label { color: var(--natural-muted) !important; }
