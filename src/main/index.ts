@@ -1,4 +1,6 @@
-import { app, BrowserWindow } from 'electron'
+/// <reference types="electron-vite/node" />
+import { app, BrowserWindow, nativeImage } from 'electron'
+import iconPath from '../brand/guara-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
@@ -9,7 +11,11 @@ let orchestrationService: OrchestrationService | undefined
 let shuttingDown = false
 
 const createWindow = () => {
+  const icon = nativeImage.createFromPath(iconPath)
+  const validIcon = icon.getSize().width === 512 && icon.getSize().height === 512
+  if (validIcon) app.dock?.setIcon(icon)
   const window = new BrowserWindow({
+    icon: validIcon ? icon : undefined,
     width: 1440, height: 900, minWidth: 980, minHeight: 680,
     backgroundColor: '#EEF1F6',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
