@@ -13,9 +13,11 @@ Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — a p
 O squad só roda no **Electron**. Configure o provider desejado em Configurações e declare um perfil pessoal para o workspace; Codex CLI e Claude Code precisam estar instalados e autenticados.
 
 ```bash
-npm install
+npm run setup
 npm run dev
 ```
+
+`npm run setup` instala sem rodar scripts de pacotes (`npm ci --ignore-scripts`), baixa o Electron (`node node_modules/electron/install.js`) e compila o `node-pty` para a versão do Electron (`npm run rebuild:pty`, node-gyp 11 com headers do Electron). Precisa de make, g++ e Python 3. Use esse comando em vez de `npm install`/`npm ci` direto: nesses comandos o `node-pty` é compilado para o Node do sistema, e o node-gyp do Debian falha com `cannot find -lnode`. Depois de trocar a versão do Electron, rode `npm run rebuild:pty`. O terminal real é testado dentro do Electron com `npm run test:pty`.
 
 1. Complete o Welcome (autonomia: o squad segue sozinho ou pede sua aprovação).
 2. Em **Configurações**, confira os providers registrados (Disponível / Não encontrado / Sem login) e declare o perfil pessoal do provider escolhido.

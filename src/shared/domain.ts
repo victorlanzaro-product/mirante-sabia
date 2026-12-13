@@ -190,6 +190,7 @@ export type EventType =
   | 'agent.instruction.issued' | 'agent.runtime.changed'
   | 'plan.proposed' | 'plan.edited' | 'plan.applied' | 'plan.rejected'
   | 'policy.configured' | 'policy.evaluated'
+  | 'terminal.opened' | 'terminal.closed'
 
 /**
  * Canonical payloads are deliberately kept here instead of inferred in the
@@ -250,6 +251,9 @@ export interface EventPayloadMap {
   'plan.rejected': { planId: Id; reason?: string; decidedAt: string }
   'policy.configured': { policy: PolicyConfig }
   'policy.evaluated': { decision: PolicyDecision }
+  /** Só metadados: o conteúdo do terminal nunca entra no Event Log. */
+  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string }
+  'terminal.closed': { sessionId: Id; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' }
 }
 
 export interface DomainEvent<T = Record<string, unknown>> {

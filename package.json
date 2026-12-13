@@ -6,6 +6,9 @@
   "description": "Local pixel-art orchestration studio for agent squads",
   "main": "out/main/index.js",
   "scripts": {
+    "setup": "npm ci --ignore-scripts && node node_modules/electron/install.js && npm run rebuild:pty",
+    "rebuild:pty": "cd node_modules/node-pty && npx --yes node-gyp@11 rebuild --runtime=electron --target=$(node -p \"require('electron/package.json').version\") --dist-url=https://electronjs.org/headers",
+    "test:pty": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run tests/main/terminal-sessions.test.ts tests/main/terminal-service.test.ts",
     "dev": "node scripts/ensure-electron.cjs && electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts --host localhost",
     "build": "electron-vite build",
@@ -16,6 +19,7 @@
   },
   "dependencies": {
     "@pixi/react": "^8.0.1",
+    "node-pty": "^1.1.0",
     "pixi.js": "^8.6.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

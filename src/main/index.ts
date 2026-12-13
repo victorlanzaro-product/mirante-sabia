@@ -1,14 +1,18 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, nativeImage } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage } from 'electron'
 import iconPath from '../brand/guara-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
 import { bindMaestroRuntime, registerCommandService } from './command-service'
+import { registerTerminalService } from './terminal/terminal-service'
+import { ptyShellFactory } from './terminal/pty-shell'
+import type { TerminalSessions } from './terminal/terminal-sessions'
 
 let orchestrationService: OrchestrationService | undefined
 let shuttingDown = false
+let terminalSessions: TerminalSessions | undefined
 
 const createWindow = () => {
   const icon = nativeImage.createFromPath(iconPath)
@@ -32,6 +36,9 @@ app.whenReady().then(async () => {
     proposePlan: (goal) => orchestrationService!.proposePlan(goal),
     cancel: (executionId) => orchestrationService!.cancel(executionId)
   })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: 'project-calculator', workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  terminalSessions = terminal.sessions
+  await terminal.ready
   await orchestrationService.reconcile()
   void orchestrationService.coordinate()
   createWindow()
@@ -39,9 +46,11 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', (event) => {
+  terminalSessions?.closeAll()
   if (shuttingDown || !orchestrationService) return
   event.preventDefault()
   shuttingDown = true
   void orchestrationService.shutdown().catch(() => undefined).finally(() => app.quit())
 })
+app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
