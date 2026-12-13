@@ -14,6 +14,8 @@ export interface AdeShellProps {
   /** Ações reais do cartão "Precisa de você"; ausente quando nada pode ser feito ali. */
   needsYouActions?: ReactNode
   sessionExtras?: ReactNode
+  /** Terminal do worktree do agente selecionado (A1b-2). */
+  terminal?: ReactNode
   board: Array<{ id: BoardColumnId; title: string; tasks: Task[] }>
   selectedTaskId?: string
   onSelectTask: (taskId: string) => void
@@ -86,7 +88,7 @@ export function AdeShell(props: AdeShellProps) {
         {session.messages.length ? <ol className="ade-feed">{session.messages.map((item) => <li key={item.id}><time dateTime={item.at}>{item.at.slice(11, 16)}</time> {item.text}</li>)}</ol> : <p className="ade-empty">Sem mensagens.</p>}
       </>}
       {props.sessionExtras}
-      <p className="ade-terminal-slot">Terminal em breve</p>
+      {props.terminal}
     </section>
 
     <aside className={'ade-right' + (props.rightCollapsed ? ' is-collapsed' : '')} aria-label="Tarefas do projeto">

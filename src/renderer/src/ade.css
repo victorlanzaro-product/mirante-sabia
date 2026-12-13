@@ -12,7 +12,7 @@
 .ade h3 { font-size: 15px; color: var(--ade-text); margin: 16px 0 6px; }
 .ade h3 small { color: var(--ade-text-muted); font-weight: 400; }
 .ade ul, .ade ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ade small, .ade-empty, .ade-soon, .ade-terminal-slot, .ade time { color: var(--ade-text-muted); }
+.ade small, .ade-empty, .ade-soon, .ade time { color: var(--ade-text-muted); }
 .ade-projects li { padding: 8px 10px; border-radius: 6px; background: var(--ade-surface); display: grid; }
 .ade-projects li[aria-current="true"] { box-shadow: inset 4px 0 var(--ade-primary); }
 .ade button, .eixo button { font: 600 14px system-ui, sans-serif; color: var(--ade-text); background: var(--ade-surface-raised); border: 2px solid transparent; border-radius: 6px; padding: 8px 12px; box-shadow: none; cursor: pointer; text-align: left; }
@@ -31,7 +31,13 @@
 .ade-needs-you strong { color: var(--ade-state-needs-you); }
 .ade-needs-you div { display: flex; gap: 8px; flex-wrap: wrap; }
 .ade-feed li { padding: 6px 8px; background: var(--ade-bg); border-radius: 4px; overflow-wrap: anywhere; }
-.ade-terminal-slot { margin-top: 18px; padding: 14px; border: 1px dashed var(--ade-line); border-radius: 6px; }
+.ade-terminal { margin-top: 18px; }
+.ade-terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ade-terminal-bar small { color: var(--ade-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ade-terminal-bar kbd { font: inherit; font-size: 0.85em; opacity: 0.8; margin-left: 6px; }
+.ade-terminal-note, .ade-terminal-help { margin: 4px 0 8px; }
+.ade-terminal-screen { height: 320px; padding: 6px; border: 1px solid var(--ade-line); border-radius: 6px; background: var(--ade-bg); }
+.ade-terminal-screen.is-idle { opacity: 0.55; }
 .ade-column { margin-bottom: 4px; }
 .ade-bar { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
 .ade-usage b { color: var(--ade-text); margin-right: 4px; }
@@ -82,7 +88,7 @@
 .ade .ade-needs-you div { margin-top: 10px; }
 .ade .ade-needs-you .ade-primary { border-color: var(--ade-state-working); }
 .ade .ade-plan { border-top: 1px solid var(--ade-line); margin-top: 20px; }
-.ade .ade-plan > h3 { color: var(--ade-text) !important; }
+.ade .ade-plan > h3, .ade .ade-terminal > h3 { color: var(--ade-text) !important; }
 .ade .ade-feed li { padding: 10px 12px; line-height: 1.55; }
 .ade .ade-feed time { margin-right: 8px; font-variant-numeric: tabular-nums; }
 .ade button:is(.ade-task, .ade-agent):not(.is-selected) { background: transparent; }

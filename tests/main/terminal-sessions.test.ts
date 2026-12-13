@@ -259,3 +259,19 @@ describe.runIf(ptyLoads)('A1b-1 · shell real (node-pty)', () => {
     await until(() => sessions.status(sessionId)?.state === 'closed' && !alive(child))
   })
 })
+
+describe('A1b-2 · assinar de novo a mesma sessão (trocar de agente e voltar)', () => {
+  it('a saída chega uma vez só, sem listener duplicado no Main', async () => {
+    const { sessions, fake } = setup()
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    const sent: unknown[][] = []
+    const sender = { id: 7, send: (...args: unknown[]) => sent.push(args) }
+    registerTerminalIpc({ handle: (channel, handler) => handlers.set(channel, handler as never) }, sessions)
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    handlers.get(TERMINAL_CHANNELS.subscribe)!({ sender }, sessionId)
+    handlers.get(TERMINAL_CHANNELS.subscribe)!({ sender }, sessionId)
+    handlers.get(TERMINAL_CHANNELS.subscribe)!({ sender }, sessionId)
+    fake.spawned[0].emit('UMA_VEZ')
+    expect(sent.filter((m) => m[2] === 'UMA_VEZ')).toHaveLength(1)
+  })
+})

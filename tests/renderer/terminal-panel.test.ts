@@ -1,0 +1,179 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Execution } from '../../src/shared/domain'
+import { TerminalController, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
+import { DEMO_MESSAGE, TerminalPanel, WEB_ONLY_MESSAGE } from '../../src/renderer/src/TerminalPanel'
+
+/** Main falso: uma sessão por worktree, saída separada por sessão, status como o do Main real. */
+function fakeBridge(worktrees: KnownWorktree[]) {
+  const calls: Array<{ method: string; args: unknown[] }> = []
+  const listeners = new Map<string, Set<(data: string) => void>>()
+  const status = new Map<string, { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }>()
+  let next = 1
+  const bridge: TerminalBridge = {
+    worktrees: async () => worktrees.map((w) => ({ ...w })),
+    open: async (input) => {
+      calls.push({ method: 'open', args: [input] })
+      const wt = worktrees.find((w) => w.id === input.worktreeId)
+      if (!wt) return { error: 'worktree não encontrado' }
+      if (wt.sessionId) return { sessionId: wt.sessionId, reused: true }
+      wt.sessionId = `s${next++}`; status.set(wt.sessionId, { state: 'running' })
+      return { sessionId: wt.sessionId, reused: false }
+    },
+    input: async (input) => { calls.push({ method: 'input', args: [input] }) },
+    resize: async (...args) => { calls.push({ method: 'resize', args }) },
+    close: async (sessionId) => { calls.push({ method: 'close', args: [sessionId] }); status.set(sessionId, { state: 'closed', exitCode: 137, message: 'sessão encerrada (código 137)' }); for (const w of worktrees) if (w.sessionId === sessionId) w.sessionId = null },
+    status: async (sessionId) => status.get(sessionId) ?? null,
+    subscribe: (sessionId, listener) => {
+      const set = listeners.get(sessionId) ?? new Set(); set.add(listener); listeners.set(sessionId, set)
+      return () => set.delete(listener)
+    }
+  }
+  const emit = (sessionId: string, data: string) => listeners.get(sessionId)?.forEach((l) => l(data))
+  const exit = (sessionId: string, code: number) => status.set(sessionId, { state: 'closed', exitCode: code, message: `sessão encerrada (código ${code})` })
+  return { bridge, calls, emit, exit, listeners }
+}
+
+function screen() { const out: string[] = []; return { out, screen: { write: (d: string) => out.push(d), clear: () => out.splice(0) } } }
+const make = (bridge: TerminalBridge, worktreeId: string) => {
+  const phases: TerminalPhase[] = []; const s = screen()
+  const ctl = new TerminalController(bridge, worktreeId, s.screen, (p) => phases.push(p), 60_000)
+  return { ctl, phases, out: s.out }
+}
+const wts = (): KnownWorktree[] => [{ id: 'wt-a', path: '/ficticio/a', sessionId: null }, { id: 'wt-b', path: '/ficticio/b', sessionId: null }]
+afterEach(() => vi.useRealTimers())
+
+describe('A1b-2 · só por ação do usuário (item 2)', () => {
+  it('montar não cria shell; sem sessão fica em "abrir terminal"', async () => {
+    const fake = fakeBridge(wts())
+    const { ctl } = make(fake.bridge, 'wt-a')
+    await ctl.attach()
+    expect(ctl.current).toEqual({ phase: 'idle' })
+    expect(fake.calls.filter((c) => c.method === 'open')).toHaveLength(0)
+  })
+  it('o controlador nunca escreve no processo por conta própria: só tecla ou colar chegam ao input', async () => {
+    const fake = fakeBridge(wts())
+    const { ctl } = make(fake.bridge, 'wt-a')
+    ctl.resize(100, 30)
+    await ctl.open()
+    fake.emit('s1', 'prompt$ ')
+    expect(fake.calls.filter((c) => c.method === 'input')).toHaveLength(0)
+    ctl.send('ls\r', 'key'); ctl.send('texto colado', 'paste'); ctl.send('', 'key')
+    expect(fake.calls.filter((c) => c.method === 'input').map((c) => c.args[0])).toEqual([
+      { sessionId: 's1', data: 'ls\r', kind: 'key' }, { sessionId: 's1', data: 'texto colado', kind: 'paste' }])
+  })
+  it('antes de abrir, teclas não vão a lugar nenhum', async () => {
+    const fake = fakeBridge(wts())
+    const { ctl } = make(fake.bridge, 'wt-a')
+    ctl.send('rm -rf /\r', 'key')
+    expect(fake.calls).toEqual([])
+  })
+})
+
+describe('A1b-2 · trocar de agente/worktree com sessão aberta (caso de borda)', () => {
+  it('a saída de A nunca aparece em B, e a sessão de A continua viva e volta com a tela', async () => {
+    const fake = fakeBridge(wts())
+    const a = make(fake.bridge, 'wt-a'); await a.ctl.open()
+    fake.emit('s1', 'SAIDA_DE_A')
+    a.ctl.detach() // selecionou B: a tela de A desmonta, a sessão fica
+    const b = make(fake.bridge, 'wt-b'); await b.ctl.attach()
+    expect(b.ctl.current).toEqual({ phase: 'idle' })
+    fake.emit('s1', 'MAIS_DE_A')
+    expect(b.out.join('')).not.toContain('A')
+    expect(fake.calls.filter((c) => c.method === 'close')).toHaveLength(0)
+    const back = make(fake.bridge, 'wt-a'); await back.ctl.attach()
+    expect(back.ctl.current).toEqual({ phase: 'open', sessionId: 's1' })
+    expect(fake.calls.filter((c) => c.method === 'open')).toHaveLength(1)
+  })
+  it('dois worktrees abertos: dois processos; fechar um não afeta o outro', async () => {
+    const fake = fakeBridge(wts())
+    const a = make(fake.bridge, 'wt-a'); const b = make(fake.bridge, 'wt-b')
+    await a.ctl.open(); await b.ctl.open()
+    await a.ctl.close()
+    expect(a.ctl.current).toEqual({ phase: 'closed', message: 'sessão encerrada (código 137)' })
+    expect(b.ctl.current).toEqual({ phase: 'open', sessionId: 's2' })
+  })
+})
+
+describe('A1b-2 · fechar e reabrir (itens 4 e 8)', () => {
+  it('fechar mostra "sessão encerrada (código N)"; abrir de novo cria um shell novo', async () => {
+    const fake = fakeBridge(wts())
+    const { ctl, out } = make(fake.bridge, 'wt-a'); await ctl.open()
+    fake.emit('s1', 'TELA_ANTIGA')
+    await ctl.close()
+    expect(ctl.current).toEqual({ phase: 'closed', message: 'sessão encerrada (código 137)' })
+    await ctl.open()
+    expect(ctl.current).toEqual({ phase: 'open', sessionId: 's2' })
+    expect(out.join('')).not.toContain('TELA_ANTIGA')
+  })
+  it('shell que sai sozinho (exit) aparece como encerrado na checagem periódica', async () => {
+    vi.useFakeTimers()
+    const fake = fakeBridge(wts())
+    const phases: TerminalPhase[] = []
+    const ctl = new TerminalController(fake.bridge, 'wt-a', screen().screen, (p) => phases.push(p), 1000)
+    await ctl.open()
+    fake.exit('s1', 0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(ctl.current).toEqual({ phase: 'closed', message: 'sessão encerrada (código 0)' })
+  })
+  it('worktree recusado pelo Main mostra o erro exato e oferece abrir de novo', async () => {
+    const fake = fakeBridge(wts())
+    const { ctl } = make(fake.bridge, 'wt-apagado')
+    await ctl.open()
+    expect(ctl.current).toEqual({ phase: 'error', message: 'worktree não encontrado' })
+  })
+  it('redimensionar manda colunas e linhas ao Main; tamanho inválido é ignorado', async () => {
+    const fake = fakeBridge(wts())
+    const { ctl } = make(fake.bridge, 'wt-a')
+    ctl.resize(120, 33); await ctl.open(); ctl.resize(0, 0); ctl.resize(80, 24)
+    expect(fake.calls.filter((c) => c.method === 'resize').map((c) => c.args)).toEqual([['s1', 120, 33], ['s1', 80, 24]])
+  })
+})
+
+describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () => {
+  const exec = (agentId: string, workspacePath: string, startedAt: string) => ({ id: `${agentId}-${startedAt}`, agentId, workspacePath, startedAt } as Execution)
+  it('pasta da execução mais recente do agente; sem execução, a pasta do projeto', () => {
+    const list = wts()
+    const executions = [exec('ag-1', '/ficticio/a', '2026-12-13T10:00:00Z'), exec('ag-1', '/ficticio/b', '2026-12-13T11:00:00Z')]
+    expect(terminalTargetFor('ag-1', executions, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[1] })
+    expect(terminalTargetFor('ag-2', executions, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
+  })
+  it('valor antigo: worktree apagado ou movido vira "missing", sem abrir', () => {
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/a', wts())).toEqual({ kind: 'missing', path: '/ficticio/apagado' })
+  })
+  it('sem workspace nem worktree: nada para abrir', () => {
+    expect(terminalTargetFor(undefined, [], undefined, [])).toEqual({ kind: 'none' })
+  })
+})
+
+describe('A1b-2 · atalhos de teclado (itens 6 e 8)', () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({ key: k, ctrlKey: false, shiftKey: false, metaKey: false, type: 'keydown', ...mods })
+  it('Ctrl+` abre; Ctrl+Shift+C copia; Ctrl+Shift+V cola; Ctrl+C continua indo ao shell', () => {
+    expect(terminalShortcut(key('`', { ctrlKey: true }))).toBe('open')
+    expect(terminalShortcut(key('C', { ctrlKey: true, shiftKey: true }))).toBe('copy')
+    expect(terminalShortcut(key('V', { ctrlKey: true, shiftKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('c', { ctrlKey: true }))).toBeUndefined()
+    expect(terminalShortcut(key('`'))).toBeUndefined()
+  })
+})
+
+describe('A1b-2 · versão web e demonstração (item 6)', () => {
+  it('sem ponte do Electron aparece "Terminal só no app desktop.", sem simulação', () => {
+    const html = renderToStaticMarkup(createElement(TerminalPanel, { executions: [] }))
+    expect(html).toContain(WEB_ONLY_MESSAGE)
+    expect(html).not.toContain('xterm')
+    expect(html).not.toContain('Abrir terminal')
+  })
+  it('na demonstração fictícia o terminal fica desligado', () => {
+    const html = renderToStaticMarkup(createElement(TerminalPanel, { executions: [], demo: true, bridge: fakeBridge(wts()).bridge }))
+    expect(html).toContain(DEMO_MESSAGE)
+  })
+  it('xterm em modo leitor de tela, com rolagem e rótulo acessível', () => {
+    const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
+    expect(source).toContain('screenReaderMode: true')
+    expect(source).toMatch(/scrollback: \d{4}/)
+    expect(source).toContain("setAttribute('aria-label'")
+  })
+})
