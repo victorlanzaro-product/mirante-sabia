@@ -440,6 +440,16 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     }
     return undefined
   }
+  /**
+   * Vagas: execuções vivas (eventos e `activeRuns`, sem contar duas vezes) mais tarefas reservadas
+   * que ainda não viraram run. Global para `start`, `startBatch` e `coordinate`, checada no mesmo
+   * passo síncrono que reserva.
+   */
+  const capacityReason = (state: ReturnType<typeof projectEvents>, limit: number, requested: number): string | undefined => {
+    const live = new Set([...Object.values(state.executions).filter((execution) => isLive(execution.status)).map((execution) => execution.id), ...activeRuns.keys()])
+    const pending = [...reservedTasks].filter((taskId) => ![...activeRuns.values()].some((run) => run.taskId === taskId && run.kind === 'implementation')).length
+    return live.size + pending + requested > limit ? `Limite de ${limit} execuções simultâneas atingido.` : undefined
+  }
   const release = (taskId: string, agentId: string) => { reservedTasks.delete(taskId); reservedAgents.delete(agentId) }
   const startReserved = async (taskId: string, prompt: string, agentId: string, resourcesPreflighted: boolean, resumeThreadId?: string, baseSha?: string): Promise<RunHandle> => {
     try {
@@ -448,13 +458,15 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     } finally { release(taskId, agentId) }
   }
   const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
+    const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
     if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && isLive(execution.status))) {
       throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
     }
-    const busy = busyReason(state, taskId, task.assigneeId)
+    // Daqui até reservar, nenhum await: tarefa, agente e vaga são reservados juntos ou recusados.
+    const busy = busyReason(state, taskId, task.assigneeId) ?? capacityReason(state, maxConcurrentExecutions, 1)
     if (busy) throw new Error(busy)
     reservedTasks.add(taskId)
     reservedAgents.add(task.assigneeId)
@@ -507,6 +519,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     await restoreWorkspace()
     const baseSha = await readBaseSha(workspace)
     if (items.length > 1 && !baseSha) throw new Error('Dispatch em lote exige um workspace Git para isolar cada escritor em seu próprio worktree.')
+    const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
     const state = projectEvents(await bus.list(projectId))
     const agentIds: string[] = []
     for (const item of items) {
@@ -527,6 +540,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       const busy = busyReason(state, item.taskId, state.tasks[item.taskId].assigneeId)
       if (busy) throw new Error(busy)
     }
+    // O par inteiro precisa caber; se não couber, nenhum escritor inicia.
+    const full = capacityReason(state, maxConcurrentExecutions, items.length)
+    if (full) throw new Error(full)
     items.forEach((item, index) => { reservedTasks.add(item.taskId); reservedAgents.add(agentIds[index]) })
     // Um item por vez evita disputa de `git worktree add` no mesmo repositório; os providers seguem rodando juntos.
     const results: BatchItemResult[] = []

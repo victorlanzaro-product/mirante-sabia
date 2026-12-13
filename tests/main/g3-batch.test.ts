@@ -162,3 +162,61 @@ describe('G3-1 · falha parcial não perde a execução iniciada', () => {
     await service.shutdown()
   })
 })
+
+describe('G3-1 · vaga global de execução (regressão Helena #27, limite 2)', () => {
+  /** Segura o provider no meio do início para o terceiro pedido chegar durante o preparo. */
+  const gate = () => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve }); return { wait, open } }
+  const third = async (bus: EventBus) => {
+    const dora = await createAgent(bus, { name: 'Dora', role: 'developer', mission: 'Índice da busca.' })
+    return (await createTask(bus, { title: 'Índice da busca', objective: 'Reindexar', acceptanceCriteria: ['ok'], assigneeId: dora.agentId })).taskId
+  }
+  const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5)) }
+
+  it('par reservado: terceiro início concorrente durante o preparo é recusado; nunca 3 ativas', async () => {
+    const { bus, service, pair } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+    const indice = await third(bus)
+    const held = gate()
+    let entered = 0
+    hooks.onStart = async () => { entered++; await held.wait }
+    const batch = service.startBatch(pair)
+    await until(() => entered > 0)
+    await expect(service.start(indice, 'reindexar')).rejects.toThrow('Limite de 2 execuções simultâneas')
+    await expect(service.coordinate()).resolves.toEqual([])
+    held.open()
+    expect((await batch).every((item) => item.ok)).toBe(true)
+    expect(startsOf(indice)).toBe(0)
+    expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+
+  it('terceiro reservado antes: o par não cabe e é recusado inteiro, nenhum escritor do par inicia', async () => {
+    const { bus, service, busca, guia, pair } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+    const indice = await third(bus)
+    const held = gate()
+    let entered = 0
+    hooks.onStart = async () => { entered++; await held.wait }
+    const single = service.start(indice, 'reindexar')
+    await until(() => entered > 0)
+    await expect(service.startBatch(pair)).rejects.toThrow('Limite de 2 execuções simultâneas')
+    held.open()
+    await single
+    expect([startsOf(busca), startsOf(guia), startsOf(indice)]).toEqual([0, 0, 1])
+    expect(service.activeRunCount()).toBe(1)
+    await service.shutdown()
+  })
+
+  it('falha ao iniciar libera a vaga: com limite 2, o terceiro cabe depois', async () => {
+    const { bus, service, guia, pair } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+    const indice = await third(bus)
+    hooks.onStart = (spec) => { if (spec.taskId === guia) throw new Error('Provider fictício recusou Caio') }
+    const results = await service.startBatch(pair)
+    expect(results.map((item) => item.ok)).toEqual([true, false])
+    hooks.onStart = undefined
+    await expect(service.start(indice, 'reindexar')).resolves.toMatchObject({ taskId: indice })
+    expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+})
