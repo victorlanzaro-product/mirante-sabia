@@ -10,7 +10,7 @@ import { getRecoverySummary } from './recovery'
 import { Operations } from './Operations'
 import { projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
-import { WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
+import { onboardingPending, onboardingStorageKey, WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMaestroIntent, type MaestroIntentKind } from '../../shared/maestro-intent'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
@@ -34,7 +34,6 @@ const labels: Record<string, string> = {
   'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Maestro', 'plan.proposed': 'Plano proposto',
   'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
 }
-const onboardingStorageKey = 'mirante-sabia:onboarding:v1'
 export function App() {
   useEventStream()
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
@@ -72,9 +71,11 @@ export function App() {
   const [showPolicy, setShowPolicy] = useState(false)
   const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
   const [autonomyDraft, setAutonomyDraft] = useState<AutonomyMode>('approval')
-  const [onboardingStep, setOnboardingStep] = useState<'welcome' | 'autonomy' | null>(() => {
-    if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('demo')) return null
-    try { return window.localStorage.getItem(onboardingStorageKey) === 'complete' ? null : 'welcome' } catch { return 'welcome' }
+  const [onboardingOpen, setOnboardingOpen] = useState(() => {
+    if (typeof window === 'undefined') return false
+    let stored: string | null = null
+    try { stored = window.localStorage.getItem(onboardingStorageKey) } catch { /* sem storage: mostra a faixa */ }
+    return onboardingPending(window.location.search, stored)
   })
   const [limitsDraft, setLimitsDraft] = useState<ResourceLimits>({ timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 })
   const [exportStatus, setExportStatus] = useState<string | null>(null)
@@ -246,7 +247,7 @@ export function App() {
     setAutonomyDraft(mode)
     setPolicyDraft((current) => ({ ...current, ...rules }))
     try { window.localStorage.setItem(onboardingStorageKey, 'complete') } catch { /* private browsing can still finish this session */ }
-    setOnboardingStep(null)
+    setOnboardingOpen(false)
   })
   const exportAudit = () => execute(async () => {
     if (!window.mirante) throw new Error('A exportação requer o app Electron.')
@@ -460,7 +461,6 @@ export function App() {
   return <OperatorSessionProvider value={session}>
     <main className="app-shell">
     {(demoMode === '6' || demoMode === '12') && <div role="status" className="demo-runtime-banner">DEMONSTRAÇÃO FICTÍCIA · Codex e Claude Code simulados · nenhum CLI será executado</div>}
-    {onboardingStep && <WelcomeOnboarding step={onboardingStep} busy={busy} onContinue={() => setOnboardingStep('autonomy')} onComplete={(mode) => void completeOnboarding(mode)} />}
     <header className="app-shell-header">
       <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
       <nav className="app-navigation" aria-label="Visualizações do projeto">
@@ -472,6 +472,7 @@ export function App() {
       </nav>
       <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
     </header>
+    {onboardingOpen && <WelcomeOnboarding busy={busy} onComplete={(mode) => void completeOnboarding(mode)} onDismiss={() => setOnboardingOpen(false)} />}
 
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
     {activeView === 'ade' && <AdeShell
