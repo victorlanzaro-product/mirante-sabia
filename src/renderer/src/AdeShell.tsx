@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import { adeStates, taskStatusText, type AdeAgentRow, type AdeSession, type BoardColumnId, type UsageRow } from './ade-model'
+import { providerLabel } from './runtime-provider-view'
 import { palette, paletteCssVariables } from './palette'
 import type { Task } from '../../shared/domain'
 
@@ -23,6 +24,11 @@ export interface AdeShellProps {
   onToggleLeft: () => void
   onToggleRight: () => void
   onOpenOffice: () => void
+}
+
+function runtimeName(runtime: AdeAgentRow['runtime']) {
+  if (runtime === 'unsupported') return 'Provedor indisponível'
+  return runtime === 'human' ? 'Pessoa' : providerLabel(runtime)
 }
 
 export function StateBadge({ state }: { state: AdeAgentRow['state'] }) {
@@ -55,7 +61,7 @@ export function AdeShell(props: AdeShellProps) {
         {rows.length ? <ul className="ade-agents" aria-labelledby="ade-agents-title">{rows.map((row, index) => <li key={row.id}>
           <button type="button" className={'ade-agent' + (row.id === selectedAgentId ? ' is-selected' : '')} aria-current={row.id === selectedAgentId ? 'true' : undefined}
             onClick={() => props.onSelectAgent(row.id)} onKeyDown={(event) => moveSelection(event, rows, index, props.onSelectAgent)}>
-            <strong>{row.name}</strong>
+            <span className="ade-identity"><strong>{row.name}</strong><small>{runtimeName(row.runtime)}</small></span>
             <StateBadge state={row.state} />
             {row.reason && <small className="ade-reason">{row.reason}</small>}
           </button>
@@ -65,7 +71,7 @@ export function AdeShell(props: AdeShellProps) {
 
     <section className="ade-center" aria-label="Sessão do agente">
       <header className="ade-session-head">
-        {session ? <><h2>{session.agent.name}</h2><StateBadge state={session.agent.state} /></> : <h2>Selecione um agente</h2>}
+        {session ? <><div><small>{runtimeName(session.agent.runtime)}</small><h2>{session.agent.name}</h2></div><StateBadge state={session.agent.state} /></> : <h2>Selecione um agente</h2>}
         <button type="button" className="ade-primary" onClick={props.onOpenOffice}>Ver no escritório</button>
       </header>
       {session?.agent.needsYou && <section className="ade-needs-you" aria-label="Precisa de você">
@@ -80,7 +86,7 @@ export function AdeShell(props: AdeShellProps) {
         {session.messages.length ? <ol className="ade-feed">{session.messages.map((item) => <li key={item.id}><time dateTime={item.at}>{item.at.slice(11, 16)}</time> {item.text}</li>)}</ol> : <p className="ade-empty">Sem mensagens.</p>}
       </>}
       {props.sessionExtras}
-      <p className="ade-terminal-slot">Terminal: reservado para a A1b.</p>
+      <p className="ade-terminal-slot">Terminal em breve</p>
     </section>
 
     <aside className={'ade-right' + (props.rightCollapsed ? ' is-collapsed' : '')} aria-label="Tarefas do projeto">

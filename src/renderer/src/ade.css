@@ -70,3 +70,28 @@
 .ade .maestro-command-next .maestro-command-label { color: var(--natural-muted) !important; }
 .ade .focused-task h3, .ade .focused-task > div:first-child strong { color: var(--ade-text) !important; }
 .ade .focused-task > div:first-child, .ade .focused-task > p, .ade .message-composer-heading label { color: var(--ade-text-muted) !important; }
+
+/* Sessão diária: separar a decisão do agente das ações do projeto. */
+.ade, .ade button, .eixo, .eixo button { font-family: "DejaVu Sans", sans-serif; }
+.ade :is(.ade-agent, .ade-task, .ade-projects, .ade-session-head, .ade-needs-you) { overflow-wrap: anywhere; }
+.ade-identity { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+.ade-identity small { font-weight: 400; }
+.ade .ade-session-head { padding-bottom: 12px; border-bottom: 1px solid var(--ade-line); }
+.ade .ade-session-head h2 { font-weight: 700; }
+.ade .ade-session-head .ade-primary { background: transparent; border-color: var(--ade-text-muted); }
+.ade .ade-needs-you div { margin-top: 10px; }
+.ade .ade-needs-you .ade-primary { border-color: var(--ade-state-working); }
+.ade .ade-plan { border-top: 1px solid var(--ade-line); margin-top: 20px; }
+.ade .ade-plan > h3 { color: var(--ade-text) !important; }
+.ade .ade-feed li { padding: 10px 12px; line-height: 1.55; }
+.ade .ade-feed time { margin-right: 8px; font-variant-numeric: tabular-nums; }
+.ade button:is(.ade-task, .ade-agent):not(.is-selected) { background: transparent; }
+.ade button:is(.ade-task, .ade-agent, .ade-collapse, .ade-primary):hover { border-color: var(--ade-focus); }
+.ade .ade-collapse { color: var(--ade-text-muted); text-align: center; }
+.app-navigation .app-nav-button.active { text-decoration: underline 3px var(--natural-ink); text-underline-offset: 4px; }
+.app-shell-header select { border-color: var(--natural-muted) !important; }
+.ade :is(summary, input, textarea, select):focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
+.ade .panel :is(button, input, textarea, select):focus-visible { outline-color: var(--natural-ink); }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .app-shell *::before, .app-shell *::after { animation: none !important; transition: none !important; }
+}
