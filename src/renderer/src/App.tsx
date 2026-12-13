@@ -31,7 +31,7 @@ import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, adeSession, boardFor, usageRows } from './ade-model'
 import { paletteCssVariables } from './palette'
-import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, shortcutViews } from './next-request'
+import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
 const labels: Record<string, string> = {
@@ -73,6 +73,7 @@ export function App() {
   const [requestFocus, setRequestFocus] = useState<{ target: 'plan' | 'request'; tick: number } | null>(null)
   const visitOrigin = useRef<{ view: AppView; agentId: string; taskId: string; focus: Element | null; centerScroll: number } | null>(null)
   const announcedGone = useRef('')
+  const pendingFocus = useRef<{ key: string; order: string[] } | null>(null)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskObjective, setTaskObjective] = useState('')
   const [taskScope, setTaskScope] = useState('')
@@ -202,12 +203,18 @@ export function App() {
     window.history.replaceState(null, '', `#/${view}`)
   }
   const requestItems = useMemo(() => requestQueue(adeRows), [adeRows])
+  const requestItemsRef = useRef(requestItems)
+  requestItemsRef.current = requestItems
   const currentVisit = visit && visit.projectId === project?.id ? visit : null
   /** F8 ou botão: seleciona agente e tarefa do próximo pedido e move o foco; só navega. */
-  const goNextRequest = () => {
-    const step = nextRequest(requestItems, !project, currentVisit ?? undefined)
+  const goNextRequest = () => applyRequestStep(nextRequest(requestItems, !project, currentVisit ?? undefined))
+  const applyRequestStep = (step: NextRequestStep) => {
     setRequestStatus(step.text)
-    if (step.kind !== 'item' || !project) return
+    if (step.kind !== 'item' || !project) {
+      pendingFocus.current = null
+      return
+    }
+    pendingFocus.current = { key: step.item.key, order: step.order }
     const { agentId, needsYou } = step.item
     if (!currentVisit) visitOrigin.current = { view: activeView, agentId: selectedAgentId, taskId: selectedTaskId, focus: document.activeElement, centerScroll: document.querySelector('.ade-center')?.scrollTop ?? 0 }
     setVisit({ projectId: project.id, key: step.item.key, order: step.order, agentId, taskId: needsYou.taskId ?? '' })
@@ -239,13 +246,29 @@ export function App() {
     const frame = requestAnimationFrame(() => {
       const plan = requestFocus.target === 'plan' ? document.getElementById('plan-proposal-title') : null
       const target = plan ?? document.getElementById('ade-request-title')
-      if (target) { target.focus(); return }
-      // O pedido sumiu entre a escolha e o foco: nenhum foco órfão, nenhuma ação sobre o item antigo.
-      setRequestStatus(requestItems.length ? 'Pedido não está mais pendente. Use F8 para o próximo.' : EMPTY_TEXT)
-      document.getElementById('ade-session-title')?.focus()
+      const pending = pendingFocus.current
+      const step = pending && revalidatePending(requestItemsRef.current, pending)
+      if (step) { redirectPending(step); return }
+      pendingFocus.current = null
+      ;(target ?? document.getElementById('ade-session-title'))?.focus()
     })
     return () => cancelAnimationFrame(frame)
   }, [requestFocus])
+  /** O pedido sumiu entre a escolha e o foco: segue ao próximo válido ou anuncia vazio, sem foco órfão nem ação sobre o item antigo. */
+  const redirectPending = (step: NextRequestStep) => {
+    if (pendingFocus.current) announcedGone.current = pendingFocus.current.key
+    if (step.kind === 'item') { applyRequestStep(step); return }
+    pendingFocus.current = null
+    setRequestStatus(`Pedido não está mais pendente. ${EMPTY_TEXT}.`)
+    const active = document.activeElement
+    if (!active || active === document.body || !active.isConnected) document.getElementById('next-request')?.focus()
+  }
+  // Fila mudou com foco ainda pendente: revalida já, antes do quadro do foco.
+  useEffect(() => {
+    const pending = pendingFocus.current
+    const step = pending && revalidatePending(requestItems, pending)
+    if (step) redirectPending(step)
+  }, [requestItems])
   // Troca manual de projeto, agente, tarefa ou vista encerra o percurso; o próximo F8 recomeça.
   useEffect(() => {
     if (visit && (visit.projectId !== project?.id || visit.agentId !== selectedAgentId || visit.taskId !== selectedTaskId || activeView !== 'ade')) { setVisit(null); visitOrigin.current = null }

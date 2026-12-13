@@ -9,7 +9,7 @@ import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
 import { AdeShell } from '../../src/renderer/src/AdeShell'
 import { contrastRatio, palette } from '../../src/renderer/src/palette'
-import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, LOADING_TEXT, nextRequest, requestQueue, type RequestItem } from '../../src/renderer/src/next-request'
+import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, LOADING_TEXT, nextRequest, requestQueue, revalidatePending, type RequestItem } from '../../src/renderer/src/next-request'
 
 const P = 'p1'
 const agent = (id: string, name = id, runtime: Agent['runtime'] = 'codex-cli'): Agent => ({ id, projectId: P, name, role: 'developer', runtime, status: 'working' })
@@ -99,6 +99,31 @@ describe('G5 · percurso: volta ao início, sem duplicar nem pular', () => {
     const order = queue.map((item) => item.key)
     const step = nextRequest(queue.filter((item) => item.agentId === 'a'), false, { key: order[1], order })
     expect(step).toMatchObject({ kind: 'item', item: { agentId: 'a' } })
+  })
+
+  describe('regressão Helena #26: pedido some entre a escolha e o foco', () => {
+    const chosen = () => {
+      const step = nextRequest(queue, false, { key: queue[0].key, order: queue.map((item) => item.key) })
+      if (step.kind !== 'item') throw new Error()
+      return { key: step.item.key, order: step.order }
+    }
+    it('ainda na fila: nada muda, o foco segue para ele', () => {
+      expect(revalidatePending(queue, chosen())).toBeNull()
+    })
+    it('sumiu: revalida e direciona ao próximo pedido válido, nunca ao item antigo', () => {
+      const pending = chosen()
+      const step = revalidatePending(queue.filter((item) => item.key !== pending.key), pending)
+      expect(step).toMatchObject({ kind: 'item', item: { agentId: 'c' }, index: 1, total: 2, text: 'c · aprovação de entrega pendente · pedido 2 de 2' })
+    })
+    it('fila esvaziou: anuncia vazio, sem item', () => {
+      expect(revalidatePending([], chosen())).toEqual({ kind: 'empty', text: EMPTY_TEXT })
+    })
+    it('o App revalida antes de focar e quando a fila muda com foco pendente', () => {
+      const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+      expect(app).toMatch(/revalidatePending\(requestItemsRef\.current, pending\)/)
+      expect(app).toMatch(/revalidatePending\(requestItems, pending\)/)
+      expect(app).not.toMatch(/Use F8 para o próximo/)
+    })
   })
 
   it('referência desconhecida recomeça do primeiro', () => {

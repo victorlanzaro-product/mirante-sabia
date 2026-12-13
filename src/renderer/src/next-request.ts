@@ -51,6 +51,15 @@ export function nextRequest(queue: RequestItem[], loading: boolean, current?: { 
   return { kind: 'item', item, index, total: queue.length, only, order: keys, text: only ? `Único pedido · ${item.agentName} · ${item.reason}` : `${item.agentName} · ${item.reason} · pedido ${index + 1} de ${queue.length}` }
 }
 
+/**
+ * Revalida o pedido escolhido que ainda espera foco. `null`: continua na fila, nada muda.
+ * Senão o passo que o substitui: o próximo válido na ordem vista, ou a fila vazia.
+ */
+export function revalidatePending(queue: RequestItem[], pending: { key: string; order: string[] }): NextRequestStep | null {
+  if (queue.some((item) => item.key === pending.key)) return null
+  return nextRequest(queue, false, pending)
+}
+
 /** F8 sem modificadores, sem repetição e fora de composição de texto. */
 export function isNextRequestKey(event: { type?: string; key: string; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; repeat: boolean; isComposing?: boolean; keyCode?: number; defaultPrevented?: boolean }): boolean {
   if (event.type && event.type !== 'keydown') return false
