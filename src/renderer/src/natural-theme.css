@@ -81,7 +81,8 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
   min-height: 64px !important;
 }
 .brand-mark { display: none !important; }
-.app-brand h1 { color: var(--natural-ink) !important; font: 650 17px/1.2 var(--ui-font) !important; letter-spacing: -.03em; }
+.app-brand img { flex: none; image-rendering: pixelated; outline: 1px solid #53627A; border-radius: 6px; }
+.app-brand h1 { color: #10182B !important; font: 700 17px/1.2 "DejaVu Sans", sans-serif !important; letter-spacing: -.03em; }
 .app-brand p:not(.eyebrow) { color: var(--natural-muted) !important; font-size: 12px !important; }
 .app-brand .eyebrow { display: none !important; }
 .app-navigation {

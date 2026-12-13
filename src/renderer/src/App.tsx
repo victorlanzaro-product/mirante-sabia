@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import guara from '../../brand/guara-32.png'
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useState } from 'react'
 import { MaestroCommandCenter } from './MaestroCommandCenter'
@@ -465,7 +467,17 @@ export function App() {
     <main className="app-shell">
     {(demoMode === '6' || demoMode === '12') && <div role="status" className="demo-runtime-banner">DEMONSTRAÇÃO FICTÍCIA · Codex e Claude Code simulados · nenhum CLI será executado</div>}
     <header className="app-shell-header">
-      <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
+      <div className="app-brand">
+        <img src={guara} width="32" height="32" alt=""
+          onError={({ currentTarget }) => { currentTarget.hidden = true }}
+          onLoad={({ currentTarget }) => {
+            currentTarget.hidden = currentTarget.naturalWidth !== 32 || currentTarget.naturalHeight !== 32
+          }} />
+        <div>
+          <h1>Mirante Sabiá</h1>
+          <p>{project && projectName !== 'Mirante Sabiá' && <>{projectName} · </>}{projectGoal}</p>
+        </div>
+      </div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} onOpenActivity={() => navigate('activity')} onOpenSettings={() => session.openSettings()} />
       <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
     </header>
