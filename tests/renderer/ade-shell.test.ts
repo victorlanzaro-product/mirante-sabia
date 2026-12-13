@@ -164,3 +164,27 @@ describe('cores da ADE vêm dos tokens medidos (item 13)', () => {
     expect(css.replace(/#ffffff0d/g, '').match(/#[0-9a-f]{3,8}\b/gi)).toBeNull()
   })
 })
+
+describe('Identidade da sessão na ADE', () => {
+  it.each([['codex-cli', 'Codex'], ['claude-code', 'Claude Code']] as const)('associa %s ao agente ativo', (runtime, label) => {
+    const row = rows.find(agent => agent.runtime === runtime)!
+    const session = adeSession(row, events, Object.values(state.messages))
+    const html = renderToStaticMarkup(createElement(AdeShell, shellProps({ selectedAgentId: row.id, session })))
+    const head = html.split('class="ade-session-head"')[1].split('</header>')[0]
+    expect(head).toContain(row.name)
+    expect(head).toContain(label)
+    expect(head).not.toContain(runtime === 'codex-cli' ? 'Claude Code' : 'Codex')
+  })
+})
+
+it('mantém a atividade Claude ao receber um evento atrasado do agente Codex', () => {
+  const a = rows.find(row => row.runtime === 'codex-cli')!
+  const b = rows.find(row => row.runtime === 'claude-code')!
+  const activity = (id: string, agentId: string, at: string) => ({
+    ...events[0], id, type: 'execution.activity' as const, occurredAt: at,
+    payload: { agentId, kind: 'tool_started', tool: 'read', target: id }
+  })
+  const recent = activity('B', b.id, '2026-01-01T12:01:00Z')
+  const delayed = activity('A', a.id, '2026-01-01T12:00:00Z')
+  expect(adeSession(b, [recent, delayed], [])?.activity.map(item => item.id)).toEqual(['B'])
+})

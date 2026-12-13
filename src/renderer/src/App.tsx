@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+import guara from '../../brand/guara-32.png'
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useState } from 'react'
 import { MaestroCommandCenter } from './MaestroCommandCenter'
@@ -42,7 +44,7 @@ export function App() {
   const [launchError, setLaunchError] = useState<string | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
-  const [messageDraft, setMessageDraft] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
   const [maestroChatFeedback, setMaestroChatFeedback] = useState<string | null>(null)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
@@ -272,6 +274,10 @@ export function App() {
     if (!window.mirante) throw new Error('A memória persistida requer o app Electron.')
     await window.mirante.commands.compactMemory(task.id)
   })
+  // A resposta de um envio pode chegar depois de mudar de agente ou tarefa.
+  const draftKey = JSON.stringify([project?.id, selectedAgentId, selectedAgent?.runtime, task?.id])
+  const messageDraft = drafts[draftKey] ?? ''
+  const setMessageDraft = (value: string) => setDrafts(current => ({ ...current, [draftKey]: value }))
   const sendMessage = () => {
     const body = messageDraft.trim()
     const requestedAutonomy = selectedAgent?.role === 'maestro' ? autonomyModeFromMessage(body) : undefined
@@ -289,7 +295,7 @@ export function App() {
       } else if (task) {
         await window.mirante.commands.sendMessage({ taskId: task.id, to: selectedAgent.id, body, act: messageAct })
       }
-      setMessageDraft('')
+      setDrafts(current => current[draftKey] === messageDraft ? { ...current, [draftKey]: '' } : current)
     })
   }
   const handleMaestroIntent = (value: string) => {
@@ -465,7 +471,17 @@ export function App() {
     <main className="app-shell">
     {(demoMode === '6' || demoMode === '12') && <div role="status" className="demo-runtime-banner">DEMONSTRAÇÃO FICTÍCIA · Codex e Claude Code simulados · nenhum CLI será executado</div>}
     <header className="app-shell-header">
-      <div className="app-brand"><div><h1>{projectName}</h1><p>{projectGoal}</p></div></div>
+      <div className="app-brand">
+        <img src={guara} width="32" height="32" alt=""
+          onError={({ currentTarget }) => { currentTarget.hidden = true }}
+          onLoad={({ currentTarget }) => {
+            currentTarget.hidden = currentTarget.naturalWidth !== 32 || currentTarget.naturalHeight !== 32
+          }} />
+        <div>
+          <h1>Mirante Sabiá</h1>
+          <p>{project && projectName !== 'Mirante Sabiá' && <>{projectName} · </>}{projectGoal}</p>
+        </div>
+      </div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} onOpenActivity={() => navigate('activity')} onOpenSettings={() => session.openSettings()} />
       <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
     </header>
@@ -477,7 +493,8 @@ export function App() {
       projects={projects} activeProjectId={project?.id}
       rows={adeRows} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent}
       session={adeSessionView} needsYouActions={needsYouActions}
-      sessionExtras={<>{recoveryPanel}{maestroPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}</>}
+      sessionExtras={<>{recoveryPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}
+        {maestroPanel && <section className="ade-plan"><h3>Plano do projeto</h3>{maestroPanel}</section>}</>}
       board={board} selectedTaskId={selectedTaskId} onSelectTask={setSelectedTaskId}
       tasksExtras={<>{commandCenter}{focusedTask}<button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}</>}
       usage={usage}
