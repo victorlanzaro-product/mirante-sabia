@@ -59,7 +59,7 @@ describe('casca da ADE: regiões e teclado (itens 2 e 10)', () => {
 
   it('abre já mostrando o projeto ativo e quem precisa de você, com o motivo no topo da sessão', () => {
     expect(markup).toContain('<li aria-current="true"><strong>Demonstração fictícia · Squad 12</strong>')
-    expect(markup).toContain('<section class="ade-needs-you" aria-label="Precisa de você"><strong>Precisa de você</strong><p>aprovação de entrega pendente</p></section>')
+    expect(markup).toContain('<section class="ade-needs-you" aria-labelledby="ade-request-title"><h3 id="ade-request-title" class="ade-request-title" tabindex="-1">Precisa de você</h3><p>aprovação de entrega pendente</p></section>')
   })
 
   it('marca o agente selecionado com aria-current e classe visível, não só cor', () => {

@@ -14,6 +14,8 @@ export interface AdeShellProps {
   session?: AdeSession
   /** Ações reais do cartão "Precisa de você"; ausente quando nada pode ser feito ali. */
   needsYouActions?: ReactNode
+  /** G5: posição do pedido visitado por F8, ex. "1 de 7". */
+  requestPosition?: string
   sessionExtras?: ReactNode
   /** Terminal do worktree do agente selecionado (A1b-2). */
   terminal?: ReactNode
@@ -75,11 +77,11 @@ export function AdeShell(props: AdeShellProps) {
 
     <section className="ade-center" aria-label="Sessão do agente">
       <header className="ade-session-head">
-        {session ? <><div><small>{runtimeName(session.agent.runtime)}</small><h2>{session.agent.name}</h2></div><StateBadge state={session.agent.state} /></> : <h2>Selecione um agente</h2>}
+        {session ? <><div><small>{runtimeName(session.agent.runtime)}</small><h2 id="ade-session-title" className="ade-session-title" tabIndex={-1}>{session.agent.name}</h2></div><StateBadge state={session.agent.state} /></> : <h2>Selecione um agente</h2>}
         <button type="button" className="ade-primary" onClick={props.onOpenOffice}>Ver no escritório</button>
       </header>
-      {session?.agent.needsYou && <section className="ade-needs-you" aria-label="Precisa de você">
-        <strong>Precisa de você</strong>
+      {session?.agent.needsYou && <section className={'ade-needs-you' + (props.requestPosition ? ' is-visited' : '')} aria-labelledby="ade-request-title">
+        <h3 id="ade-request-title" className="ade-request-title" tabIndex={-1}>Precisa de você{props.requestPosition && ` · ${props.requestPosition}`}</h3>
         <p>{session.agent.reason}</p>
         {props.needsYouActions}
       </section>}

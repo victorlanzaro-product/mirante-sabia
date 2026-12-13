@@ -72,8 +72,8 @@ describe('T2: trocar do agente A para o B não deixa resto de A', () => {
     const a = adeSession(rows[0], events, messages)!
     const b = adeSession(rows[1], events, messages)!
     const html = sessionPart(render(1))
-    expect(html).toContain(`<h2>${b.agent.name}</h2>`)
-    expect(html).not.toContain(`<h2>${a.agent.name}</h2>`)
+    expect(html).toContain(`<h2 id="ade-session-title" class="ade-session-title" tabindex="-1">${b.agent.name}</h2>`)
+    expect(html).not.toContain(`<h2 id="ade-session-title" class="ade-session-title" tabindex="-1">${a.agent.name}</h2>`)
     const onlyA = [...a.activity, ...a.messages].map((item) => item.text).filter((text) => ![...b.activity, ...b.messages].some((item) => item.text === text))
     for (const text of onlyA) expect(html).not.toContain(text)
     if (a.agent.reason && a.agent.reason !== b.agent.reason) expect(html).not.toContain(a.agent.reason)
