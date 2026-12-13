@@ -89,6 +89,8 @@ mais.
 | `plan.rejected` | `reason` | descarta a proposta |
 | `policy.configured` | `policy` | regras `allow`/`ask`/`deny` e limites |
 | `policy.evaluated` | `decision` | registra o que foi permitido, perguntado ou negado |
+| `terminal.opened` | `sessionId`, `worktreeId`, `openedAt` | terminal aberto por gesto do usuário; nunca guarda conteúdo |
+| `terminal.closed` | `sessionId`, `worktreeId`, `closedAt`, `exitCode`, `reason` | terminal encerrado (`exited`, `closed_by_user`, `app_quit`); sem conteúdo |
 
 ## Regras
 

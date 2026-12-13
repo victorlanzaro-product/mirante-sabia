@@ -1,12 +1,12 @@
-// Canais IPC do terminal. Registrado pelo index.ts do Main depois da T3 (marca) ser integrada.
+// Canais IPC do terminal, registrados pelo terminal-service no Main.
 import { TerminalRequestError, type TerminalSessions } from './terminal-sessions'
 
 export const TERMINAL_CHANNELS = {
   open: 'mirante:terminal:open', input: 'mirante:terminal:input', resize: 'mirante:terminal:resize',
-  close: 'mirante:terminal:close', subscribe: 'mirante:terminal:subscribe', data: 'mirante:terminal:data', status: 'mirante:terminal:status'
+  close: 'mirante:terminal:close', subscribe: 'mirante:terminal:subscribe', worktrees: 'mirante:terminal:worktrees', data: 'mirante:terminal:data', status: 'mirante:terminal:status'
 } as const
 
-interface IpcLike { handle(channel: string, handler: (event: { sender: SenderLike }, ...args: unknown[]) => unknown): void }
+export interface IpcLike { handle(channel: string, handler: (event: { sender: SenderLike }, ...args: unknown[]) => unknown): void }
 interface SenderLike { id: number; send(channel: string, ...args: unknown[]): void; once?(event: 'destroyed', listener: () => void): void }
 
 const isString = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length < 200

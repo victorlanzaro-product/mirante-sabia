@@ -142,6 +142,9 @@ export class TerminalSessions {
 
   closeAll(): void { for (const id of this.sessions.keys()) this.close(id, 'app_quit') }
 
+  /** Na saída do app não dá para esperar o prazo: manda o sinal forçado a todo grupo ainda vivo. */
+  killAll(): void { for (const session of this.sessions.values()) if (session.status.state === 'running') this.signal(session, 'SIGKILL') }
+
   private signal(session: Session, signal: NodeJS.Signals) {
     try { this.deps.kill(-session.process.pid, signal) } catch { /* o grupo já saiu */ }
   }
