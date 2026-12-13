@@ -18,6 +18,12 @@ describe('contraste AA dos textos herdados (C13)', () => {
     expect(contrastRatio(token('sage-deep'), token('surface-muted'))).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('demo 12 populado: status do plano e contador de alerta passam 4,5:1 nos fundos claros', () => {
+    expect(natural).toMatch(/\.plan-summary > span \{ color: var\(--natural-sage-deep\) !important/)
+    expect(contrastRatio(token('sage-deep'), '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(token('brick'), token('surface-muted'))).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('rótulo dentro do cartão claro "Próxima ação" segue escuro (sem regressão)', () => {
     expect(ade).toMatch(/\.ade \.maestro-command-next \.maestro-command-label \{ color: var\(--natural-muted\)/)
     expect(contrastRatio(token('muted'), token('surface-muted'))).toBeGreaterThanOrEqual(4.5)
@@ -31,7 +37,12 @@ describe('contraste AA dos textos herdados (C13)', () => {
     ['.ade .maestro-command-header p', 'bg'],
     ['.ade .maestro-command-hint', 'bg'],
     ['.ade .maestro-chat label', 'surface'],
-    ['.ade summary', 'surface']
+    ['.ade summary', 'surface'],
+    ['.ade .message-composer-heading label', 'surface'],
+    ['.ade .focused-task h3', 'bg'],
+    ['.ade .focused-task > div:first-child strong', 'bg'],
+    ['.ade .focused-task > div:first-child', 'bg'],
+    ['.ade .focused-task > p', 'bg']
   ] as const)('%s usa cor da ADE com 4,5:1 sobre %s', (selector, bg) => {
     const color = colorIn(ade, selector)
     expect(color, selector).toBeDefined()

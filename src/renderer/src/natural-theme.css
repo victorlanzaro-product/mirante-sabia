@@ -18,7 +18,7 @@
   --natural-blue: #0a1f44;
   --natural-amber: #e8b923;
   --natural-amber-deep: #b8860b;
-  --natural-brick: #e23d28;
+  --natural-brick: #c22e1c;
   --natural-shadow: rgba(10, 31, 68, .08);
   --ui-elev: 0 1px 2px rgba(10, 31, 68, .06), 0 8px 24px rgba(10, 31, 68, .06);
   --ui-glass: rgba(255, 255, 255, .72);
@@ -393,3 +393,4 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 @media (prefers-reduced-motion: reduce) {
   button, .app-shell-header { transition: opacity 200ms ease !important; transform: none !important; }
 }
+.plan-summary > span { color: var(--natural-sage-deep) !important; }
