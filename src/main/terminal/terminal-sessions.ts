@@ -30,6 +30,11 @@ export interface TerminalDeps {
   exists: (path: string) => boolean
   sourceEnv: NodeJS.ProcessEnv
   kill: (pid: number, signal: NodeJS.Signals) => void
+  /**
+   * Processos da sessão do shell (o líder é o próprio shell, via setsid). Com PTY o shell é interativo
+   * e põe cada job em segundo plano num grupo próprio; sinal só para o grupo do líder deixaria órfãos.
+   */
+  sessionMembers?: (sessionLeaderPid: number) => number[]
   now?: () => string
   newId?: () => string
   killGraceMs?: number
@@ -139,7 +144,10 @@ export class TerminalSessions {
     if (!session || session.status.state !== 'running') return
     session.closeReason = reason
     this.signal(session, 'SIGTERM')
-    session.killTimer = setTimeout(() => this.signal(session, 'SIGKILL'), this.deps.killGraceMs ?? 2000)
+    session.killTimer = setTimeout(() => {
+      // Só força se ainda há alguém: o shell vivo ou jobs que sobraram na sessão.
+      if (session.status.state === 'running' || (this.deps.sessionMembers?.(session.process.pid).length ?? 0) > 0) this.signal(session, 'SIGKILL')
+    }, this.deps.killGraceMs ?? 2000)
   }
 
   closeAll(): void { for (const id of this.sessions.keys()) this.close(id, 'app_quit') }
@@ -149,11 +157,16 @@ export class TerminalSessions {
 
   private signal(session: Session, signal: NodeJS.Signals) {
     try { this.deps.kill(-session.process.pid, signal) } catch { /* o grupo já saiu */ }
+    for (const pid of this.deps.sessionMembers?.(session.process.pid) ?? []) {
+      try { this.deps.kill(pid, signal) } catch { /* já saiu */ }
+    }
   }
 
   private finish(session: Session, exitCode: number) {
     if (session.status.state === 'closed') return
-    if (session.killTimer) clearTimeout(session.killTimer)
+    // O shell saiu, mas jobs em segundo plano podem seguir na sessão: SIGHUP, como um terminal que fecha.
+    // Se foi um fechamento pedido, o SIGKILL agendado continua valendo para quem sobrou.
+    if (!session.closeReason) this.signal(session, 'SIGHUP')
     session.status = { state: 'closed', exitCode, message: closedMessage(exitCode) }
     // A tela pode conter segredos: some da memória assim que a sessão termina.
     session.screen = ''

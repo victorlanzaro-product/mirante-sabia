@@ -1,10 +1,15 @@
+import { createRequire } from 'node:module'
 import { mkdtempSync, realpathSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { childShellFactory } from '../../src/main/terminal/child-shell'
 import { registerTerminalIpc, TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
+import { sessionMembers } from '../../src/main/terminal/terminal-service'
 import { closedMessage, ENV_ALLOWLIST, minimalEnv, terminalHistory, TerminalSessions, type ShellFactory, type ShellProcess, type ShellSpawnOptions, type TerminalEvent } from '../../src/main/terminal/terminal-sessions'
+
+/** node-pty é compilado para o Electron; sob Node comum o módulo nativo não carrega. Rode `npm run test:pty`. */
+const ptyLoads = (() => { try { createRequire(import.meta.url)('node-pty'); return true } catch { return false } })()
+const ptyShellFactory: ShellFactory = ptyLoads ? (await import('../../src/main/terminal/pty-shell')).ptyShellFactory : () => { throw new Error('node-pty indisponível') }
 
 /** Processo falso: guarda o que recebeu e deixa o teste emitir saída e saída do processo. */
 function fakeFactory() {
@@ -193,7 +198,7 @@ describe('A1b-1 · casos de borda', () => {
 })
 
 // Integração com shell real (child_process em grupo próprio; sem PTY até o node-pty compilar aqui).
-describe('A1b-1 · shell real', () => {
+describe.runIf(ptyLoads)('A1b-1 · shell real (node-pty)', () => {
   const dirs: string[] = []
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
   const tempWorktree = (name: string) => { const dir = realpathSync(mkdtempSync(join(tmpdir(), `a1b-${name}-`))); dirs.push(dir); return { id: name, path: dir } }
@@ -203,17 +208,18 @@ describe('A1b-1 · shell real', () => {
   it('dois worktrees, dois processos, cada um no seu pwd; env sem segredo; fechar um não afeta o outro', async () => {
     const a = tempWorktree('wt-a'), b = tempWorktree('wt-b')
     const sessions = new TerminalSessions({
-      projectId: 'project-ficticio', spawn: childShellFactory, publish: () => {}, knownWorktrees: () => [a, b], exists: existsSync,
-      sourceEnv: { ...process.env, SHELL: '/bin/sh', MIRANTE_TESTE_SEGREDO: 'nao-pode-vazar' }, kill: (pid, signal) => process.kill(pid, signal), killGraceMs: 300
+      projectId: 'project-ficticio', spawn: ptyShellFactory, publish: () => {}, knownWorktrees: () => [a, b], exists: existsSync,
+      sourceEnv: { ...process.env, SHELL: '/bin/sh', MIRANTE_TESTE_SEGREDO: 'nao-pode-vazar' }, kill: (pid, signal) => process.kill(pid, signal), sessionMembers, killGraceMs: 300
     })
     const sa = sessions.open({ worktreeId: 'wt-a' }).sessionId, sb = sessions.open({ worktreeId: 'wt-b' }).sessionId
     let outA = '', outB = ''
     sessions.subscribe(sa, (data) => { outA += data }); sessions.subscribe(sb, (data) => { outB += data })
-    sessions.input({ sessionId: sa, data: 'pwd; env; sleep 30 & echo FILHO=$!\n', kind: 'key' })
-    sessions.input({ sessionId: sb, data: 'pwd\n', kind: 'key' })
-    await until(() => outA.includes('FILHO=') && outB.includes(b.path))
-    expect(outA.split('\n')[0]).toBe(a.path)
-    expect(outB.split('\n')[0]).toBe(b.path)
+    sessions.input({ sessionId: sa, data: 'echo "PWD=$(pwd)"; env; sleep 30 & echo FILHO=$!\n', kind: 'key' })
+    sessions.input({ sessionId: sb, data: 'echo "PWD=$(pwd)"\n', kind: 'key' })
+    await until(() => /FILHO=\d+/.test(outA) && outB.includes(`PWD=${b.path}`))
+    expect(outA).toContain(`PWD=${a.path}`)
+    expect(outB).toContain(`PWD=${b.path}`)
+    expect(outB).not.toContain(a.path)
     expect(outA).not.toContain('MIRANTE_TESTE_SEGREDO')
     const child = Number(/FILHO=(\d+)/.exec(outA)![1])
     expect(alive(child)).toBe(true)
@@ -222,8 +228,34 @@ describe('A1b-1 · shell real', () => {
     await until(() => sessions.status(sa)?.state === 'closed' && !alive(child))
     expect(sessions.status(sb)).toEqual({ state: 'running' })
     sessions.input({ sessionId: sb, data: 'echo ainda-viva\n', kind: 'key' })
-    await until(() => outB.includes('ainda-viva'))
+    await until(() => outB.includes('ainda-viva\r\n'))
     sessions.closeAll()
     await until(() => sessions.status(sb)?.state === 'closed')
+  })
+
+  const realSessions = (wt: { id: string; path: string }) => new TerminalSessions({
+    projectId: 'project-ficticio', spawn: ptyShellFactory, publish: () => {}, knownWorktrees: () => [wt], exists: existsSync,
+    sourceEnv: { ...process.env, SHELL: '/bin/sh' }, kill: (pid, signal) => process.kill(pid, signal), sessionMembers, killGraceMs: 300
+  })
+
+  it('PTY real: redimensionar chega ao processo (stty size)', async () => {
+    const wt = tempWorktree('wt-r'); const sessions = realSessions(wt)
+    const { sessionId } = sessions.open({ worktreeId: wt.id }); let out = ''
+    sessions.subscribe(sessionId, (data) => { out += data })
+    sessions.resize(sessionId, 100, 40)
+    sessions.input({ sessionId, data: 'echo "TAM=$(stty size)"\n', kind: 'key' })
+    await until(() => out.includes('TAM=40 100'))
+    sessions.closeAll(); await until(() => sessions.status(sessionId)?.state === 'closed')
+  })
+
+  it('shell que sai sozinho (exit) não deixa job em segundo plano órfão', async () => {
+    const wt = tempWorktree('wt-x'); const sessions = realSessions(wt)
+    const { sessionId } = sessions.open({ worktreeId: wt.id }); let out = ''
+    sessions.subscribe(sessionId, (data) => { out += data })
+    sessions.input({ sessionId, data: 'sleep 30 & echo FILHO=$!\n', kind: 'key' })
+    await until(() => /FILHO=\d+/.test(out))
+    const child = Number(/FILHO=(\d+)/.exec(out)![1])
+    sessions.input({ sessionId, data: 'exit\n', kind: 'key' })
+    await until(() => sessions.status(sessionId)?.state === 'closed' && !alive(child))
   })
 })

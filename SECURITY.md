@@ -9,6 +9,7 @@ Modelo de isolamento do terminal embutido:
 3. **Ambiente mínimo.** Só `PATH`, `HOME`, `LANG`, `TERM`, `SHELL` e `USER` passam do app para o shell. Nenhuma outra variável (chaves, tokens) vaza.
 4. **O app nunca escreve no terminal.** Só entrada marcada como tecla ou colar do usuário chega ao processo. Comandos dos agentes seguem pelos adapters e aparecem na atividade.
 5. **Sem conteúdo no Event Log.** O log guarda só abertura e fechamento. O que passa na tela pode conter segredos e fica só na memória da sessão.
-6. **Sem órfãos.** Fechar a aba encerra o grupo de processos (SIGTERM, depois SIGKILL). Fechar o app manda SIGKILL a todo grupo vivo. Ao abrir o app, nenhuma sessão é recriada; `terminal.opened` sem `closed` é lido como encerrado.
+6. **Sem órfãos.** Fechar a aba encerra o grupo e todos os processos da sessão do shell, inclusive jobs em segundo plano (SIGTERM, depois SIGKILL). Fechar o app manda SIGKILL a toda sessão viva; se o Main cair, o hangup do PTY encerra o shell e os jobs. Ao abrir o app, nenhuma sessão é recriada; `terminal.opened` sem `closed` é registrado como `app_crashed`.
+7. **Shell que não inicia** (ausente ou sem permissão) vira erro legível no IPC; não derruba o Main.
 
-Limitação atual: sem PTY (`node-pty` não compila neste servidor). O shell roda por `child_process`, sem redimensionamento real nem modo interativo completo.
+Dependência nativa: `node-pty` precisa ser recompilado para cada versão do Electron (`npm run rebuild:pty`).

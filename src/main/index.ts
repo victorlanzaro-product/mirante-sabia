@@ -7,7 +7,7 @@ import { registerEventService } from './event-service'
 import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
 import { bindMaestroRuntime, registerCommandService } from './command-service'
 import { registerTerminalService } from './terminal/terminal-service'
-import { childShellFactory } from './terminal/child-shell'
+import { ptyShellFactory } from './terminal/pty-shell'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
 let orchestrationService: OrchestrationService | undefined
@@ -36,8 +36,7 @@ app.whenReady().then(async () => {
     proposePlan: (goal) => orchestrationService!.proposePlan(goal),
     cancel: (executionId) => orchestrationService!.cancel(executionId)
   })
-  // Sem node-pty compilado neste servidor (falta make/g++): shell por child_process, mesma interface.
-  const terminal = registerTerminalService({ bus: eventBus, projectId: 'project-calculator', workspace: () => orchestrationService!.currentWorkspace(), spawn: childShellFactory, ipc: ipcMain })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: 'project-calculator', workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
   terminalSessions = terminal.sessions
   await terminal.ready
   await orchestrationService.reconcile()

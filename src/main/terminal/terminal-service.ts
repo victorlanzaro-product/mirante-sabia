@@ -20,12 +20,17 @@ export function listWorktrees(workspace: string, gitList: (cwd: string) => strin
 }
 const defaultGitList = (cwd: string) => execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd, encoding: 'utf8', timeout: 5000 })
 
+/** Processos ainda vivos na sessão `sid` (Linux e macOS têm `pgrep -s`). */
+export function sessionMembers(sid: number): number[] {
+  try { return execFileSync('pgrep', ['-s', String(sid)], { encoding: 'utf8', timeout: 2000 }).split('\n').map(Number).filter((pid) => pid > 0 && pid !== sid) } catch { return [] }
+}
+
 export interface TerminalServiceOptions { bus: EventBus; projectId: string; workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike }
 
 export function registerTerminalService({ bus, projectId, workspace, spawn, ipc }: TerminalServiceOptions) {
   let known: KnownWorktree[] = []
   const sessions = new TerminalSessions({
-    projectId, spawn, knownWorktrees: () => known, exists: existsSync, sourceEnv: process.env, kill: process.kill.bind(process),
+    projectId, spawn, knownWorktrees: () => known, exists: existsSync, sourceEnv: process.env, kill: process.kill.bind(process), sessionMembers,
     publish: (event) => bus.publish({ id: randomUUID(), type: event.type, projectId: event.projectId, actorId: 'user', correlationId: event.payload.sessionId, occurredAt: new Date().toISOString(), payload: event.payload })
   })
   ipc.handle(TERMINAL_CHANNELS.worktrees, async () => {

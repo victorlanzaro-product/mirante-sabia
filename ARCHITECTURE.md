@@ -129,10 +129,10 @@ em `events`, e nenhum código do renderer chama outra coisa ali.
 Os canais IPC usam os prefixos `mirante:runtime:*` e `mirante:commands:*`. `setAgentRuntime` é validado e publicado pelo Main; o provider e o modelo são fixados no evento de execução para preservar o histórico. Disponibilidade e perfil pessoal são verificados antes de preparar/iniciar o dispatch.
 
 ### Terminal por worktree (A1b-1, `src/main/terminal`)
-- `terminal-sessions.ts`: uma sessão por worktree, criada só por gesto do usuário; reabrir no mesmo worktree reusa a viva. Fechar manda SIGTERM ao grupo de processos e SIGKILL após 2 s; sair do app manda SIGKILL a todo grupo vivo (`will-quit`).
-- `terminal-service.ts`: liga as sessões ao Event Log e ao IPC. A lista de worktrees vem do Main (pasta do projeto + `git worktree list`), com id `wt-<sha256 curto>` do caminho.
+- `terminal-sessions.ts`: uma sessão por worktree, criada só por gesto do usuário; reabrir no mesmo worktree reusa a viva. Fechar manda SIGTERM ao grupo e a todo processo da sessão do shell; após 2 s, SIGKILL para quem sobrou. Shell que sai sozinho leva SIGHUP aos jobs restantes. Sair do app manda SIGKILL a toda sessão viva (`will-quit`). Ao encerrar, a tela e os assinantes saem da memória; ficam só os 50 últimos status.
+- `terminal-service.ts`: liga as sessões ao Event Log e ao IPC. A lista de worktrees vem do Main (pasta do projeto + `git worktree list`), com id `wt-<sha256 curto>` do caminho. Na abertura do app, `terminal.opened` sem `closed` ganha `terminal.closed` `app_crashed`, sem recriar processo.
 - `terminal-ipc.ts`: canais `mirante:terminal:*`. O renderer só manda `{ worktreeId }`, teclas/colar (`kind: 'key' | 'paste'`), tamanho e fechar.
-- `child-shell.ts`: shell por `child_process` em grupo próprio, sem PTY. É o processo usado hoje, porque o `node-pty` não compila neste servidor (falta make/g++). A interface é a do `node-pty`; trocar é mudar a fábrica em `src/main/index.ts`.
+- `pty-shell.ts`: shell com `node-pty` (pseudo-terminal real, `setsid`). O módulo nativo é compilado para o Electron da main com `npm run rebuild:pty` (precisa de make e g++); `npm run test:pty` roda os testes de terminal dentro do Electron.
 - Event Log: só `terminal.opened` e `terminal.closed` (worktree, hora, código, motivo). A tela fica só na memória da sessão (até 200 mil caracteres).
 
 ## Limites explícitos

@@ -1,13 +1,17 @@
+import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
-import { childShellFactory } from '../../src/main/terminal/child-shell'
 import { TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
 import { closeInterrupted, listWorktrees, registerTerminalService, worktreeId } from '../../src/main/terminal/terminal-service'
-import { TerminalSessions } from '../../src/main/terminal/terminal-sessions'
+import { TerminalSessions, type ShellFactory } from '../../src/main/terminal/terminal-sessions'
+
+/** node-pty é compilado para o Electron; sob Node comum o módulo nativo não carrega. Rode `npm run test:pty`. */
+const ptyLoads = (() => { try { createRequire(import.meta.url)('node-pty'); return true } catch { return false } })()
+const ptyShellFactory: ShellFactory = ptyLoads ? (await import('../../src/main/terminal/pty-shell')).ptyShellFactory : () => { throw new Error('node-pty indisponível') }
 
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
@@ -35,14 +39,14 @@ describe('A1b-1 · worktrees conhecidos vêm do Main', () => {
   })
 })
 
-describe('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, child_process)', () => {
+describe.runIf(ptyLoads)('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, node-pty)', () => {
   it('abre só worktree listado, roda no pwd certo, publica só opened/closed e mata tudo na saída', async () => {
     const repo = tempDir()
     execFileSync('git', ['init', '-q', repo])
     const bus = new EventBus(new MemoryEventRepository())
     const { ipc, invoke, sent, handlers } = fakeIpc()
     process.env.MIRANTE_TESTE_SEGREDO = 'nao-pode-vazar'
-    const { sessions, ready } = registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: childShellFactory, ipc })
+    const { sessions, ready } = registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: ptyShellFactory, ipc })
     expect(await ready).toBe(0)
     expect(handlers.has(TERMINAL_CHANNELS.worktrees)).toBe(true)
 
@@ -53,11 +57,11 @@ describe('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, child_proc
 
     const { sessionId } = await invoke(TERMINAL_CHANNELS.open, { worktreeId: listed[0].id }) as { sessionId: string }
     await invoke(TERMINAL_CHANNELS.subscribe, sessionId)
-    await invoke(TERMINAL_CHANNELS.input, { sessionId, data: 'pwd; env | grep -c MIRANTE_TESTE_SEGREDO; echo CONTEUDO_SECRETO\n', kind: 'key' })
+    await invoke(TERMINAL_CHANNELS.input, { sessionId, data: 'echo "PWD=$(pwd)"; echo "SEG=$(env | grep -c MIRANTE_TESTE_SEGREDO)"; echo CONTEUDO_"SECRETO"\n', kind: 'key' })
     const output = () => sent.filter((m) => m[1] === sessionId).map((m) => m[2]).join('')
     await until(() => output().includes('CONTEUDO_SECRETO'))
-    expect(output().split('\n')[0]).toBe(repo)
-    expect(output().split('\n')[1]).toBe('0')
+    expect(output()).toContain(`PWD=${repo}`)
+    expect(output()).toContain('SEG=0')
 
     sessions.killAll()
     await until(() => (sessions.status(sessionId)?.state ?? '') === 'closed')
@@ -70,7 +74,7 @@ describe('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, child_proc
 })
 
 describe('A1b-1 · correções do FAIL de 6bed09a', () => {
-  it('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
+  it.runIf(ptyLoads)('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
     const repo = tempDir()
     const noExec = join(repo, 'sem-permissao.sh'); writeFileSync(noExec, '#!/bin/sh\n', { mode: 0o644 })
     const unhandled: unknown[] = []; const onError = (error: unknown) => unhandled.push(error)
@@ -80,7 +84,7 @@ describe('A1b-1 · correções do FAIL de 6bed09a', () => {
         const bus = new EventBus(new MemoryEventRepository())
         const { ipc, invoke } = fakeIpc()
         const saved = process.env.SHELL; process.env.SHELL = shell
-        registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: childShellFactory, ipc })
+        registerTerminalService({ bus, projectId: 'p1', workspace: async () => repo, spawn: ptyShellFactory, ipc })
         const [wt] = await invoke(TERMINAL_CHANNELS.worktrees) as Array<{ id: string }>
         const result = await invoke(TERMINAL_CHANNELS.open, { worktreeId: wt.id }) as { error?: string }
         process.env.SHELL = saved
