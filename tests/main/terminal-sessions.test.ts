@@ -1,0 +1,229 @@
+import { mkdtempSync, realpathSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { childShellFactory } from '../../src/main/terminal/child-shell'
+import { registerTerminalIpc, TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
+import { closedMessage, ENV_ALLOWLIST, minimalEnv, terminalHistory, TerminalSessions, type ShellFactory, type ShellProcess, type ShellSpawnOptions, type TerminalEvent } from '../../src/main/terminal/terminal-sessions'
+
+/** Processo falso: guarda o que recebeu e deixa o teste emitir saída e saída do processo. */
+function fakeFactory() {
+  const spawned: Array<{ options: ShellSpawnOptions; written: string[]; emit: (data: string) => void; exit: (code: number) => void; pid: number }> = []
+  let nextPid = 1000
+  const factory: ShellFactory = (options) => {
+    let onData: (data: string) => void = () => {}
+    let onExit: (code: number) => void = () => {}
+    const record = { options, written: [] as string[], emit: (data: string) => onData(data), exit: (code: number) => onExit(code), pid: nextPid++ }
+    spawned.push(record)
+    const shell: ShellProcess = { pid: record.pid, write: (data) => record.written.push(data), resize: () => {}, onData: (listener) => { onData = listener }, onExit: (listener) => { onExit = listener } }
+    return shell
+  }
+  return { factory, spawned }
+}
+
+const worktrees = [{ id: 'wt-a', path: '/projetos/ficticio/wt-a' }, { id: 'wt-b', path: '/projetos/ficticio/wt-b' }]
+function setup(overrides: Partial<ConstructorParameters<typeof TerminalSessions>[0]> = {}) {
+  const fake = fakeFactory()
+  const events: TerminalEvent[] = []
+  const kills: Array<[number, NodeJS.Signals]> = []
+  const sessions = new TerminalSessions({
+    projectId: 'project-ficticio', spawn: fake.factory, publish: (event) => { events.push(event) }, knownWorktrees: () => worktrees,
+    exists: () => true, sourceEnv: { PATH: '/usr/bin:/bin', HOME: '/home/ficticio', SHELL: '/bin/sh', MIRANTE_TESTE_SEGREDO: 'nao-pode-vazar', ELECTRON_RUN_AS_NODE: '1' },
+    kill: (pid, signal) => { kills.push([pid, signal]) }, killGraceMs: 50, now: () => '2026-12-13T12:00:00.000Z', ...overrides
+  })
+  return { sessions, fake, events, kills }
+}
+
+describe('A1b-1 · uma sessão por worktree (item 1)', () => {
+  it('abre no diretório do worktree e reabrir no mesmo worktree reusa a sessão', () => {
+    const { sessions, fake } = setup()
+    const first = sessions.open({ worktreeId: 'wt-a' })
+    const again = sessions.open({ worktreeId: 'wt-a' })
+    expect(first.reused).toBe(false)
+    expect(again).toEqual({ sessionId: first.sessionId, reused: true })
+    expect(fake.spawned).toHaveLength(1)
+    expect(fake.spawned[0].options.cwd).toBe('/projetos/ficticio/wt-a')
+  })
+})
+
+describe('A1b-1 · só por ação do usuário; o app nunca escreve (item 2)', () => {
+  it('criar o gerenciador não abre shell nenhum', () => {
+    const { fake } = setup()
+    expect(fake.spawned).toHaveLength(0)
+  })
+  it('só tecla ou colar chegam ao processo; qualquer outra origem é recusada', () => {
+    const { sessions, fake } = setup()
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    sessions.input({ sessionId, data: 'ls\r', kind: 'key' })
+    sessions.input({ sessionId, data: 'echo colado', kind: 'paste' })
+    for (const bad of [{ sessionId, data: 'rm -rf /\r' }, { sessionId, data: 'x', kind: 'app' }, { sessionId, data: 'x', kind: 'key', extra: 1 }, 'ls']) {
+      expect(() => sessions.input(bad)).toThrow()
+    }
+    expect(fake.spawned[0].written).toEqual(['ls\r', 'echo colado'])
+  })
+  it('o módulo não tem caminho para o app escrever sem tecla ou colar', () => {
+    const { sessions, fake } = setup()
+    sessions.open({ worktreeId: 'wt-a' })
+    expect(fake.spawned[0].written).toEqual([])
+  })
+})
+
+describe('A1b-1 · isolamento (item 3)', () => {
+  it('o IPC recusa caminho, ../ e comando escolhidos pelo renderer', () => {
+    const { sessions, fake } = setup()
+    for (const bad of [{ worktreeId: '../wt-a' }, { worktreeId: '/etc' }, { worktreeId: 'wt-a', command: '/bin/bash' }, { worktreeId: 'wt-a', cwd: '/' }, { path: '/projetos/ficticio/wt-a' }, { worktreeId: 'desconhecido' }, null, 'wt-a']) {
+      expect(() => sessions.open(bad)).toThrow()
+    }
+    expect(fake.spawned).toHaveLength(0)
+  })
+  it('ambiente mínimo por lista permitida; MIRANTE_TESTE_SEGREDO não passa', () => {
+    const { sessions, fake } = setup()
+    sessions.open({ worktreeId: 'wt-a' })
+    const env = fake.spawned[0].options.env
+    expect(Object.keys(env).every((key) => (ENV_ALLOWLIST as readonly string[]).includes(key))).toBe(true)
+    expect(env).not.toHaveProperty('MIRANTE_TESTE_SEGREDO')
+    expect(env).not.toHaveProperty('ELECTRON_RUN_AS_NODE')
+    expect(fake.spawned[0].options.command).toBe('/bin/sh')
+    expect(fake.spawned[0].options.args).toEqual([])
+  })
+  it('SHELL relativo não vira comando', () => {
+    expect(minimalEnv({ SHELL: 'sh' }).SHELL).toBe('sh')
+    const { sessions, fake } = setup({ sourceEnv: { SHELL: './malicioso' } })
+    sessions.open({ worktreeId: 'wt-a' })
+    expect(fake.spawned[0].options.command).toBe('/bin/sh')
+  })
+})
+
+describe('A1b-1 · fechar e reabrir (item 4)', () => {
+  it('fechar manda SIGTERM ao grupo e SIGKILL após o prazo; mostra o código', async () => {
+    const { sessions, fake, kills } = setup()
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    sessions.close(sessionId)
+    expect(kills).toEqual([[-fake.spawned[0].pid, 'SIGTERM']])
+    await new Promise((r) => setTimeout(r, 80))
+    expect(kills).toEqual([[-fake.spawned[0].pid, 'SIGTERM'], [-fake.spawned[0].pid, 'SIGKILL']])
+    fake.spawned[0].exit(137)
+    expect(sessions.status(sessionId)).toEqual({ state: 'closed', exitCode: 137, message: 'sessão encerrada (código 137)' })
+  })
+  it('se o processo sai antes do prazo, não manda SIGKILL', async () => {
+    const { sessions, fake, kills } = setup()
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    sessions.close(sessionId); fake.spawned[0].exit(143)
+    await new Promise((r) => setTimeout(r, 80))
+    expect(kills.map(([, signal]) => signal)).toEqual(['SIGTERM'])
+  })
+  it('reabrir depois de fechar cria um shell novo', () => {
+    const { sessions, fake } = setup()
+    const first = sessions.open({ worktreeId: 'wt-a' })
+    fake.spawned[0].exit(0)
+    const second = sessions.open({ worktreeId: 'wt-a' })
+    expect(second.reused).toBe(false); expect(second.sessionId).not.toBe(first.sessionId); expect(fake.spawned).toHaveLength(2)
+    expect(() => sessions.input({ sessionId: first.sessionId, data: 'x', kind: 'key' })).toThrow(closedMessage(0))
+  })
+  it('fechar o app encerra todas as sessões', () => {
+    const { sessions, fake, kills } = setup()
+    sessions.open({ worktreeId: 'wt-a' }); sessions.open({ worktreeId: 'wt-b' })
+    sessions.closeAll()
+    expect(kills).toEqual([[-fake.spawned[0].pid, 'SIGTERM'], [-fake.spawned[1].pid, 'SIGTERM']])
+  })
+})
+
+describe('A1b-1 · Event Log sem conteúdo (item 5)', () => {
+  it('registra só opened e closed, sem nada do que passou no terminal', () => {
+    const { sessions, fake, events } = setup()
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    fake.spawned[0].emit('SEGREDO_NA_TELA=123\n')
+    sessions.input({ sessionId, data: 'export TOKEN=abc\r', kind: 'key' })
+    fake.spawned[0].exit(0)
+    expect(events.map((event) => event.type)).toEqual(['terminal.opened', 'terminal.closed'])
+    expect(JSON.stringify(events)).not.toMatch(/SEGREDO_NA_TELA|TOKEN=abc/)
+    expect(events[1].payload).toMatchObject({ worktreeId: 'wt-a', exitCode: 0, closedAt: '2026-12-13T12:00:00.000Z', reason: 'exited' })
+  })
+  it('a tela fica só na memória da sessão e é entregue a quem assina', () => {
+    const { sessions, fake } = setup()
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    fake.spawned[0].emit('olá ')
+    const got: string[] = []
+    sessions.subscribe(sessionId, (data) => got.push(data))
+    fake.spawned[0].emit('mundo')
+    expect(got).toEqual(['olá ', 'mundo'])
+  })
+})
+
+describe('A1b-1 · casos de borda', () => {
+  it('trocar de A para B: a saída de A não chega em B e A continua viva', () => {
+    const { sessions, fake } = setup()
+    const a = sessions.open({ worktreeId: 'wt-a' }); const b = sessions.open({ worktreeId: 'wt-b' })
+    const seenB: string[] = []
+    sessions.subscribe(b.sessionId, (data) => seenB.push(data))
+    fake.spawned[0].emit('saida-de-A')
+    expect(seenB).toEqual([])
+    expect(sessions.status(a.sessionId)).toEqual({ state: 'running' })
+    expect(sessions.sessionFor('wt-b')).toBe(b.sessionId)
+  })
+  it('worktree apagado ou movido recusa com "worktree não encontrado"', () => {
+    const { sessions, fake } = setup({ exists: () => false })
+    expect(() => sessions.open({ worktreeId: 'wt-a' })).toThrow('worktree não encontrado')
+    expect(fake.spawned).toHaveLength(0)
+  })
+  it('opened sem closed no log (app caiu) é lido como encerrado, sem recriar processo', () => {
+    const { fake } = setup()
+    const history = terminalHistory([
+      { type: 'terminal.opened', payload: { sessionId: 's1', worktreeId: 'wt-a' } },
+      { type: 'terminal.opened', payload: { sessionId: 's2', worktreeId: 'wt-b' } },
+      { type: 'terminal.closed', payload: { sessionId: 's2', worktreeId: 'wt-b', exitCode: 0, reason: 'exited' } }
+    ])
+    expect(history.get('s1')).toEqual({ worktreeId: 'wt-a', state: 'closed', exitCode: null, reason: 'app_crashed' })
+    expect(history.get('s2')).toMatchObject({ state: 'closed', exitCode: 0 })
+    expect(fake.spawned).toHaveLength(0)
+  })
+  it('o IPC devolve erro legível e não deixa o renderer abrir por caminho', async () => {
+    const { sessions, fake } = setup()
+    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    registerTerminalIpc({ handle: (channel, handler) => { handlers.set(channel, handler as never) } }, sessions)
+    const sender = { id: 1, send: vi.fn() }
+    expect(await handlers.get(TERMINAL_CHANNELS.open)!({ sender }, { worktreeId: '../../etc' })).toEqual({ error: 'worktree inválido' })
+    expect(await handlers.get(TERMINAL_CHANNELS.open)!({ sender }, { worktreeId: 'wt-a', command: 'bash' })).toEqual({ error: 'o renderer só pode pedir o terminal de um worktree' })
+    expect(fake.spawned).toHaveLength(0)
+    const opened = await handlers.get(TERMINAL_CHANNELS.open)!({ sender }, { worktreeId: 'wt-a' }) as { sessionId: string }
+    await handlers.get(TERMINAL_CHANNELS.subscribe)!({ sender }, opened.sessionId)
+    fake.spawned[0].emit('oi')
+    expect(sender.send).toHaveBeenCalledWith(TERMINAL_CHANNELS.data, opened.sessionId, 'oi')
+  })
+})
+
+// Integração com shell real (child_process em grupo próprio; sem PTY até o node-pty compilar aqui).
+describe('A1b-1 · shell real', () => {
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const tempWorktree = (name: string) => { const dir = realpathSync(mkdtempSync(join(tmpdir(), `a1b-${name}-`))); dirs.push(dir); return { id: name, path: dir } }
+  const until = async (check: () => boolean, ms = 3000) => { const end = Date.now() + ms; while (!check()) { if (Date.now() > end) throw new Error('tempo esgotado'); await new Promise((r) => setTimeout(r, 20)) } }
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+
+  it('dois worktrees, dois processos, cada um no seu pwd; env sem segredo; fechar um não afeta o outro', async () => {
+    const a = tempWorktree('wt-a'), b = tempWorktree('wt-b')
+    const sessions = new TerminalSessions({
+      projectId: 'project-ficticio', spawn: childShellFactory, publish: () => {}, knownWorktrees: () => [a, b], exists: existsSync,
+      sourceEnv: { ...process.env, SHELL: '/bin/sh', MIRANTE_TESTE_SEGREDO: 'nao-pode-vazar' }, kill: (pid, signal) => process.kill(pid, signal), killGraceMs: 300
+    })
+    const sa = sessions.open({ worktreeId: 'wt-a' }).sessionId, sb = sessions.open({ worktreeId: 'wt-b' }).sessionId
+    let outA = '', outB = ''
+    sessions.subscribe(sa, (data) => { outA += data }); sessions.subscribe(sb, (data) => { outB += data })
+    sessions.input({ sessionId: sa, data: 'pwd; env; sleep 30 & echo FILHO=$!\n', kind: 'key' })
+    sessions.input({ sessionId: sb, data: 'pwd\n', kind: 'key' })
+    await until(() => outA.includes('FILHO=') && outB.includes(b.path))
+    expect(outA.split('\n')[0]).toBe(a.path)
+    expect(outB.split('\n')[0]).toBe(b.path)
+    expect(outA).not.toContain('MIRANTE_TESTE_SEGREDO')
+    const child = Number(/FILHO=(\d+)/.exec(outA)![1])
+    expect(alive(child)).toBe(true)
+
+    sessions.close(sa)
+    await until(() => sessions.status(sa)?.state === 'closed' && !alive(child))
+    expect(sessions.status(sb)).toEqual({ state: 'running' })
+    sessions.input({ sessionId: sb, data: 'echo ainda-viva\n', kind: 'key' })
+    await until(() => outB.includes('ainda-viva'))
+    sessions.closeAll()
+    await until(() => sessions.status(sb)?.state === 'closed')
+  })
+})
