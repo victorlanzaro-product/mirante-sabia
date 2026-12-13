@@ -1,0 +1,164 @@
+// G3-1 · Main: par de tarefas com reserva atômica, mesma base e resultado por item. Dados fictícios.
+import { describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
+
+type FakeSpec = { runId: string; taskId: string; cwd: string }
+const hooks: { onStart?: (spec: FakeSpec) => void | Promise<void> } = {}
+const starts: FakeSpec[] = []
+
+vi.mock('../../src/runtimes/codex/runtime', () => ({
+  CodexCliAdapter: class FakeCodexAdapter {
+    readonly provider = 'codex-cli'
+    constructor(_options: unknown) {}
+    isAvailable() { return true }
+    async checkAvailability() { return { available: true } }
+    async start(spec: FakeSpec) {
+      await hooks.onStart?.(spec)
+      starts.push(spec)
+      return { id: spec.runId, taskId: spec.taskId, provider: 'codex-cli' as const, status: 'running' as const, startedAt: '2026-12-13T10:00:00.000Z', pid: 1 }
+    }
+    async cancel() {}
+    async shutdown() {}
+  }
+}))
+
+import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
+import { projectEvents } from '../../src/core/projector'
+import { bootstrapProject, createAgent, createTask, selectCodexPersonalProfile } from '../../src/main/command-service'
+import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
+import { prepareWriterWorkspace } from '../../src/main/git-workspace'
+import { configurePolicy } from '../../src/main/policy-service'
+
+const projectId = 'project-calculator'
+const gitRun = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
+const commit = (repo: string, file: string) => {
+  writeFileSync(join(repo, file), `${file}\n`)
+  gitRun(repo, 'add', file)
+  gitRun(repo, '-c', 'user.name=Teste', '-c', 'user.email=teste@exemplo.invalid', 'commit', '-q', '-m', file)
+  return gitRun(repo, 'rev-parse', 'HEAD')
+}
+const fakeRepo = () => { const repo = mkdtempSync(join(tmpdir(), 'mirante-g3-')); gitRun(repo, 'init', '-q'); commit(repo, 'README.md'); return repo }
+
+/** Projeto fictício "Cerrado": Lia corrige a busca, Caio revisa o guia. */
+async function setup(options: { sameAgent?: boolean } = {}) {
+  starts.length = 0
+  hooks.onStart = undefined
+  const repo = fakeRepo()
+  const bus = new EventBus(new MemoryEventRepository())
+  await bootstrapProject(bus)
+  await recordWorkspaceSelection(bus, repo)
+  await selectCodexPersonalProfile(bus)
+  const lia = await createAgent(bus, { name: 'Lia', role: 'developer', mission: 'Corrigir a busca.' })
+  const caio = options.sameAgent ? lia : await createAgent(bus, { name: 'Caio', role: 'developer', mission: 'Revisar o guia.' })
+  const busca = await createTask(bus, { title: 'Busca por acentos', objective: 'Corrigir a busca', acceptanceCriteria: ['Busca acha "açaí"'], assigneeId: lia.agentId })
+  const guia = await createTask(bus, { title: 'Guia de instalação', objective: 'Revisar o guia', acceptanceCriteria: ['Guia revisado'], assigneeId: caio.agentId })
+  const service = registerOrchestrationService(bus, '/fallback')
+  const pair = [{ taskId: busca.taskId, prompt: 'corrigir a busca' }, { taskId: guia.taskId, prompt: 'revisar o guia' }]
+  return { repo, bus, service, busca: busca.taskId, guia: guia.taskId, lia: lia.agentId, caio: caio.agentId, pair }
+}
+const startsOf = (taskId: string) => starts.filter((spec) => spec.taskId === taskId).length
+
+describe('G3-1 · par validado e reservado antes de iniciar', () => {
+  it('par elegível: duas execuções, agentes distintos, worktrees diferentes, resultado por item', async () => {
+    const { bus, service, busca, guia, lia, caio, pair } = await setup()
+    const results = await service.startBatch(pair)
+    expect(results.map((item) => [item.taskId, item.ok])).toEqual([[busca, true], [guia, true]])
+    const executions = Object.values(projectEvents(await bus.list(projectId)).executions)
+    expect(executions.map((execution) => execution.agentId).sort()).toEqual([lia, caio].sort())
+    expect(new Set(starts.map((spec) => spec.cwd)).size).toBe(2)
+    expect(executions.every((execution) => execution.isolation === 'git_worktree')).toBe(true)
+    await service.shutdown()
+  })
+
+  it('mesmo agente nas duas tarefas: recusa o par com o nome a corrigir, nada inicia', async () => {
+    const { service, pair } = await setup({ sameAgent: true })
+    await expect(service.startBatch(pair)).rejects.toThrow('Lia está atribuído a mais de uma tarefa do lote')
+    expect(starts).toHaveLength(0)
+    await service.shutdown()
+  })
+
+  it('agente ocupado em outra tarefa: recusa o par inteiro, nenhuma execução nova', async () => {
+    const { bus, service, pair, lia } = await setup()
+    const outra = await createTask(bus, { title: 'Outra da Lia', objective: 'Ocupar Lia', acceptanceCriteria: ['ok'], assigneeId: lia })
+    await service.start(outra.taskId, 'ocupar')
+    await expect(service.startBatch(pair)).rejects.toThrow('Lia já possui uma execução ativa')
+    expect(starts.map((spec) => spec.taskId)).toEqual([outra.taskId])
+    await service.shutdown()
+  })
+})
+
+describe('G3-1 · clique duplo e Maestro não duplicam', () => {
+  it('duas chamadas simultâneas da mesma tarefa: uma execução e uma recusa', async () => {
+    const { service, busca } = await setup()
+    const outcomes = await Promise.allSettled([service.start(busca, 'a'), service.start(busca, 'a')])
+    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(String((outcomes.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult).reason)).toContain('já está sendo iniciada ou em execução')
+    expect(startsOf(busca)).toBe(1)
+    await service.shutdown()
+  })
+
+  it('dois lotes simultâneos do mesmo par: um inicia, o outro é recusado', async () => {
+    const { service, busca, guia, pair } = await setup()
+    const outcomes = await Promise.allSettled([service.startBatch(pair), service.startBatch(pair)])
+    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect([startsOf(busca), startsOf(guia)]).toEqual([1, 1])
+    await service.shutdown()
+  })
+
+  it('lote e despacho do Maestro ao mesmo tempo: cada tarefa inicia uma única vez', async () => {
+    const { bus, service, busca, guia, pair } = await setup()
+    await configurePolicy(bus, { implementation: 'allow' })
+    await Promise.allSettled([service.startBatch(pair), service.coordinate()])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect([startsOf(busca), startsOf(guia)]).toEqual([1, 1])
+    await service.shutdown()
+  })
+})
+
+describe('G3-1 · mesma base registrada nas duas cópias', () => {
+  it('HEAD anda durante a preparação: as duas cópias e o registro usam o SHA lido no início', async () => {
+    const { repo, bus, service, pair } = await setup()
+    const base = gitRun(repo, 'rev-parse', 'HEAD')
+    let moved = ''
+    hooks.onStart = () => { if (!moved) moved = commit(repo, 'mudou-no-meio.txt') }
+    await service.startBatch(pair)
+    expect(moved).not.toBe(base)
+    expect(starts.map((spec) => gitRun(spec.cwd, 'rev-parse', 'HEAD'))).toEqual([base, base])
+    expect(Object.values(projectEvents(await bus.list(projectId)).executions).map((execution) => execution.isolationBaseSha)).toEqual([base, base])
+    await service.shutdown()
+  })
+
+  it('prepareWriterWorkspace respeita a base pedida mesmo com HEAD mais novo', async () => {
+    const repo = fakeRepo()
+    const base = gitRun(repo, 'rev-parse', 'HEAD')
+    commit(repo, 'novo.txt')
+    const prepared = await prepareWriterWorkspace(repo, `g3-base-${Date.now()}`, base)
+    expect(prepared.initialHead).toBe(base)
+    expect(gitRun(prepared.path, 'rev-parse', 'HEAD')).toBe(base)
+  })
+})
+
+describe('G3-1 · falha parcial não perde a execução iniciada', () => {
+  it('segundo item falha ao iniciar: o primeiro segue ativo e o resultado é por item', async () => {
+    const { bus, service, busca, guia, pair } = await setup()
+    hooks.onStart = (spec) => { if (spec.taskId === guia) throw new Error('Provider fictício recusou Caio') }
+    const results = await service.startBatch(pair)
+    expect(results[0]).toMatchObject({ taskId: busca, ok: true, handle: { taskId: busca, status: 'running' } })
+    expect(results[1]).toMatchObject({ taskId: guia, ok: false, reason: 'Provider fictício recusou Caio' })
+    expect(service.activeRunCount()).toBeGreaterThanOrEqual(1)
+    const state = projectEvents(await bus.list(projectId))
+    expect(state.tasks[busca].status).toBe('in_progress')
+    expect(state.tasks[guia].status).toBe('failed')
+    expect(Object.values(state.executions).find((execution) => execution.taskId === guia)?.status).toBe('failed')
+    // A reserva de Caio é liberada: dá para tentar só o item afetado.
+    hooks.onStart = undefined
+    await expect(service.start(guia, 'revisar o guia')).resolves.toMatchObject({ taskId: guia })
+    expect(startsOf(busca)).toBe(1)
+    await service.shutdown()
+  })
+})

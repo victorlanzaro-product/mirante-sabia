@@ -9,7 +9,7 @@ import { submitReviewDecision } from './command-service'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
-import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
+import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, readBaseSha, type PreparedWorkspace } from './git-workspace'
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
 import { enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
@@ -45,11 +45,16 @@ interface ActiveRun {
   planGoal?: string
 }
 
+/** Resultado de um item do lote: um item que falha não apaga a execução que o outro já iniciou. */
+export type BatchItemResult =
+  | { taskId: string; ok: true; handle: RunHandle }
+  | { taskId: string; ok: false; reason: string }
+
 export interface OrchestrationService {
   start(taskId: string, prompt: string): Promise<RunHandle>
   resume(taskId: string): Promise<RunHandle>
   consult(taskId: string, agentIds: string[]): Promise<RunHandle[]>
-  startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<RunHandle[]>
+  startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<BatchItemResult[]>
   coordinate(): Promise<RunHandle[]>
   proposePlan(goal: string): Promise<RunHandle>
   reconcile(): Promise<number>
@@ -140,7 +145,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     ...(parentExecutionId ? { parentExecutionId } : {})
   })
 
-  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
+  const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string, baseSha?: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('taskId is required.')
     if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('prompt is required.')
@@ -179,7 +184,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const executionWorkspace: PreparedWorkspace = kind === 'implementation'
       ? previousImplementation?.workspacePath && previousImplementation.isolation === 'git_worktree' && existsSync(previousImplementation.workspacePath)
         ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
-        : await prepareWriterWorkspace(workspace, executionId)
+        : await prepareWriterWorkspace(workspace, executionId, baseSha)
       : kind === 'review' && parentExecution?.workspacePath
         ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
         : { path: workspace, basePath: workspace, isolation: 'shared' }
@@ -210,7 +215,17 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
       ...(model ? { model } : {}), ...(resumeThreadId ? { resumeSessionId: resumeThreadId } : {})
     }
-    const run = await adapter.start(spec)
+    let run: RuntimeRun
+    try { run = await adapter.start(spec) } catch (error) {
+      // O provider recusou antes de existir processo: fecha só esta execução, sem deixá-la "iniciando".
+      // A cópia isolada fica onde está; nada é removido automaticamente.
+      const reason = redact(bounded(error instanceof Error ? error.message : String(error)))
+      activeRuns.delete(executionId)
+      await emit('execution.failed', agentId, { executionId, taskId, reason, finishedAt: new Date().toISOString() }, correlationId)
+      if (kind === 'implementation' || kind === 'review') await emit('task.failed', agentId, { taskId, reason }, correlationId)
+      await emit('agent.status.changed', 'system', { agentId, status: 'blocked' }, correlationId)
+      throw new Error(reason)
+    }
     if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
@@ -408,15 +423,42 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!active) return
     void adapterFor(active.provider).cancel(active.executionId).catch(() => undefined)
   })
+  /**
+   * Reserva em memória de tarefa e agente de escrita. Checar e reservar acontecem no mesmo
+   * passo síncrono, então clique duplo, outro lote e o despacho do Maestro não iniciam duas vezes.
+   */
+  const reservedTasks = new Set<string>()
+  const reservedAgents = new Set<string>()
+  const isLive = (status: string) => ['queued', 'starting', 'running'].includes(status)
+  const busyReason = (state: ReturnType<typeof projectEvents>, taskId: string, agentId: string): string | undefined => {
+    const task = state.tasks[taskId]
+    if (reservedTasks.has(taskId) || [...activeRuns.values()].some((run) => run.taskId === taskId && run.kind === 'implementation') || Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'implementation' && isLive(execution.status))) {
+      return `A tarefa ${task?.title ?? taskId} já está sendo iniciada ou em execução.`
+    }
+    if (reservedAgents.has(agentId) || [...activeRuns.values()].some((run) => run.agentId === agentId) || Object.values(state.executions).some((execution) => execution.agentId === agentId && isLive(execution.status))) {
+      return `${state.agents[agentId]?.name ?? agentId} já possui uma execução ativa.`
+    }
+    return undefined
+  }
+  const release = (taskId: string, agentId: string) => { reservedTasks.delete(taskId); reservedAgents.delete(agentId) }
+  const startReserved = async (taskId: string, prompt: string, agentId: string, resourcesPreflighted: boolean, resumeThreadId?: string, baseSha?: string): Promise<RunHandle> => {
+    try {
+      await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true }, projectId)
+      return await startExecution(taskId, prompt, 'implementation', agentId, undefined, resourcesPreflighted, resumeThreadId, baseSha)
+    } finally { release(taskId, agentId) }
+  }
   const start = async (taskId: string, prompt: string, resourcesPreflighted = false, resumeThreadId?: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
-    if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && ['queued', 'starting', 'running'].includes(execution.status))) {
+    if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && isLive(execution.status))) {
       throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
     }
-    await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true }, projectId)
-    return startExecution(taskId, prompt, 'implementation', task.assigneeId, undefined, resourcesPreflighted, resumeThreadId)
+    const busy = busyReason(state, taskId, task.assigneeId)
+    if (busy) throw new Error(busy)
+    reservedTasks.add(taskId)
+    reservedAgents.add(task.assigneeId)
+    return startReserved(taskId, prompt, task.assigneeId, resourcesPreflighted, resumeThreadId)
   }
   const resume = async (taskId: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
@@ -451,25 +493,51 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     ].filter(Boolean).join('\n\n')
     return Promise.all(agentIds.map((agentId) => startExecution(taskId, prompt, 'consultation', agentId, undefined, true)))
   }
-  const startBatch = async (rawItems: Array<{ taskId: string; prompt: string }>): Promise<RunHandle[]> => {
+  /**
+   * Lote manual: valida o par inteiro e reserva todas as tarefas e agentes antes de iniciar
+   * qualquer escritor. Recusa de par = erro, nada inicia. Depois disso cada item tem resultado
+   * próprio: a falha de um não cancela nem esconde a execução que o outro já iniciou.
+   */
+  const startBatch = async (rawItems: Array<{ taskId: string; prompt: string }>): Promise<BatchItemResult[]> => {
     const items = Array.isArray(rawItems) ? rawItems : []
     if (!items.length) throw new Error('Nenhuma tarefa pronta foi selecionada para o lote.')
     if (new Set(items.map((item) => item.taskId)).size !== items.length) throw new Error('O lote contém tarefas duplicadas.')
     await evaluatePolicy(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), humanConfirmed: true }, projectId)
     await enforceResourceLimits(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), requestedExecutions: items.length }, projectId)
+    await restoreWorkspace()
+    const baseSha = await readBaseSha(workspace)
+    if (items.length > 1 && !baseSha) throw new Error('Dispatch em lote exige um workspace Git para isolar cada escritor em seu próprio worktree.')
     const state = projectEvents(await bus.list(projectId))
+    const agentIds: string[] = []
     for (const item of items) {
       const task = state.tasks[item.taskId]
       if (!task) throw new Error(`Task does not exist: ${item.taskId}`)
       if (task.status !== 'queued' && task.status !== 'failed') throw new Error(`Task cannot start from status ${task.status}.`)
       if (typeof item.prompt !== 'string' || !item.prompt.trim()) throw new Error('prompt is required.')
-      if (Object.values(state.executions).some((execution) => execution.taskId === task.id && execution.kind === 'consultation' && ['queued', 'starting', 'running'].includes(execution.status))) {
+      if (Object.values(state.executions).some((execution) => execution.taskId === task.id && execution.kind === 'consultation' && isLive(execution.status))) {
         throw new Error(`A tarefa ${task.title} ainda possui consultas ativas.`)
       }
+      const agent = state.agents[task.assigneeId]
+      if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error(`A tarefa ${task.title} precisa de um agente de implementação atribuído.`)
+      if (agentIds.includes(task.assigneeId)) throw new Error(`${agent.name} está atribuído a mais de uma tarefa do lote. Atribua cada tarefa a um agente distinto.`)
+      agentIds.push(task.assigneeId)
     }
-    await restoreWorkspace()
-    if (items.length > 1 && !(await detectGitRoot(workspace))) throw new Error('Dispatch em lote exige um workspace Git para isolar cada escritor em seu próprio worktree.')
-    return Promise.all(items.map((item) => start(item.taskId, item.prompt, true)))
+    // Checar e reservar sem nenhum await no meio: o par é reservado inteiro ou recusado.
+    for (const item of items) {
+      const busy = busyReason(state, item.taskId, state.tasks[item.taskId].assigneeId)
+      if (busy) throw new Error(busy)
+    }
+    items.forEach((item, index) => { reservedTasks.add(item.taskId); reservedAgents.add(agentIds[index]) })
+    // Um item por vez evita disputa de `git worktree add` no mesmo repositório; os providers seguem rodando juntos.
+    const results: BatchItemResult[] = []
+    for (const [index, item] of items.entries()) {
+      try {
+        results.push({ taskId: item.taskId, ok: true, handle: await startReserved(item.taskId, item.prompt, agentIds[index], true, undefined, baseSha) })
+      } catch (error) {
+        results.push({ taskId: item.taskId, ok: false, reason: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    return results
   }
   const coordinate = async (): Promise<RunHandle[]> => {
     if (closed) return []
