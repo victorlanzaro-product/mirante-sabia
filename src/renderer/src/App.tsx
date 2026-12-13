@@ -30,6 +30,8 @@ import { EixoScene, pageOf } from './EixoScene'
 import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, adeSession, boardFor, usageRows } from './ade-model'
+import { paletteCssVariables } from './palette'
+import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 
 const labels: Record<string, string> = {
@@ -65,6 +67,13 @@ export function App() {
   // G2: a revisão fixa projeto, tarefa, agente selecionado e a implementação no momento em que abre.
   const [reviewTarget, setReviewTarget] = useState<{ projectId: string; taskId: string; agentId: string; executionId?: string } | null>(null)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
+  // G5: o percurso guarda só o pedido visitado e a ordem vista; a fila continua derivada dos eventos.
+  const [visit, setVisit] = useState<{ projectId: string; key: string; order: string[]; agentId: string; taskId: string } | null>(null)
+  const [requestStatus, setRequestStatus] = useState('')
+  const [requestFocus, setRequestFocus] = useState<{ target: 'plan' | 'request'; tick: number } | null>(null)
+  const visitOrigin = useRef<{ view: AppView; agentId: string; taskId: string; focus: Element | null; centerScroll: number } | null>(null)
+  const announcedGone = useRef('')
+  const pendingFocus = useRef<{ key: string; order: string[] } | null>(null)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskObjective, setTaskObjective] = useState('')
   const [taskScope, setTaskScope] = useState('')
@@ -148,8 +157,10 @@ export function App() {
 
   useEffect(() => {
     if (!tasks.length) return
+    // Pedido sem tarefa não herda a tarefa mais recente enquanto a visita do G5 durar.
+    if (visit && !visit.taskId && !selectedTaskId) return
     if (!tasks.some((item) => item.id === selectedTaskId)) setSelectedTaskId([...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].id)
-  }, [selectedTaskId, tasks])
+  }, [selectedTaskId, tasks, visit])
 
   useEffect(() => {
     const syncView = () => setActiveView(viewFromHash())
@@ -191,6 +202,96 @@ export function App() {
     setActiveView(view)
     window.history.replaceState(null, '', `#/${view}`)
   }
+  const requestItems = useMemo(() => requestQueue(adeRows), [adeRows])
+  const requestItemsRef = useRef(requestItems)
+  requestItemsRef.current = requestItems
+  const currentVisit = visit && visit.projectId === project?.id ? visit : null
+  /** F8 ou botão: seleciona agente e tarefa do próximo pedido e move o foco; só navega. */
+  const goNextRequest = () => applyRequestStep(nextRequest(requestItems, !project, currentVisit ?? undefined))
+  const applyRequestStep = (step: NextRequestStep) => {
+    setRequestStatus(step.text)
+    if (step.kind !== 'item' || !project) {
+      pendingFocus.current = null
+      return
+    }
+    pendingFocus.current = { key: step.item.key, order: step.order }
+    const { agentId, needsYou } = step.item
+    if (!currentVisit) visitOrigin.current = { view: activeView, agentId: selectedAgentId, taskId: selectedTaskId, focus: document.activeElement, centerScroll: document.querySelector('.ade-center')?.scrollTop ?? 0 }
+    setVisit({ projectId: project.id, key: step.item.key, order: step.order, agentId, taskId: needsYou.taskId ?? '' })
+    setSelectedAgentId(agentId)
+    setSelectedTaskId(needsYou.taskId ?? '')
+    if (activeView !== 'ade') navigate('ade')
+    setRequestFocus((current) => ({ target: focusTargetFor(needsYou, pendingPlan?.id), tick: (current?.tick ?? 0) + 1 }))
+  }
+  /** Esc durante a visita: volta à vista, agente, tarefa, rolagem e foco de origem que ainda existem. */
+  const restoreOrigin = () => {
+    const origin = visitOrigin.current
+    setVisit(null)
+    visitOrigin.current = null
+    if (!origin) return
+    navigate(origin.view)
+    if (adeRows.some((row) => row.id === origin.agentId)) setSelectedAgentId(origin.agentId)
+    if (!origin.taskId || tasks.some((item) => item.id === origin.taskId)) setSelectedTaskId(origin.taskId)
+    setRequestStatus('Pedido mantido para depois')
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const center = document.querySelector('.ade-center')
+      if (center) center.scrollTop = origin.centerScroll
+      const fallback = origin.view === 'office' ? '.eixo-hit.is-selected' : '.ade-agent.is-selected'
+      const target = origin.focus instanceof HTMLElement && origin.focus.isConnected && origin.focus !== document.body ? origin.focus : document.querySelector<HTMLElement>(fallback) ?? document.getElementById('next-request')
+      target?.focus()
+    }))
+  }
+  useEffect(() => {
+    if (!requestFocus) return
+    const frame = requestAnimationFrame(() => {
+      const plan = requestFocus.target === 'plan' ? document.getElementById('plan-proposal-title') : null
+      const target = plan ?? document.getElementById('ade-request-title')
+      const pending = pendingFocus.current
+      const step = pending && revalidatePending(requestItemsRef.current, pending)
+      if (step) { redirectPending(step); return }
+      pendingFocus.current = null
+      ;(target ?? document.getElementById('ade-session-title'))?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [requestFocus])
+  /** O pedido sumiu entre a escolha e o foco: segue ao próximo válido ou anuncia vazio, sem foco órfão nem ação sobre o item antigo. */
+  const redirectPending = (step: NextRequestStep) => {
+    if (pendingFocus.current) announcedGone.current = pendingFocus.current.key
+    if (step.kind === 'item') { applyRequestStep(step); return }
+    pendingFocus.current = null
+    setRequestStatus(`Pedido não está mais pendente. ${EMPTY_TEXT}.`)
+    const active = document.activeElement
+    if (!active || active === document.body || !active.isConnected) document.getElementById('next-request')?.focus()
+  }
+  // Fila mudou com foco ainda pendente: revalida já, antes do quadro do foco.
+  useEffect(() => {
+    const pending = pendingFocus.current
+    const step = pending && revalidatePending(requestItems, pending)
+    if (step) redirectPending(step)
+  }, [requestItems])
+  // Troca manual de projeto, agente, tarefa ou vista encerra o percurso; o próximo F8 recomeça.
+  useEffect(() => {
+    if (visit && (visit.projectId !== project?.id || visit.agentId !== selectedAgentId || visit.taskId !== selectedTaskId || activeView !== 'ade')) { setVisit(null); visitOrigin.current = null }
+  })
+  // Decisão confirmada no Event Log tira o pedido da fila: sem salto automático, sem roubar foco.
+  useEffect(() => {
+    if (!currentVisit || requestItems.some((item) => item.key === currentVisit.key) || announcedGone.current === currentVisit.key) return
+    announcedGone.current = currentVisit.key
+    setRequestStatus(requestItems.length ? `Pedido não está mais pendente. Restam ${requestItems.length}.` : `Pedido não está mais pendente. ${EMPTY_TEXT}.`)
+    if (!document.activeElement || document.activeElement === document.body) requestAnimationFrame(() => document.getElementById('ade-session-title')?.focus())
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const context = { target: event.target instanceof Element ? event.target : null, modalOpen: Boolean(document.querySelector('[aria-modal="true"]')) }
+      if (event.key === 'Escape' && currentVisit && activeView === 'ade' && !event.defaultPrevented && focusAllowsShortcut(context)) { event.preventDefault(); restoreOrigin(); return }
+      if (!isNextRequestKey(event) || !shortcutViews.includes(activeView) || !focusAllowsShortcut(context)) return
+      event.preventDefault()
+      goNextRequest()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+  const visitPosition = currentVisit ? requestItems.findIndex((item) => item.key === currentVisit.key) : -1
 
   const execute = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -415,7 +516,7 @@ export function App() {
   const maestroPanel = (showMaestro || pendingPlan || planningExecution) && <section className="maestro-planner panel">
     <div className="panel-title"><span>Maestro / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="maestro-prompt"><label>Objetivo para decompor<textarea rows={3} value={maestroGoal} onChange={(event) => setMaestroGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !maestroGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Maestro planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
-    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p>{pendingPlan.impactSummary && <div className="plan-impact-warning"><strong>Última revisão registrada</strong><ul>{pendingPlan.impactSummary.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}</div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => setPlanEditorOpen(true)}>Editar proposta</button><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>)}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3 id="plan-proposal-title" className="plan-proposal-title" tabIndex={-1}>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p>{pendingPlan.impactSummary && <div className="plan-impact-warning"><strong>Última revisão registrada</strong><ul>{pendingPlan.impactSummary.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}</div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => setPlanEditorOpen(true)}>Editar proposta</button><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>)}
   </section>
 
   const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do squad</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button className="secondary" onClick={() => setShowProjectForm(false)}>Cancelar</button><button disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
@@ -508,6 +609,10 @@ export function App() {
         </div>
       </div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} onOpenActivity={() => navigate('activity')} onOpenSettings={() => session.openSettings()} />
+      {shortcutViews.includes(activeView) && <div className="next-request-bar" style={paletteCssVariables}>
+        <button type="button" id="next-request" className="next-request" aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>Próximo pedido · F8</button>
+        <p className="next-request-status" role="status">{requestStatus}</p>
+      </div>}
       <div className="header-task-switcher"><label htmlFor="active-task">Tarefa em foco</label><select id="active-task" value={selectedTaskId} onChange={(event) => setSelectedTaskId(event.target.value)}><option value="">{tasks.length ? 'Selecione uma tarefa' : 'Nenhuma tarefa criada'}</option>{tasks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.status.replace('_', ' ')}</option>)}</select></div>
     </header>
     {onboardingOpen && <WelcomeOnboarding busy={busy} onComplete={(mode) => void completeOnboarding(mode)} onDismiss={() => setOnboardingOpen(false)} />}
@@ -521,6 +626,7 @@ export function App() {
         ? <ProjectPicker activeId={project.id} busy={busy} /> : undefined}
       rows={adeRows} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent}
       session={adeSessionView} needsYouActions={needsYouActions}
+      requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
       sessionExtras={<>{recoveryPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}
         {maestroPanel && <section className="ade-plan"><h3>Plano do projeto</h3>{maestroPanel}</section>}</>}
       terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={Boolean(demoMode)}

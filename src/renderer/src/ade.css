@@ -29,6 +29,8 @@
 .ade-session-head .ade-primary { margin-left: auto; }
 .ade-needs-you { margin: 14px 0; padding: 12px 14px; border-left: 4px solid var(--ade-state-needs-you); background: var(--ade-surface-raised); border-radius: 6px; }
 .ade-needs-you strong { color: var(--ade-state-needs-you); }
+.ade-needs-you h3 { margin: 0; font-size: 15px; color: var(--ade-state-needs-you) !important; }
+.ade-needs-you.is-visited { outline: 2px solid var(--ade-focus); outline-offset: 2px; }
 .ade-needs-you div { display: flex; gap: 8px; flex-wrap: wrap; }
 .ade-feed li { padding: 6px 8px; background: var(--ade-bg); border-radius: 4px; overflow-wrap: anywhere; }
 .ade-terminal { margin-top: 18px; }
@@ -129,3 +131,12 @@
 .task-review-diff .diff-added { color: var(--ade-state-working); }
 .task-review-diff .diff-removed { color: var(--ade-state-blocked); }
 .task-review-diff .diff-meta { color: var(--ade-text-muted); }
+
+/* G5 · Próximo pedido: botão no cabeçalho (ADE e Escritório) e aviso discreto. Sem animação. */
+.next-request-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; justify-self: start; padding: 4px 6px; border-radius: 10px; background: var(--ade-surface); }
+.next-request { min-height: 32px; padding: 4px 14px; border: 0; border-radius: 6px; background: var(--ade-primary) !important; color: var(--ade-on-primary) !important; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.next-request-status { margin: 0 4px 0 0; max-width: 32ch; color: var(--ade-text) !important; font-size: 12.5px; overflow-wrap: anywhere; }
+.next-request-status:empty { display: none; }
+:is(.next-request, .ade-request-title, .ade-session-title):focus-visible, .ade-request-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
+/* A proposta do plano fica num painel claro: contorno escuro para manter contraste. */
+.plan-proposal-title:focus { outline: 3px solid var(--ade-bg); outline-offset: 2px; }
