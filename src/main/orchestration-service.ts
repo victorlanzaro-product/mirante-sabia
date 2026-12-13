@@ -58,6 +58,8 @@ export interface OrchestrationService {
   /** Disponibilidade por provider: a UI so oferece o que existe nesta maquina. */
   providers(): Promise<Array<RuntimeAvailability & { provider: ProviderId }>>
   shutdown(): Promise<void>
+  /** Pasta do projeto em uso (a mesma de `mirante:workspace:current`). */
+  currentWorkspace(): Promise<string>
 }
 
 
@@ -566,6 +568,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   }
 
   const service: OrchestrationService = {
+    currentWorkspace: () => restoreWorkspace(),
     start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
     availability: () => adapterFor(defaultProvider).checkAvailability(workspace),
@@ -586,8 +589,9 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     if (!result.canceled && result.filePaths[0]) {
+      // Valida e grava antes de trocar a pasta em memória: projeto recusado não deixa efeito colateral.
+      await recordWorkspaceSelection(bus, result.filePaths[0], requestedProjectId ?? projectId)
       workspace = result.filePaths[0]
-      await recordWorkspaceSelection(bus, workspace, requestedProjectId ?? projectId)
     }
     return result.canceled ? null : workspace
   })

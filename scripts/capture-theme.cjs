@@ -19,7 +19,6 @@ async function capture() {
   const pages = [
     ['office-6-natural.png', `${baseUrl}?demo=6`],
     ['office-12-natural.png', `${baseUrl}?demo=12`],
-    ['canvas-natural.png', `${baseUrl}?demo=12#/canvas`],
     ['activity-natural.png', `${baseUrl}?demo=12#/activity`],
     ['settings-natural.png', `${baseUrl}?demo=12#/settings`]
   ]

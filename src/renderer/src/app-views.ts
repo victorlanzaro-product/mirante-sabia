@@ -1,6 +1,10 @@
-export type AppView = 'office' | 'canvas' | 'activity' | 'settings'
+export type AppView = 'ade' | 'office' | 'activity' | 'settings'
 
-export const viewFromHash = (): AppView => {
-  const value = typeof window === 'undefined' ? '' : window.location.hash.replace(/^#\/?/, '')
-  return value === 'canvas' || value === 'activity' || value === 'settings' ? value : 'office'
+/** Hashes antigos continuam válidos: `#/canvas` (removido na A1a) abre a ADE; vazio ou desconhecido também. */
+export function parseViewHash(hash: string): AppView {
+  const value = hash.replace(/^#\/?/, '').replace(/\/+$/, '').toLowerCase()
+  if (value === 'escritorio' || value === 'escritório') return 'office'
+  return value === 'office' || value === 'activity' || value === 'settings' ? value : 'ade'
 }
+
+export const viewFromHash = (): AppView => parseViewHash(typeof window === 'undefined' ? '' : window.location.hash)
