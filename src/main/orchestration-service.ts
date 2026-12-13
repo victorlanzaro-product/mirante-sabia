@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path'
 import { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
-import { isProviderId, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
+import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, type PreparedWorkspace } from './git-workspace'
@@ -18,8 +18,6 @@ import { parseReviewDecision } from './review-service'
 import { assembleAgentPrompt } from './prompt-assembler'
 import { ActivityCoalescer } from './activity-coalescer'
 import { profileFor as selectedProfileFor } from './runtime-profile'
-
-const projectId = 'project-calculator'
 
 export interface RunHandle {
   id: string
@@ -65,8 +63,9 @@ export interface OrchestrationService {
 }
 
 
-export async function recordWorkspaceSelection(bus: EventBus, workspacePath: string): Promise<void> {
+export async function recordWorkspaceSelection(bus: EventBus, workspacePath: string, projectId = LEGACY_PROJECT_ID): Promise<void> {
   if (typeof workspacePath !== 'string' || !workspacePath.trim() || !isAbsolute(workspacePath)) throw new Error('Workspace path must be absolute.')
+  if (!projectEvents(await bus.list(projectId)).projects[projectId]) throw new Error('Project does not exist.')
   await bus.publish({
     id: randomUUID(), type: 'project.workspace.selected', projectId, actorId: 'human',
     correlationId: `workspace:${projectId}`, occurredAt: new Date().toISOString(), payload: { workspacePath: workspacePath.trim() }
@@ -79,7 +78,7 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
  * Resolve o adapter pelo registry e coordena execucoes sem conhecer qual CLI
  * roda por baixo: argv, streaming e sessao sao problema do adapter.
  */
-export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry()): OrchestrationService {
+export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID): OrchestrationService {
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
@@ -145,7 +144,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (kind === 'implementation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Task cannot start from status ${task.status}.`)
     if (kind === 'consultation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Squad cannot be consulted from status ${task.status}.`)
     if (kind === 'review' && task.status !== 'in_review') throw new Error('Task is not awaiting review.')
-    if (!resourcesPreflighted) await enforceResourceLimits(bus, { action: kind === 'consultation' ? 'consultation' : 'implementation', actorId: agentId, resourceId: taskId })
+    if (!resourcesPreflighted) await enforceResourceLimits(bus, { action: kind === 'consultation' ? 'consultation' : 'implementation', actorId: agentId, resourceId: taskId }, projectId)
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
     const provider = providerOf(agentId, state)
@@ -199,7 +198,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
     }
     const effectivePrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
-    const limits = await getResourceLimits(bus)
+    const limits = await getResourceLimits(bus, projectId)
     const spec: RunSpec = {
       runId: executionId, taskId, provider, prompt: effectivePrompt,
       cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
@@ -329,6 +328,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         } else if (kind === 'review') {
           const decision = parseReviewDecision(text(exit.finalMessage), summary)
           await submitReviewDecision(bus, {
+            projectId,
             taskId, reviewExecutionId: exit.runId, subjectExecutionId: run?.parentExecutionId ?? '', approved: decision.approved,
             notes: decision.notes, evidenceIds
           })
@@ -409,7 +409,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && ['queued', 'starting', 'running'].includes(execution.status))) {
       throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
     }
-    await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true })
+    await evaluatePolicy(bus, { action: 'implementation', actorId: 'human', resourceId: taskId, humanConfirmed: true }, projectId)
     return startExecution(taskId, prompt, 'implementation', task.assigneeId, undefined, resourcesPreflighted, resumeThreadId)
   }
   const resume = async (taskId: string): Promise<RunHandle> => {
@@ -424,10 +424,10 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
-    await evaluatePolicy(bus, { action: 'consultation', actorId: 'human', resourceId: taskId, humanConfirmed: true })
+    await evaluatePolicy(bus, { action: 'consultation', actorId: 'human', resourceId: taskId, humanConfirmed: true }, projectId)
     const agentIds = [...new Set(Array.isArray(rawAgentIds) ? rawAgentIds.filter((id) => typeof id === 'string' && id.trim()) : [])]
     if (!agentIds.length) throw new Error('Selecione pelo menos um especialista para consultar.')
-    await enforceResourceLimits(bus, { action: 'consultation', actorId: 'human', resourceId: taskId, requestedExecutions: agentIds.length })
+    await enforceResourceLimits(bus, { action: 'consultation', actorId: 'human', resourceId: taskId, requestedExecutions: agentIds.length }, projectId)
     for (const agentId of agentIds) {
       const agent = state.agents[agentId]
       if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error(`Agente ${agentId} não pode ser consultado.`)
@@ -449,8 +449,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const items = Array.isArray(rawItems) ? rawItems : []
     if (!items.length) throw new Error('Nenhuma tarefa pronta foi selecionada para o lote.')
     if (new Set(items.map((item) => item.taskId)).size !== items.length) throw new Error('O lote contém tarefas duplicadas.')
-    await evaluatePolicy(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), humanConfirmed: true })
-    await enforceResourceLimits(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), requestedExecutions: items.length })
+    await evaluatePolicy(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), humanConfirmed: true }, projectId)
+    await enforceResourceLimits(bus, { action: 'batch_dispatch', actorId: 'human', resourceId: items.map((item) => item.taskId).join(','), requestedExecutions: items.length }, projectId)
     const state = projectEvents(await bus.list(projectId))
     for (const item of items) {
       const task = state.tasks[item.taskId]
@@ -503,8 +503,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const goal = typeof rawGoal === 'string' ? rawGoal.trim() : ''
     if (!goal) throw new Error('Descreva o objetivo que o Maestro deve decompor.')
-    await evaluatePolicy(bus, { action: 'planning', actorId: 'human', resourceId: projectId, humanConfirmed: true })
-    await enforceResourceLimits(bus, { action: 'planning', actorId: 'human', resourceId: projectId })
+    await evaluatePolicy(bus, { action: 'planning', actorId: 'human', resourceId: projectId, humanConfirmed: true }, projectId)
+    await enforceResourceLimits(bus, { action: 'planning', actorId: 'human', resourceId: projectId }, projectId)
     const state = projectEvents(await bus.list(projectId))
     if (Object.values(state.plans).some((plan) => plan.status === 'proposed')) throw new Error('Já existe uma proposta do Maestro aguardando sua decisão.')
     const persistedWorkspace = state.projects[projectId]?.workspacePath
@@ -536,7 +536,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       '{"summary":"...","specialists":[{"key":"frontend","name":"Frontend","role":"developer","mission":"..."},{"key":"frontend_review","name":"Frontend Reviewer","role":"reviewer","mission":"..."}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"developerKey":"frontend","reviewerKey":"frontend_review","dependencyKeys":[]}]}',
       'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
     ].join('\n\n')
-    const limits = await getResourceLimits(bus)
+    const limits = await getResourceLimits(bus, projectId)
     const run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
     if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
@@ -562,7 +562,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       } else {
         await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId)
       }
-      if (task) await compactTaskMemory(bus, task.id)
+      if (task) await compactTaskMemory(bus, task.id, projectId)
     }
     return interrupted.length
   }
@@ -585,12 +585,13 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     }
   }
 
-  ipcMain.handle('mirante:workspace:choose', async () => {
+  ipcMain.handle('mirante:workspace:choose', async (_event, requestedProjectId?: string) => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
     if (!result.canceled && result.filePaths[0]) {
+      // Valida e grava antes de trocar a pasta em memória: projeto recusado não deixa efeito colateral.
+      await recordWorkspaceSelection(bus, result.filePaths[0], requestedProjectId ?? projectId)
       workspace = result.filePaths[0]
-      await recordWorkspaceSelection(bus, workspace)
     }
     return result.canceled ? null : workspace
   })

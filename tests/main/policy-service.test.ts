@@ -5,12 +5,29 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject } from '../../src/main/command-service'
-import { configurePolicy, enforceResourceLimits, evaluatePolicy } from '../../src/main/policy-service'
+import { configurePolicy, enforceResourceLimits, evaluatePolicy, getResourceLimits } from '../../src/main/policy-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 
 const projectId = 'project-calculator'
 
 describe('project policy engine', () => {
+  it('keeps policy rules and limits scoped to the project on the command', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    for (const id of ['project-a', 'project-b']) await bus.publish({
+      id: `created:${id}`, type: 'project.created', projectId: id, actorId: 'human', correlationId: id,
+      occurredAt: '2026-08-27T10:00:00Z', payload: { project: { id, name: id, goal: '', status: 'active', createdAt: '2026-08-27T10:00:00Z' } }
+    })
+    await configurePolicy(bus, { implementation: 'deny' }, { maxConcurrentExecutions: 1 }, 'project-a')
+    await configurePolicy(bus, { implementation: 'allow' }, { maxConcurrentExecutions: 2 }, 'project-b')
+
+    await expect(evaluatePolicy(bus, { action: 'implementation', actorId: 'human' }, 'project-a')).rejects.toThrow('Negado')
+    await expect(evaluatePolicy(bus, { action: 'implementation', actorId: 'human' }, 'project-b')).resolves.toMatchObject({ allowed: true })
+    await expect(getResourceLimits(bus, 'project-a')).resolves.toMatchObject({ maxConcurrentExecutions: 1 })
+    await expect(getResourceLimits(bus, 'project-b')).resolves.toMatchObject({ maxConcurrentExecutions: 2 })
+    expect((await bus.list('project-a')).every((event) => event.projectId === 'project-a')).toBe(true)
+    expect((await bus.list('project-b')).every((event) => event.projectId === 'project-b')).toBe(true)
+  })
+
   it('enforces allow, ask and deny while persisting every decision', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)

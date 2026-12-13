@@ -13,8 +13,8 @@ const bridge: MiranteBridge = {
   commands: {
     bootstrap: () => ipcRenderer.invoke('mirante:commands:bootstrap'),
     configureProject: (input) => ipcRenderer.invoke('mirante:commands:configure-project', input),
-    selectCodexPersonalProfile: () => ipcRenderer.invoke('mirante:commands:select-codex-personal'),
-    selectRuntimePersonalProfile: (provider) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider),
+    selectCodexPersonalProfile: (projectId) => ipcRenderer.invoke('mirante:commands:select-codex-personal', projectId),
+    selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),
     setAgentRuntime: (input) => ipcRenderer.invoke('mirante:commands:set-agent-runtime', input),
     createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
     createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
@@ -27,12 +27,12 @@ const bridge: MiranteBridge = {
     editPlan: (input) => ipcRenderer.invoke('mirante:commands:edit-plan', input),
     issueAgentInstruction: (input) => ipcRenderer.invoke('mirante:commands:issue-agent-instruction', input),
     recordMaestroIntent: (input) => ipcRenderer.invoke('mirante:commands:record-maestro-intent', input),
-    compactMemory: (taskId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId),
-    configurePolicy: (rules, limits) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits),
-    exportAudit: () => ipcRenderer.invoke('mirante:commands:export-audit')
+    compactMemory: (taskId, projectId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId, projectId),
+    configurePolicy: (rules, limits, projectId) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits, projectId),
+    exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId)
   },
   workspace: {
-    choose: () => ipcRenderer.invoke('mirante:workspace:choose'),
+    choose: (projectId) => ipcRenderer.invoke('mirante:workspace:choose', projectId),
     current: () => ipcRenderer.invoke('mirante:workspace:current')
   },
   terminal: {

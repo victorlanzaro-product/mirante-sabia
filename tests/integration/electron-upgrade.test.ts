@@ -71,7 +71,7 @@ describe('Electron main, IPC and preload integration', () => {
     const event: DomainEvent = {
       id: 'electron-upgrade-smoke',
       type: 'message.sent',
-      projectId: 'electron-upgrade-smoke',
+      projectId: 'project-calculator',
       actorId: 'operator',
       correlationId: 'electron-upgrade-smoke',
       occurredAt: '2026-12-12T00:00:00.000Z',
@@ -81,6 +81,11 @@ describe('Electron main, IPC and preload integration', () => {
     await expect(bridge.events.list(event.projectId)).resolves.toEqual([])
     await expect(bus.publish(event)).resolves.toBe(true)
     await expect(bridge.events.list(event.projectId)).resolves.toEqual([event])
+    expect(received).toEqual([event])
+    // Evento de outro projeto fica no log, mas não vai ao renderer, que mostra só o projeto legado (GP-a).
+    const other: DomainEvent = { ...event, id: 'electron-upgrade-other', projectId: 'project-b' }
+    await expect(bus.publish(other)).resolves.toBe(true)
+    await expect(bridge.events.list('project-b')).resolves.toEqual([other])
     expect(received).toEqual([event])
     unsubscribe()
   })

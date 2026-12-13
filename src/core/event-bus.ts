@@ -1,4 +1,4 @@
-import type { DomainEvent } from '../shared/domain'
+import { normalizeEventProjectId, type DomainEvent, type Id } from '../shared/domain'
 
 /**
  * Appends an event and reports whether it was inserted.
@@ -14,11 +14,14 @@ export class EventBus {
   private listeners = new Set<EventListener>()
   constructor(private repository: EventRepository) {}
   subscribe(listener: EventListener) { this.listeners.add(listener); return () => this.listeners.delete(listener) }
-  list(projectId: string) { return this.repository.list(projectId) }
+  async list(projectId: string) {
+    return (await this.repository.list(projectId)).map(normalizeEventProjectId).filter((event) => event.projectId === projectId)
+  }
   async publish(event: DomainEvent): Promise<boolean> {
-    const appended = await this.repository.append(event)
+    const normalized = normalizeEventProjectId(event)
+    const appended = await this.repository.append(normalized)
     if (!appended) return false
-    this.listeners.forEach((listener) => listener(event))
+    this.listeners.forEach((listener) => listener(normalized))
     return true
   }
 }
@@ -27,8 +30,8 @@ export class MemoryEventRepository implements EventRepository {
   private events: DomainEvent[] = []
   async append(event: DomainEvent): Promise<boolean> {
     if (this.events.some((item) => item.id === event.id)) return false
-    this.events.push(event)
+    this.events.push(normalizeEventProjectId(event))
     return true
   }
-  async list(projectId: string) { return this.events.filter((event) => event.projectId === projectId) }
+  async list(projectId: Id) { return this.events.map(normalizeEventProjectId).filter((event) => event.projectId === projectId) }
 }

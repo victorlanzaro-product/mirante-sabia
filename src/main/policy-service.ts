@@ -1,23 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { EventBus } from '../core/event-bus'
-import { projectEvents } from '../core/projector'
-import type { DomainEvent, PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, ResourceLimits } from '../shared/domain'
-
-const projectId = 'project-calculator'
-const policyId = `policy:${projectId}`
+import { projectScope } from './project-context'
+import type { PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, ResourceLimits } from '../shared/domain'
 
 export const defaultPolicyRules: Record<PolicyAction, PolicyEffect> = {
   planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask'
 }
 export const defaultResourceLimits: ResourceLimits = { timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 }
 
-async function emit(bus: EventBus, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>, correlationId: string) {
-  await bus.publish({ id: randomUUID(), type, projectId, actorId, payload, correlationId, occurredAt: new Date().toISOString() })
-}
-
-export async function configurePolicy(bus: EventBus, rawRules: Partial<Record<PolicyAction, PolicyEffect>>, rawLimits?: Partial<ResourceLimits>): Promise<PolicyConfig> {
-  const state = projectEvents(await bus.list(projectId))
-  if (!state.projects[projectId]) throw new Error('Project does not exist.')
+export async function configurePolicy(bus: EventBus, rawRules: Partial<Record<PolicyAction, PolicyEffect>>, rawLimits?: Partial<ResourceLimits>, requestedProjectId?: string): Promise<PolicyConfig> {
+  const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
+  const state = await projection(bus)
+  const policyId = `policy:${projectId}`
   const current = state.policies[policyId]?.rules ?? defaultPolicyRules
   const rules = { ...current }
   for (const [action, effect] of Object.entries(rawRules ?? {})) {
@@ -35,14 +29,16 @@ export async function configurePolicy(bus: EventBus, rawRules: Partial<Record<Po
   return policy
 }
 
-export async function getResourceLimits(bus: EventBus): Promise<ResourceLimits> {
-  const state = projectEvents(await bus.list(projectId))
-  return state.policies[policyId]?.limits ?? defaultResourceLimits
+export async function getResourceLimits(bus: EventBus, requestedProjectId?: string): Promise<ResourceLimits> {
+  const { projectId, projection } = projectScope(bus, requestedProjectId)
+  const state = await projection(bus)
+  return state.policies[`policy:${projectId}`]?.limits ?? defaultResourceLimits
 }
 
-export async function enforceResourceLimits(bus: EventBus, input: { action: PolicyAction; actorId: string; resourceId?: string; requestedExecutions?: number }): Promise<void> {
-  const state = projectEvents(await bus.list(projectId))
-  const limits = state.policies[policyId]?.limits ?? defaultResourceLimits
+export async function enforceResourceLimits(bus: EventBus, input: { action: PolicyAction; actorId: string; resourceId?: string; requestedExecutions?: number }, requestedProjectId?: string): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
+  const state = await projection(bus)
+  const limits = state.policies[`policy:${projectId}`]?.limits ?? defaultResourceLimits
   const active = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status)).length
   const requested = input.requestedExecutions ?? 1
   let reason: string | undefined
@@ -63,9 +59,10 @@ export async function enforceResourceLimits(bus: EventBus, input: { action: Poli
   throw new Error(reason)
 }
 
-export async function evaluatePolicy(bus: EventBus, input: { action: PolicyAction; actorId: string; resourceId?: string; humanConfirmed?: boolean }): Promise<PolicyDecision> {
-  const state = projectEvents(await bus.list(projectId))
-  const effect = state.policies[policyId]?.rules[input.action] ?? defaultPolicyRules[input.action]
+export async function evaluatePolicy(bus: EventBus, input: { action: PolicyAction; actorId: string; resourceId?: string; humanConfirmed?: boolean }, requestedProjectId?: string): Promise<PolicyDecision> {
+  const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
+  const state = await projection(bus)
+  const effect = state.policies[`policy:${projectId}`]?.rules[input.action] ?? defaultPolicyRules[input.action]
   const allowed = effect === 'allow' || (effect === 'ask' && input.humanConfirmed === true)
   const reason = effect === 'allow' ? 'Permitido pela política do projeto.' : effect === 'ask' && allowed ? 'Confirmado explicitamente pelo operador.' : effect === 'ask' ? 'Confirmação humana necessária.' : 'Negado pela política do projeto.'
   const decision: PolicyDecision = {

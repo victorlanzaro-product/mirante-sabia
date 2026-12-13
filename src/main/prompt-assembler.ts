@@ -20,7 +20,7 @@ export async function assembleAgentPrompt(
   agentId: string,
   prompt: string
 ): Promise<string> {
-  if (await shouldCompactTaskMemory(bus, taskId, agentId)) await compactTaskMemory(bus, taskId)
+  if (await shouldCompactTaskMemory(bus, taskId, agentId, projectId)) await compactTaskMemory(bus, taskId, projectId)
   const state = projectEvents(await bus.list(projectId))
 
   const allContexts = Object.values(state.contexts)

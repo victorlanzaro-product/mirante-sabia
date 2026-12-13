@@ -7,6 +7,7 @@ import { registerEventService } from './event-service'
 import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
 import { bindMaestroRuntime, registerCommandService } from './command-service'
 import { registerTerminalService } from './terminal/terminal-service'
+import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { ptyShellFactory } from './terminal/pty-shell'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
@@ -36,7 +37,7 @@ app.whenReady().then(async () => {
     proposePlan: (goal) => orchestrationService!.proposePlan(goal),
     cancel: (executionId) => orchestrationService!.cancel(executionId)
   })
-  const terminal = registerTerminalService({ bus: eventBus, projectId: 'project-calculator', workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: LEGACY_PROJECT_ID, workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
   terminalSessions = terminal.sessions
   await terminal.ready
   await orchestrationService.reconcile()

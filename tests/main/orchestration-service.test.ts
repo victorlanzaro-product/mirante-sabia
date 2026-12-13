@@ -31,7 +31,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, selectCodexPersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -42,6 +42,38 @@ const taskId = 'task-calculator'
 async function settle(ms = 10) { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
 describe('Dev -> Reviewer orchestration', () => {
+  it('does not reuse a runtime profile selected in another project', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { projectId: 'project-a' })
+    await bootstrapProject(bus, { projectId: 'project-b' })
+    await recordWorkspaceSelection(bus, '/workspace-a', 'project-a')
+    await recordWorkspaceSelection(bus, '/workspace-b', 'project-b')
+    await selectRuntimePersonalProfile(bus, 'codex-cli', 'project-a')
+    const task = await createTask(bus, { projectId: 'project-b', title: 'B task', objective: 'B objective', acceptanceCriteria: ['B accepted'] })
+    const service = registerOrchestrationService(bus, '/fallback', undefined, 'project-b')
+
+    expect(projectEvents(await bus.list('project-a')).projects['project-a'].runtimeProfiles).toMatchObject({ 'codex-cli': 'codex-personal' })
+    expect(projectEvents(await bus.list('project-b')).projects['project-b'].runtimeProfiles).toBeUndefined()
+    await expect(service.start(task.taskId, 'run in B')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+    await service.shutdown()
+  })
+
+  it('choosing a folder for a missing project is refused without changing the current workspace', async () => {
+    const { ipcMain, dialog } = await import('electron')
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { projectId: 'project-calculator' })
+    const handle = vi.mocked(ipcMain.handle)
+    handle.mockClear()
+    const service = registerOrchestrationService(bus, '/fallback')
+    const choose = handle.mock.calls.find(([channel]) => channel === 'mirante:workspace:choose')![1] as (event: unknown, projectId?: string) => Promise<string | null>
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: ['/workspace-novo'] })
+    await expect(choose({}, 'missing-project')).rejects.toThrow('Project does not exist.')
+    expect(await service.currentWorkspace()).toBe('/fallback')
+    await service.shutdown()
+  })
+
   it('requires an explicit Codex profile for the selected workspace and records it on the run', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
