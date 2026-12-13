@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Execution } from '../../src/shared/domain'
-import { TerminalController, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
+import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
 import { DEMO_MESSAGE, TerminalPanel, WEB_ONLY_MESSAGE } from '../../src/renderer/src/TerminalPanel'
+import { palette } from '../../src/renderer/src/palette'
 
 /** Main falso: uma sessão por worktree, saída separada por sessão, status como o do Main real. */
 function fakeBridge(worktrees: KnownWorktree[]) {
@@ -143,6 +144,25 @@ describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () =>
   it('valor antigo: worktree apagado ou movido vira "missing", sem abrir', () => {
     expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/a', wts())).toEqual({ kind: 'missing', path: '/ficticio/apagado' })
   })
+  it('execução nova cria worktree depois da primeira leitura: relê a lista e abre o terminal nele', async () => {
+    const list = wts()
+    const fake = fakeBridge(list)
+    const before = [exec('ag-1', '/ficticio/a', '2026-12-13T10:00:00Z')]
+    expect(await loadTerminalTarget(fake.bridge, 'ag-1', before, '/ficticio/a')).toEqual({ kind: 'ok', worktree: list[0] })
+    list.push({ id: 'wt-novo', path: '/ficticio/novo', sessionId: null })
+    const after = [...before, exec('ag-1', '/ficticio/novo', '2026-12-13T12:00:00Z')]
+    expect(terminalPathFor('ag-1', after, '/ficticio/a')).toBe('/ficticio/novo')
+    const target = await loadTerminalTarget(fake.bridge, 'ag-1', after, '/ficticio/a')
+    expect(target).toEqual({ kind: 'ok', worktree: { id: 'wt-novo', path: '/ficticio/novo', sessionId: null } })
+    const { ctl, phases } = make(fake.bridge, 'wt-novo')
+    await ctl.open()
+    expect(fake.calls.find((c) => c.method === 'open')?.args[0]).toMatchObject({ worktreeId: 'wt-novo' })
+    expect(phases.at(-1)).toMatchObject({ phase: 'open' })
+  })
+  it('o painel relê os worktrees quando muda a pasta pedida, não só ao trocar agente/projeto', () => {
+    const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
+    expect(source).toMatch(/\[props\.bridge, props\.agentId, props\.projectPath, wantedPath\]/)
+  })
   it('sem workspace nem worktree: nada para abrir', () => {
     expect(terminalTargetFor(undefined, [], undefined, [])).toEqual({ kind: 'none' })
   })
@@ -175,5 +195,15 @@ describe('A1b-2 · versão web e demonstração (item 6)', () => {
     expect(source).toContain('screenReaderMode: true')
     expect(source).toMatch(/scrollback: \d{4}/)
     expect(source).toContain("setAttribute('aria-label'")
+  })
+})
+
+describe('A1b-2 · contraste da dica de atalho (item 6)', () => {
+  it('kbd sem opacidade: texto branco sobre o botão verde fica em ≥ 4,5:1', () => {
+    const css = readFileSync('src/renderer/src/ade.css', 'utf8')
+    const rule = css.match(/\.ade-terminal-bar kbd \{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).not.toMatch(/opacity/)
+    const lum = (hex: string) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
+    expect((lum('#ffffff') + 0.05) / (lum(palette.primary) + 0.05)).toBeGreaterThanOrEqual(4.5)
   })
 })

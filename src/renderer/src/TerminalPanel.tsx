@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { Execution } from '../../shared/domain'
 import { palette } from './palette'
-import { TerminalController, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from './terminal-controller'
+import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
 
 export interface TerminalPanelProps {
   /** `window.mirante?.terminal`; ausente na versão web. */
@@ -27,23 +27,26 @@ export function TerminalPanel(props: TerminalPanelProps) {
 }
 
 function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge }) {
-  const [worktrees, setWorktrees] = useState<KnownWorktree[] | null>(null)
+  const [target, setTarget] = useState<TerminalTarget | null>(null)
   const [listError, setListError] = useState<string | null>(null)
+  const executions = useRef(props.executions)
+  executions.current = props.executions
+  // Relê os worktrees sempre que muda a pasta pedida: uma execução nova pode ter criado um worktree.
+  const wantedPath = terminalPathFor(props.agentId, props.executions, props.projectPath)
   useEffect(() => {
     let live = true
-    props.bridge.worktrees().then((list) => { if (live) { setWorktrees(list); setListError(null) } }).catch((error: unknown) => { if (live) setListError(error instanceof Error ? error.message : String(error)) })
+    loadTerminalTarget(props.bridge, props.agentId, executions.current, props.projectPath)
+      .then((next) => { if (live) { setTarget(next); setListError(null) } })
+      .catch((error: unknown) => { if (live) setListError(error instanceof Error ? error.message : String(error)) })
     return () => { live = false }
-  }, [props.bridge, props.agentId, props.projectPath])
+  }, [props.bridge, props.agentId, props.projectPath, wantedPath])
 
   let body
   if (listError) body = <p className="ade-empty" role="alert">{listError}</p>
-  else if (!worktrees) body = <p className="ade-empty">Carregando worktrees…</p>
-  else {
-    const target = terminalTargetFor(props.agentId, props.executions, props.projectPath, worktrees)
-    if (target.kind === 'none') body = <p className="ade-empty">Escolha um workspace para abrir o terminal.</p>
-    else if (target.kind === 'missing') body = <p className="ade-empty" role="alert">worktree não encontrado</p>
-    else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} />
-  }
+  else if (!target) body = <p className="ade-empty">Carregando worktrees…</p>
+  else if (target.kind === 'none') body = <p className="ade-empty">Escolha um workspace para abrir o terminal.</p>
+  else if (target.kind === 'missing') body = <p className="ade-empty" role="alert">worktree não encontrado</p>
+  else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} />
   return <section className="ade-terminal" aria-label="Terminal"><h3>Terminal</h3>{body}</section>
 }
 

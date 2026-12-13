@@ -15,11 +15,16 @@ export type TerminalTarget =
  * Worktree do agente selecionado: a pasta da execução mais recente dele; sem execução, a pasta do projeto.
  * Caminho que o Main não conhece (apagado ou movido) vira "worktree não encontrado", sem tentar abrir.
  */
-export function terminalTargetFor(agentId: string | undefined, executions: Execution[], projectPath: string | undefined, worktrees: KnownWorktree[]): TerminalTarget {
+/** Pasta que o terminal do agente deve usar: a da execução mais recente, senão a do projeto. */
+export function terminalPathFor(agentId: string | undefined, executions: Execution[], projectPath: string | undefined): string | undefined {
   const latest = executions
     .filter((execution) => execution.agentId === agentId && execution.workspacePath)
     .sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''))[0]
-  const path = latest?.workspacePath ?? projectPath
+  return latest?.workspacePath ?? projectPath
+}
+
+export function terminalTargetFor(agentId: string | undefined, executions: Execution[], projectPath: string | undefined, worktrees: KnownWorktree[]): TerminalTarget {
+  const path = terminalPathFor(agentId, executions, projectPath)
   if (!path) return worktrees[0] ? { kind: 'ok', worktree: worktrees[0] } : { kind: 'none' }
   const worktree = worktrees.find((item) => item.path === path)
   return worktree ? { kind: 'ok', worktree } : { kind: 'missing', path }
@@ -132,4 +137,9 @@ export function terminalShortcut(event: { key: string; ctrlKey: boolean; shiftKe
   if (event.shiftKey && (event.key === 'C' || event.key === 'c')) return 'copy'
   if (event.shiftKey && (event.key === 'V' || event.key === 'v')) return 'paste'
   return undefined
+}
+
+/** Relê a lista do Main a cada chamada: uma execução pode ter criado um worktree depois da última leitura. */
+export async function loadTerminalTarget(bridge: Pick<TerminalBridge, 'worktrees'>, agentId: string | undefined, executions: Execution[], projectPath: string | undefined): Promise<TerminalTarget> {
+  return terminalTargetFor(agentId, executions, projectPath, await bridge.worktrees())
 }

@@ -34,7 +34,7 @@
 .ade-terminal { margin-top: 18px; }
 .ade-terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .ade-terminal-bar small { color: var(--ade-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ade-terminal-bar kbd { font: inherit; font-size: 0.85em; opacity: 0.8; margin-left: 6px; }
+.ade-terminal-bar kbd { font: inherit; font-size: 0.85em; margin-left: 6px; }
 .ade-terminal-note, .ade-terminal-help { margin: 4px 0 8px; }
 .ade-terminal-screen { height: 320px; padding: 6px; border: 1px solid var(--ade-line); border-radius: 6px; background: var(--ade-bg); }
 .ade-terminal-screen.is-idle { opacity: 0.55; }
