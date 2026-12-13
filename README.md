@@ -1,8 +1,10 @@
 # Mirante Sabiá
 
-Desktop local para coordenar um squad de agentes de IA. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. O escritório pixel é só a projeção: a verdade fica no Event Log.
+Desktop local para coordenar um squad de agentes de IA. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. O app abre na ADE, a mesa de trabalho do operador; o escritório "Lobinhos do Eixo" é a mesma informação em cena. Os dois só projetam o Event Log.
 
-![Escritório operacional com o posto de comando](outputs/office-12-natural.png)
+![ADE com a demo fictícia de 12 agentes](outputs/a1a-ade-demo12.png)
+
+![Escritório Lobinhos do Eixo, demo fictícia](outputs/a1a-eixo-demo12.png)
 
 Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o log guarda o que aconteceu e responde por cada decisão.
 
@@ -30,8 +32,10 @@ A UI só pede. O processo principal persiste o Event Bus em SQLite, escolhe o pr
 
 O preview abaixo é a forma mais rápida de conhecer as telas sem autenticar
 providers. `?demo=6` e `?demo=12` exibem estados fictícios; não executam CLIs,
-não selecionam workspace e não gravam missões. A imagem acima mostra o escritório
-pixel; a imagem do Welcome registra a primeira etapa da jornada.
+não selecionam workspace e não gravam missões. `?demo=12` abre na ADE. As imagens acima
+mostram a ADE e o escritório com a demo de 12 agentes; a do Welcome registra a primeira
+etapa da jornada. Para gerar de novo: `npm run dev:web` e, em outro terminal,
+`xvfb-run -a npx electron scripts/capture-ade.cjs`.
 
 ## Preview no navegador
 
@@ -45,13 +49,14 @@ npm run dev:web
 
 | Tela | Função |
 | --- | --- |
-| Escritório | Projeção PixiJS do Event Log: Maestro, Dev, Reviewer e você |
-| Posto de comando | Próxima ação concreta (Codex, workspace, missão, Executar Dev, gate) |
-| Canvas | Topologia e conexões que autorizam o fluxo |
+| ADE (tela inicial) | Três colunas e uma barra. Esquerda: projetos e agentes, quem precisa de você primeiro. Centro: sessão do agente, com o motivo e a ação de "Precisa de você", atividade e mensagens. Direita: tarefas em Ideias / Em curso / Revisão / Entregue, posto de comando e tarefa em foco. Barra: "Uso" por provider |
+| Escritório | "Ver no escritório": cena Lobinhos do Eixo com a mesma seleção. Clicar num agente abre a sessão dele na ADE; "Voltar" ou Esc volta para onde você estava |
 | Atividade | Trilha de eventos persistidos |
 | Configurações | Workspace, providers registrados e disponibilidade, perfis pessoais por provider, governança e auditoria exportável |
 
-No escritório, **Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. O Squad agora também anuncia e descreve a atenção pendente. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
+**Atalhos.** Setas para cima e para baixo trocam de agente na ADE. As laterais recolhem. Nenhuma ação comum abre janela modal. Hashes antigos continuam válidos: `#/canvas` abre a ADE e `#/office` abre o escritório.
+
+**Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. A lista de agentes da ADE é o equivalente acessível da cena. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
 
 ## Arquitetura (resumo)
 
