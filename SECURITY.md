@@ -11,5 +11,6 @@ Modelo de isolamento do terminal embutido:
 5. **Sem conteúdo no Event Log.** O log guarda só abertura e fechamento. O que passa na tela pode conter segredos e fica só na memória da sessão.
 6. **Sem órfãos.** Fechar a aba encerra o grupo e todos os processos da sessão do shell, inclusive jobs em segundo plano (SIGTERM, depois SIGKILL). Fechar o app manda SIGKILL a toda sessão viva; se o Main cair, o hangup do PTY encerra o shell e os jobs. Ao abrir o app, nenhuma sessão é recriada; `terminal.opened` sem `closed` é registrado como `app_crashed`.
 7. **Shell que não inicia** (ausente ou sem permissão) vira erro legível no IPC; não derruba o Main.
+8. **Tela do terminal (A1b-2).** O xterm só repassa o que o usuário digita ou cola; o controlador descarta entrada antes de a sessão abrir e nunca gera bytes sozinho. A saída de uma sessão só chega ao terminal do mesmo worktree (assinatura filtrada por `sessionId`). Copiar/colar usa a área de transferência só por atalho do usuário.
 
 Dependência nativa: `node-pty` precisa ser recompilado para cada versão do Electron (`npm run rebuild:pty`).

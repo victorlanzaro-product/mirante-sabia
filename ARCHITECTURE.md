@@ -134,6 +134,11 @@ Os canais IPC usam os prefixos `mirante:runtime:*` e `mirante:commands:*`. `setA
 - `terminal-ipc.ts`: canais `mirante:terminal:*`. O renderer só manda `{ worktreeId }`, teclas/colar (`kind: 'key' | 'paste'`), tamanho e fechar.
 - `pty-shell.ts`: shell com `node-pty` (pseudo-terminal real, `setsid`). O módulo nativo é compilado para o Electron da main com `npm run rebuild:pty` (precisa de make e g++); `npm run test:pty` roda os testes de terminal dentro do Electron.
 - Event Log: só `terminal.opened` e `terminal.closed` (worktree, hora, código, motivo). A tela fica só na memória da sessão (até 200 mil caracteres).
+- Assinar de novo a mesma sessão pela mesma janela troca a assinatura anterior: voltar a um agente não duplica a saída.
+
+### Terminal no centro da ADE (A1b-2, `src/renderer/src`)
+- `terminal-controller.ts` (sem DOM, testado com Main falso): escolhe o worktree do agente selecionado (pasta da execução mais recente dele; sem execução, a pasta do projeto; caminho que o Main não lista vira "worktree não encontrado"). Ao montar, só se liga a uma sessão já viva; o shell nasce só por clique em "Abrir terminal" ou Ctrl+`. Manda ao Main apenas tecla (`key`) ou colar (`paste`), tamanho e fechar; confere o status a cada 1 s e mostra "sessão encerrada (código N)" com "Abrir de novo".
+- `TerminalPanel.tsx`: `@xterm/xterm` 6 com `screenReaderMode`, 5000 linhas de rolagem e `@xterm/addon-fit` ligado a um `ResizeObserver`. Copiar: Ctrl+Shift+C; colar: Ctrl+Shift+V ou o colar do sistema (marcado como `paste`). Um terminal por worktree: trocar de agente desmonta a tela, a sessão segue viva e volta com o histórico. Sem `window.mirante` (versão web) mostra "Terminal só no app desktop."; na demonstração fictícia, fica desligado.
 
 ## Limites explícitos
 
@@ -147,5 +152,5 @@ Os canais IPC usam os prefixos `mirante:runtime:*` e `mirante:commands:*`. `setA
 - O Maestro planeja em um disparo; ainda não é um supervisor persistente.
 - A ADE lista projetos de `state.projects`, mas o Main ainda grava um projeto só; criar projeto fica para o GP-a.
 - `Office.tsx` (cena PixiJS) e seus módulos de layout seguem no código e nos testes, mas não são mais renderizados; a remoção fica para uma PR própria.
-- Terminal no centro da ADE é só um espaço reservado (A1b).
+- O terminal acompanha o worktree da execução mais recente do agente; agentes sem execução própria compartilham a sessão da pasta do projeto.
 - SQLite é local por projeto; sincronização e multiusuário estão fora do escopo.

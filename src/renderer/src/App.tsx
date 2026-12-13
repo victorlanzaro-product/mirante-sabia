@@ -24,6 +24,7 @@ import { handleAttentionAction } from './attention-action'
 import { viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { AdeShell } from './AdeShell'
+import { TerminalPanel } from './TerminalPanel'
 import { EixoScene, pageOf } from './EixoScene'
 import { adeAgentRows, adeSession, boardFor, usageRows } from './ade-model'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
@@ -495,6 +496,8 @@ export function App() {
       session={adeSessionView} needsYouActions={needsYouActions}
       sessionExtras={<>{recoveryPanel}{selectedAgent?.role === 'maestro' && maestroChat}{agentTools}
         {maestroPanel && <section className="ade-plan"><h3>Plano do projeto</h3>{maestroPanel}</section>}</>}
+      terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={Boolean(demoMode)}
+        agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} />}
       board={board} selectedTaskId={selectedTaskId} onSelectTask={setSelectedTaskId}
       tasksExtras={<>{commandCenter}{focusedTask}<button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}</>}
       usage={usage}
