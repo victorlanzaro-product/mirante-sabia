@@ -56,16 +56,19 @@ npm run dev:web
 | Atividade | Trilha de eventos persistidos |
 | Configurações | Workspace, providers registrados e disponibilidade, perfis pessoais por provider, governança e auditoria exportável |
 
-**Atalhos.** Setas para cima e para baixo trocam de agente na ADE. As laterais recolhem. Nenhuma ação comum abre janela modal. Hashes antigos continuam válidos: `#/canvas` abre a ADE e `#/office` abre o escritório.
+**Atalhos.** Setas para cima e para baixo trocam de agente na ADE. `F8` ou o botão **Próximo pedido · F8** percorre os pedidos humanos pendentes; só navega e nunca aprova ou executa uma ação pelo operador. As laterais recolhem. Hashes antigos continuam válidos: `#/canvas` abre a ADE e `#/office` abre o escritório.
 
 **Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. A lista de agentes da ADE é o equivalente acessível da cena. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
+
+**Revisar tarefa** abre um painel somente leitura com a execução de implementação registrada, agente/provider, atividade e diff salvo quando disponível. O painel distingue diff ausente ou parcial; não aprova, edita nem integra mudanças.
 
 ## Arquitetura (resumo)
 
 ```text
-Renderer (pede)  →  Main (decide)  →  Codex CLI
-                 ←  Event Log SQLite
-Pixel Office = projeção. Não é fonte de verdade.
+ADE / Escritório (projeções)  →  Main (orquestra)  →  Runtime escolhido
+             ↑                         ↓                 ├─ Codex CLI
+             └────── Event Log SQLite ←──────────────────└─ Claude Code
+Event Log = fonte de verdade; o escritório pixel não mantém estado próprio.
 ```
 
 Runtimes registrados nesta fatia: **Codex CLI** e **Claude Code**. O operador escolhe provider e modelo por agente no Inspector. Cada execução exige perfil pessoal declarado para aquele provider; indisponibilidade ou falta de login bloqueia a execução sem troca silenciosa. A presença do CLI não prova que a conta seja pessoal. Segredos não entram no `RunSpec` nem no Event Log; evidências passam por redação.
