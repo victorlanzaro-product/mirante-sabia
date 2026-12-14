@@ -394,3 +394,51 @@ describe('G3-1 · admissão única: corrida no preparo do worktree', () => {
     await service.shutdown()
   })
 })
+
+describe('G3-1 · admissão única: proposePlan do Maestro sob o mesmo limite (último FAIL do #27 em 5f732e3, limite 2)', () => {
+  const gate = () => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve }); return { wait, open } }
+  const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5)) }
+  const isPlan = (spec: FakeSpec) => spec.taskId.startsWith('plan:')
+
+  it('par reservado no preparo (2 vagas, 0 runs registradas) → proposePlan é recusado e o Maestro não inicia', async () => {
+    const { bus, service, pair } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+    const held = gate()
+    let entered = 0
+    hooks.onPrepare = async () => { entered++; await held.wait }
+    const batch = service.startBatch(pair)
+    await until(() => entered > 0)
+    await expect(service.proposePlan('Reorganizar o guia')).rejects.toThrow('Limite de 2 execuções simultâneas')
+    held.open()
+    await batch
+    expect(starts.filter(isPlan)).toHaveLength(0)
+    expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+
+  it('proposePlan e start simultâneos com 1 vaga livre: só um entra, nunca 3', async () => {
+    const { bus, service, busca, guia } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
+    const held = gate()
+    let entered = 0
+    hooks.onPrepare = async () => { entered++; await held.wait }
+    const first = service.start(busca, 'corrigir a busca')
+    await until(() => entered > 0)
+    const outcomes = await Promise.allSettled([service.proposePlan('Reorganizar o guia'), service.start(guia, 'revisar o guia')].map((call, index) => { if (index === 1) held.open(); return call }))
+    await first
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1)
+    expect(service.activeRunCount()).toBe(2)
+    await service.shutdown()
+  })
+
+  it('proposePlan que falha ao iniciar libera a vaga', async () => {
+    const { bus, service, busca, guia } = await setup()
+    await configurePolicy(bus, {}, { maxConcurrentExecutions: 1 })
+    hooks.onStart = (spec) => { if (isPlan(spec)) throw new Error('provider recusou') }
+    await expect(service.proposePlan('Reorganizar o guia')).rejects.toThrow('provider recusou')
+    hooks.onStart = undefined
+    await service.start(busca, 'corrigir a busca')
+    await expect(service.start(guia, 'revisar o guia')).rejects.toThrow('Limite de 1')
+    await service.shutdown()
+  })
+})

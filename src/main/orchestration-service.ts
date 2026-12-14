@@ -632,8 +632,16 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!goal) throw new Error('Descreva o objetivo que o Maestro deve decompor.')
     await evaluatePolicy(bus, { action: 'planning', actorId: 'human', resourceId: projectId, humanConfirmed: true }, projectId)
     await enforceResourceLimits(bus, { action: 'planning', actorId: 'human', resourceId: projectId }, projectId)
+    const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
     const state = projectEvents(await bus.list(projectId))
     if (Object.values(state.plans).some((plan) => plan.status === 'proposed')) throw new Error('Já existe uma proposta do Maestro aguardando sua decisão.')
+    // Mesma admissão de start/lote/consult: a vaga do Maestro é reservada no mesmo passo síncrono da checagem.
+    const [admission] = admit(state, maxConcurrentExecutions, [{ agentId: 'maestro' }])
+    try {
+      return await runPlanning(goal, state, admission)
+    } finally { releaseAdmission(admission) }
+  }
+  const runPlanning = async (goal: string, state: ReturnType<typeof projectEvents>, admission: Admission): Promise<RunHandle> => {
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
     await restoreWorkspace()
@@ -648,6 +656,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const executionWorkspace: PreparedWorkspace = { path: workspace, basePath: workspace, isolation: 'shared' }
     const correlationId = executionId
     activeRuns.set(executionId, { executionId, taskId: planTaskId, correlationId, projectId, kind: 'planning', agentId: 'maestro', provider: planProvider, workspace: executionWorkspace, planId, planGoal: goal })
+    // A vaga reservada vira esta run no mesmo passo: nunca contada duas vezes, nunca solta no meio.
+    pendingSlots.delete(admission.slotId)
     const model = state.agents.maestro?.model
     const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, planProvider, undefined, undefined, model, undefined, undefined, runtimeProfile)
     await emit('execution.created', 'maestro', { execution }, correlationId)
@@ -664,7 +674,17 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
     ].join('\n\n')
     const limits = await getResourceLimits(bus, projectId)
-    const run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+    let run: RuntimeRun
+    try {
+      run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+    } catch (error) {
+      // O provider recusou antes de existir processo: fecha só esta execução e devolve a vaga.
+      const reason = redact(bounded(error instanceof Error ? error.message : String(error)))
+      activeRuns.delete(executionId)
+      await emit('execution.failed', 'maestro', { executionId, taskId: planTaskId, reason, finishedAt: new Date().toISOString() }, correlationId)
+      await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'blocked' }, correlationId)
+      throw new Error(reason)
+    }
     if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
     return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
