@@ -1,0 +1,237 @@
+// P2 · Projeção operacional única. Replay de eventos FICTÍCIOS (projeto "p-ficticio",
+// agentes "lia", "caio", "maestro"); nenhum dado real.
+import { describe, expect, it } from 'vitest'
+import { projectEvents } from '../../src/core/projector'
+import type { DomainEvent, TaskStatus } from '../../src/shared/domain'
+import { adeAgentRows, boardFor } from '../../src/renderer/src/ade-model'
+import { nextRequest, requestQueue } from '../../src/renderer/src/next-request'
+import { countersText, NO_SIGNAL_MS, projectOperational, type OperationalOptions } from '../../src/renderer/src/operational-projection'
+import { stateMeta, type OperationalState } from '../../src/renderer/src/operational-state-meta'
+import { palette } from '../../src/renderer/src/palette'
+import { projectAttention } from '../../src/renderer/src/project-attention'
+
+const P = 'p-ficticio'
+const at = (n: number) => `2026-12-14T10:00:${String(n).padStart(2, '0')}.000Z`
+const T0 = Date.parse(at(0))
+let seq = 0
+const event = (n: number, type: DomainEvent['type'], actorId: string, payload: unknown): DomainEvent =>
+  ({ id: `ev-${type}-${++seq}`, type, actorId, payload: payload as Record<string, unknown>, projectId: P, correlationId: 'c', occurredAt: at(n) })
+const agent = (id: string, status = 'idle', role = 'developer', runtime = 'codex-cli') =>
+  event(0, 'agent.created', 'human', { agent: { id, projectId: P, name: `Nome ${id}`, role, runtime, status } })
+const task = (id: string, assigneeId: string, status: TaskStatus = 'in_progress', n = 1) =>
+  event(n, 'task.created', 'human', { task: { id, projectId: P, title: `Tarefa ${id}`, objective: id, acceptanceCriteria: [], dependencyIds: [], assigneeId, status, artifactIds: [], executionIds: [], createdAt: at(n), updatedAt: at(n) } })
+const execution = (n: number, id: string, agentId: string, taskId: string, status: string, kind = 'implementation', extra: Record<string, unknown> = {}) =>
+  event(n, 'execution.created', agentId, { execution: { id, projectId: P, taskId, kind, agentId, provider: 'codex-cli', status, attempt: 1, ...extra } })
+const failed = (n: number, id: string, agentId: string, taskId: string, status: 'failed' | 'timed_out' = 'failed') =>
+  execution(n, id, agentId, taskId, status, 'implementation', { finishedAt: at(n), error: 'erro fictício' })
+const gate = (n: number, id: string, taskId: string) =>
+  event(n, 'approval.requested', 'human', { approval: { id, projectId: P, taskId, executionId: `run-${id}`, status: 'pending', requestedBy: 'human', requestedAt: at(n) } })
+const plan = (n: number, id: string, actor = 'maestro') =>
+  event(n, 'plan.proposed', actor, { plan: { id, projectId: P, goal: 'fictício', summary: 'fictício', specialists: [], tasks: [], status: 'proposed', createdAt: at(n) } })
+const refusal = (n: number, id: string, agentId: string, reason: string) =>
+  event(n, 'policy.evaluated', agentId, { decision: { id, projectId: P, action: 'implementation', effect: 'deny', allowed: false, actorId: agentId, resourceId: agentId, reason, occurredAt: at(n) } })
+const blockedBy = (n: number, agentId: string, reason?: string) => event(n, 'agent.status.changed', 'human', { agentId, status: 'blocked', ...(reason ? { reason } : {}) })
+const activity = (n: number, agentId: string, executionId: string) =>
+  event(n, 'execution.activity', agentId, { executionId, agentId, taskId: 't', kind: 'tool_started', tool: 'shell', target: 'npm test', actionCount: 1 })
+
+const run = (events: DomainEvent[], options: Partial<OperationalOptions> = {}) => projectOperational(projectEvents(events), { now: T0 + 10_000, projectId: P, ...options })
+const stateOf = (events: DomainEvent[], id: string, options: Partial<OperationalOptions> = {}) => run(events, options).agents.find((item) => item.id === id)!
+
+describe('P2 · estado operacional por agente, um rótulo por caso', () => {
+  const cases: Array<[OperationalState, DomainEvent[], string]> = [
+    ['running', [agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'running', 'implementation', { startedAt: at(2) })], 'em execução: Tarefa t'],
+    ['reviewing', [agent('lia', 'reviewing'), task('t', 'lia', 'in_review'), execution(2, 'r1', 'lia', 't', 'running', 'review', { startedAt: at(2) })], 'revisando: Tarefa t'],
+    ['delivery_ready', [agent('lia'), task('t', 'lia', 'awaiting_human'), gate(3, 'ap1', 't')], 'entrega pronta para sua aprovação'],
+    ['plan_pending', [agent('maestro', 'idle', 'maestro'), plan(3, 'pl1')], 'plano proposto aguardando decisão'],
+    ['blocked', [agent('lia'), blockedBy(3, 'lia', 'dependência fictícia')], 'bloqueado: dependência fictícia'],
+    ['failed', [agent('lia'), task('t', 'lia'), failed(3, 'r1', 'lia', 't')], 'execução falhou'],
+    ['idle', [agent('lia', 'idle')], 'ocioso']
+  ]
+  it.each(cases)('%s', (state, events, reason) => {
+    const agentState = stateOf(events, events[0].type === 'agent.created' ? ((events[0].payload as { agent: { id: string } }).agent.id) : 'lia')
+    expect(agentState).toMatchObject({ state, reason })
+    expect(stateMeta[state].label).toBeTruthy()
+  })
+
+  it('unknown: status fora do vocabulário vira "desconhecido", nunca "ocioso"', () => {
+    const projection = projectEvents([agent('lia')])
+    const state = { ...projection, agents: { lia: { ...projection.agents.lia, status: 'hibernando' as never } } }
+    expect(projectOperational(state, { now: T0, projectId: P }).agents[0]).toMatchObject({ state: 'unknown', reason: 'status desconhecido: hibernando' })
+  })
+
+  it('blocked sem motivo registrado não inventa motivo e não vira pedido', () => {
+    const result = run([agent('lia'), blockedBy(3, 'lia')])
+    expect(result.agents[0]).toMatchObject({ state: 'blocked', reason: 'bloqueado sem motivo registrado', requestIds: [] })
+    expect(result.requests).toEqual([])
+  })
+
+  it('timed_out também é "falhou", com motivo "execução expirou"', () => {
+    expect(stateOf([agent('lia'), task('t', 'lia'), failed(3, 'r1', 'lia', 't', 'timed_out')], 'lia')).toMatchObject({ state: 'failed', reason: 'execução expirou' })
+  })
+})
+
+describe('P2 · sem sinal do provider com now injetado', () => {
+  const base = [agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'running', 'implementation', { startedAt: at(2) })]
+  it('o mesmo log é "em execução" antes do limite e "sem sinal" depois', () => {
+    expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS }).state).toBe('running')
+    expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS + 1 })).toMatchObject({ state: 'no_signal', reason: 'sem sinal do provider há 2 min', executionId: 'r1' })
+    expect(stateOf(base, 'lia', { now: T0 + 2_000 + 10 * 60_000 }).reason).toBe('sem sinal do provider há 10 min')
+  })
+  it('atividade recente do agente mantém "em execução"', () => {
+    const later = { ...activity(0, 'lia', 'r1'), occurredAt: new Date(T0 + 200_000).toISOString() }
+    expect(stateOf([...base, later], 'lia', { now: T0 + 250_000 }).state).toBe('running')
+    expect(stateOf([...base, later], 'lia', { now: T0 + 200_000 + NO_SIGNAL_MS + 1 }).state).toBe('no_signal')
+  })
+  it('execução enfileirada não vira "sem sinal": ainda não começou', () => {
+    expect(stateOf([agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'queued')], 'lia', { now: T0 + 60 * 60_000 })).toMatchObject({ state: 'running', reason: 'iniciando: Tarefa t' })
+  })
+})
+
+describe('P2 · vários pedidos do mesmo agente', () => {
+  it('dois pedidos da Lia (entrega pronta + falha) viram dois itens, mais antigo primeiro', () => {
+    const events = [agent('lia'), agent('caio'), task('t1', 'lia', 'awaiting_human'), task('t2', 'lia'), task('t3', 'caio'), failed(3, 'r-lia', 'lia', 't2'), gate(5, 'ap-lia', 't1'), gate(4, 'ap-caio', 't3')]
+    const result = run(events)
+    expect(result.requests.map((item) => [item.agentId, item.kind, item.targetId])).toEqual([
+      ['lia', 'failure', 'r-lia'], ['caio', 'delivery_approval', 'ap-caio'], ['lia', 'delivery_approval', 'ap-lia']
+    ])
+    const lia = result.agents.find((item) => item.id === 'lia')!
+    expect(lia).toMatchObject({ state: 'delivery_ready', requestIds: ['execution:r-lia', 'approval:ap-lia'] })
+    expect(result.requests[0].target).toEqual({ type: 'execution', executionId: 'r-lia' })
+    expect(result.requests[2].target).toEqual({ type: 'approval', approvalId: 'ap-lia' })
+    // A forma legada continua com um por agente: o principal.
+    expect(projectAttention(events).lia).toMatchObject({ reason: 'gate', approvalId: 'ap-lia' })
+  })
+
+  it('duas aprovações do mesmo agente: as duas na fila, nenhuma perdida', () => {
+    const events = [agent('lia'), task('t1', 'lia', 'awaiting_human'), task('t2', 'lia', 'awaiting_human'), gate(4, 'ap-b', 't2'), gate(3, 'ap-a', 't1')]
+    expect(run(events).requests.map((item) => item.targetId)).toEqual(['ap-a', 'ap-b'])
+    expect(run(events).counters.awaitingYou).toBe(2)
+  })
+
+  it('Maestro com plano pendente E entrega pronta ao mesmo tempo: dois pedidos, estado pela prioridade', () => {
+    const events = [agent('maestro', 'idle', 'maestro'), task('tm', 'maestro', 'awaiting_human'), plan(3, 'pl-1'), gate(4, 'ap-m', 'tm')]
+    const result = run(events)
+    expect(result.requests.map((item) => [item.kind, item.target])).toEqual([
+      ['plan', { type: 'plan', planId: 'pl-1' }], ['delivery_approval', { type: 'approval', approvalId: 'ap-m' }]
+    ])
+    expect(result.agents[0]).toMatchObject({ state: 'delivery_ready', requestIds: ['plan:pl-1', 'approval:ap-m'] })
+  })
+
+  it('a ordem é estável: mesmo log, mesma fila, inclusive com empate de horário', () => {
+    const events = [agent('lia'), agent('caio'), task('t1', 'lia', 'awaiting_human'), task('t2', 'caio', 'awaiting_human'), gate(4, 'ap-2', 't2'), gate(4, 'ap-1', 't1')]
+    const first = run(events).requests.map((item) => item.id)
+    expect(first).toEqual(['approval:ap-2', 'approval:ap-1']) // empate em since: caio antes de lia
+    expect(run([...events].reverse().sort((a, b) => (a.type === 'agent.created' ? -1 : b.type === 'agent.created' ? 1 : 0))).requests.map((item) => item.id)).toEqual(first)
+  })
+})
+
+describe('P2 · F8 sobre a fila por pedido', () => {
+  it('F8 visita os dois pedidos da Lia antes de voltar ao primeiro; sem projeção, a fila legada segue um por agente', () => {
+    const events = [agent('lia'), agent('caio'), task('t1', 'lia', 'awaiting_human'), task('t2', 'lia'), task('t3', 'caio', 'awaiting_human'), failed(3, 'r-lia', 'lia', 't2'), gate(4, 'ap-caio', 't3'), gate(5, 'ap-lia', 't1')]
+    const agents = Object.values(projectEvents(events).agents)
+    const queue = requestQueue(adeAgentRows(agents, projectAttention(events), P, run(events)))
+    const visited: string[] = []
+    let current: { key: string; order: string[] } | undefined
+    for (let index = 0; index < 4; index += 1) {
+      const step = nextRequest(queue, false, current)
+      if (step.kind !== 'item') throw new Error('fila vazia')
+      visited.push(`${step.item.agentId}:${step.item.request?.targetId}:${step.index + 1}/${step.total}`)
+      current = { key: step.item.key, order: step.order }
+    }
+    expect(visited).toEqual(['lia:r-lia:1/3', 'caio:ap-caio:2/3', 'lia:ap-lia:3/3', 'lia:r-lia:1/3'])
+    expect(requestQueue(adeAgentRows(agents, projectAttention(events), P)).map((item) => item.agentId)).toEqual(['caio', 'lia'])
+  })
+})
+
+describe('P2 · bloqueio com evidência: perfil ausente ≠ indisponível ≠ sem login', () => {
+  const withRefusal = (reason: string) => [agent('lia'), refusal(3, 'd1', 'lia', reason)]
+  it('perfil ausente vira "sem perfil declarado", nunca "sem login", mesmo com a detecção dizendo sem login', () => {
+    const result = run(withRefusal('Sem perfil para codex-cli: Selecione o perfil Codex pessoal'), { providerDetection: { 'codex-cli': { state: 'signed_out' } } })
+    expect(result.requests[0]).toMatchObject({ reason: 'missing_profile', block: 'missing_profile', label: 'sem perfil declarado', target: { type: 'policy_decision', decisionId: 'd1' } })
+    expect(result.agents[0]).toMatchObject({ state: 'blocked', reason: 'sem perfil declarado' })
+  })
+  it('recusa genérica (texto que o Main grava hoje) é "provider indisponível"', () => {
+    const result = run(withRefusal('Provider codex-cli indisponível neste computador.'))
+    expect(result.requests[0]).toMatchObject({ reason: 'provider_unavailable', block: 'provider_unavailable', label: 'provider indisponível' })
+  })
+  it('"sem login" só com evidência: detecção do J1 signed_out', () => {
+    const result = run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'codex-cli': { state: 'signed_out' } } })
+    expect(result.requests[0]).toMatchObject({ block: 'not_logged_in', label: 'sem login' })
+    expect(result.agents[0].reason).toBe('sem login')
+  })
+  it('"sem login" só com evidência: motivo registrado inequívoco', () => {
+    expect(run(withRefusal('Codex CLI sem login ativo.')).requests[0]).toMatchObject({ reason: 'provider_unavailable', block: 'not_logged_in', label: 'sem login' })
+  })
+  it('detecção de outro provider não contamina; detecção "missing" vira "provider não encontrado"', () => {
+    expect(run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'claude-code': { state: 'signed_out' } } }).requests[0].label).toBe('provider indisponível')
+    expect(run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'codex-cli': { state: 'missing' } } }).requests[0].label).toBe('provider não encontrado')
+  })
+})
+
+describe('P2 · quadro e contadores', () => {
+  const statuses: TaskStatus[] = ['draft', 'queued', 'in_progress', 'failed', 'in_review', 'awaiting_human', 'completed']
+  const tasks = statuses.map((status) => task(`t-${status}`, 'lia', status))
+
+  it('Revisão fica só com in_review; awaiting_human tem coluna própria "Entrega pronta"', () => {
+    const board = run([agent('lia'), ...tasks]).board
+    expect(board.map((column) => [column.id, column.title, column.tasks.map((item) => item.status)])).toEqual([
+      ['ideas', 'Ideias', ['draft', 'queued']], ['doing', 'Em curso', ['in_progress', 'failed']], ['review', 'Revisão', ['in_review']],
+      ['awaiting', 'Entrega pronta', ['awaiting_human']], ['done', 'Entregue', ['completed']]
+    ])
+  })
+
+  it('boardFor (legado, quatro colunas) deriva do quadro operacional e dobra "Entrega pronta" em Revisão', () => {
+    const legacy = boardFor(Object.values(projectEvents([agent('lia'), ...tasks]).tasks))
+    expect(legacy.map((column) => [column.id, column.tasks.map((item) => item.status)])).toEqual([
+      ['ideas', ['draft', 'queued']], ['doing', ['in_progress', 'failed']], ['review', ['in_review', 'awaiting_human']], ['done', ['completed']]
+    ])
+  })
+
+  it('contadores iguais entre lista, fila e rodapé', () => {
+    const events = [
+      agent('lia', 'working'), agent('caio', 'reviewing'), agent('rui'), agent('bia'), agent('maestro', 'idle', 'maestro'), agent('human', 'idle', 'human', 'human'),
+      task('t1', 'lia'), task('t2', 'caio', 'in_review'), task('t3', 'rui', 'awaiting_human'), task('tm', 'maestro', 'awaiting_human'),
+      execution(2, 'r1', 'lia', 't1', 'running', 'implementation', { startedAt: at(2) }), execution(2, 'r2', 'caio', 't2', 'running', 'review', { startedAt: at(2) }),
+      gate(3, 'ap-rui', 't3'), failed(4, 'r-rui', 'rui', 't3'), refusal(5, 'd-bia', 'bia', 'Provider codex-cli indisponível neste computador.'),
+      plan(6, 'pl'), gate(7, 'ap-m', 'tm')
+    ]
+    const projection = run(events)
+    const state = projectEvents(events)
+    const rows = adeAgentRows(Object.values(state.agents), projectAttention(events), P, projection)
+    const queue = requestQueue(rows)
+
+    expect(projection.counters).toEqual({ agents: 5, running: 1, reviewing: 1, awaitingYou: 5, blocked: 1 })
+    // lista
+    expect(rows).toHaveLength(projection.counters.agents)
+    expect(rows.filter((row) => row.operational?.state === 'running')).toHaveLength(projection.counters.running)
+    expect(rows.filter((row) => row.operational?.state === 'reviewing')).toHaveLength(projection.counters.reviewing)
+    expect(rows.filter((row) => row.operational?.state === 'blocked')).toHaveLength(projection.counters.blocked)
+    expect(rows.reduce((total, row) => total + (row.requests?.length ?? 0), 0)).toBe(projection.counters.awaitingYou)
+    // fila
+    expect(queue).toHaveLength(projection.counters.awaitingYou)
+    expect(new Set(queue.map((item) => item.key)).size).toBe(queue.length)
+    expect(queue.map((item) => item.request?.id)).toEqual(projection.requests.map((item) => item.id))
+    // rodapé
+    expect(countersText(projection.counters)).toBe('5 agentes · 1 em execução · 1 em revisão · 5 aguardando')
+  })
+
+  it('o humano e agentes de outro projeto ficam fora de tudo', () => {
+    const other = { ...event(0, 'agent.created', 'human', { agent: { id: 'fora', projectId: 'outro-ficticio', name: 'Fora', role: 'developer', runtime: 'codex-cli', status: 'working' } }), projectId: 'outro-ficticio' }
+    const result = run([agent('lia'), agent('op', 'idle', 'human', 'human'), other])
+    expect(result.agents.map((item) => item.id)).toEqual(['lia'])
+    expect(result.counters.agents).toBe(1)
+  })
+})
+
+describe('P2 · stateMeta', () => {
+  it('cada estado tem rótulo PT-BR, ícone, token existente na paleta e variável CSS do Cerrado', () => {
+    const states: OperationalState[] = ['running', 'reviewing', 'delivery_ready', 'plan_pending', 'blocked', 'failed', 'no_signal', 'idle', 'unknown']
+    expect(Object.keys(stateMeta).sort()).toEqual([...states].sort())
+    for (const state of states) {
+      expect(palette[stateMeta[state].token]).toMatch(/^#[0-9a-f]{6}$/)
+      expect(stateMeta[state].cssVar).toMatch(/^--color-state-/)
+    }
+    expect(states.map((state) => stateMeta[state].icon)).toEqual(['▶', '◆', '⏱', '⏱', '⛔', '✕', '?', '–', '?'])
+    expect(new Set(states.map((state) => stateMeta[state].label)).size).toBe(states.length)
+  })
+})
