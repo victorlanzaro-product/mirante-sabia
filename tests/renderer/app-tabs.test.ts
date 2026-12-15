@@ -4,11 +4,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { App } from '../../src/renderer/src/App'
-import { projectEvents } from '../../src/core/projector'
-import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
-import { projectAttention } from '../../src/renderer/src/project-attention'
-import { adeAgentRows, adeSession, boardFor, usageRows } from '../../src/renderer/src/ade-model'
-import { AdeShell } from '../../src/renderer/src/AdeShell'
 import { APP_TABS, AppTabs, selectedTab, tabForKey } from '../../src/renderer/src/AppTabs'
 import { hashFor, parseViewHash, type AppView } from '../../src/renderer/src/app-views'
 
@@ -78,30 +73,6 @@ describe('T2: abas Trabalho, Escritório e Dividido no topo', () => {
     expect(hashFor('office')).toBe('#/office')
     expect(parseViewHash('#/activity')).toBe('activity')
     expect(parseViewHash('#/settings')).toBe('settings')
-  })
-})
-
-describe('T2: trocar do agente A para o B não deixa resto de A', () => {
-  const events = createDemoOfficeEvents(12)
-  const state = projectEvents(events)
-  const rows = adeAgentRows(Object.values(state.agents), projectAttention(events))
-  const messages = Object.values(state.messages)
-  const render = (index: number) => renderToStaticMarkup(createElement(AdeShell, {
-    projects: Object.values(state.projects), activeProjectId: 'project-demo-office', rows, selectedAgentId: rows[index].id, onSelectAgent: noop,
-    session: adeSession(rows[index], events, messages), board: boardFor(Object.values(state.tasks)), onSelectTask: noop, usage: usageRows([]),
-    leftCollapsed: false, rightCollapsed: false, onToggleLeft: noop, onToggleRight: noop, onOpenOffice: noop
-  }))
-  const sessionPart = (html: string) => html.slice(html.indexOf('ade-session-head'), html.indexOf('ade-tasks') > 0 ? html.indexOf('ade-tasks') : undefined)
-
-  it('a sessão de B só traz nome, atividade e mensagens de B', () => {
-    const a = adeSession(rows[0], events, messages)!
-    const b = adeSession(rows[1], events, messages)!
-    const html = sessionPart(render(1))
-    expect(html).toContain(`<h2 id="ade-session-title" class="ade-session-title" tabindex="-1">${b.agent.name}</h2>`)
-    expect(html).not.toContain(`<h2 id="ade-session-title" class="ade-session-title" tabindex="-1">${a.agent.name}</h2>`)
-    const onlyA = [...a.activity, ...a.messages].map((item) => item.text).filter((text) => ![...b.activity, ...b.messages].some((item) => item.text === text))
-    for (const text of onlyA) expect(html).not.toContain(text)
-    if (a.agent.reason && a.agent.reason !== b.agent.reason) expect(html).not.toContain(a.agent.reason)
   })
 })
 

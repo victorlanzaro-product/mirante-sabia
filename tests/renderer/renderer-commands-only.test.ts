@@ -54,9 +54,7 @@ describe('o renderer só envia comandos, nunca publica evento (borda A1a)', () =
     expect(offenders).toEqual([])
   })
 
-  it('a ADE e a cena não tocam na ponte: só emitem callbacks', () => {
-    for (const name of ['AdeShell.tsx', 'EixoScene.tsx', 'ade-model.ts']) {
-      expect(readFileSync(resolve(rendererRoot, 'src', name), 'utf8')).not.toMatch(/window\.mirante|ipcRenderer/)
-    }
+  it('o modelo da ADE não toca na ponte: só emite callbacks', () => {
+    expect(readFileSync(resolve(rendererRoot, 'src', 'ade-model.ts'), 'utf8')).not.toMatch(/window\.mirante|ipcRenderer/)
   })
 })

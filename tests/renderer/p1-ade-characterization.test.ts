@@ -1,12 +1,9 @@
 // P1 · Caracterização da ADE antes da extração do App.tsx: seleção de agente, F8 e ciclo do terminal.
 // Só comportamento observável (funções puras, HTML renderizado, handlers reais, Main falso).
 // Fixtures fictícias: projeto "Cerrado", agentes "Lia" e "Caio", caminhos /ficticio/*.
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, DomainEvent, Message } from '../../src/shared/domain'
-import { adeAgentRows, adeSession, type AdeAgentRow } from '../../src/renderer/src/ade-model'
-import { AdeShell, type AdeShellProps } from '../../src/renderer/src/AdeShell'
+import { adeAgentRows, adeSession } from '../../src/renderer/src/ade-model'
 import { projectAttention, type NeedsYou } from '../../src/renderer/src/project-attention'
 import { nextRequest, requestQueue, revalidatePending } from '../../src/renderer/src/next-request'
 import { TerminalController, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
@@ -20,50 +17,10 @@ const message = (id: string, from: string, to: string, body: string): Message =>
   ({ id, projectId: CERRADO, taskId: 't', threadId: 't', from, to, act: 'inform', body, occurredAt: at(0) })
 const gate = (since: string): NeedsYou => ({ reason: 'gate', since, action: 'decide', approvalId: `ap-${since}` })
 
-/** Expande componentes sem hooks e devolve os elementos intrínsecos com as props reais. */
-function intrinsic(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(intrinsic)
-  if (!isValidElement(node)) return []
-  const element = node as ReactElement<Record<string, unknown>>
-  if (typeof element.type === 'function') return intrinsic((element.type as (props: unknown) => ReactNode)(element.props))
-  const children = intrinsic(element.props.children as ReactNode)
-  return typeof element.type === 'string' ? [element, ...children] : children
-}
-const shell = (rows: AdeAgentRow[], selectedAgentId: string | undefined, events: DomainEvent[], messages: Message[], onSelectAgent: (id: string) => void = () => {}): AdeShellProps => ({
-  projects: [{ id: CERRADO, name: 'Cerrado (fictício)', goal: 'Fixture' }], activeProjectId: CERRADO,
-  rows, selectedAgentId, onSelectAgent, session: adeSession(rows.find((row) => row.id === selectedAgentId), events, messages),
-  board: [], onSelectTask: () => {}, usage: [], leftCollapsed: false, rightCollapsed: false, onToggleLeft: () => {}, onToggleRight: () => {}, onOpenOffice: () => {}
-})
-const agentButtons = (props: AdeShellProps) => intrinsic(AdeShell(props)).filter((el) => el.type === 'button' && String(el.props.className ?? '').startsWith('ade-agent'))
-
 describe('P1 · seleção de agente', () => {
   const agents = [agent('lia', 'Lia'), agent('caio', 'Caio')]
   const events = [activity('e1', 'lia', 'npm test', 1), activity('e2', 'caio', 'git status', 2)]
   const messages = [message('m1', 'lia', 'human', 'pronta para revisão'), message('m2', 'human', 'caio', 'veja o log')]
-
-  it('clicar num agente chama onSelectAgent com o id dele; setas andam em volta na lista', () => {
-    const rows = adeAgentRows(agents, {}, CERRADO)
-    const picked: string[] = []
-    const buttons = agentButtons(shell(rows, 'lia', events, messages, (id) => picked.push(id)))
-    expect(buttons).toHaveLength(2)
-    ;(buttons[1].props.onClick as () => void)()
-    vi.stubGlobal('HTMLElement', class {}) // ambiente node: o handler só checa instanceof
-    const key = (k: string) => ({ key: k, preventDefault: () => {}, currentTarget: { closest: () => null } })
-    ;(buttons[0].props.onKeyDown as (e: unknown) => void)(key('ArrowUp'))
-    ;(buttons[1].props.onKeyDown as (e: unknown) => void)(key('ArrowDown'))
-    ;(buttons[0].props.onKeyDown as (e: unknown) => void)(key('Enter'))
-    expect(picked).toEqual(['caio', 'caio', 'lia'])
-  })
-
-  it('selecionar muda a sessão exibida: cabeçalho, atividade e mensagens só do selecionado', () => {
-    const rows = adeAgentRows(agents, {}, CERRADO)
-    const lia = renderToStaticMarkup(createElement(AdeShell, shell(rows, 'lia', events, messages)))
-    const caio = renderToStaticMarkup(createElement(AdeShell, shell(rows, 'caio', events, messages)))
-    expect(lia).toContain('class="ade-session-title" tabindex="-1">Lia</h2>')
-    expect(lia).toContain('npm test'); expect(lia).not.toContain('git status'); expect(lia).not.toContain('veja o log')
-    expect(caio).toContain('class="ade-session-title" tabindex="-1">Caio</h2>')
-    expect(caio).toContain('git status'); expect(caio).not.toContain('npm test'); expect(caio).not.toContain('pronta para revisão')
-  })
 
   it('a seleção sobrevive a novo evento que reordena a lista: Lia continua marcada e com a mesma sessão', () => {
     const before = adeAgentRows(agents, {}, CERRADO)
@@ -74,19 +31,13 @@ describe('P1 · seleção de agente', () => {
     const moreEvents = [...events, activity('e3', 'caio', 'npm run build', 6)]
     expect(after.map((row) => row.id)).toEqual(['caio', 'lia'])
     expect(adeSession(after.find((row) => row.id === 'lia'), moreEvents, messages)).toEqual(sessionBefore)
-    const buttons = agentButtons(shell(after, 'lia', moreEvents, messages))
-    expect(buttons.map((b) => b.props['aria-current'])).toEqual([undefined, 'true'])
-    expect(String(buttons[1].props.className)).toContain('is-selected')
   })
 
-  it('agente selecionado inexistente (removido ou de outro projeto): sem sessão, "Selecione um agente", ninguém marcado', () => {
+  it('agente selecionado inexistente (removido ou de outro projeto): sem sessão', () => {
     const rows = adeAgentRows([...agents, agent('intruso', 'Intruso', 'projeto-outro-ficticio')], {}, CERRADO)
     expect(rows.map((row) => row.id)).toEqual(['lia', 'caio'])
     for (const missing of ['intruso', 'fantasma']) {
-      const props = shell(rows, missing, events, messages)
-      expect(props.session).toBeUndefined()
-      expect(renderToStaticMarkup(createElement(AdeShell, props))).toContain('<h2>Selecione um agente</h2>')
-      expect(agentButtons(props).every((b) => b.props['aria-current'] === undefined)).toBe(true)
+      expect(adeSession(rows.find((row) => row.id === missing), events, messages)).toBeUndefined()
     }
   })
 

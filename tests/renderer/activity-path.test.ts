@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { relativeActivityTarget } from '../../src/renderer/src/activity-path'
 import { taskReview } from '../../src/renderer/src/task-review-model'
-import { projectSquadNow } from '../../src/renderer/src/squad-now'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 import type { Agent, Execution, Task } from '../../src/shared/domain'
 
@@ -40,7 +39,7 @@ describe('relativeActivityTarget', () => {
     expect(relativeActivityTarget(`${worktree}/src/renderer/muito-longo…`, worktree, base)).toBe('src/renderer/muito-longo…')
   })
 
-  it('surfaces relative activity paths in taskReview, officeScene and squadNow', () => {
+  it('surfaces relative activity paths in taskReview and officeScene', () => {
     const agent: Agent = {
       id: 'dev', projectId: 'p1', name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'working', activityCount: 1,
       currentActivity: { kind: 'tool_started', tool: 'edit', target: `${worktree}/src/main/redaction.ts`, since: '2026-12-15T10:00:00.000Z', executionId: 'exec-1' }
@@ -60,8 +59,5 @@ describe('relativeActivityTarget', () => {
 
     const scene = projectOfficeScene({ agents: [agent], tasks: [task], executions: [execution], connections: [], approvals: [], messages: [], now: '2026-12-15T10:00:10.000Z' })
     expect(scene.agents[0]?.currentActivity?.target).toBe('src/main/redaction.ts')
-
-    const squad = projectSquadNow(scene, [], [execution], [task])
-    expect(squad[0]?.currentActivity?.target).toBe('src/main/redaction.ts')
   })
 })

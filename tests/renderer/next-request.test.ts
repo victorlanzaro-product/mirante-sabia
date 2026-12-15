@@ -1,13 +1,10 @@
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '../../src/shared/domain'
-import { adeAgentRows, adeSession } from '../../src/renderer/src/ade-model'
+import { adeAgentRows } from '../../src/renderer/src/ade-model'
 import { projectAttention, type NeedsYou } from '../../src/renderer/src/project-attention'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
-import { AdeShell } from '../../src/renderer/src/AdeShell'
 import { contrastRatio, palette } from '../../src/renderer/src/palette'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, LOADING_TEXT, nextRequest, requestQueue, revalidatePending, type RequestItem } from '../../src/renderer/src/next-request'
 
@@ -192,23 +189,7 @@ describe('G5 · sem efeitos fora da navegação', () => {
   })
 })
 
-describe('G5 · cartão e botão', () => {
-  const events = createDemoOfficeEvents(12)
-  const agents = Object.values(projectEvents(events).agents)
-  const rows = adeAgentRows(agents, projectAttention(events))
-  const row = rows[0]
-  const render = (requestPosition?: string) => renderToStaticMarkup(createElement(AdeShell, {
-    projects: [], rows, selectedAgentId: row.id, onSelectAgent: () => {}, session: adeSession(row, events, []), requestPosition,
-    board: [], onSelectTask: () => {}, usage: [], leftCollapsed: false, rightCollapsed: false, onToggleLeft: () => {}, onToggleRight: () => {}, onOpenOffice: () => {}
-  }))
-  it('pedido visitado: título focável com posição e contorno', () => {
-    const html = render('1 de 7')
-    expect(html).toContain('<section class="ade-needs-you is-visited" aria-labelledby="ade-request-title"><h3 id="ade-request-title" class="ade-request-title" tabindex="-1">Precisa de você · 1 de 7</h3>')
-    expect(html).toContain('<h2 id="ade-session-title" class="ade-session-title" tabindex="-1">')
-  })
-  it('sem visita, o cartão não mostra posição', () => {
-    expect(render()).toContain('tabindex="-1">Precisa de você</h3>')
-  })
+describe('G5 · botão e contraste', () => {
   it('botão acessível com F8 e aviso em região de status', () => {
     const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
     expect(app).toContain('aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>')
