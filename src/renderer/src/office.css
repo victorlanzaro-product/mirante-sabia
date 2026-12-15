@@ -139,7 +139,10 @@ body { min-width:920px; }
 .activity-timeline b { color:var(--color-text); font-size:var(--text-xs); }.activity-timeline small { color:var(--color-text-muted); font-size:var(--text-xs); }
 .activity-timeline code { max-width:240px; overflow:hidden; color:var(--color-text-muted); font-size:var(--text-xs); text-overflow:ellipsis; white-space:nowrap; }
 .settings-summary { display:grid; grid-template-columns:repeat(3, 1fr); margin-top:16px; }
-.settings-summary > div { display:grid; gap:7px; min-width:0; padding:16px; border-right:1px solid var(--color-border); }
+.settings-summary > div { display:grid; align-content:start; gap:7px; min-width:0; padding:16px; border-right:1px solid var(--color-border); }
+/* 5c: cada runtime é um bloco: nome e estado, versão, situação e perfil em linhas próprias, e a ação embaixo. */
+.settings-summary article { display:grid; justify-items:start; gap:3px; padding:10px 0; border-top:1px solid var(--color-border); }
+.settings-summary article .text-action, .settings-summary > div > .text-action { justify-self:start; margin-top:4px; }
 .settings-summary > div:last-child { border-right:0; }
 .settings-summary span { color:var(--color-text-muted); font-size:var(--text-xs); text-transform:uppercase; }.settings-summary strong { overflow-wrap:anywhere; color:var(--color-text); font-size:var(--text-xs); }.settings-summary small { color:var(--color-text-muted); font-size:var(--text-xs); overflow-wrap:anywhere; }
 .settings-open-policy { margin-bottom:16px; }

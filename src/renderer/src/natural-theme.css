@@ -242,7 +242,8 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .message-list article.incoming { border-left-color: var(--natural-sage-deep) !important; }
 .message-list article.outgoing { border-right-color: var(--natural-blue) !important; }
 .agent-mission { border-color: var(--natural-line) !important; color: var(--natural-muted) !important; }
-.text-action { color: var(--natural-blue) !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; font: 590 13px var(--ui-font) !important; text-transform: none !important; }
+.text-action:enabled { color: var(--natural-blue) !important; }
+.text-action { box-shadow: none !important; background: transparent !important; padding: 0 !important; font: 590 13px var(--ui-font) !important; text-transform: none !important; }
 .text-action:hover { color: var(--color-text) !important; }
 .progress { color: var(--natural-amber) !important; }
 .error { color: var(--natural-brick) !important; }

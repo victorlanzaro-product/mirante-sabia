@@ -29,7 +29,9 @@ button:disabled { opacity: .45; cursor: wait; transform: none; box-shadow: none;
 .task-form-grid .wide-field { grid-column:1 / -1; }
 .task-form-actions { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:10px; }
 .task-form-actions button + button { margin-left:0; }
-.text-action { margin-top:10px; padding:0; border:0; background:transparent; color:var(--color-state-running); box-shadow:none; font:var(--text-xs) var(--font-mono); text-transform:uppercase; letter-spacing:.08em; }
+.text-action { margin-top:10px; padding:0; border:0; background:transparent; color:var(--color-action-text); box-shadow:none; font:600 var(--text-sm) var(--font-ui); text-transform:none; letter-spacing:0; }
+/* 5c: desabilitado sem opacidade, em texto secundário (>= 4,5:1 nos três fundos). */
+.text-action:disabled { opacity:1; color:var(--color-text-muted); cursor:not-allowed; }
 .text-action:hover { transform:none; box-shadow:none; color:var(--color-state-running); }
 .project-config { margin-top:18px; }
 .project-form-grid { display:grid; grid-template-columns:minmax(220px,.6fr) minmax(320px,1.4fr); gap:14px; padding:16px; }
