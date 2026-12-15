@@ -1,4 +1,4 @@
-import type { Agent, ProviderId } from '../../shared/domain'
+import type { Agent, Execution, ProviderId } from '../../shared/domain'
 import type { ToolDetection, ToolProvider, ToolState } from '../../shared/tool-detection'
 import { isVerificationCommand } from '../../shared/verification-command'
 
@@ -12,6 +12,8 @@ export interface TaskRolePreview {
   provider: ProviderId | 'unsupported'
   providerLabel: string
   modelLabel: string
+  /** Modelo escolhido explicitamente; trocar de ferramenta o apaga. */
+  explicitModel?: string
   permissions: string
   toolState: ToolState | 'unknown'
   toolReady: boolean
@@ -132,6 +134,7 @@ export function buildTaskStartPreview(input: {
       provider,
       providerLabel: label,
       modelLabel: agent.model?.trim() ? agent.model.trim() : 'Padrão da ferramenta',
+      ...(agent.model?.trim() ? { explicitModel: agent.model.trim() } : {}),
       permissions: permissionsFor(role, validCommand),
       toolState,
       toolReady,
@@ -211,4 +214,13 @@ export function applyRolePresetInputs(preview: RolePresetPreview): Array<{ agent
   return preview.items
     .filter((item) => item.willChange)
     .map((item) => ({ agentId: item.agentId, provider: preview.targetProvider, model: undefined }))
+}
+
+/** Trocar de ferramenta apaga o modelo explícito: com modelo definido, a troca pede confirmação. */
+export const swapNeedsConfirmation = (role: Pick<TaskRolePreview, 'explicitModel'>): boolean => Boolean(role.explicitModel)
+
+/** Nomes dos agentes (entre `agentIds`) com execução ativa: o Main recusa a troca deles, então o lote inteiro deve ser barrado antes. */
+export function agentsWithActiveRun(agentIds: readonly string[], agents: readonly Agent[], executions: readonly Execution[]): string[] {
+  const active = new Set(executions.filter((execution) => ['queued', 'starting', 'running'].includes(execution.status)).map((execution) => execution.agentId))
+  return agentIds.filter((id) => active.has(id)).map((id) => agents.find((agent) => agent.id === id)?.name ?? id)
 }

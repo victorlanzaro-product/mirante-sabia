@@ -20,6 +20,7 @@ import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
 import { ProjectPreparationPanel } from './ProjectPreparationPanel'
 import { RolePresetActions, TaskStartPreview } from './TaskStartPreview'
+import { agentsWithActiveRun } from './task-preview-model'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
@@ -390,6 +391,8 @@ export function App() {
   })
   const applyRolePreset = (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void execute(async () => {
     if (!window.mirante) throw new Error('A troca de ferramenta requer o app Electron.')
+    const busyAgents = agentsWithActiveRun(changes.map((change) => change.agentId), agents, executions)
+    if (busyAgents.length) throw new Error(`Nenhuma troca foi feita: ${busyAgents.join(', ')} ${busyAgents.length > 1 ? 'têm' : 'tem'} execução ativa. Aguarde o término e tente de novo.`)
     for (const change of changes) await window.mirante.commands.setAgentRuntime(change)
   })
   const createTask = () => execute(async () => {
