@@ -1,6 +1,7 @@
+import { isVerificationCommand } from '../shared/verification-command'
 import { isProviderId, normalizeEventProjectId } from '../shared/domain'
 import type {
-  Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, Execution, ExecutionStatus, Message, SpecialistDefinition,
+  Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
   PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
 } from '../shared/domain'
 import { InvalidTransitionError, transitionExecutionStatus, transitionTaskStatus, type TaskTransition } from './state-machines'
@@ -196,7 +197,29 @@ function createEvidence(event: DomainEvent): Evidence | undefined {
     id, projectId: event.projectId, taskId, executionId, kind,
     label: stringValue(source.label) ?? stringValue(source.name) ?? id,
     uri: stringValue(source.uri), command: stringValue(source.command), content: stringValue(source.content),
+    ...evidenceExtras(source),
     createdAt: stringValue(source.createdAt) ?? nowFor(event)
+  }
+}
+
+/** Campos opcionais da evidência rica; ausentes em eventos antigos e ignorados se malformados. */
+function evidenceExtras(source: Record<string, unknown>): Pick<Evidence, 'files' | 'status' | 'exitCode'> {
+  const files: EvidenceFile[] = []
+  if (Array.isArray(source.files)) {
+    for (const raw of source.files) {
+      const item = record(raw)
+      const path = stringValue(item.path)
+      if (!path || !(item.status === 'added' || item.status === 'modified' || item.status === 'deleted')) continue
+      const count = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined
+      const additions = count(item.additions)
+      const deletions = count(item.deletions)
+      files.push({ path, status: item.status, ...(additions !== undefined ? { additions } : {}), ...(deletions !== undefined ? { deletions } : {}) })
+    }
+  }
+  return {
+    ...(Array.isArray(source.files) ? { files } : {}),
+    ...(source.status === 'ok' || source.status === 'error' ? { status: source.status } : {}),
+    ...(typeof source.exitCode === 'number' && Number.isInteger(source.exitCode) ? { exitCode: source.exitCode } : {})
   }
 }
 
@@ -262,13 +285,19 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const workspacePath = stringValue(payload.workspacePath)
       if (!project || !workspacePath) return next
       const sameWorkspace = project.workspacePath === workspacePath
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined }) } } }
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined, verificationCommand: undefined }) } } }
     }
     case 'project.runtime.profile.selected': {
       const project = next.projects[event.projectId]
       if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal')) return next
       const provider = payload.provider === 'claude-code' || payload.provider === 'openai-compatible' ? payload.provider : 'codex-cli'
       return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfiles: { ...project.runtimeProfiles, [provider]: payload.profile }, runtimeProfile: provider === 'codex-cli' ? payload.profile : project.runtimeProfile } } }
+    }
+    case 'project.verification.changed': {
+      const project = next.projects[event.projectId]
+      if (!project || event.actorId !== 'human' || project.workspacePath !== payload.workspacePath) return next
+      const verificationCommand = isVerificationCommand(payload.command) ? payload.command : undefined
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, verificationCommand } } }
     }
     case 'project.configured': {
       const project = next.projects[event.projectId]
@@ -356,7 +385,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const tool = ['shell', 'edit', 'read', 'search', 'web', 'other'].includes(String(payload.tool)) ? payload.tool as NonNullable<Agent['currentActivity']>['tool'] : 'other'
       const actionCount = typeof payload.actionCount === 'number' && Number.isFinite(payload.actionCount) ? Math.max(0, Math.floor(payload.actionCount)) : 0
       const activityCount = (agent.activityCount ?? 0) + actionCount
-      return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, activityCount, currentActivity: { kind, tool, target: stringValue(payload.target) ?? '', since: event.occurredAt, executionId } } } }
+      return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, activityCount, currentActivity: { kind, tool, target: stringValue(payload.target) ?? '', since: event.occurredAt, executionId, ...(stringValue(payload.command) ? { command: stringValue(payload.command) } : {}), ...(payload.status === 'ok' || payload.status === 'error' ? { status: payload.status } : {}) } } } }
     }
     case 'execution.starting':
     case 'execution.started':

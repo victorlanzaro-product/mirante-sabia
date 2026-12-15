@@ -4,11 +4,19 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 
+import type { EvidenceFile } from '../shared/domain'
+import { bounded, redact } from './redaction'
+
 const runFile = promisify(execFile)
 
 async function git(cwd: string, args: string[]): Promise<string> {
   const result = await runFile('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
   return result.stdout.trim()
+}
+
+async function gitRaw(cwd: string, args: string[]): Promise<string> {
+  const result = await runFile('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
+  return result.stdout
 }
 
 export interface PreparedWorkspace {
@@ -45,15 +53,38 @@ export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTi
   return git(workspace.path, ['rev-parse', 'HEAD'])
 }
 
-export async function inspectWriterCommit(workspace: PreparedWorkspace, commitSha: string): Promise<{ files: string[]; stat: string; patch: string; command: string }> {
+const MAX_EVIDENCE_FILES = 200
+
+/** Junta `--name-status -z` e `--numstat -z` (sem detecção de rename) na lista estruturada. */
+export function parseFileChanges(nameStatus: string, numstat: string): EvidenceFile[] {
+  const counts = new Map<string, { additions?: number; deletions?: number }>()
+  for (const entry of numstat.split('\0').filter(Boolean)) {
+    const [add, del, ...rest] = entry.split('\t')
+    const path = rest.join('\t')
+    if (path) counts.set(path, add === '-' || del === '-' ? {} : { additions: Number(add), deletions: Number(del) })
+  }
+  const parts = nameStatus.split('\0').filter(Boolean)
+  const files: EvidenceFile[] = []
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const code = parts[i][0]
+    const path = parts[i + 1]
+    const status = code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified'
+    files.push({ path: redact(bounded(path, 500)), status, ...(counts.get(path) ?? {}) })
+  }
+  return files.slice(0, MAX_EVIDENCE_FILES)
+}
+
+export async function inspectWriterCommit(workspace: PreparedWorkspace, commitSha: string): Promise<{ files: string[]; fileChanges: EvidenceFile[]; stat: string; patch: string; command: string }> {
   const baseRef = workspace.initialHead ?? `${commitSha}^`
-  const [names, stat, patch] = await Promise.all([
+  const [names, nameStatus, numstat, stat, patch] = await Promise.all([
     git(workspace.path, ['diff', '--name-only', baseRef, commitSha]),
+    gitRaw(workspace.path, ['diff', '--name-status', '--no-renames', '-z', baseRef, commitSha]),
+    gitRaw(workspace.path, ['diff', '--numstat', '--no-renames', '-z', baseRef, commitSha]),
     git(workspace.path, ['diff', '--stat', baseRef, commitSha]),
     git(workspace.path, ['diff', '--no-ext-diff', '--unified=3', baseRef, commitSha])
   ])
   return {
-    files: names.split('\n').map((item) => item.trim()).filter(Boolean), stat,
+    files: names.split('\n').map((item) => item.trim()).filter(Boolean), fileChanges: parseFileChanges(nameStatus, numstat), stat,
     patch: patch.length > 60_000 ? `${patch.slice(0, 60_000)}\n… diff truncado` : patch,
     command: `git diff ${baseRef} ${commitSha}`
   }

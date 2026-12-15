@@ -183,5 +183,17 @@ export const usedPairs: readonly UsedPair[] = [
   { fg: 'actionPrimary', bg: 'bg', kind: 'ui', where: 'botão primário sobre o fundo' },
   { fg: 'actionPrimary', bg: 'surface', kind: 'ui', where: 'botão primário sobre painel' },
   { fg: 'stateRunningBorder', bg: 'surfaceRaised', kind: 'ui', where: 'borda do botão primário dentro do cartão elevado "Precisa de você"' },
-  { fg: 'stateNeedsYouBorder', bg: 'surfaceRaised', kind: 'ui', where: 'faixa lateral do cartão "Precisa de você"' }
+  { fg: 'stateNeedsYouBorder', bg: 'surfaceRaised', kind: 'ui', where: 'faixa lateral do cartão "Precisa de você"' },
+  // 5c · primitivos (ui/ui.css).
+  { fg: 'textMuted', bg: 'surfaceRaised', kind: 'text', where: 'Button desabilitado: texto secundário sobre o elevado (sem opacidade)' },
+  { fg: 'borderStrong', bg: 'surfaceRaised', kind: 'ui', where: 'Button desabilitado: borda que delimita o controle' },
+  { fg: 'borderStrong', bg: 'bg', kind: 'ui', where: 'Button desabilitado sobre o fundo: borda forte contra a página' },
+  { fg: 'actionText', bg: 'surface', kind: 'ui', where: 'Tabs: sublinhado menta da aba ativa sobre o cabeçalho' },
+  { fg: 'actionText', bg: 'bg', kind: 'ui', where: 'Tabs: sublinhado menta da aba ativa sobre o fundo' },
+  { fg: 'actionText', bg: 'surfaceRaised', kind: 'ui', where: 'Notice info: faixa lateral e ícone' },
+  { fg: 'stateNeedsYou', bg: 'stateNeedsYouBg', kind: 'text', where: 'Notice atenção: ícone "!" sobre o fundo âmbar tingido' },
+  { fg: 'stateBlocked', bg: 'stateBlockedBg', kind: 'text', where: 'Notice erro: ícone "⊘" sobre o fundo rosa tingido' },
+  { fg: 'textMuted', bg: 'stateBlockedBg', kind: 'text', where: 'Notice erro: texto do corpo' },
+  { fg: 'stateBlockedBorder', bg: 'bg', kind: 'ui', where: 'Field com erro: borda do controle sobre o fundo do input' },
+  { fg: 'stateReview', bg: 'surfaceRaised', kind: 'text', where: 'StateBadge "Em revisão" dentro do agente selecionado' }
 ]

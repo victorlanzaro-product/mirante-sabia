@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Execution } from '../../src/shared/domain'
 import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
-import { DEMO_MESSAGE, TerminalPanel, WEB_ONLY_MESSAGE } from '../../src/renderer/src/TerminalPanel'
+import { canFitTerminal, DEMO_MESSAGE, isTerminalInteractive, TerminalPanel, WEB_ONLY_MESSAGE } from '../../src/renderer/src/TerminalPanel'
+import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
+import { castFor } from '../../src/renderer/src/cerrado/cast'
+import { createIpeEvents, IPE_NOW } from '../../src/renderer/src/demo-ipe'
+import { projectEvents } from '../../src/core/projector'
+import { projectOperational } from '../../src/renderer/src/operational-projection'
 import { palette } from '../../src/renderer/src/palette'
 
 /** Main falso: uma sessão por worktree, saída separada por sessão, status como o do Main real. */
@@ -205,5 +210,86 @@ describe('A1b-2 · contraste da dica de atalho (item 6)', () => {
     expect(rule).not.toMatch(/opacity/)
     const lum = (hex: string) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
     expect((lum('#ffffff') + 0.05) / (lum(palette.primary) + 0.05)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('Escopo C · trocar de modo não perde o terminal nem expõe terminal oculto', () => {
+  const fakeHost = (opts: { connected?: boolean; hiddenAncestor?: boolean; width?: number; height?: number } = {}) => ({
+    isConnected: opts.connected ?? true,
+    clientWidth: opts.width ?? 608,
+    clientHeight: opts.height ?? 320,
+    closest: (selector: string) => (opts.hiddenAncestor && selector.includes('[hidden]') ? ({} as Element) : null)
+  }) as unknown as HTMLElement
+
+  it('terminal oculto ou inerte não é interativo nem aceita fit com tamanho zero', () => {
+    expect(isTerminalInteractive(null)).toBe(false)
+    expect(isTerminalInteractive(fakeHost({ connected: false }))).toBe(false)
+    expect(isTerminalInteractive(fakeHost({ hiddenAncestor: true }))).toBe(false)
+    expect(isTerminalInteractive(fakeHost())).toBe(true)
+
+    expect(canFitTerminal(null)).toBe(false)
+    expect(canFitTerminal(fakeHost({ hiddenAncestor: true }))).toBe(false)
+    expect(canFitTerminal(fakeHost({ width: 0, height: 320 }))).toBe(false)
+    expect(canFitTerminal(fakeHost({ width: 608, height: 0 }))).toBe(false)
+    expect(canFitTerminal(fakeHost({ width: 411, height: 320 }))).toBe(true)
+  })
+
+  it('Workspace no modo Escritório mantém .cz-center montado, porém oculto, inerte e fora do leitor de tela', () => {
+    const events = createIpeEvents()
+    const state = projectEvents(events)
+    const projectId = Object.keys(state.projects)[0]
+    const agents = Object.values(state.agents).filter((a) => a.projectId === projectId)
+    const operational = projectOperational(state, { now: Date.parse(IPE_NOW), projectId })
+    const cast = castFor(events, agents, projectId)
+    const workAgents = cast.map((member) => {
+      const ag = operational.agents.find((a) => a.id === member.agentId)!
+      return { id: ag.id, name: ag.name, state: ag.state as 'idle', reason: ag.reason, member, requests: [] }
+    })
+    const baseProps = {
+      demo: true,
+      agents: workAgents,
+      selectedAgentId: workAgents[0].id,
+      onSelectAgent: () => {},
+      onOpenSession: () => {},
+      onOpenOffice: () => {},
+      requests: [],
+      onOpenRequest: () => {},
+      nextRequestControl: null,
+      timeline: [],
+      files: [],
+      terminal: createElement('div', { 'data-testid': 'terminal-slot' }, 'terminal-ficticio'),
+      projection: operational,
+      maestroMessages: [],
+      draft: '',
+      onDraft: () => {},
+      onSend: () => {},
+      canSend: false,
+      busy: false,
+      onMaestroSend: () => {},
+      onDrawer: () => {},
+      usage: []
+    }
+    const officeHtml = renderToStaticMarkup(createElement(Workspace, { ...baseProps, mode: 'office' }))
+    expect(officeHtml).toMatch(/<section[^>]*class="cz-center"[^>]*hidden=""[^>]*inert=""[^>]*aria-hidden="true"/)
+    expect(officeHtml).toMatch(/<section[^>]*class="cz-center"[^>]*style="display:none"/)
+
+    const adeHtml = renderToStaticMarkup(createElement(Workspace, { ...baseProps, mode: 'ade' }))
+    const adeCenter = adeHtml.match(/<section[^>]*class="cz-center"[^>]*>/)?.[0] ?? ''
+    expect(adeCenter).not.toContain('hidden')
+    expect(adeCenter).not.toContain('inert')
+    expect(adeCenter).not.toContain('aria-hidden')
+  })
+
+  it('App mantém Workspace montado (oculto e inerte) ao visitar Atividade e Configurações', () => {
+    const appSource = readFileSync('src/renderer/src/App.tsx', 'utf8')
+    expect(appSource).not.toMatch(/\{workMode && <div[^>]*className="cz-panel-host"/)
+    expect(appSource).toMatch(/hidden=\{!workMode\}/)
+    expect(appSource).toMatch(/aria-hidden=\{!workMode \|\| undefined\}/)
+  })
+
+  it('TerminalPanel protege Ctrl+`, foco automático e ResizeObserver contra terminal oculto', () => {
+    const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
+    expect(source).toContain('isTerminalInteractive(host.current)')
+    expect(source).toContain('canFitTerminal(host.current)')
   })
 })

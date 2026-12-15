@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
-import { CommonCliRuntime, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { CommonCliRuntime, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { isVerificationCommand } from '../../shared/verification-command'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
@@ -15,11 +16,22 @@ const optionalUsage = (value: unknown): ProviderUsage | undefined => {
   return Object.fromEntries(Object.entries(parsed).filter(([, metric]) => metric !== undefined)) as ProviderUsage
 }
 
+/** `tool_result.content` é string ou lista de blocos `{type:'text', text}`. */
+const toolResultText = (content: unknown): string => typeof content === 'string'
+  ? content
+  : Array.isArray(content) ? content.map((part) => part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : '').filter(Boolean).join('\n') : ''
+
 /** Lista positiva do modo read-only: nenhuma ferramenta de escrita ou execução (Edit, Write, Bash, NotebookEdit...). */
 export const CLAUDE_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const
 
+/**
+ * O agente do squad não herda hooks, plugins nem MCPs pessoais de quem usa a máquina:
+ * eles bloqueavam ferramentas e multiplicavam o custo. O login continua valendo.
+ */
+const ISOLATED_CONFIG = ['--setting-sources', 'project,local', '--strict-mcp-config'] as const
+
 export class ClaudeCodeAdapter extends CommonCliRuntime {
-  private readonly toolByUseId = new Map<string, { tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string }>()
+  private readonly toolByUseId = new Map<string, { tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string }>()
   constructor(options: ClaudeRuntimeOptions)
   constructor(cwd: string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void)
   constructor(optionsOrCwd: ClaudeRuntimeOptions | string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void) {
@@ -33,11 +45,11 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const session = spec.resumeSessionId?.trim()
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
-      : ['--permission-mode', 'acceptEdits']
-    // '--tools' é variadico no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
+      : [...(isVerificationCommand(spec.verificationCommand) ? ['--allowedTools', `Bash(${spec.verificationCommand})`] : []), '--permission-mode', 'acceptEdits']
+    // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
-      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--resume', session, '--', spec.prompt]
-      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--', spec.prompt]
+      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]
+      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--', spec.prompt]
   }
 
   protected translateLine(state: RunState, line: ParsedJsonlLine): void {
@@ -46,6 +58,7 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     if (record.type === 'assistant' || record.type === 'user') {
       const message = record.message && typeof record.message === 'object' ? record.message as Record<string, unknown> : record
       const content = Array.isArray(message.content) ? message.content : []
+      const commandRuns: Array<{ command: string; output: string; isError: boolean }> = []
       for (const blockValue of content) {
         if (!blockValue || typeof blockValue !== 'object') continue
         const block = blockValue as Record<string, unknown>
@@ -53,18 +66,23 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
           const name = String(block.name ?? '')
           const input = block.input && typeof block.input === 'object' ? block.input as Record<string, unknown> : {}
           const tool = /bash|shell/i.test(name) ? 'shell' : /edit|write/i.test(name) ? 'edit' : /read/i.test(name) ? 'read' : /search|grep|glob/i.test(name) ? 'search' : /web|browser/i.test(name) ? 'web' : 'other'
-          const target = String(input.file_path ?? input.path ?? input.pattern ?? input.query ?? name)
+          const command = tool === 'shell' && typeof input.command === 'string' ? input.command.trim() : ''
+          const target = command ? shellTarget(command) : String(input.file_path ?? input.path ?? input.pattern ?? input.query ?? name)
           const useId = String(block.id ?? '')
-          if (useId) this.toolByUseId.set(`${state.run.id}:${useId}`, { tool, target })
-          this.emitActivity(state, { kind: 'tool_started', tool, target })
+          if (useId) this.toolByUseId.set(`${state.run.id}:${useId}`, { tool, target, ...(command ? { command } : {}) })
+          this.emitActivity(state, { kind: 'tool_started', tool, target, ...(command ? { command } : {}) })
         } else if (block.type === 'tool_result') {
           const isError = block.is_error === true
           const useId = String(block.tool_use_id ?? '')
           const prior = this.toolByUseId.get(`${state.run.id}:${useId}`)
-          this.emitActivity(state, { kind: 'tool_finished', tool: prior?.tool ?? 'other', target: prior?.target ?? 'resultado da ferramenta', status: isError ? 'error' : 'ok' })
+          this.emitActivity(state, { kind: 'tool_finished', tool: prior?.tool ?? 'other', target: prior?.target ?? 'resultado da ferramenta', ...(prior?.command ? { command: prior.command } : {}), status: isError ? 'error' : 'ok' })
+          // Anotação normalizada para o Main montar a mesma evidência de comando do Codex.
+          if (prior?.command) commandRuns.push({ command: prior.command, output: toolResultText(block.content), isError })
           if (useId) this.toolByUseId.delete(`${state.run.id}:${useId}`)
         }
       }
+      // Uma mensagem pode trazer vários resultados (ferramentas em paralelo): nenhum sobrescreve o outro.
+      if (commandRuns.length) record.mirante_commands = commandRuns
     }
     if (record.type === 'system' && typeof record.session_id === 'string') state.providerThreadId = record.session_id
     if (record.type === 'error' || (record.type === 'result' && record.is_error === true)) {

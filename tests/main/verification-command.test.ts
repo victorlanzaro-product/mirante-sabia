@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
+
+import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
+import { projectEvents } from '../../src/core/projector'
+import { bootstrapProject, createAgent, createConnection, setVerificationCommand } from '../../src/main/command-service'
+import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
+import { isVerificationCommand } from '../../src/shared/verification-command'
+
+const projectId = 'project-calculator'
+
+describe('comando de verificação do projeto', () => {
+  it('aceita um comando simples e recusa encadeamento, curinga e expansão', () => {
+    for (const command of ['npm test', 'npm run test:unit', 'npx vitest run', './gradlew test']) expect(isVerificationCommand(command), command).toBe(true)
+    for (const command of ['', ' npm test', 'npm test && rm -rf x', 'npm test; ls', 'npm *', 'npm test) Bash(*', 'echo $HOME', 'npm test | cat', 'npm test\nls', 'npm test > x', 'a'.repeat(201)]) expect(isVerificationCommand(command), command).toBe(false)
+  })
+
+  it('começa vazio, só muda por decisão humana, pode ser retirado e não passa para outra pasta', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const current = async () => projectEvents(await bus.list(projectId)).projects[projectId].verificationCommand
+    await expect(setVerificationCommand(bus, 'npm test')).rejects.toThrow('Escolha um workspace')
+    await recordWorkspaceSelection(bus, '/workspace')
+    expect(await current()).toBeUndefined()
+    await expect(setVerificationCommand(bus, 'npm test; ls')).rejects.toThrow('comando único')
+    await setVerificationCommand(bus, 'npm test')
+    expect(await current()).toBe('npm test')
+    expect((await bus.list(projectId)).at(-1)).toMatchObject({ type: 'project.verification.changed', actorId: 'human' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    expect(await current()).toBe('npm test')
+    await recordWorkspaceSelection(bus, '/outra-pasta')
+    expect(await current()).toBeUndefined()
+    await setVerificationCommand(bus, 'npm test')
+    await setVerificationCommand(bus, '')
+    expect(await current()).toBeUndefined()
+  })
+})
+
+describe('rota de revisão', () => {
+  it('ligar um Reviewer também leva a decisão dele até a pessoa', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const dev = await createAgent(bus, { name: 'Dev', role: 'developer', mission: 'Implementar.' })
+    const reviewer = await createAgent(bus, { name: 'Reviewer', role: 'reviewer', mission: 'Conferir.' })
+    await createConnection(bus, { sourceId: dev.agentId, targetId: reviewer.agentId, kind: 'reviews' })
+    await createConnection(bus, { sourceId: dev.agentId, targetId: reviewer.agentId, kind: 'reviews' })
+    const routes = (await bus.list(projectId)).filter((event) => event.type === 'connection.created' && (event.payload as { connection: { sourceId: string } }).connection.sourceId === reviewer.agentId)
+    expect(routes).toHaveLength(1)
+    expect(routes[0].payload).toMatchObject({ connection: { targetId: 'human', kind: 'approves' } })
+  })
+})

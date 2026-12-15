@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
+import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
@@ -14,6 +15,7 @@ import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
 import { ipcProjectId, ipcScoped } from './active-project'
+import { isVerificationCommand } from '../shared/verification-command'
 
 const taskId = 'task-calculator'
 const correlationId = 'run-calculator'
@@ -151,6 +153,16 @@ export async function selectRuntimePersonalProfile(bus: EventBus, provider: Prov
   await emit(bus, 'project.runtime.profile.selected', 'human', { provider, profile, workspacePath }, `project:${projectId}`)
 }
 
+/** Libera um único comando para o agente escritor rodar sem perguntar. Texto vazio retira a permissão. */
+export async function setVerificationCommand(bus: EventBus, rawCommand: string, requestedProjectId?: string): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
+  const command = typeof rawCommand === 'string' ? rawCommand.trim() : ''
+  if (command && !isVerificationCommand(command)) throw new Error('Informe um comando único, sem encadear, redirecionar ou usar curinga. Exemplo: npm test.')
+  const workspacePath = (await projection(bus)).projects[projectId]?.workspacePath
+  if (!workspacePath) throw new Error('Escolha um workspace antes de definir o comando de verificação.')
+  await emit(bus, 'project.verification.changed', 'human', { ...(command ? { command } : {}), workspacePath }, `project:${projectId}`)
+}
+
 export const selectCodexPersonalProfile = (bus: EventBus, projectId?: string) => selectRuntimePersonalProfile(bus, 'codex-cli', projectId ?? LEGACY_PROJECT_ID)
 
 export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; provider: string; model?: string; projectId?: string }): Promise<void> {
@@ -203,6 +215,13 @@ export async function createConnection(bus: EventBus, raw: CreateConnectionInput
   if (raw.kind === 'delegates' && (source.role !== 'maestro' || target.runtime === 'human' || target.role === 'maestro')) throw new Error('Delegation must connect the Maestro to a runtime specialist.')
   if (raw.kind === 'approves' && (source.role !== 'reviewer' || target.role !== 'human')) throw new Error('Approval route must connect a reviewer to the human operator.')
   const connectionId = raw.kind === 'reviews' ? `review-route:${sourceId}` : `${raw.kind}:${sourceId}:${targetId}`
+  // Toda revisão termina na decisão de uma pessoa; sem esta rota o parecer do Reviewer se perderia.
+  const hasApprovalRoute = Object.values(state.connections).some((connection) => connection.kind === 'approves' && connection.sourceId === targetId && state.agents[connection.targetId]?.role === 'human')
+  const human = Object.values(state.agents).find((agent) => agent.role === 'human')
+  if (raw.kind === 'reviews' && !hasApprovalRoute && human) {
+    const approval: Connection = { id: `approves:${targetId}:${human.id}`, projectId, sourceId: targetId, targetId: human.id, kind: 'approves' }
+    await emit(bus, 'connection.created', 'human', { connection: approval }, `connection:${approval.id}`)
+  }
   if (state.connections[connectionId]?.sourceId === sourceId && state.connections[connectionId]?.targetId === targetId && state.connections[connectionId]?.kind === raw.kind) return { connectionId }
   const connection: Connection = { id: connectionId, projectId, sourceId, targetId, kind: raw.kind }
   await emit(bus, 'connection.created', 'human', { connection }, `connection:${connectionId}`)
@@ -338,7 +357,17 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
   const task = state.tasks[approval.taskId]
   if (!task || task.status !== 'awaiting_human') throw new Error('Task is not awaiting human approval.')
   const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
+  if (!raw.approved && !reason) throw new Error('Informe o motivo para pedir ajustes.')
   const implementation = state.executions[approval.executionId]
+  if (raw.approved) {
+    const diffGate = evaluateApprovalDiff({
+      projectId,
+      taskId: task.id,
+      execution: implementation,
+      evidence: Object.values(state.evidence)
+    })
+    if (!diffGate.allowed) throw new Error(diffGate.reason)
+  }
   if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true }, projectId)
   if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
     await integrateWriterCommit(implementation.baseWorkspacePath ?? '', implementation.commitSha)
@@ -399,9 +428,11 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   const state = await projection(bus)
   const plan = state.plans[planId]
   if (!plan || plan.status !== 'proposed') throw new Error('Plan proposal is not pending.')
+  const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
+  if (!raw.approved && !reason) throw new Error('Informe o motivo para rejeitar o plano.')
   const decidedAt = now()
   if (!raw.approved) {
-    await emit(bus, 'plan.rejected', 'human', { planId, reason: typeof raw.reason === 'string' ? raw.reason.trim() : undefined, decidedAt }, `plan:${planId}`)
+    await emit(bus, 'plan.rejected', 'human', { planId, reason, decidedAt }, `plan:${planId}`)
     return
   }
   await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
@@ -549,8 +580,8 @@ export function bindMaestroRuntime(actions: MaestroRuntimeActions): void {
 
 /**
  * The chief talks to the Maestro. Main interprets the intent against the
- * current projection, applies the same commands the UI buttons use, and
- * persists the Maestro reply so the office and Activity share one trail.
+ * current projection, persists the Maestro reply so the office and Activity
+ * share one trail, and only guides when a plan or delivery needs a decision.
  */
 export async function recordMaestroIntent(
   bus: EventBus,
@@ -584,12 +615,6 @@ export async function recordMaestroIntent(
   let impacts: string[] | undefined
   if (resolved.kind === 'set_autonomy' && resolved.autonomy) {
     await configurePolicy(bus, autonomyRules(resolved.autonomy), undefined, projectId)
-  } else if (resolved.kind === 'apply_plan' && pendingPlan) {
-    await decidePlanProposal(bus, { planId: pendingPlan.id, approved: true })
-  } else if (resolved.kind === 'approve_delivery' && pendingApproval) {
-    await decideHumanApproval(bus, { approvalId: pendingApproval.id, approved: true })
-  } else if (resolved.kind === 'request_adjustments' && pendingApproval) {
-    await decideHumanApproval(bus, { approvalId: pendingApproval.id, approved: false, reason: 'A entrega precisa de ajustes antes da aprovação.' })
   } else if (resolved.kind === 'pause_flow') {
     await Promise.all(activeExecutions.map((execution) => runtime.cancel?.(execution.id)))
     reply = `${activeExecutions.length} execução(ões) interrompida(s) com segurança. O histórico foi preservado.`
@@ -623,6 +648,7 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:configure-project', async (_event, input: ConfigureProjectInput) => configureProject(bus, ipcScoped(input)))
   // Sem create-project no IPC: projetos novos só nascem de window.mirante.projects.choose() (pasta escolhida no Main).
   ipcMain.handle('mirante:commands:select-codex-personal', async (_event, projectId?: string) => selectCodexPersonalProfile(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:set-verification-command', async (_event, command: string, projectId?: string) => setVerificationCommand(bus, command, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))

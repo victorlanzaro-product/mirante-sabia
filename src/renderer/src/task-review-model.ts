@@ -1,4 +1,5 @@
 import type { Agent, Evidence, Execution, Task } from '../../shared/domain'
+import { evaluateApprovalDiff, findGitDiffEvidence, hasUsableDiffContent, type ApprovalDiffDecision } from '../../shared/approval-diff'
 
 /** Marcador que o Main acrescenta ao patch cortado em 60.000 caracteres (git-workspace.ts). */
 export const PATCH_TRUNCATION_MARKER = '… diff truncado'
@@ -14,7 +15,7 @@ export type ReviewState =
   | { kind: 'no_implementation'; otherKinds: Execution['kind'][] }
   | { kind: 'running' }
   | { kind: 'failed'; reason?: string; permission: boolean }
-  | { kind: 'no_diff'; shared: boolean }
+  | { kind: 'no_diff'; shared: boolean; empty?: boolean; noCommit?: boolean }
   | { kind: 'diff'; evidence: Evidence; completeness: DiffCompleteness; lines: DiffLine[] }
 
 export interface TaskReview {
@@ -29,6 +30,7 @@ export interface TaskReview {
   /** Há implementação mais nova que a fixada: o painel pede para fechar e reabrir. */
   newerAttempt: boolean
   state: ReviewState
+  approvalDiff: ApprovalDiffDecision
 }
 
 export interface ReviewInput {
@@ -82,22 +84,30 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
   const executionId = pinnedExecutionId ?? latestId
   const execution = input.executions.find((item) => item.id === executionId && item.taskId === task.id && item.projectId === projectId && item.kind === 'implementation')
   const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
+  const approvalDiff = evaluateApprovalDiff({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (!execution) {
     const otherKinds = [...new Set(input.executions.filter((item) => item.taskId === task.id && item.projectId === projectId).map((item) => item.kind))]
-    return { ...base, state: { kind: 'no_implementation', otherKinds } }
+    return { ...base, state: { kind: 'no_implementation', otherKinds }, approvalDiff }
   }
   const agent = input.agents.find((item) => item.id === execution.agentId)
   const activity = agent?.currentActivity?.executionId === execution.id ? agent.currentActivity : undefined
-  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution) }
-  const evidenceId = `evidence:${execution.id}:git-diff`
-  const evidence = input.evidence.find((item) => item.id === evidenceId && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId)
-  if (evidence) {
-    const content = evidence.content ?? ''
+  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff }
+  const evidence = findGitDiffEvidence({ projectId, taskId: task.id, execution, evidence: input.evidence })
+  if (evidence && hasUsableDiffContent(evidence)) {
+    const content = evidence.content!
     return { ...view, state: { kind: 'diff', evidence, completeness: diffCompleteness(content), lines: diffLines(content) } }
   }
   if (ACTIVE.includes(execution.status)) return { ...view, state: { kind: 'running' } }
   if (FAILED.includes(execution.status)) return { ...view, state: { kind: 'failed', reason: execution.error, permission: PERMISSION.test(execution.error ?? '') } }
-  return { ...view, state: { kind: 'no_diff', shared: execution.isolation === 'shared' } }
+  return {
+    ...view,
+    state: {
+      kind: 'no_diff',
+      shared: execution.isolation === 'shared',
+      ...(evidence ? { empty: true } : {}),
+      ...(execution.isolation === 'git_worktree' && !execution.commitSha ? { noCommit: true } : {})
+    }
+  }
 }
 
 export const shortSha = (sha: string) => sha.slice(0, 7)

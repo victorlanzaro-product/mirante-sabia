@@ -211,8 +211,8 @@ describe('G5 · cartão e botão', () => {
   })
   it('botão acessível com F8 e aviso em região de status', () => {
     const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
-    expect(app).toContain('aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>Próximo pedido · F8</button>')
-    expect(app).toContain('<p className="next-request-status" role="status">')
+    expect(app).toContain('aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>')
+    expect(app).toContain('<p className="sr-only" role="status">{requestStatus}</p>')
   })
   it('foco amarelo sobre a superfície escura tem contraste ≥ 3:1 e o botão ≥ 4.5:1', () => {
     expect(contrastRatio(palette.focus, palette.surface)).toBeGreaterThanOrEqual(3)

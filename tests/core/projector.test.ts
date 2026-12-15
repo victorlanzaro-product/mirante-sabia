@@ -151,6 +151,22 @@ describe('projectEvents', () => {
     expect(projection.executions[execution.id].result?.evidenceIds).toEqual(['evidence-a'])
   })
 
+  it('reads rich evidence fields and still reads old evidence without them', () => {
+    const projection = projectEvents([
+      event('task', 'task.created', { task }),
+      event('execution-created', 'execution.created', { execution }),
+      event('evidence-old', 'evidence.recorded', { evidence: { id: 'evidence-old', taskId: task.id, executionId: execution.id, kind: 'file', label: 'Diff Git · 1 arquivo(s)', content: 'diff', createdAt: base.occurredAt } }),
+      event('evidence-new', 'evidence.recorded', { evidence: {
+        id: 'evidence-new', taskId: task.id, executionId: execution.id, kind: 'file', label: 'Diff Git · 2 arquivo(s)', createdAt: base.occurredAt,
+        files: [{ path: 'src/demo.ts', status: 'modified', additions: 18, deletions: 4 }, { path: 'img.bin', status: 'added' }, { path: 'x', status: 'renamed' }, { status: 'added' }],
+        status: 'ok', exitCode: 0
+      } })
+    ])
+    expect(projection.evidence['evidence-old']).not.toHaveProperty('files')
+    expect(projection.evidence['evidence-new'].files).toEqual([{ path: 'src/demo.ts', status: 'modified', additions: 18, deletions: 4 }, { path: 'img.bin', status: 'added' }])
+    expect(projection.evidence['evidence-new']).toMatchObject({ status: 'ok', exitCode: 0 })
+  })
+
   it('replays a contextual envelope with causal metadata', () => {
     const projection = projectEvents([event('context', 'context.shared', { context: {
       id: 'context-a', projectId: project.id, taskId: task.id, sourceAgentId: 'human', kind: 'operator_instruction',

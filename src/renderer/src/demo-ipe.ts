@@ -1,0 +1,80 @@
+import type { Agent, DomainEvent, Execution, Project, Task } from '../../shared/domain'
+
+/** Demo fictícia `?demo=ipe`: o squad de 12 das telas aprovadas (Cerrado ao Entardecer v2). Nunca chega ao SQLite. */
+const projectId = 'project-demo-ipe'
+const at = (second: number) => new Date(Date.UTC(2026, 11, 14, 13, 16, 0) + second * 1000).toISOString()
+export const IPE_NOW = at(80)
+
+const squad = ['Capivara', 'Arara-azul', 'Onça-pintada', 'Tucano', 'Tamanduá', 'Tatu-bola', 'Coruja', 'Mico-leão-dourado', 'Lontra', 'Papagaio', 'Jabuti']
+const reviewers = new Set(['Tatu-bola', 'Coruja'])
+const doing: Record<string, string> = {
+  'Arara-azul': 'Galeria de entregas', 'Onça-pintada': 'Filtro por período', Tucano: 'Mapa de dependências', 'Tamanduá': 'Limpeza de textos',
+  'Mico-leão-dourado': 'Validação do formulário', Lontra: 'Gráfico de ritmo', Papagaio: 'Lista de critérios', Jabuti: 'Histórico de versões'
+}
+
+const file = (path: string, removed: string[], added: string[]) => [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, '@@ -1 +1 @@', ...removed.map((line) => `-${line}`), ...added.map((line) => `+${line}`)].join('\n')
+const resumo = file('src/components/Resumo.tsx',
+  ['export function Resumo({ entregas }: Props) {', '  const total = entregas.length', '  return <p>{total} entregas</p>', '}'],
+  ['import type { Entrega } from "../services/entregas"', '', 'interface Props { entregas: Entrega[] }', '', '/** Taxa de conclusão em porcentagem inteira. */', 'export function taxaDeConclusao(entregas: Entrega[]) {', '  if (!entregas.length) return 0', '  const prontas = entregas.filter((item) => item.concluida)', '  return Math.round((prontas.length / entregas.length) * 100)', '}', '', 'export function Resumo({ entregas }: Props) {', '  const taxa = taxaDeConclusao(entregas)', '  return <section>', '    <p>{entregas.length} entregas</p>', '    <p>{taxa}% concluídas</p>', '  </section>', '}'])
+/** O que cada agente alterou; a capivara entregou, os outros seguem em curso ou já entregaram antes. */
+const earlier = [
+  file('src/components/CardEntrega.tsx', ['  return <div>{titulo}</div>'], ['  return <article>', '    <h3>{titulo}</h3>', '  </article>']),
+  file('src/components/ListaEntregas.tsx', ['  return null'], ['  return <ul>{itens}</ul>']),
+  file('src/styles.css', [], ['.resumo { display: grid; gap: 8px; }']),
+  file('src/index.ts', [], ["export { Resumo } from './components/Resumo'"]),
+  file('src/agents/rotulos.ts', [], ["export const rotulo = 'Entrega'"]),
+  file('src/services/entregas.ts', [], ['export interface Entrega { titulo: string; concluida: boolean }']),
+  file('src/utils/datas.ts', [], ['export const hoje = () => new Date()'])
+].join('\n')
+
+export function createIpeEvents(): DomainEvent[] {
+  const events: DomainEvent[] = []
+  const add = (second: number, type: DomainEvent['type'], actorId: string, payload: unknown) => {
+    events.push({ id: `ipe-${events.length}`, type, projectId, actorId, correlationId: `ipe-${events.length}`, occurredAt: at(second), payload: payload as Record<string, unknown> })
+  }
+  const project: Project = { id: projectId, name: 'Projeto Ipê', goal: 'Painel de entregas (dados fictícios)', status: 'active', createdAt: at(-600), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
+  add(-600, 'project.created', 'human', { project })
+  const agent = (id: string, name: string, role: Agent['role'], status: Agent['status'], index: number): Agent => ({ id, projectId, name, role, runtime: index % 2 ? 'codex-cli' : 'claude-code', status, mission: 'Papel fictício da demonstração' })
+  add(-599, 'agent.created', 'human', { agent: agent('maestro', 'Maestro', 'maestro', 'waiting', 0) })
+  const idOf = (name: string) => `ipe-agent-${squad.indexOf(name) + 1}`
+  squad.forEach((name, index) => add(-598, 'agent.created', 'maestro', { agent: agent(idOf(name), name, reviewers.has(name) ? 'reviewer' : 'developer', name === 'Capivara' ? 'waiting' : reviewers.has(name) ? 'reviewing' : 'working', index + 1) }))
+
+  const task = (id: string, title: string, status: Task['status'], assigneeId: string, run?: string) => add(-500, 'task.created', 'maestro', { task: {
+    id, projectId, title, objective: 'Tarefa fictícia da demonstração', acceptanceCriteria: ['Compilação passa'], dependencyIds: [], assigneeId, status, artifactIds: [],
+    executionIds: run ? [run] : [], ...(run ? { currentExecutionId: run } : {}), createdAt: at(-500), updatedAt: at(-500) } satisfies Task })
+  const run = (second: number, execution: Pick<Execution, 'id' | 'taskId' | 'agentId' | 'status'> & Partial<Execution>) => add(second, 'execution.created', 'maestro', { execution: { projectId, kind: 'implementation', provider: 'codex-cli', attempt: 1, isolation: 'git_worktree', startedAt: at(second), ...execution } })
+
+  ;['Exportar em CSV', 'Atalhos de teclado', 'Modo compacto'].forEach((title, index) => task(`ipe-idea-${index}`, title, 'queued', idOf('Jabuti')))
+  ;['Estrutura do painel', 'Tipos de entrega', 'Cartão de entrega', 'Lista de entregas', 'Datas em português'].forEach((title, index) => task(`ipe-done-${index}`, title, 'completed', idOf('Arara-azul'), index ? undefined : 'ipe-run-done'))
+  run(-400, { id: 'ipe-run-done', taskId: 'ipe-done-0', agentId: idOf('Arara-azul'), status: 'succeeded', finishedAt: at(-340) })
+  add(-340, 'evidence.recorded', 'system', { evidence: { id: 'evidence:ipe-run-done:git-diff', projectId, taskId: 'ipe-done-0', executionId: 'ipe-run-done', kind: 'file', label: 'Diff fictício', content: earlier, createdAt: at(-340) } })
+
+  Object.entries(doing).forEach(([name, title], index) => {
+    const id = `ipe-doing-${index}`
+    task(id, title, 'in_progress', idOf(name), `ipe-run-${index}`)
+    run(30, { id: `ipe-run-${index}`, taskId: id, agentId: idOf(name), status: 'running' })
+    add(60, 'execution.activity', idOf(name), { executionId: `ipe-run-${index}`, agentId: idOf(name), taskId: id, kind: 'tool_started', tool: 'shell', target: index % 2 ? 'npm test' : 'npm run typecheck', actionCount: 1 })
+  })
+  ;[...reviewers].forEach((name, index) => {
+    const id = `ipe-review-${index}`
+    task(id, index ? 'Rótulos acessíveis' : 'Resumo por pessoa', 'in_review', idOf(name), `ipe-run-review-${index}`)
+    run(30, { id: `ipe-run-review-${index}`, taskId: id, agentId: idOf(name), status: 'running', kind: 'review' })
+    add(60, 'execution.activity', idOf(name), { executionId: `ipe-run-review-${index}`, agentId: idOf(name), taskId: id, kind: 'tool_started', tool: 'read', target: 'src/components/ListaEntregas.tsx', actionCount: 1 })
+  })
+
+  const capivara = idOf('Capivara')
+  const delivery = 'ipe-delivery'
+  const message = (second: number, from: string, to: string, body: string, taskId = delivery) => add(second, 'message.sent', from, { from, to, body, taskId, threadId: `task:${taskId}`, act: 'inform' })
+  task(delivery, 'Taxa de conclusão no resumo', 'in_review', capivara, 'ipe-run-delivery')
+  message(8, 'human', capivara, 'Inclua a taxa de conclusão no resumo.')
+  run(10, { id: 'ipe-run-delivery', taskId: delivery, agentId: capivara, status: 'succeeded', finishedAt: at(28), commitSha: 'c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe', isolationBaseSha: 'ba5eba1ba5eba1ba5eba1ba5eba1ba5eba1ba5eb' })
+  add(26, 'execution.activity', capivara, { executionId: 'ipe-run-delivery', agentId: capivara, taskId: delivery, kind: 'tool_finished', tool: 'shell', target: 'npm run build', actionCount: 1, status: 'ok' })
+  message(27, capivara, 'human', 'Atualizei o resumo e conferi a compilação.')
+  add(28, 'evidence.recorded', 'system', { evidence: { id: 'evidence:ipe-run-delivery:git-diff', projectId, taskId: delivery, executionId: 'ipe-run-delivery', kind: 'file', label: 'Diff fictício', content: resumo, createdAt: at(28) } })
+  add(40, 'approval.requested', 'maestro', { approval: { id: 'ipe-approval', projectId, taskId: delivery, executionId: 'ipe-run-delivery', status: 'pending', requestedBy: 'maestro', requestedAt: at(40) }, summary: 'Entrega fictícia pronta' })
+
+  add(62, 'plan.proposed', 'maestro', { plan: { id: 'ipe-plan', projectId, goal: 'Exportar o painel em CSV', summary: 'Exportação em CSV com botão no topo do painel', specialists: [], status: 'proposed', createdAt: at(62),
+    tasks: [{ key: 'csv', title: 'Exportar em CSV', objective: 'Baixar as entregas visíveis', acceptanceCriteria: ['Arquivo abre na planilha'], developerKey: 'dev', reviewerKey: 'rev', dependencyKeys: [] }] } })
+  message(64, 'maestro', 'human', 'O plano está pronto. Aguardo sua aprovação.', '')
+  return events
+}

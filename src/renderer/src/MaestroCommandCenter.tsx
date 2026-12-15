@@ -111,6 +111,6 @@ export function MaestroCommandCenter({
       <button type="button" disabled={idle ? actionRow.primary.disabled : plannerDisabled} onClick={idle ? primaryOnClick : onOpenPlanner}>{idle ? actionRow.primary.label : planning ? 'Planejando…' : 'Planejar missão'}</button>
       <button type="button" className="secondary" disabled={idle ? actionRow.secondary.disabled : busy} onClick={idle ? secondaryOnClick : onOpenTask}>{idle ? actionRow.secondary.label : 'Nova tarefa'}</button>
     </div>
-    <small className="maestro-command-hint">O Maestro permanece na sala; as decisões saem deste posto.</small>
+    <small className="maestro-command-hint">O Maestro permanece na sala; planos e entregas são decididos dentro da revisão.</small>
   </section>
 }

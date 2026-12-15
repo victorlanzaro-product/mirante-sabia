@@ -92,8 +92,8 @@ export function focusAllowsShortcut({ target, modalOpen }: FocusContext): boolea
   return !target?.closest?.(PROTECTED)
 }
 
-/** F8 vale só onde o botão aparece: ADE e Escritório. */
-export const shortcutViews: ReadonlyArray<AppView> = ['ade', 'office']
+/** F8 vale nas três formas de ver a sessão. */
+export const shortcutViews: ReadonlyArray<AppView> = ['ade', 'office', 'split']
 
 /** Onde o foco deve pousar para o pedido: plano abre a proposta; o resto fica no título do cartão. */
 export function focusTargetFor(item: NeedsYou, pendingPlanId?: string): 'plan' | 'request' {
