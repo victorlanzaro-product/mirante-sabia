@@ -104,6 +104,8 @@
 .cz-review-body h4 { margin: 4px 0 0; font-size: 14px; color: var(--color-text-muted); }
 .cz-review-body ul { margin: 0; }
 .cz-review-notes { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: var(--color-text); }
+.cz-last-action { margin: 0 18px 10px; font-size: 14px; color: var(--color-text-muted); }
+.cz-last-action span { color: var(--color-text); }
 .cz-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
 .cz.cz :is(.cz-primary, .cz-outline) { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 18px; border: 1px solid var(--color-state-running); border-radius: var(--radius-sm); background: var(--color-state-running); color: var(--color-bg); font-size: 16px; font-weight: 600; white-space: nowrap; box-shadow: none; }
 .cz.cz .cz-outline { border-color: var(--color-border-strong); background: none; color: var(--color-text); font-weight: 400; }

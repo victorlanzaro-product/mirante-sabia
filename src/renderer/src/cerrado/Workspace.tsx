@@ -110,6 +110,7 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
       </details>
       return <details key={item.id} className="cz-work" open>
         <summary><Icon name="down" size={16} /><span>{item.title}</span></summary>
+        {item.lastAction && <p className="cz-last-action">Última ação: <span>{item.lastAction.label}</span> · <small>há {item.lastAction.ago}</small></p>}
         {(item.files.length > 0 || item.commands.length > 0 || item.error) && <ul>
           {item.files.map((file) => <li key={file.path}><button type="button" title={file.path} onClick={() => onOpenFile(file.path)}><Icon name="file" /><code>{file.path.split('/').pop()}</code><span className="cz-added">+{file.added}</span><span className="cz-removed">−{file.removed}</span></button></li>)}
           {item.commands.map((command) => <li key={command.text} className={command.ok ? 'is-ok' : command.ok === false ? 'is-failed' : undefined}><Icon name={command.ok ? 'check' : command.ok === false ? 'cross' : 'terminal'} /><code>{command.text}</code>{command.ok !== undefined && <span className="sr-only">{command.ok ? 'concluído' : 'falhou'}</span>}</li>)}

@@ -1,4 +1,5 @@
 import type { Agent, Context, DomainEvent, Evidence, Execution, Message, Task } from '../../../shared/domain'
+import { relativeTargetForExecution } from '../activity-path'
 import { formatFailureReason } from '../failure-message'
 import { diffLines, type DiffLine } from '../task-review-model'
 
@@ -29,9 +30,10 @@ export function executionFiles(executionId: string, evidence: Evidence[]): FileD
 }
 
 export interface CommandRun { text: string; ok?: boolean }
+export interface LastAction { label: string; since: string; ago: string }
 export type TimelineItem =
   | { kind: 'message'; id: string; at: string; from: string; body: string }
-  | { kind: 'work'; id: string; at: string; title: string; running: boolean; error?: string; files: FileDiff[]; commands: CommandRun[] }
+  | { kind: 'work'; id: string; at: string; title: string; running: boolean; lastAction?: LastAction; error?: string; files: FileDiff[]; commands: CommandRun[] }
   | { kind: 'review_returned'; id: string; at: string; reviewerId: string; reviewerName?: string; devId: string; devName?: string; taskTitle?: string; notes: string; devWillReceive: string[] }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
@@ -103,6 +105,50 @@ function devHandoffItems(taskId: string, devId: string, notes: string, contexts:
   return items
 }
 
+function formatActivityLabel(kind: string | undefined, tool: string | undefined, rawTarget: string | undefined, execution: Execution): string {
+  const target = rawTarget ? relativeTargetForExecution(rawTarget, execution) : ''
+  if (kind === 'thinking') return target ? `Pensando: ${target}` : 'Pensando'
+  const finished = kind === 'tool_finished'
+  const verb = tool === 'read' ? (finished ? 'Leu' : 'Lendo')
+    : tool === 'edit' ? (finished ? 'Editou' : 'Editando')
+      : tool === 'shell' ? (finished ? 'Executou' : 'Executando')
+        : tool === 'search' ? (finished ? 'Buscou' : 'Buscando')
+          : tool === 'web' ? (finished ? 'Consultou' : 'Consultando')
+            : ''
+  if (verb && target) return `${verb} ${target}`
+  return target || verb || 'Atividade registrada'
+}
+
+/** Última ação real de uma execução em andamento e há quanto tempo ocorreu; nunca estima progresso. */
+function lastActionOf(execution: Execution, events: DomainEvent[], now: number, agent?: Agent): LastAction | undefined {
+  if (!ACTIVE.includes(execution.status)) return undefined
+  const lastEvent = [...events].reverse().find((event) =>
+    event.type === 'execution.activity' && (event.payload as { executionId?: string }).executionId === execution.id
+  )
+  if (lastEvent) {
+    const payload = lastEvent.payload as { kind?: string; tool?: string; target?: string; command?: string }
+    const since = lastEvent.occurredAt
+    const parsed = Date.parse(since)
+    const rawTarget = payload.tool === 'shell' ? (payload.command ?? payload.target) : payload.target
+    return {
+      label: formatActivityLabel(payload.kind, payload.tool, rawTarget, execution),
+      since,
+      ago: Number.isNaN(parsed) ? 'agora' : durationText(now - parsed)
+    }
+  }
+  const current = agent?.currentActivity
+  if (current && current.executionId === execution.id) {
+    const parsed = Date.parse(current.since)
+    const rawTarget = current.tool === 'shell' ? (current.command ?? current.target) : current.target
+    return {
+      label: formatActivityLabel(current.kind, current.tool, rawTarget, execution),
+      since: current.since,
+      ago: Number.isNaN(parsed) ? 'agora' : durationText(now - parsed)
+    }
+  }
+  return undefined
+}
+
 export function timelineFor(agentId: string, input: {
   messages: Message[]; executions: Execution[]; events: DomainEvent[]; evidence: Evidence[]; now: number
   contexts?: Context[]; tasks?: Task[]; agents?: Agent[]
@@ -145,8 +191,10 @@ export function timelineFor(agentId: string, input: {
   }
   for (const execution of input.executions) {
     if (execution.agentId !== agentId) continue
+    const lastAction = lastActionOf(execution, input.events, input.now, agentById.get(agentId))
     items.push({
       kind: 'work', id: execution.id, at: execution.finishedAt ?? execution.startedAt ?? '', title: workTitle(execution, input.now), running: ACTIVE.includes(execution.status),
+      ...(lastAction ? { lastAction } : {}),
       ...(execution.error ? { error: formatFailureReason(execution.error) } : {}), files: executionFiles(execution.id, input.evidence), commands: commandsOf(execution, input.events, input.evidence)
     })
   }
