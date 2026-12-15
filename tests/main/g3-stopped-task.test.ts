@@ -548,4 +548,302 @@ describe('G3-2 · tarefa parada pelo humano não reinicia sozinha', () => {
     expect(runtime.starts.filter((spec) => spec.taskId === tFail)).toHaveLength(2)
     await service.shutdown()
   })
+
+  it('item 1: cancel() grava pedido no disco antes do adapter, reconcile() fecha crash como parada humana e shutdown() aguarda onExit pendente com limite', async () => {
+    // 1a. Crash após cancel() (antes de onExit) sobre SQLite: reconcile() fecha como parada humana
+    const dbDir1 = mkdtempSync(join(tmpdir(), 'mirante-g3-2-crash-'))
+    tempDirs.push(dbDir1)
+    const dbFile1 = join(dbDir1, 'events.db')
+    const { bus: bus1, workspace: ws1 } = await setupAutonomousProject({ git: true, dbPath: dbFile1 })
+    const ana1 = (await createAgent(bus1, { name: 'Ana', role: 'developer', mission: 'Codar.' })).agentId
+    const tCrash = (await createTask(bus1, { title: 'Crash após parar', objective: 'Persistir stop request', acceptanceCriteria: ['ok'], assigneeId: ana1 })).taskId
+    const service1 = registerOrchestrationService(bus1, ws1)
+    runtimeControl.autoCancelOnCancel = false
+    const run1 = await service1.start(tCrash, 'Executar')
+
+    await service1.cancel(run1.runId)
+
+    // Reabre SQLite diretamente (simulando queda do processo antes de onExit rodar)
+    const crashedBus = new EventBus(await SqliteEventRepository.open(dbFile1))
+    const rawEvents = await crashedBus.list(projectId)
+    expect(rawEvents.some((e) => e.type === 'execution.stop.requested' && e.actorId === 'human' && (e.payload as { executionId?: string }).executionId === run1.runId)).toBe(true)
+
+    const recoveredService = registerOrchestrationService(crashedBus, ws1)
+    expect(await recoveredService.reconcile()).toBe(1)
+    const stateAfterReconcile = projectEvents(await crashedBus.list(projectId))
+    expect(stateAfterReconcile.executions[run1.runId].status).toBe('cancelled')
+    expect(stateAfterReconcile.tasks[tCrash].status).toBe('failed')
+    expect(stateAfterReconcile.events.some((e) => e.type === 'execution.cancelled' && e.actorId === 'human' && (e.payload as { executionId?: string }).executionId === run1.runId)).toBe(true)
+
+    await recoveredService.coordinate()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(runtimeControl.instances[1].starts).toHaveLength(0)
+    await recoveredService.shutdown()
+
+    // 1b. Falha ao gravar pedido de parada: ainda para o processo e propaga o erro
+    runtimeControl.instances.length = 0
+    runtimeControl.autoCancelOnCancel = true
+    const { bus: busErr, workspace: wsErr } = await setupAutonomousProject({ git: true })
+    const anaErr = (await createAgent(busErr, { name: 'Ana Erro', role: 'developer', mission: 'Codar.' })).agentId
+    const tErr = (await createTask(busErr, { title: 'Erro no log', objective: 'Ainda para', acceptanceCriteria: ['ok'], assigneeId: anaErr })).taskId
+    const serviceErr = registerOrchestrationService(busErr, wsErr)
+    const runErr = await serviceErr.start(tErr, 'Executar')
+    const origPublish = busErr.publish.bind(busErr)
+    vi.spyOn(busErr, 'publish').mockImplementation(async (event) => {
+      if (event.type === 'execution.stop.requested') throw new Error('Falha simulada no SQLite')
+      return origPublish(event)
+    })
+    await expect(serviceErr.cancel(runErr.runId)).rejects.toThrow('Falha simulada no SQLite')
+    expect(runtimeControl.instances[0].cancels).toContain(runErr.runId)
+    await eventually(async () => expect(projectEvents(await busErr.list(projectId)).tasks[tErr].status).toBe('failed'))
+    await serviceErr.shutdown()
+
+    // 1c. shutdown() normal aguarda onExit pendente antes de resolver (sobre SQLite)
+    runtimeControl.instances.length = 0
+    const dbDir2 = mkdtempSync(join(tmpdir(), 'mirante-g3-2-shutdown-'))
+    tempDirs.push(dbDir2)
+    const dbFile2 = join(dbDir2, 'events.db')
+    const { bus: bus2, workspace: ws2 } = await setupAutonomousProject({ git: true, dbPath: dbFile2 })
+    const ana2 = (await createAgent(bus2, { name: 'Ana Shutdown', role: 'developer', mission: 'Codar.' })).agentId
+    const tSlow = (await createTask(bus2, { title: 'Shutdown com onExit lento', objective: 'Aguardar flush', acceptanceCriteria: ['ok'], assigneeId: ana2 })).taskId
+    const service2 = registerOrchestrationService(bus2, ws2)
+    const run2 = await service2.start(tSlow, 'Executar')
+
+    // Atrasa outputEffects para garantir que onExit tenha trabalho assíncrono pendente durante shutdown()
+    const origPub2 = bus2.publish.bind(bus2)
+    vi.spyOn(bus2, 'publish').mockImplementation(async (event) => {
+      if (event.type === 'message.sent') await new Promise((resolve) => setTimeout(resolve, 60))
+      return origPub2(event)
+    })
+    ;(runtimeControl.instances[0].options as { onOutput?: (out: unknown) => void }).onOutput?.({
+      runId: run2.runId, stream: 'stdout', text: 'saída lenta'
+    })
+    await service2.cancel(run2.runId)
+    await service2.shutdown()
+
+    // Assim que shutdown() resolveu, o SQLite em disco já tem execution.cancelled por humano
+    const reopenedAfterShutdown = new EventBus(await SqliteEventRepository.open(dbFile2))
+    const afterShutdownState = projectEvents(await reopenedAfterShutdown.list(projectId))
+    expect(afterShutdownState.executions[run2.runId].status).toBe('cancelled')
+    expect(afterShutdownState.tasks[tSlow].status).toBe('failed')
+    const svcAfterShutdown = registerOrchestrationService(reopenedAfterShutdown, ws2)
+    expect(await svcAfterShutdown.reconcile()).toBe(0)
+    await svcAfterShutdown.coordinate()
+    expect(runtimeControl.instances[1].starts).toHaveLength(0)
+    await svcAfterShutdown.shutdown()
+
+    // 1d. shutdown() com onExit travado respeita o limite de tempo para sempre poder fechar
+    runtimeControl.instances.length = 0
+    const { bus: busHang, workspace: wsHang } = await setupAutonomousProject({ git: true })
+    const anaHang = (await createAgent(busHang, { name: 'Ana Travada', role: 'developer', mission: 'Codar.' })).agentId
+    const tHang = (await createTask(busHang, { title: 'onExit travado', objective: 'Timeout no shutdown', acceptanceCriteria: ['ok'], assigneeId: anaHang })).taskId
+    const serviceHang = registerOrchestrationService(busHang, wsHang)
+    const runHang = await serviceHang.start(tHang, 'Executar')
+    vi.spyOn(busHang, 'publish').mockImplementation(() => new Promise(() => {}))
+    ;(runtimeControl.instances[0].options as { onOutput?: (out: unknown) => void }).onOutput?.({
+      runId: runHang.runId, stream: 'stdout', text: 'travou'
+    })
+    runtimeControl.instances[0].options.onExit?.({ runId: runHang.runId, taskId: tHang, code: null, status: 'cancelled' })
+    vi.useFakeTimers()
+    try {
+      let resolved = false
+      const shutPromise = serviceHang.shutdown().then(() => { resolved = true })
+      await vi.advanceTimersByTimeAsync(2_500)
+      await shutPromise
+      expect(resolved).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('item 2: parada humana vence mesmo se o provider sair como succeeded, failed ou timed_out (impl e review), preservando worktree e threadId', async () => {
+    const { bus, workspace } = await setupAutonomousProject({ git: true })
+    const dev = (await createAgent(bus, { name: 'Ana Dev', role: 'developer', mission: 'Codar.' })).agentId
+    const rev = (await createAgent(bus, { name: 'Bia Rev', role: 'reviewer', mission: 'Revisar.' })).agentId
+    await createConnection(bus, { sourceId: dev, targetId: rev, kind: 'reviews' })
+    const tImplSucc = (await createTask(bus, { title: 'Impl succeeded após stop', objective: 'Stop vence', acceptanceCriteria: ['ok'], assigneeId: dev })).taskId
+    const tImplFail = (await createTask(bus, { title: 'Impl failed após stop', objective: 'Stop vence', acceptanceCriteria: ['ok'], assigneeId: dev })).taskId
+    const tImplTimeout = (await createTask(bus, { title: 'Impl timed_out após stop', objective: 'Stop vence', acceptanceCriteria: ['ok'], assigneeId: dev })).taskId
+    const tRevSucc = (await createTask(bus, { title: 'Review succeeded após stop', objective: 'Stop vence', acceptanceCriteria: ['ok'], assigneeId: dev })).taskId
+
+    await configurePolicy(bus, { implementation: 'ask' }, { consecutiveFailureLimit: 20 })
+    const service = registerOrchestrationService(bus, workspace)
+    runtimeControl.autoCancelOnCancel = false
+
+    // 2a. Impl: cancel() antes do exit, provider sai como succeeded com arquivo no worktree e threadId
+    const h1 = await service.start(tImplSucc, 'Implementar')
+    const runtime = runtimeControl.instances[0]
+    const wtPath = runtime.starts[0].cwd
+    writeFileSync(join(wtPath, 'rascunho.txt'), 'trabalho parcial\n')
+    const headBefore = gitRun(wtPath, 'rev-parse', 'HEAD')
+    await service.cancel(h1.runId)
+    runtime.options.onExit?.({
+      runId: h1.runId, taskId: tImplSucc, code: 0, status: 'succeeded',
+      providerThreadId: 'thread-parcial-1', finalMessage: 'Terminei.'
+    })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tImplSucc].status).toBe('failed'))
+
+    const s1 = projectEvents(await bus.list(projectId))
+    expect(s1.executions[h1.runId]).toMatchObject({ status: 'cancelled', providerThreadId: 'thread-parcial-1' })
+    expect(s1.executions[h1.runId].commitSha).toBeUndefined()
+    expect(gitRun(wtPath, 'rev-parse', 'HEAD')).toBe(headBefore)
+    expect(gitRun(wtPath, 'status', '--porcelain')).toContain('rascunho.txt')
+    expect(Object.values(s1.executions).filter((e) => e.taskId === tImplSucc && e.kind === 'review')).toHaveLength(0)
+
+    // 2b. Impl: cancel() antes do exit, provider sai como failed
+    const h2 = await service.start(tImplFail, 'Implementar 2')
+    await service.cancel(h2.runId)
+    runtime.options.onExit?.({ runId: h2.runId, taskId: tImplFail, code: 1, status: 'failed', providerThreadId: 'thread-parcial-2', error: 'erro tardio' })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tImplFail].status).toBe('failed'))
+    expect(projectEvents(await bus.list(projectId)).executions[h2.runId]).toMatchObject({ status: 'cancelled', providerThreadId: 'thread-parcial-2' })
+
+    // 2c. Impl: cancel() antes do exit, provider sai como timed_out
+    const h3 = await service.start(tImplTimeout, 'Implementar 3')
+    await service.cancel(h3.runId)
+    runtime.options.onExit?.({ runId: h3.runId, taskId: tImplTimeout, code: null, status: 'timed_out' })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tImplTimeout].status).toBe('failed'))
+    expect(projectEvents(await bus.list(projectId)).executions[h3.runId].status).toBe('cancelled')
+
+    // 2d. Review: cancel() antes do exit, reviewer sai como succeeded (rejected) -> NÃO requeue nem aprova
+    const h4 = await service.start(tRevSucc, 'Implementar 4')
+    runtime.options.onExit?.({ runId: h4.runId, taskId: tRevSucc, code: 0, status: 'succeeded', finalMessage: 'Pronto.' })
+    await eventually(() => expect(runtime.starts.some((s) => s.taskId === tRevSucc && s.mode === 'read-only')).toBe(true))
+    const revSpec = runtime.starts.find((s) => s.taskId === tRevSucc && s.mode === 'read-only')!
+    await service.cancel(revSpec.runId)
+    runtime.options.onExit?.({ runId: revSpec.runId, taskId: tRevSucc, code: 0, status: 'succeeded', finalMessage: '{"approved":false,"notes":"Rejeitado"}' })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tRevSucc].status).toBe('failed'))
+    const s4 = projectEvents(await bus.list(projectId))
+    expect(s4.executions[revSpec.runId].status).toBe('cancelled')
+    expect(s4.events.some((e) => e.type === 'review.completed' && (e.payload as { taskId?: string }).taskId === tRevSucc)).toBe(false)
+
+    // Nenhuma das 4 tarefas paradas reinicia com coordinate() em allow
+    await configurePolicy(bus, { implementation: 'allow' }, { consecutiveFailureLimit: 20 })
+    const startsBeforeCoord = runtime.starts.length
+    await service.coordinate()
+    expect(runtime.starts.length).toBe(startsBeforeCoord)
+
+    // resume() ainda funciona na tImplSucc porque providerThreadId e worktree foram preservados
+    await configurePolicy(bus, { implementation: 'ask' })
+    const resumed = await service.resume(tImplSucc)
+    expect(resumed.taskId).toBe(tImplSucc)
+    expect(runtime.starts.at(-1)?.resumeSessionId).toBe('thread-parcial-1')
+
+    // 2e. Stop que chega DEPOIS que o resultado já foi gravado não muda nada
+    const devLate = (await createAgent(bus, { name: 'Caio Late', role: 'developer', mission: 'Codar.' })).agentId
+    const tLateStop = (await createTask(bus, { title: 'Stop após resultado gravado', objective: 'Não altera nada', acceptanceCriteria: ['ok'], assigneeId: devLate })).taskId
+    const h5 = await service.start(tLateStop, 'Implementar 5')
+    runtime.options.onExit?.({ runId: h5.runId, taskId: tLateStop, code: 0, status: 'succeeded', finalMessage: 'Concluído.' })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).executions[h5.runId].status).toBe('succeeded'))
+    await service.cancel(h5.runId)
+    const s5 = projectEvents(await bus.list(projectId))
+    expect(s5.executions[h5.runId].status).toBe('succeeded')
+    expect(s5.events.some((e) => e.type === 'execution.stop.requested' && (e.payload as { executionId?: string }).executionId === h5.runId)).toBe(false)
+
+    await service.shutdown()
+  })
+
+  it('item 3: exceção após preparingRuns.add limpa preparingRuns, humanCancelledRuns, activeRuns, vaga, agente e fecha execução no log', async () => {
+    const { bus, workspace } = await setupAutonomousProject({ git: true })
+    const ana = (await createAgent(bus, { name: 'Ana', role: 'developer', mission: 'Codar.' })).agentId
+    const t1 = (await createTask(bus, { title: 'Falha no preparo 1', objective: 'Limpar tudo', acceptanceCriteria: ['ok'], assigneeId: ana })).taskId
+    const t2 = (await createTask(bus, { title: 'Tentativa seguinte', objective: 'Não travar vaga/agente', acceptanceCriteria: ['ok'], assigneeId: ana })).taskId
+    await configurePolicy(bus, { implementation: 'ask' }, { maxConcurrentExecutions: 1 })
+    const service = registerOrchestrationService(bus, workspace)
+
+    // 3a. Exceção durante execution.starting em startExecution
+    const origPublish = bus.publish.bind(bus)
+    let failNextStarting = true
+    const spy = vi.spyOn(bus, 'publish').mockImplementation(async (event) => {
+      if (failNextStarting && event.type === 'execution.starting') {
+        failNextStarting = false
+        throw new Error('Erro simulado ao gravar starting')
+      }
+      return origPublish(event)
+    })
+    await expect(service.start(t1, 'Vai falhar no starting')).rejects.toThrow('Erro simulado ao gravar starting')
+    spy.mockRestore()
+
+    expect(service.activeRunCount()).toBe(0)
+    const stateAfterImplErr = projectEvents(await bus.list(projectId))
+    const createdExec = Object.values(stateAfterImplErr.executions).find((e) => e.taskId === t1)!
+    expect(createdExec.status).toBe('failed')
+    expect(stateAfterImplErr.tasks[t1].status).toBe('failed')
+
+    // Vaga e agente ficaram livres para a próxima tarefa
+    const nextHandle = await service.start(t2, 'Agora funciona')
+    expect(nextHandle.taskId).toBe(t2)
+    runtimeControl.instances[0].options.onExit?.({ runId: nextHandle.runId, taskId: t2, code: 0, status: 'succeeded', finalMessage: 'ok' })
+    await eventually(() => expect(service.activeRunCount()).toBe(0))
+
+    // 3b. Exceção durante execution.starting em proposePlan (runPlanning)
+    let failPlanStarting = true
+    const spyPlan = vi.spyOn(bus, 'publish').mockImplementation(async (event) => {
+      if (failPlanStarting && event.type === 'execution.starting') {
+        failPlanStarting = false
+        throw new Error('Erro simulado no starting do plano')
+      }
+      return origPublish(event)
+    })
+    await expect(service.proposePlan('Planejar algo')).rejects.toThrow('Erro simulado no starting do plano')
+    spyPlan.mockRestore()
+
+    expect(service.activeRunCount()).toBe(0)
+    const stateAfterPlanErr = projectEvents(await bus.list(projectId))
+    const planExec = Object.values(stateAfterPlanErr.executions).find((e) => e.kind === 'planning')!
+    expect(planExec.status).toBe('failed')
+
+    // Novo proposePlan não fica bloqueado
+    await expect(service.proposePlan('Planejar novamente')).resolves.toMatchObject({ status: 'running' })
+    await service.shutdown()
+  })
+
+  it('item 6: resume() de tarefa parada exige isolation git_worktree (rejeita workspace shared existente em PT-BR)', async () => {
+    const sharedDir = mkdtempSync(join(tmpdir(), 'mirante-g3-2-shared-'))
+    tempDirs.push(sharedDir)
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, sharedDir)
+    await selectCodexPersonalProfile(bus)
+    const ana = (await createAgent(bus, { name: 'Ana Shared', role: 'developer', mission: 'Codar.' })).agentId
+    const tShared = (await createTask(bus, { title: 'Pasta sem git', objective: 'Rejeitar resume sem worktree', acceptanceCriteria: ['ok'], assigneeId: ana })).taskId
+
+    const service = registerOrchestrationService(bus, sharedDir)
+    runtimeControl.providerThreadIdOnCancel = 'thread-shared-1'
+    const run = await service.start(tShared, 'Executar em pasta shared')
+    await service.cancel(run.runId)
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tShared].status).toBe('failed'))
+
+    await expect(service.resume(tShared)).rejects.toThrow(/worktree/i)
+    expect(runtimeControl.instances[0].starts).toHaveLength(1)
+    await service.shutdown()
+  })
+
+  it('item 7: cancel() concorrente durante onExit já em finalização não grava pedido tardio nem vaza estado', async () => {
+    const { bus, workspace } = await setupAutonomousProject({ git: true })
+    const ana = (await createAgent(bus, { name: 'Ana Corrida', role: 'developer', mission: 'Codar.' })).agentId
+    const tRace = (await createTask(bus, { title: 'Corrida no onExit', objective: 'Cancelar durante finalização', acceptanceCriteria: ['ok'], assigneeId: ana })).taskId
+    const service = registerOrchestrationService(bus, workspace)
+    const run = await service.start(tRace, 'Executar')
+
+    let cancelledDuringTaskFailed = false
+    const origPublish = bus.publish.bind(bus)
+    vi.spyOn(bus, 'publish').mockImplementation(async (event) => {
+      const result = await origPublish(event)
+      if (!cancelledDuringTaskFailed && event.type === 'execution.failed' && (event.payload as { executionId?: string }).executionId === run.runId) {
+        cancelledDuringTaskFailed = true
+        await service.cancel(run.runId)
+      }
+      return result
+    })
+
+    runtimeControl.instances[0].options.onExit?.({ runId: run.runId, taskId: tRace, code: 1, status: 'failed', finishedAt: '2026-12-15T10:10:00.000Z' })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tRace].status).toBe('failed'))
+
+    expect(cancelledDuringTaskFailed).toBe(true)
+    const events = await bus.list(projectId)
+    expect(events.filter((e) => e.type === 'execution.stop.requested')).toHaveLength(0)
+    expect(projectEvents(events).executions[run.runId].status).toBe('failed')
+    expect(service.activeRunCount()).toBe(0)
+    await service.shutdown()
+  })
 })
