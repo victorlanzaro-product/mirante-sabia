@@ -50,7 +50,7 @@ const labels: Record<string, string> = {
 }
 export function App() {
   const projectError = useEventStream()
-  const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
+  const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
   const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
   const [launchError, setLaunchError] = useState<string | null>(null)
@@ -146,7 +146,7 @@ export function App() {
     })
   }, [events, agents, project, operational])
   const files = useMemo(() => changedFiles(executions, evidence), [executions, evidence])
-  const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, operationalNow])
+  const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, contexts, tasks, agents, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, contexts, tasks, agents, operationalNow])
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
     ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents }, reviewTarget.executionId)
     : undefined, [reviewTarget, project?.id, tasks, executions, evidence, agents])

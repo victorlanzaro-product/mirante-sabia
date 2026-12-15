@@ -1,4 +1,4 @@
-import type { DomainEvent, Evidence, Execution, Message } from '../../../shared/domain'
+import type { Agent, Context, DomainEvent, Evidence, Execution, Message, Task } from '../../../shared/domain'
 import { formatFailureReason } from '../failure-message'
 import { diffLines, type DiffLine } from '../task-review-model'
 
@@ -32,6 +32,7 @@ export interface CommandRun { text: string; ok?: boolean }
 export type TimelineItem =
   | { kind: 'message'; id: string; at: string; from: string; body: string }
   | { kind: 'work'; id: string; at: string; title: string; running: boolean; error?: string; files: FileDiff[]; commands: CommandRun[] }
+  | { kind: 'review_returned'; id: string; at: string; reviewerId: string; reviewerName?: string; devId: string; devName?: string; taskTitle?: string; notes: string; devWillReceive: string[] }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
 
@@ -73,9 +74,75 @@ function commandsOf(execution: Execution, events: DomainEvent[], evidence: Evide
 /** Históricos antigos guardaram linhas de protocolo da CLI como mensagem; elas não são fala. */
 const isProtocolLine = (body: string) => /^\s*\{\s*"type"\s*:\s*"/.test(body)
 
-export function timelineFor(agentId: string, input: { messages: Message[]; executions: Execution[]; events: DomainEvent[]; evidence: Evidence[]; now: number }): TimelineItem[] {
+const contextLabel: Record<Context['kind'], string> = {
+  operator_instruction: 'Orientação do operador',
+  consultation_summary: 'Análise do squad',
+  implementation_summary: 'Resumo anterior',
+  review_feedback: 'Parecer do Reviewer',
+  decision: 'Decisão',
+  memory_summary: 'Memória condensada'
+}
+
+/** Espelha `assembleAgentPrompt`: mostra exatamente o contexto e inbox que o Dev recebe na próxima tentativa. */
+function devHandoffItems(taskId: string, devId: string, notes: string, contexts: Context[], messages: Message[], agentName: (id: string) => string): string[] {
+  const allContexts = contexts
+    .filter((context) => context.taskId === taskId && context.audienceIds.includes(devId))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const latestMemory = allContexts.filter((context) => context.kind === 'memory_summary').at(-1)
+  const effectiveContexts = latestMemory
+    ? [latestMemory, ...allContexts.filter((context) => context.kind !== 'memory_summary' && context.createdAt > latestMemory.createdAt)]
+    : allContexts
+  const items = effectiveContexts.map((context) => `${contextLabel[context.kind]}: ${context.content}`)
+  if (notes && !effectiveContexts.some((context) => context.kind === 'review_feedback' && context.content === notes)) {
+    items.push(`${contextLabel.review_feedback}: ${notes}`)
+  }
+  const inbox = messages
+    .filter((message) => message.taskId === taskId && message.to === devId && message.executionId === undefined && (!latestMemory || message.occurredAt > latestMemory.createdAt))
+    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+  for (const message of inbox) items.push(`Mensagem de ${agentName(message.from)}: ${message.body}`)
+  return items
+}
+
+export function timelineFor(agentId: string, input: {
+  messages: Message[]; executions: Execution[]; events: DomainEvent[]; evidence: Evidence[]; now: number
+  contexts?: Context[]; tasks?: Task[]; agents?: Agent[]
+}): TimelineItem[] {
   const items: TimelineItem[] = []
-  for (const message of input.messages) if ((message.from === agentId || message.to === agentId) && !isProtocolLine(message.body)) items.push({ kind: 'message', id: message.id, at: message.occurredAt, from: message.from, body: message.body })
+  const agentById = new Map((input.agents ?? []).map((agent) => [agent.id, agent]))
+  const taskById = new Map((input.tasks ?? []).map((task) => [task.id, task]))
+  const agentName = (id: string) => id === 'human' ? 'Você' : agentById.get(id)?.name ?? id
+  const returnedMessageKeys = new Set<string>()
+
+  for (const event of input.events) {
+    if (event.type !== 'review.completed') continue
+    const payload = event.payload as { taskId?: string; approved?: boolean; notes?: string; reviewExecutionId?: string; subjectExecutionId?: string }
+    if (payload.approved !== false || !payload.taskId) continue
+    const reviewerId = event.actorId
+    const task = taskById.get(payload.taskId)
+    const subjectExec = payload.subjectExecutionId ? input.executions.find((item) => item.id === payload.subjectExecutionId) : undefined
+    const relatedMsg = payload.reviewExecutionId ? input.messages.find((item) => item.executionId === payload.reviewExecutionId && item.from === reviewerId) : undefined
+    const devId = task?.assigneeId ?? subjectExec?.agentId ?? relatedMsg?.to ?? ''
+    if (agentId !== reviewerId && agentId !== devId) continue
+    const notes = typeof payload.notes === 'string' && payload.notes.trim() ? payload.notes.trim() : 'Revisão devolvida sem parecer registrado.'
+    if (payload.reviewExecutionId) returnedMessageKeys.add(`${payload.reviewExecutionId}:${reviewerId}:${devId}`)
+    items.push({
+      kind: 'review_returned',
+      id: `review-returned:${event.id}`,
+      at: event.occurredAt,
+      reviewerId,
+      ...(agentById.get(reviewerId)?.name ? { reviewerName: agentById.get(reviewerId)!.name } : {}),
+      devId,
+      ...(devId && agentById.get(devId)?.name ? { devName: agentById.get(devId)!.name } : {}),
+      ...(task?.title ? { taskTitle: task.title } : {}),
+      notes,
+      devWillReceive: devId ? devHandoffItems(payload.taskId, devId, notes, input.contexts ?? [], input.messages, agentName) : [`${contextLabel.review_feedback}: ${notes}`]
+    })
+  }
+
+  for (const message of input.messages) {
+    if (message.executionId && returnedMessageKeys.has(`${message.executionId}:${message.from}:${message.to}`)) continue
+    if ((message.from === agentId || message.to === agentId) && !isProtocolLine(message.body)) items.push({ kind: 'message', id: message.id, at: message.occurredAt, from: message.from, body: message.body })
+  }
   for (const execution of input.executions) {
     if (execution.agentId !== agentId) continue
     items.push({

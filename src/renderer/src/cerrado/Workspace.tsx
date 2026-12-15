@@ -100,6 +100,14 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
       if (item.kind === 'message' && item.from === 'human') return <p key={item.id} className="cz-bubble"><span className="sr-only">Você: </span>{item.body}</p>
       const author = item.kind === 'message' ? byId.get(item.from) ?? agent : agent
       if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><p><span className="sr-only">{author.name}: </span>{item.body}</p></div>
+      if (item.kind === 'review_returned') return <details key={item.id} className="cz-work is-review-returned" open>
+        <summary><Icon name="down" size={16} /><span>Revisão devolvida{item.reviewerName ? ` por ${item.reviewerName}` : ''}{item.taskTitle ? ` · ${item.taskTitle}` : ''}</span></summary>
+        <div className="cz-review-body">
+          <p className="cz-review-notes">{item.notes}</p>
+          <h4>O que {item.devName ?? 'o Dev'} vai receber</h4>
+          <ul>{item.devWillReceive.map((entry, index) => <li key={index}><span>{entry}</span></li>)}</ul>
+        </div>
+      </details>
       return <details key={item.id} className="cz-work" open>
         <summary><Icon name="down" size={16} /><span>{item.title}</span></summary>
         {(item.files.length > 0 || item.commands.length > 0 || item.error) && <ul>
