@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { EventBus } from '../core/event-bus'
-import { projectEvents } from '../core/projector'
+import { findHumanStop, isTaskStoppedByHuman, projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
@@ -93,6 +93,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
+  const preparingRuns = new Set<string>()
+  const humanCancelledRuns = new Set<string>()
   const outputEffects = new Map<string, Promise<void>>()
   const activityEffects = new Map<string, Promise<void>>()
   let coordinationPromise: Promise<RunHandle[]> | undefined
@@ -114,8 +116,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     id: randomUUID(), type, actorId, payload, projectId: eventProjectId, correlationId, occurredAt: new Date().toISOString()
   })
 
-  const emitForRun = (runId: string, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>) => {
-    const run = activeRuns.get(runId)
+  const emitForRun = (runId: string, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>, fallbackRun?: ActiveRun) => {
+    const run = activeRuns.get(runId) ?? fallbackRun
     return emit(type, actorId, { ...payload, executionId: runId }, run?.correlationId ?? runId, run?.projectId ?? projectId)
   }
 
@@ -145,6 +147,22 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     ...(commitSha ? { commitSha } : {}),
     ...(parentExecutionId ? { parentExecutionId } : {})
   })
+
+  const abortPreparedExecution = async (executionId: string, taskId: string, kind: ExecutionKind, agentId: string): Promise<RunHandle> => {
+    preparingRuns.delete(executionId)
+    const humanStopped = humanCancelledRuns.delete(executionId)
+    const actorId = humanStopped ? 'human' : 'system'
+    const reason = humanStopped ? 'Execução cancelada.' : 'Execução cancelada antes de iniciar.'
+    const finishedAt = new Date().toISOString()
+    await emitForRun(executionId, 'execution.cancelled', actorId, { taskId, reason, finishedAt })
+    if (kind !== 'consultation' && kind !== 'planning') await emitForRun(executionId, 'task.failed', actorId, { taskId, reason })
+    await emitForRun(executionId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
+    activeRuns.delete(executionId)
+    await activityCoalescer.flushRun(executionId).catch(() => undefined)
+    activityEffects.delete(executionId)
+    queueMicrotask(() => { if (!closed) void coordinate(['queued']) })
+    return { id: executionId, runId: executionId, executionId, taskId, status: 'cancelled' }
+  }
 
   const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string, baseSha?: string, slotId?: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
@@ -180,17 +198,25 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}, indisponível neste computador. Confira instalação e login em Configurações.`)
     }
     const executionId = randomUUID()
+    preparingRuns.add(executionId)
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
     const previousImplementation = lastImplementation(state, taskId, agentId)
-    const executionWorkspace: PreparedWorkspace = kind === 'implementation'
-      ? reusableWorktree(previousImplementation)
-        ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
-        : await prepareWriterWorkspace(workspace, executionId, baseSha)
-      : kind === 'review' && parentExecution?.workspacePath
-        ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
-        : { path: workspace, basePath: workspace, isolation: 'shared' }
-    if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
-      throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
+    let executionWorkspace: PreparedWorkspace
+    try {
+      executionWorkspace = kind === 'implementation'
+        ? reusableWorktree(previousImplementation)
+          ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
+          : await prepareWriterWorkspace(workspace, executionId, baseSha)
+        : kind === 'review' && parentExecution?.workspacePath
+          ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
+          : { path: workspace, basePath: workspace, isolation: 'shared' }
+      if (kind === 'implementation' && !humanCancelledRuns.has(executionId) && !closed && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
+        throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
+      }
+    } catch (error) {
+      preparingRuns.delete(executionId)
+      humanCancelledRuns.delete(executionId)
+      throw error
     }
     const correlationId = executionId
     const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
@@ -211,10 +237,12 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     } else {
       await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
     }
+    if (humanCancelledRuns.has(executionId) || closed) return abortPreparedExecution(executionId, taskId, kind, agentId)
     const verificationCommand = kind === 'implementation' ? state.projects[projectId]?.verificationCommand : undefined
     const assembledPrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
     const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim antes de concluir e informe o resultado real.` : assembledPrompt
     const limits = await getResourceLimits(bus, projectId)
+    if (humanCancelledRuns.has(executionId) || closed) return abortPreparedExecution(executionId, taskId, kind, agentId)
     const spec: RunSpec = {
       runId: executionId, taskId, provider, prompt: effectivePrompt,
       cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
@@ -223,6 +251,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     }
     let run: RuntimeRun
     try { run = await adapter.start(spec) } catch (error) {
+      preparingRuns.delete(executionId)
+      if (humanCancelledRuns.has(executionId)) return abortPreparedExecution(executionId, taskId, kind, agentId)
       // O provider recusou antes de existir processo: fecha só esta execução, sem deixá-la "iniciando".
       // A cópia isolada fica onde está; nada é removido automaticamente.
       const reason = redactBounded(error instanceof Error ? error.message : String(error))
@@ -232,7 +262,12 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       await emit('agent.status.changed', 'system', { agentId, status: 'blocked' }, correlationId)
       throw new Error(reason)
     }
+    preparingRuns.delete(executionId)
     if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
+    if ((humanCancelledRuns.has(executionId) || closed) && ['queued', 'starting', 'running'].includes(run.status)) {
+      await adapter.cancel(executionId).catch(() => undefined)
+      return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: 'cancelled', startedAt: run.startedAt, pid: run.pid }
+    }
     return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
 
@@ -272,16 +307,18 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     Boolean(execution?.workspacePath && execution.isolation === 'git_worktree' && existsSync(execution.workspacePath))
 
   const onExit = (exit: RuntimeExit) => {
+    const capturedRun = activeRuns.get(exit.runId)
     void (async () => {
       await outputEffects.get(exit.runId)
       outputEffects.delete(exit.runId)
       await activityCoalescer.flushRun(exit.runId)
       await activityEffects.get(exit.runId)
       activityEffects.delete(exit.runId)
-      const run = activeRuns.get(exit.runId)
+      const run = activeRuns.get(exit.runId) ?? capturedRun
       const taskId = run?.taskId ?? exit.taskId
       if (!taskId) return
       const status = exit.status ?? (exit.code === 0 ? 'succeeded' : 'failed')
+      const wasHumanCancelled = humanCancelledRuns.delete(exit.runId)
       const finishedAt = exit.finishedAt ?? new Date().toISOString()
       const telemetry = {
         ...(exit.providerThreadId ? { providerThreadId: exit.providerThreadId } : {}),
@@ -393,11 +430,12 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         }
       } else {
         const agentId = run?.agentId ?? 'system'
+        const actorId = status === 'cancelled' && wasHumanCancelled ? 'human' : agentId
         const reason = redactBounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `O provider encerrou com código ${exit.code ?? 'desconhecido'}`))
         const eventType = status === 'cancelled' ? 'execution.cancelled' : status === 'timed_out' ? 'execution.timed_out' : 'execution.failed'
-        await emitForRun(exit.runId, eventType, agentId, { taskId, reason, finishedAt, ...telemetry })
-        if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
-        await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: status === 'cancelled' ? 'idle' : 'blocked' })
+        await emitForRun(exit.runId, eventType, actorId, { taskId, reason, finishedAt, ...telemetry }, run)
+        if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', actorId, { taskId, reason }, run)
+        await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: status === 'cancelled' ? 'idle' : 'blocked' }, run)
       }
       activeRuns.delete(exit.runId)
     })().catch(async (error: unknown) => {
@@ -520,6 +558,20 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
+    const stopped = findHumanStop(state, taskId)
+    if (stopped) {
+      const stoppedExecution = stopped.execution
+      if (!stoppedExecution || stoppedExecution.kind !== 'implementation') {
+        throw new Error('Não é possível retomar esta tarefa parada porque a execução interrompida não é uma sessão de implementação. Inicie uma nova tentativa.')
+      }
+      if (!stoppedExecution.providerThreadId) {
+        throw new Error('Não é possível retomar a tarefa parada porque a sessão anterior do provider não foi registrada. Inicie uma nova tentativa.')
+      }
+      if (!stoppedExecution.workspacePath || !existsSync(stoppedExecution.workspacePath)) {
+        throw new Error('Não é possível retomar a tarefa parada porque o worktree da execução anterior não existe mais. Inicie uma nova tentativa.')
+      }
+      return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, stoppedExecution.providerThreadId)
+    }
     const previous = [...task.executionIds.map((id) => state.executions[id]).filter((execution): execution is NonNullable<typeof execution> => Boolean(execution) && execution.kind === 'implementation')].reverse().find((execution) => execution.status === 'failed' && execution.providerThreadId)
     if (!previous?.providerThreadId) return start(taskId, 'Retomar a missão a partir do histórico persistido, validar a causa da falha e concluir a entrega.')
     return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, previous.providerThreadId)
@@ -621,6 +673,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       for (const candidate of candidates) {
         const latest = projectEvents(await bus.list(projectId))
         if (!statuses.includes(latest.tasks[candidate.id]?.status ?? '')) continue
+        if (isTaskStoppedByHuman(latest, candidate.id)) continue
         if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
         const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
@@ -632,7 +685,10 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
           `Critérios de aceite:\n${criteria}`,
           'Trabalhe no workspace atribuído, preserve o contexto compartilhado e entregue evidências verificáveis.'
         ].filter(Boolean).join('\n\n')
-        try { handles.push(await start(candidate.id, prompt)) } catch { /* the operator can retry from the Recovery Center */ }
+        try {
+          const handle = await start(candidate.id, prompt)
+          if (['queued', 'starting', 'running'].includes(handle.status)) handles.push(handle)
+        } catch { /* the operator can retry from the Recovery Center */ }
       }
       return handles
     })()
@@ -672,6 +728,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()
     const executionId = randomUUID()
+    preparingRuns.add(executionId)
     const planTaskId = `plan:${planId}`
     const executionWorkspace: PreparedWorkspace = { path: workspace, basePath: workspace, isolation: 'shared' }
     const correlationId = executionId
@@ -683,6 +740,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     await emit('execution.created', 'maestro', { execution }, correlationId)
     await emit('execution.starting', 'maestro', { executionId, taskId: planTaskId }, correlationId)
     await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'working' }, correlationId)
+    if (humanCancelledRuns.has(executionId) || closed) return abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
     const project = state.projects[projectId]
     const prompt = [
       'Você é o Maestro de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
@@ -694,10 +752,13 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
     ].join('\n\n')
     const limits = await getResourceLimits(bus, projectId)
+    if (humanCancelledRuns.has(executionId) || closed) return abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
     let run: RuntimeRun
     try {
       run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
     } catch (error) {
+      preparingRuns.delete(executionId)
+      if (humanCancelledRuns.has(executionId)) return abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
       // O provider recusou antes de existir processo: fecha só esta execução e devolve a vaga.
       const reason = redactBounded(error instanceof Error ? error.message : String(error))
       activeRuns.delete(executionId)
@@ -705,11 +766,19 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'blocked' }, correlationId)
       throw new Error(reason)
     }
+    preparingRuns.delete(executionId)
     if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
+    if ((humanCancelledRuns.has(executionId) || closed) && ['queued', 'starting', 'running'].includes(run.status)) {
+      await planAdapter.cancel(executionId).catch(() => undefined)
+      return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: 'cancelled', startedAt: run.startedAt, pid: run.pid }
+    }
     return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
   const cancel = async (runId: string): Promise<void> => {
     if (typeof runId !== 'string' || !runId.trim()) throw new Error('runId is required.')
+    if (!closed && (activeRuns.has(runId) || preparingRuns.has(runId))) {
+      humanCancelledRuns.add(runId)
+    }
     // O run pertence a um provider especifico; cancelar no adapter errado seria
     // um no-op silencioso e deixaria o processo vivo.
     const owner = activeRuns.get(runId)?.provider
