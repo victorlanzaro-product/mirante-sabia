@@ -9,9 +9,10 @@ import type { OperationalState } from './operational-state-meta'
  * Lista de agentes, fila de pedidos, quadro e rodapé leem daqui, então contam a mesma coisa.
  */
 
-export type RequestKind = 'delivery_approval' | 'plan' | 'failure' | 'block'
+export type RequestKind = 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block'
 export type RequestTarget =
   | { type: 'approval'; approvalId: string }
+  | { type: 'integration'; executionId: string }
   | { type: 'plan'; planId: string }
   | { type: 'execution'; executionId: string }
   /** Dispatch recusado (`policy.evaluated` negado): a ação é ir a Configurações. */
@@ -96,10 +97,10 @@ export function operationalBoard(tasks: Task[]): OperationalColumn[] {
 }
 
 /** Prioridade de um pedido para decidir o estado do agente (menor vence). */
-export const requestPriority: Record<AttentionReason, number> = { gate: 0, plan: 1, failed: 2, timed_out: 2, provider_unavailable: 3, missing_profile: 3, blocked: 4 }
+export const requestPriority: Record<AttentionReason, number> = { gate: 0, integration: 1, plan: 2, failed: 3, timed_out: 3, provider_unavailable: 4, missing_profile: 4, blocked: 5 }
 
 const kindFor: Record<AttentionReason, RequestKind> = {
-  gate: 'delivery_approval', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block'
+  gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block'
 }
 
 const blockLabel: Record<BlockEvidence, string> = {
@@ -150,6 +151,20 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
     const agentId = task?.assigneeId ?? approval.requestedBy
     out.push(request(agentId, { reason: 'gate', since: approval.requestedAt, action: 'decide', taskId: approval.taskId, approvalId: approval.id },
       { type: 'approval', approvalId: approval.id }, approval.id, 'entrega pronta para sua aprovação'))
+  }
+  const seenIntegrations = new Set<string>()
+  for (const approval of Object.values(state.approvals).filter((item) => item.status === 'granted')) {
+    const task = state.tasks[approval.taskId]
+    const execution = state.executions[approval.executionId]
+    if (!task || task.status !== 'completed') continue
+    if (!execution || execution.projectId !== approval.projectId) continue
+    if (execution.isolation !== 'git_worktree' || !execution.commitSha || execution.integratedAt) continue
+    if (seenIntegrations.has(execution.id)) continue
+    seenIntegrations.add(execution.id)
+    const agentId = task.assigneeId ?? execution.agentId
+    const since = approval.decidedAt ?? approval.requestedAt
+    out.push(request(agentId, { reason: 'integration', since, action: 'integrate', taskId: task.id, executionId: execution.id, approvalId: approval.id },
+      { type: 'integration', executionId: execution.id }, execution.id, 'entrega aprovada pronta para integrar'))
   }
   for (const plan of Object.values(state.plans).filter((item) => item.status === 'proposed')) {
     const agentId = events.find((event) => event.type === 'plan.proposed' && (payloadOf(event).plan as { id?: string } | undefined)?.id === plan.id)?.actorId ?? 'maestro'
@@ -218,7 +233,7 @@ export function primaryRequest(requests: OperationalRequest[]): OperationalReque
 }
 
 const stateForRequest: Record<AttentionReason, OperationalState> = {
-  gate: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked'
+  gate: 'delivery_ready', integration: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked'
 }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']

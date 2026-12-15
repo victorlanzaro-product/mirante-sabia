@@ -55,8 +55,8 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
   return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
-const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
-const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.label
+const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
+const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'delivery_integration' ? 'Pronta para integrar' : request.kind === 'plan' ? 'Plano pendente' : request.label
 
 const extension = (name: string) => {
   const kind = name.split('.').pop()?.toLowerCase() ?? ''
@@ -112,9 +112,9 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
     {agent.requests.map((request, index) => <section key={request.id} className="cz-turn" aria-labelledby={index ? undefined : 'ade-request-title'}>
       <Avatar src={agent.member.sprite} size="sm" />
       <div>
-        <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
+        <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'delivery_integration' ? 'A entrega foi aprovada e aguarda sua confirmação para integrar.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
         <div className="cz-actions">
-          <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{request.kind === 'delivery_approval' && <Icon name="check" />}{requestAction[request.kind]}</button>
+          <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
           {request.kind === 'delivery_approval' && <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request, true)}><Icon name="pencil" />Pedir ajustes</button>}
         </div>
       </div>

@@ -45,7 +45,7 @@ const labels: Record<string, string> = {
   'approval.rejected': 'Aprovação rejeitada', 'execution.created': 'Execução criada', 'execution.started': 'Execução iniciada',
   'execution.succeeded': 'Execução concluída', 'execution.failed': 'Execução falhou', 'execution.cancelled': 'Execução cancelada',
   'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Maestro', 'plan.proposed': 'Plano proposto',
-  'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
+  'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada', 'execution.integration.failed': 'Integração abortada'
 }
 export function App() {
   const projectError = useEventStream()
@@ -70,6 +70,10 @@ export function App() {
   const [showTaskForm, setShowTaskForm] = useState(false)
   // G2: a revisão fixa projeto, tarefa, agente selecionado e a implementação no momento em que abre.
   const [reviewTarget, setReviewTarget] = useState<{ projectId: string; taskId: string; agentId: string; executionId?: string; adjust?: boolean } | null>(null)
+  const [integrationPreview, setIntegrationPreview] = useState<import('../../shared/bridge').IntegrationPreview | undefined>(undefined)
+  const [integrationLoading, setIntegrationLoading] = useState(false)
+  const [integrationError, setIntegrationError] = useState<string | undefined>(undefined)
+  const [integrationTick, setIntegrationTick] = useState(0)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
   // G5: o percurso guarda só o pedido visitado e a ordem vista; a fila continua derivada dos eventos.
   const [visit, setVisit] = useState<{ projectId: string; key: string; order: string[]; agentId: string; taskId: string } | null>(null)
@@ -161,8 +165,16 @@ export function App() {
     setSelectedTaskId(approval.taskId)
     setReviewTarget({ projectId: project.id, taskId: approval.taskId, agentId: request.agentId, executionId: approval.executionId, adjust })
   }
+  const openIntegrationReviewFor = (request: OperationalRequest) => {
+    const execution = executions.find((item) => item.id === request.targetId)
+    if (!project || !execution) return
+    setSelectedAgentId(request.agentId)
+    setSelectedTaskId(execution.taskId)
+    setReviewTarget({ projectId: project.id, taskId: execution.taskId, agentId: request.agentId, executionId: execution.id })
+  }
   const openRequest = (request: OperationalRequest, adjust?: boolean) => {
     if (request.kind === 'delivery_approval') { openReviewFor(request, adjust); return }
+    if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
     if (request.kind === 'plan') {
@@ -174,6 +186,42 @@ export function App() {
     else navigate('activity')
   }
   const reviewApproval = reviewTarget ? approvals.find((item) => item.status === 'pending' && item.taskId === reviewTarget.taskId && item.executionId === reviewTarget.executionId) : undefined
+  const reviewIntegrableExecution = useMemo(() => {
+    if (!reviewTarget || !review?.execution) return undefined
+    const exec = review.execution
+    if (exec.isolation !== 'git_worktree' || !exec.commitSha || exec.integratedAt) return undefined
+    if (review.taskStatus !== 'completed') return undefined
+    const granted = approvals.some((item) => item.status === 'granted' && item.taskId === review.taskId && item.executionId === exec.id)
+    return granted ? exec : undefined
+  }, [reviewTarget, review, approvals])
+  useEffect(() => {
+    if (!reviewIntegrableExecution) {
+      setIntegrationPreview(undefined)
+      setIntegrationLoading(false)
+      setIntegrationError(undefined)
+      return
+    }
+    if (!window.mirante?.commands.previewIntegration) {
+      setIntegrationPreview(undefined)
+      setIntegrationLoading(false)
+      setIntegrationError('A prévia e a integração no Git requerem o app Electron.')
+      return
+    }
+    let cancelled = false
+    setIntegrationLoading(true)
+    setIntegrationError(undefined)
+    void window.mirante.commands.previewIntegration({ executionId: reviewIntegrableExecution.id }).then((preview) => {
+      if (cancelled) return
+      setIntegrationPreview(preview)
+      setIntegrationLoading(false)
+    }).catch((error) => {
+      if (cancelled) return
+      setIntegrationPreview(undefined)
+      setIntegrationLoading(false)
+      setIntegrationError(error instanceof Error ? error.message : String(error))
+    })
+    return () => { cancelled = true }
+  }, [reviewIntegrableExecution?.id, integrationTick])
   const closeReview = () => {
     setReviewTarget(null)
     requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('ade-request-title') ?? document.getElementById('ade-session-title'))?.focus())
@@ -514,6 +562,17 @@ export function App() {
       reason: approved ? undefined : reason
     })
   })
+  const integrateExecutionFor = (executionId: string, input: { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }) => execute(async () => {
+    if (!window.mirante) throw new Error('A integração requer o app Electron.')
+    setIntegrationError(undefined)
+    try {
+      await window.mirante.commands.integrateExecution({ executionId, ...input })
+    } catch (error) {
+      setIntegrationError(error instanceof Error ? error.message : String(error))
+      setIntegrationTick((tick) => tick + 1)
+      throw error
+    }
+  })
 
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
@@ -682,6 +741,13 @@ export function App() {
         if (approved && !review.approvalDiff.allowed) return
         void decideApprovalFor(reviewApproval.id, approved, reason)
       }
+    } : undefined} integration={reviewIntegrableExecution ? {
+      busy,
+      loading: integrationLoading,
+      preview: integrationPreview,
+      error: integrationError ?? launchError ?? undefined,
+      onIntegrate: (input) => { void integrateExecutionFor(reviewIntegrableExecution.id, input) },
+      onRefresh: () => setIntegrationTick((tick) => tick + 1)
     } : undefined} />}
   </main>
   </OperatorSessionProvider>
