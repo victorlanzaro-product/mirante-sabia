@@ -1,4 +1,5 @@
-import type { ConnectionKind, DomainEvent, Project, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+export type { IntegrationPreview } from './domain'
 import type { MaestroIntentKind } from './maestro-intent'
 
 export interface MiranteBridge {
@@ -20,6 +21,8 @@ export interface MiranteBridge {
     shareContext(input: ShareContextInput): Promise<void>
     submitReview(input: ReviewDecisionInput): Promise<void>
     decideApproval(input: ApprovalDecisionInput): Promise<void>
+    previewIntegration(input: PreviewIntegrationInput): Promise<IntegrationPreview>
+    integrateExecution(input: IntegrateExecutionInput): Promise<IntegrateExecutionResult>
     decidePlan(input: PlanDecisionInput): Promise<void>
     editPlan(input: PlanEditInput): Promise<PlanEditResult>
     issueAgentInstruction(input: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }>
@@ -65,6 +68,24 @@ export interface MiranteBridge {
 
 export interface ReviewDecisionInput { taskId: string; reviewExecutionId: string; subjectExecutionId: string; approved: boolean; notes: string; evidenceIds?: string[]; projectId?: string }
 export interface ApprovalDecisionInput { approvalId: string; approved: boolean; reason?: string; projectId?: string }
+export interface PreviewIntegrationInput { executionId: string; projectId?: string }
+export interface IntegrateExecutionInput {
+  executionId: string
+  targetBranch: string
+  sourceCommitSha: string
+  targetHeadSha: string
+  humanConfirmed?: boolean
+  projectId?: string
+}
+export interface IntegrateExecutionResult {
+  executionId: string
+  taskId: string
+  commitSha: string
+  targetBranch: string
+  targetHeadBefore: string
+  targetHeadAfter: string
+  integratedAt: string
+}
 export interface PlanDecisionInput { planId: string; approved: boolean; reason?: string; projectId?: string }
 export interface PlanEditInput {
   planId: string

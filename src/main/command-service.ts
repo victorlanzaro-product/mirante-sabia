@@ -7,9 +7,9 @@ import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
-import type { AgentInstructionInput, MaestroIntentInput, MaestroIntentResult, PlanEditInput, PlanEditResult } from '../shared/bridge'
+import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MaestroIntentInput, MaestroIntentResult, PlanEditInput, PlanEditResult, PreviewIntegrationInput } from '../shared/bridge'
 import { autonomyRules, formatSquadStatus, resolveMaestroIntent } from '../shared/maestro-intent'
-import { integrateWriterCommit, removeWriterWorkspace } from './git-workspace'
+import { inspectIntegrationTarget, integrateWriterCommitVerified, removeWriterWorkspace } from './git-workspace'
 import { topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
@@ -329,6 +329,49 @@ export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInp
   await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, review.id)
 }
 
+function isDependencyReadyForDependents(state: ReturnType<typeof import('../core/projector').projectEvents>, dependencyId: string): boolean {
+  const dependency = state.tasks[dependencyId]
+  if (!dependency || dependency.status !== 'completed') return false
+  const grantedApproval = Object.values(state.approvals)
+    .filter((item) => item.taskId === dependency.id && item.status === 'granted')
+    .at(-1)
+  const implementation = grantedApproval
+    ? state.executions[grantedApproval.executionId]
+    : dependency.executionIds.map((id) => state.executions[id]).filter((item) => item?.kind === 'implementation' && item.status === 'succeeded').at(-1)
+  if (implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
+    return false
+  }
+  return true
+}
+
+async function unlockReadyDependentTasks(bus: EventBus, requestedProjectId: string, completedTaskId: string): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
+  const completedState = await projection(bus)
+  const readyTasks = Object.values(completedState.tasks).filter((candidate) =>
+    candidate.status === 'draft' && candidate.dependencyIds.includes(completedTaskId) &&
+    candidate.dependencyIds.every((dependencyId) => isDependencyReadyForDependents(completedState, dependencyId))
+  )
+  for (const readyTask of readyTasks) {
+    const route = Object.values(completedState.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === readyTask.assigneeId).at(-1)
+    const audienceIds = [...new Set([readyTask.assigneeId, route?.targetId].filter((id): id is string => Boolean(id)))]
+    for (const dependencyId of readyTask.dependencyIds) {
+      const dependency = completedState.tasks[dependencyId]
+      const execution = dependency?.executionIds.map((id) => completedState.executions[id]).filter((item) => item?.kind === 'implementation' && item.status === 'succeeded').at(-1)
+      const context: Context = {
+        id: randomUUID(), projectId, taskId: readyTask.id, sourceAgentId: execution?.agentId ?? dependency?.assigneeId ?? 'maestro',
+        kind: 'decision', content: `Pré-requisito concluído — ${dependency?.title ?? dependencyId}:\n${execution?.result?.summary || 'A entrega foi aprovada pelo operador.'}`,
+        audienceIds, executionId: execution?.id, evidenceIds: execution?.result?.evidenceIds ?? [], createdAt: now()
+      }
+      await emit(bus, 'context.shared', context.sourceAgentId, { context }, `dag:${readyTask.id}`)
+    }
+    await emit(bus, 'task.queued', 'maestro', { taskId: readyTask.id, reason: 'created' }, `dag:${readyTask.id}`)
+    await emit(bus, 'message.sent', 'maestro', {
+      from: 'maestro', to: readyTask.assigneeId, taskId: readyTask.id, threadId: `task:${readyTask.id}`,
+      act: 'request', body: 'Todos os pré-requisitos foram concluídos. A tarefa está liberada com o contexto das entregas anteriores.'
+    }, `dag:${readyTask.id}`)
+  }
+}
+
 export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionInput): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const approvalId = requireText(raw?.approvalId, 'approvalId')
@@ -350,56 +393,150 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
     })
     if (!diffGate.allowed) throw new Error(diffGate.reason)
   }
-  if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true }, projectId)
-  if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
-    await integrateWriterCommit(implementation.baseWorkspacePath ?? '', implementation.commitSha)
-  }
+  // G4a: aprovar registra apenas a decisão humana e nunca altera o Git nem remove worktrees.
   await emit(bus, raw.approved ? 'approval.granted' : 'approval.rejected', 'human', {
     approvalId, taskId: task.id, executionId: approval.executionId, ...(reason ? { reason } : {})
   }, approval.executionId)
-  if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha) {
-    await emit(bus, 'execution.integrated', 'system', {
-      executionId: implementation.id, taskId: task.id, commitSha: implementation.commitSha, integratedAt: now()
-    }, approval.executionId)
-    await emit(bus, 'message.sent', 'system', {
-      from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
-      body: `Entrega integrada ao workspace principal no commit ${implementation.commitSha.slice(0, 8)}.`
-    }, approval.executionId)
-    try {
-      await removeWriterWorkspace({
-        path: implementation.workspacePath ?? '', basePath: implementation.baseWorkspacePath ?? '', isolation: 'git_worktree'
-      })
-    } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
-  }
   await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'idle' }, approval.executionId)
   if (!raw.approved) {
     await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, approval.executionId)
     return
   }
+  await unlockReadyDependentTasks(bus, projectId, task.id)
+}
 
-  const completedState = await projection(bus)
-  const readyTasks = Object.values(completedState.tasks).filter((candidate) =>
-    candidate.status === 'draft' && candidate.dependencyIds.includes(task.id) &&
-    candidate.dependencyIds.every((dependencyId) => completedState.tasks[dependencyId]?.status === 'completed')
+export async function previewIntegration(bus: EventBus, raw: PreviewIntegrationInput): Promise<IntegrationPreview> {
+  const { projectId, projection } = projectScope(bus, raw?.projectId)
+  const executionId = requireText(raw?.executionId, 'executionId')
+  const state = await projection(bus)
+  const execution = state.executions[executionId]
+  if (!execution || execution.projectId !== projectId) throw new Error('Execução não encontrada neste projeto.')
+  const task = state.tasks[execution.taskId]
+  if (!task || task.projectId !== projectId) throw new Error('Tarefa não encontrada neste projeto.')
+  if (execution.isolation !== 'git_worktree' || !execution.commitSha || !execution.baseWorkspacePath) {
+    throw new Error('Esta execução não possui commit isolado em worktree Git para integrar.')
+  }
+  const grantedApproval = Object.values(state.approvals).find((item) =>
+    item.status === 'granted' && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId
   )
-  for (const readyTask of readyTasks) {
-    const route = Object.values(completedState.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === readyTask.assigneeId).at(-1)
-    const audienceIds = [...new Set([readyTask.assigneeId, route?.targetId].filter((id): id is string => Boolean(id)))]
-    for (const dependencyId of readyTask.dependencyIds) {
-      const dependency = completedState.tasks[dependencyId]
-      const execution = dependency?.executionIds.map((id) => completedState.executions[id]).filter((item) => item?.kind === 'implementation' && item.status === 'succeeded').at(-1)
-      const context: Context = {
-        id: randomUUID(), projectId, taskId: readyTask.id, sourceAgentId: execution?.agentId ?? dependency?.assigneeId ?? 'maestro',
-        kind: 'decision', content: `Pré-requisito concluído — ${dependency?.title ?? dependencyId}:\n${execution?.result?.summary || 'A entrega foi aprovada pelo operador.'}`,
-        audienceIds, executionId: execution?.id, evidenceIds: execution?.result?.evidenceIds ?? [], createdAt: now()
-      }
-      await emit(bus, 'context.shared', context.sourceAgentId, { context }, `dag:${readyTask.id}`)
-    }
-    await emit(bus, 'task.queued', 'maestro', { taskId: readyTask.id, reason: 'created' }, `dag:${readyTask.id}`)
-    await emit(bus, 'message.sent', 'maestro', {
-      from: 'maestro', to: readyTask.assigneeId, taskId: readyTask.id, threadId: `task:${readyTask.id}`,
-      act: 'request', body: 'Todos os pré-requisitos foram concluídos. A tarefa está liberada com o contexto das entregas anteriores.'
-    }, `dag:${readyTask.id}`)
+  if (!grantedApproval || task.status !== 'completed') {
+    throw new Error('A entrega precisa estar aprovada antes de integrar.')
+  }
+  const inspection = await inspectIntegrationTarget(execution.baseWorkspacePath, execution.commitSha, execution.workspacePath)
+  let blockReason: string | undefined
+  if (execution.integratedAt) {
+    blockReason = 'Esta entrega já foi integrada anteriormente.'
+  } else if (!inspection.sourceCommitExists) {
+    blockReason = `O commit de origem (${execution.commitSha.slice(0, 8)}) não foi encontrado no repositório local.`
+  } else if (inspection.sourceWorktreeHeadSha && inspection.sourceWorktreeHeadSha !== execution.commitSha) {
+    blockReason = `O worktree de origem mudou (${inspection.sourceWorktreeHeadSha.slice(0, 8)} ≠ ${execution.commitSha.slice(0, 8)}).`
+  } else if (inspection.targetDetached) {
+    blockReason = 'O repositório de destino está em HEAD destacado (detached). Faça checkout da branch local desejada antes de integrar.'
+  } else if (inspection.targetDirty) {
+    blockReason = 'O workspace de destino possui alterações não commitadas; preserve ou confirme essas alterações antes de integrar.'
+  }
+  const summary = execution.result?.summary?.trim() || inspection.commitSummary || task.title
+  return {
+    executionId: execution.id,
+    taskId: task.id,
+    taskTitle: task.title,
+    sourceWorktreePath: execution.workspacePath ?? '',
+    sourceCommitSha: execution.commitSha,
+    sourceBaseSha: execution.isolationBaseSha,
+    targetWorkspacePath: execution.baseWorkspacePath,
+    targetBranch: inspection.targetBranch,
+    targetHeadSha: inspection.targetHeadSha,
+    targetDirty: inspection.targetDirty,
+    targetDetached: inspection.targetDetached,
+    summary,
+    alreadyIntegrated: Boolean(execution.integratedAt),
+    canIntegrate: !blockReason,
+    ...(blockReason ? { blockReason } : {})
+  }
+}
+
+export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionInput): Promise<IntegrateExecutionResult> {
+  if (raw?.humanConfirmed !== true) throw new Error('human confirmation required')
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
+  const executionId = requireText(raw?.executionId, 'executionId')
+  const targetBranch = requireText(raw?.targetBranch, 'targetBranch')
+  const sourceCommitSha = requireText(raw?.sourceCommitSha, 'sourceCommitSha')
+  const targetHeadSha = requireText(raw?.targetHeadSha, 'targetHeadSha')
+
+  const state = await projection(bus)
+  const execution = state.executions[executionId]
+  if (!execution || execution.projectId !== projectId) throw new Error('Execução não encontrada neste projeto.')
+  const task = state.tasks[execution.taskId]
+  if (!task || task.projectId !== projectId) throw new Error('Tarefa não encontrada neste projeto.')
+  if (execution.isolation !== 'git_worktree' || !execution.commitSha || !execution.baseWorkspacePath) {
+    throw new Error('Esta execução não possui commit isolado em worktree Git para integrar.')
+  }
+  if (execution.integratedAt) {
+    throw new Error('Esta entrega já foi integrada anteriormente.')
+  }
+  const grantedApproval = Object.values(state.approvals).find((item) =>
+    item.status === 'granted' && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId
+  )
+  if (!grantedApproval || task.status !== 'completed') {
+    throw new Error('A entrega precisa estar aprovada antes de integrar.')
+  }
+  if (execution.commitSha !== sourceCommitSha) {
+    const reason = `O SHA de origem mudou (esperado ${execution.commitSha.slice(0, 8)}, recebido ${sourceCommitSha.slice(0, 8)}). Recarregue a revisão antes de integrar.`
+    await emit(bus, 'execution.integration.failed', 'system', {
+      executionId: execution.id, taskId: task.id, sourceCommitSha, targetBranch, targetHeadSha, reason, occurredAt: now()
+    }, execution.id)
+    throw new Error(reason)
+  }
+
+  await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true }, projectId)
+
+  let gitResult
+  try {
+    gitResult = await integrateWriterCommitVerified({
+      basePath: execution.baseWorkspacePath,
+      worktreePath: execution.workspacePath,
+      expectedTargetBranch: targetBranch,
+      expectedSourceSha: sourceCommitSha,
+      expectedTargetHeadSha: targetHeadSha
+    })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    await emit(bus, 'execution.integration.failed', 'system', {
+      executionId: execution.id, taskId: task.id, sourceCommitSha, targetBranch, targetHeadSha, reason, occurredAt: now()
+    }, execution.id)
+    throw error
+  }
+
+  const integratedAt = now()
+  await emit(bus, 'execution.integrated', 'system', {
+    executionId: execution.id,
+    taskId: task.id,
+    commitSha: execution.commitSha,
+    integratedAt,
+    targetBranch: gitResult.targetBranch,
+    targetHeadBefore: gitResult.targetHeadBefore,
+    targetHeadAfter: gitResult.targetHeadAfter
+  }, execution.id)
+  await emit(bus, 'message.sent', 'system', {
+    from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
+    body: `Entrega integrada à branch ${gitResult.targetBranch} no commit ${gitResult.targetHeadAfter.slice(0, 8)} (origem ${execution.commitSha.slice(0, 8)}).`
+  }, execution.id)
+  try {
+    await removeWriterWorkspace({
+      path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
+    })
+  } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
+
+  await unlockReadyDependentTasks(bus, projectId, task.id)
+
+  return {
+    executionId: execution.id,
+    taskId: task.id,
+    commitSha: execution.commitSha,
+    targetBranch: gitResult.targetBranch,
+    targetHeadBefore: gitResult.targetHeadBefore,
+    targetHeadAfter: gitResult.targetHeadAfter,
+    integratedAt
   }
 }
 
@@ -639,6 +776,8 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:share-context', async (_event, input: ShareContextInput) => shareTaskContext(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:submit-review', async (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:decide-approval', async (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:preview-integration', async (_event, input: PreviewIntegrationInput) => previewIntegration(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:integrate-execution', async (_event, input: IntegrateExecutionInput) => integrateExecution(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:decide-plan', async (_event, input: PlanDecisionInput) => decidePlanProposal(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:edit-plan', async (_event, input: PlanEditInput) => editPlanProposal(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:issue-agent-instruction', async (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, ipcScoped(input)))
@@ -646,5 +785,5 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }
