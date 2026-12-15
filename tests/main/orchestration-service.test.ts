@@ -39,7 +39,9 @@ import { configurePolicy } from '../../src/main/policy-service'
 const projectId = 'project-calculator'
 const taskId = 'task-calculator'
 
-async function settle(ms = 10) { await new Promise((resolve) => setTimeout(resolve, ms)) }
+// Espera por condição (não por tempo fixo): sob carga, 10 ms não bastam para os handlers assíncronos do bus.
+async function eventually(check: () => void | Promise<void>, timeout = 5000) { await vi.waitFor(check, { timeout, interval: 5 }) }
+const hasEvent = (bus: EventBus, predicate: (event: DomainEvent) => boolean) => async () => { expect((await bus.list(projectId)).some(predicate)).toBe(true) }
 
 describe('Dev -> Reviewer orchestration', () => {
   it('does not reuse a runtime profile selected in another project', async () => {
@@ -93,9 +95,9 @@ describe('Dev -> Reviewer orchestration', () => {
     const run = await service.start(taskId, 'implement calculator')
     expect(projectEvents(await bus.list(projectId)).executions[run.executionId].runtimeProfile).toBe('codex-personal')
     runtimeInstances[0].options.onOutput?.({ runId: run.executionId, stream: 'stdout', text: 'token=abc123 sk-abcdefghijklmnop', parsed: { rawSecret: 'sk-abcdefghijklmnop' } })
-    await settle()
+    await eventually(hasEvent(bus, (event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId))
     runtimeInstances[0].options.onActivity?.({ runId: run.executionId, kind: 'tool_started', tool: 'read', target: `token=demo sk-abcdefghijklmnop ${'x'.repeat(150)}`, sequence: 1 })
-    await settle()
+    await eventually(hasEvent(bus, (event) => event.type === 'execution.activity'))
     const activityEvent = (await bus.list(projectId)).find((event) => event.type === 'execution.activity')
     expect((activityEvent?.payload as { target: string }).target).toMatch(/^token=\[REDACTED\] \[REDACTED_API_KEY\] x+…$/)
     expect((activityEvent?.payload as { target: string }).target.length).toBeLessThanOrEqual(120)
@@ -123,8 +125,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const runtime = runtimeInstances[0]
 
     runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', providerThreadId: 'thread-dev', outputBytes: 2048, outputLines: 12, usage: { inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 }, finalMessage: 'Implementação concluída.' })
-    await settle()
-    expect(runtime.starts).toHaveLength(2)
+    await eventually(() => expect(runtime.starts).toHaveLength(2))
     expect(runtime.starts[0].mode).toBe('workspace-write')
     expect(runtime.starts[1].mode).toBe('read-only')
     expect(runtime.starts[0].prompt).toContain('Use componentes acessíveis.')
@@ -140,7 +141,7 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(afterDev.executions[implementation.executionId]).toMatchObject({ providerThreadId: 'thread-dev', usage: { outputBytes: 2048, outputLines: 12, inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 } })
 
     runtime.options.onExit?.({ runId: review!.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Critérios atendidos."}' })
-    await settle()
+    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).evidence)).toHaveLength(2))
     const final = projectEvents(await bus.list(projectId))
     expect(Object.values(final.evidence)).toHaveLength(2)
     expect(final.tasks[taskId].status).toBe('awaiting_human')
@@ -159,11 +160,11 @@ describe('Dev -> Reviewer orchestration', () => {
     const implementation = await service.start(taskId, 'implement calculator')
     const runtime = runtimeInstances[0]
     runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', finalMessage: 'Implementação.' })
-    await settle()
+    await eventually(() => expect(runtime.starts).toHaveLength(2))
     const review = projectEvents(await bus.list(projectId)).executions
     const reviewExecution = Object.values(review).find((item) => item.kind === 'review')!
     runtime.options.onExit?.({ runId: reviewExecution.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":false,"notes":"Faltam testes."}' })
-    await settle()
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('queued'))
     expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('queued')
     expect(projectEvents(await bus.list(projectId)).approvals).toEqual({})
     await service.shutdown()
@@ -179,7 +180,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const first = await service.start(taskId, 'first attempt')
     const runtime = runtimeInstances[0]
     runtime.options.onExit?.({ runId: first.executionId, taskId, code: 1, status: 'failed', error: 'failed attempt' })
-    await settle()
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('failed'))
     expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('failed')
     await service.start(taskId, 'retry attempt')
     expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('in_progress')
@@ -206,7 +207,7 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(runtime.starts[0].model).toBe('modelo-de-exemplo')
     expect(runtime.starts[0].prompt).toContain('MISSÃO DESTE ESPECIALISTA:\nImplemente UI acessível.')
     runtime.options.onExit?.({ runId: implementation.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Login entregue.' })
-    await settle()
+    await eventually(() => expect(runtime.starts).toHaveLength(2))
     const state = projectEvents(await bus.list(projectId))
     const review = Object.values(state.executions).find((execution) => execution.kind === 'review')!
     expect(review.agentId).toBe(reviewer.agentId)
@@ -239,7 +240,7 @@ describe('Dev -> Reviewer orchestration', () => {
 
     runtime.options.onExit?.({ runId: handles[0].id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Recomendação de UX.' })
     runtime.options.onExit?.({ runId: handles[1].id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Recomendação de segurança.' })
-    await settle()
+    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).contexts).filter((context) => context.kind === 'consultation_summary')).toHaveLength(2))
     const state = projectEvents(await bus.list(projectId))
     const summaries = Object.values(state.contexts).filter((context) => context.kind === 'consultation_summary')
     expect(summaries).toHaveLength(2)
@@ -309,7 +310,7 @@ describe('Dev -> Reviewer orchestration', () => {
         type: 'item.completed', item: { type: 'command_execution', command: 'npm test token=super-secret-value', aggregated_output: '1 test passed' }
       } })
       runtime.options.onExit?.({ runId: implementation.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: 'Arquivo criado.' })
-      await settle(500)
+      await eventually(() => expect(runtime.starts).toHaveLength(2), 15000)
       const afterDev = projectEvents(await bus.list(projectId))
       const implementationState = afterDev.executions[implementation.id]
       const review = Object.values(afterDev.executions).find((execution) => execution.kind === 'review')!
@@ -322,7 +323,7 @@ describe('Dev -> Reviewer orchestration', () => {
       expect(() => readFileSync(join(repository, 'ISOLATED.md'))).toThrow()
 
       runtime.options.onExit?.({ runId: review.id, taskId: task.taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Entrega válida."}' })
-      await settle()
+      await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).approvals).some((approval) => approval.status === 'pending')).toBe(true))
       const pending = Object.values(projectEvents(await bus.list(projectId)).approvals).find((approval) => approval.status === 'pending')!
       await decideHumanApproval(bus, { approvalId: pending.id, approved: true })
       const final = projectEvents(await bus.list(projectId))
@@ -354,7 +355,7 @@ describe('Dev -> Reviewer orchestration', () => {
       ],
       tasks: [{ key: 'portal', title: 'Criar portal', objective: 'Entregar portal', acceptanceCriteria: ['Portal acessível'], developerKey: 'frontend', reviewerKey: 'frontend_review', dependencyKeys: [] }]
     }) })
-    await settle()
+    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).plans)).toContainEqual(expect.objectContaining({ status: 'proposed' })))
     const state = projectEvents(await bus.list(projectId))
     expect(Object.values(state.plans)).toContainEqual(expect.objectContaining({ status: 'proposed', goal: 'Criar um portal acessível' }))
     expect(Object.values(state.tasks)).toHaveLength(0)
@@ -455,7 +456,7 @@ describe('Dev -> Reviewer orchestration', () => {
     await configurePolicy(bus, { implementation: 'allow' })
     const service = registerOrchestrationService(bus, '/fallback')
     const task = await createTask(bus, { title: 'Missão automática', objective: 'Despachar pelo Maestro', acceptanceCriteria: ['Run iniciado'] })
-    await settle(50)
+    await eventually(() => expect(runtimeInstances[0]?.starts).toHaveLength(1))
     expect(runtimeInstances[0].starts).toHaveLength(1)
     expect(runtimeInstances[0].starts[0].taskId).toBe(task.taskId)
     expect(runtimeInstances[0].starts[0].prompt).toContain('O Maestro delegou esta missão automaticamente')
