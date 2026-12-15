@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { commandEvidencesFrom } from '../../src/main/evidence-service'
 import type { RunSpec } from '../../src/runtimes/domain'
 
 const spec = (overrides: Partial<RunSpec> = {}): RunSpec => ({ runId: '', taskId: 'task-a', provider: 'claude-code', prompt: 'inspect', cwd: '/workspace', mode: 'read-only', timeoutMs: 30_000, ...overrides })
@@ -24,6 +25,42 @@ describe('ClaudeCodeAdapter', () => {
     child.stdout.emit('data', Buffer.from('{"type":"assistant","message":{"content":[{"type":"tool_use","id":"fixture-1","name":"Read","input":{"file_path":"src/demo.ts"}}]}}\n{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"fixture-1","content":"fixture only"}]}}\n'))
     child.emit('close', 0, null)
     expect(activity).toMatchObject([{ kind: 'tool_started', tool: 'read', target: 'src/demo.ts' }, { kind: 'tool_finished', tool: 'read', target: 'src/demo.ts', status: 'ok' }])
+  })
+
+  it('records the full Bash command and its result in the same shape as Codex', async () => {
+    const child = new FakeChild(); const activity: any[] = []; const outputs: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item), onOutput: (item) => outputs.push(item) })
+    await adapter.start(spec({ mode: 'workspace-write' }))
+    const lines = [
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fx-1', name: 'Bash', input: { command: 'npm run build' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'fx-1', content: [{ type: 'text', text: 'build ok' }] }] } },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fx-2', name: 'Bash', input: { command: 'npm test' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'fx-2', is_error: true, content: 'falhou' }] } }
+    ]
+    child.stdout.emit('data', Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm run build' },
+      { kind: 'tool_finished', tool: 'shell', target: 'npm', command: 'npm run build', status: 'ok' },
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm test' },
+      { kind: 'tool_finished', tool: 'shell', command: 'npm test', status: 'error' }
+    ])
+    const annotated = outputs.flatMap((item) => item.parsed?.mirante_commands ?? [])
+    expect(annotated).toEqual([{ command: 'npm run build', output: 'build ok', isError: false }, { command: 'npm test', output: 'falhou', isError: true }])
+  })
+
+  it('keeps every result when one message answers parallel commands', async () => {
+    const child = new FakeChild(); const outputs: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', idFactory: () => 'parallel', spawnImpl: vi.fn(() => child as never), onOutput: (item) => outputs.push(item) })
+    await adapter.start(spec({ mode: 'workspace-write' }))
+    const use = (id: string, command: string) => ({ type: 'tool_use', id, name: 'Bash', input: { command } })
+    const result = (id: string, content: string) => ({ type: 'tool_result', tool_use_id: id, content })
+    const lines = [{ type: 'assistant', message: { content: [use('p-1', 'npm test'), use('p-2', 'git status')] } }, { type: 'user', message: { content: [result('p-1', 'testes ok'), result('p-2', 'limpo')] } }]
+    child.stdout.emit('data', Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n'))
+    child.emit('close', 0, null)
+    const evidence = outputs.flatMap((item) => commandEvidencesFrom(item, { projectId: 'p', taskId: 't' }))
+    expect(evidence.map(({ command, content }) => [command, content])).toEqual([['npm test', 'testes ok'], ['git status', 'limpo']])
+    expect(new Set(evidence.map((item) => item.id)).size).toBe(2)
   })
 
   it('uses distinct read-only and workspace-write argv, preserves resume/model as argv values', async () => {

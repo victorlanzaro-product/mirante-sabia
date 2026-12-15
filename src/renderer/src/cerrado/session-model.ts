@@ -54,14 +54,16 @@ function workTitle(execution: Execution, now: number): string {
 /** Um comando só ganha ✓ com evidência de término `ok` no log; senão aparece sem marca. */
 function commandsOf(execution: Execution, events: DomainEvent[], evidence: Evidence[]): CommandRun[] {
   const commands = new Map<string, CommandRun>()
-  for (const item of evidence) if (item.executionId === execution.id && item.command && !isDiff(item)) commands.set(item.command, { text: item.command })
+  for (const item of evidence) if (item.executionId === execution.id && item.command && !isDiff(item)) commands.set(item.command, { text: item.command, ...(item.status ? { ok: item.status === 'ok' } : {}) })
   for (const event of events) {
     if (event.type !== 'execution.activity') continue
-    const payload = event.payload as { executionId?: string; tool?: string; target?: string; kind?: string; status?: string }
+    const payload = event.payload as { executionId?: string; tool?: string; target?: string; command?: string; kind?: string; status?: string }
     if (payload.executionId !== execution.id || payload.tool !== 'shell' || !payload.target) continue
-    const current = commands.get(payload.target) ?? { text: payload.target }
+    // Eventos novos trazem o comando completo; os antigos, só o alvo curto.
+    const text = payload.command ?? payload.target
+    const current = commands.get(text) ?? { text }
     if (payload.kind === 'tool_finished' && payload.status) current.ok = payload.status === 'ok'
-    commands.set(payload.target, current)
+    commands.set(text, current)
   }
   return [...commands.values()]
 }

@@ -103,6 +103,15 @@ describe('Dev -> Reviewer orchestration', () => {
     expect((activityEvent?.payload as { target: string }).target).toMatch(/^token=\[REDACTED\] \[REDACTED_API_KEY\] x+…$/)
     expect((activityEvent?.payload as { target: string }).target.length).toBeLessThanOrEqual(120)
     expect((activityEvent?.payload as { actionCount: number }).actionCount).toBe(1)
+    runtimeInstances[0].options.onActivity?.({ runId: run.executionId, kind: 'tool_finished', tool: 'shell', target: 'npm', command: `TOKEN=abc123 npm run build --key sk-abcdefghijklmnop ${'y'.repeat(900)}`, exitCode: 1, status: 'error', sequence: 2 })
+    await eventually(hasEvent(bus, (event) => event.type === 'execution.activity' && (event.payload as { tool?: string }).tool === 'shell'))
+    const shellEvent = (await bus.list(projectId)).filter((event) => event.type === 'execution.activity').at(-1)
+    const shell = shellEvent?.payload as { command: string; exitCode: number; status: string }
+    expect(shell).toMatchObject({ exitCode: 1, status: 'error' })
+    expect(shell.command).toContain('TOKEN=[REDACTED] npm run build')
+    expect(shell.command).not.toContain('abc123')
+    expect(shell.command).not.toContain('sk-abcdefghijklmnop')
+    expect(shell.command.length).toBeLessThanOrEqual(501)
     const outputEvent = (await bus.list(projectId)).find((event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId)
     expect(outputEvent?.payload).toMatchObject({ body: 'token=[REDACTED] [REDACTED_API_KEY]' })
     expect(outputEvent?.payload).not.toHaveProperty('parsed')
@@ -126,6 +135,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const service = registerOrchestrationService(bus, '/workspace')
     const implementation = await service.start(taskId, 'implement calculator')
     const runtime = runtimeInstances[0]
+    runtime.options.onOutput?.({ runId: implementation.executionId, stream: 'stdout', text: '{}', sequence: 1, parsed: { type: 'item.completed', item: { type: 'command_execution', command: 'npm test', aggregated_output: 'pass 2 · fail 0', exit_code: 0 } } })
 
     runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', providerThreadId: 'thread-dev', outputBytes: 2048, outputLines: 12, usage: { inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 }, finalMessage: 'Implementação concluída.' })
     await eventually(() => expect(runtime.starts).toHaveLength(2))
@@ -134,6 +144,8 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(runtime.starts[0].prompt).toContain('Use componentes acessíveis.')
     expect(runtime.starts[0].prompt).toContain('[request] de human: Inclua navegação por teclado.')
     expect(runtime.starts[1].prompt).toContain('[implementation_summary] Implementação concluída.')
+    // O Reviewer não roda comandos: recebe a saída capturada, não só a palavra do Dev.
+    expect(runtime.starts[1].prompt).toContain('Comando: npm test\nResultado: terminou sem erro (código 0)\nSaída:\npass 2 · fail 0')
 
     const afterDev = projectEvents(await bus.list(projectId))
     expect(Object.values(afterDev.messages)).toContainEqual(expect.objectContaining({ from: 'dev', to: 'reviewer', act: 'done' }))
@@ -144,9 +156,9 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(afterDev.executions[implementation.executionId]).toMatchObject({ providerThreadId: 'thread-dev', usage: { outputBytes: 2048, outputLines: 12, inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 } })
 
     runtime.options.onExit?.({ runId: review!.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Critérios atendidos."}' })
-    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).evidence)).toHaveLength(2))
+    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).evidence)).toHaveLength(3))
     const final = projectEvents(await bus.list(projectId))
-    expect(Object.values(final.evidence)).toHaveLength(2)
+    expect(Object.values(final.evidence)).toHaveLength(3)
     expect(final.tasks[taskId].status).toBe('awaiting_human')
     expect(Object.values(final.approvals)).toHaveLength(1)
     expect(final.executions[review!.id].result?.evidenceIds).toHaveLength(1)

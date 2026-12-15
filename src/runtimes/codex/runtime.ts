@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
-import { CommonCliRuntime, nonNegativeNumber, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { CommonCliRuntime, nonNegativeNumber, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
@@ -41,8 +41,9 @@ export class CodexCliAdapter extends CommonCliRuntime {
       const itemType = String(item.type ?? '')
       const tool = itemType === 'command_execution' ? 'shell' : /file|edit|patch/i.test(itemType) ? 'edit' : /read/i.test(itemType) ? 'read' : /search/i.test(itemType) ? 'search' : 'other'
       if (itemType !== 'agent_message') {
-        const rawTarget = itemType === 'command_execution' ? String(item.command ?? '').trim().split(/\s+/)[0] : String(item.path ?? item.query ?? item.file_path ?? '')
-        this.emitActivity(state, { kind: completed ? 'tool_finished' : 'tool_started', tool, target: rawTarget || itemType, ...(completed ? { status: (typeof item.exit_code === 'number' && item.exit_code !== 0) || item.status === 'failed' ? 'error' as const : 'ok' as const } : {}) })
+        const command = itemType === 'command_execution' ? String(item.command ?? '').trim() : ''
+        const rawTarget = itemType === 'command_execution' ? shellTarget(command) : String(item.path ?? item.query ?? item.file_path ?? '')
+        this.emitActivity(state, { kind: completed ? 'tool_finished' : 'tool_started', tool, target: rawTarget || itemType, ...(command ? { command } : {}), ...(completed && typeof item.exit_code === 'number' ? { exitCode: item.exit_code } : {}), ...(completed ? { status: (typeof item.exit_code === 'number' && item.exit_code !== 0) || item.status === 'failed' ? 'error' as const : 'ok' as const } : {}) })
       }
       if (completed && itemType === 'agent_message') {
         const text = item.text

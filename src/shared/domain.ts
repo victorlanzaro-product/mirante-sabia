@@ -39,7 +39,7 @@ export interface SpecialistDefinition {
   createdAt: string
 }
 export interface Agent {
-  currentActivity?: { kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; since: string; executionId: Id }
+  currentActivity?: { kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string; status?: 'ok' | 'error'; since: string; executionId: Id }
   activityCount?: number
   id: Id
   projectId: Id
@@ -108,6 +108,13 @@ export interface Execution {
   result?: ExecutionResult
   error?: string
 }
+/** Arquivo alterado numa entrega; `additions`/`deletions` faltam em binários. */
+export interface EvidenceFile {
+  path: string
+  status: 'added' | 'modified' | 'deleted'
+  additions?: number
+  deletions?: number
+}
 export interface Evidence {
   id: Id
   projectId: Id
@@ -118,6 +125,10 @@ export interface Evidence {
   uri?: string
   command?: string
   content?: string
+  /** Opcionais (PR 6d): eventos antigos não os trazem. */
+  files?: EvidenceFile[]
+  status?: 'ok' | 'error'
+  exitCode?: number
   createdAt: string
 }
 export interface Approval {
@@ -230,7 +241,7 @@ export interface EventPayloadMap {
   'execution.starting': { executionId: Id; taskId: Id }
   'execution.started': { executionId: Id; taskId: Id; startedAt?: string }
   'execution.succeeded': { executionId: Id; taskId: Id; summary?: string; evidenceIds?: Id[]; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
-  'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; actionCount: number; status?: 'ok' | 'error' }
+  'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string; exitCode?: number; actionCount: number; status?: 'ok' | 'error' }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string }
   'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
