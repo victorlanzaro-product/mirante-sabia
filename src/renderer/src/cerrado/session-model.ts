@@ -67,9 +67,12 @@ function commandsOf(execution: Execution, events: DomainEvent[], evidence: Evide
 }
 
 /** Linha do tempo só do agente pedido: mensagens dele ou para ele e o trabalho de cada execução. */
+/** Históricos antigos guardaram linhas de protocolo da CLI como mensagem; elas não são fala. */
+const isProtocolLine = (body: string) => /^\s*\{\s*"type"\s*:\s*"/.test(body)
+
 export function timelineFor(agentId: string, input: { messages: Message[]; executions: Execution[]; events: DomainEvent[]; evidence: Evidence[]; now: number }): TimelineItem[] {
   const items: TimelineItem[] = []
-  for (const message of input.messages) if (message.from === agentId || message.to === agentId) items.push({ kind: 'message', id: message.id, at: message.occurredAt, from: message.from, body: message.body })
+  for (const message of input.messages) if ((message.from === agentId || message.to === agentId) && !isProtocolLine(message.body)) items.push({ kind: 'message', id: message.id, at: message.occurredAt, from: message.from, body: message.body })
   for (const execution of input.executions) {
     if (execution.agentId !== agentId) continue
     items.push({

@@ -1,3 +1,4 @@
+import { isVerificationCommand } from '../shared/verification-command'
 import { isProviderId, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, Execution, ExecutionStatus, Message, SpecialistDefinition,
@@ -262,13 +263,19 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const workspacePath = stringValue(payload.workspacePath)
       if (!project || !workspacePath) return next
       const sameWorkspace = project.workspacePath === workspacePath
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined }) } } }
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined, verificationCommand: undefined }) } } }
     }
     case 'project.runtime.profile.selected': {
       const project = next.projects[event.projectId]
       if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal')) return next
       const provider = payload.provider === 'claude-code' || payload.provider === 'openai-compatible' ? payload.provider : 'codex-cli'
       return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfiles: { ...project.runtimeProfiles, [provider]: payload.profile }, runtimeProfile: provider === 'codex-cli' ? payload.profile : project.runtimeProfile } } }
+    }
+    case 'project.verification.changed': {
+      const project = next.projects[event.projectId]
+      if (!project || event.actorId !== 'human' || project.workspacePath !== payload.workspacePath) return next
+      const verificationCommand = isVerificationCommand(payload.command) ? payload.command : undefined
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, verificationCommand } } }
     }
     case 'project.configured': {
       const project = next.projects[event.projectId]

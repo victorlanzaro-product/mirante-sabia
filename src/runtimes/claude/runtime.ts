@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
 import { CommonCliRuntime, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { isVerificationCommand } from '../../shared/verification-command'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
@@ -18,6 +19,12 @@ const optionalUsage = (value: unknown): ProviderUsage | undefined => {
 /** Lista positiva do modo read-only: nenhuma ferramenta de escrita ou execução (Edit, Write, Bash, NotebookEdit...). */
 export const CLAUDE_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const
 
+/**
+ * O agente do squad não herda hooks, plugins nem MCPs pessoais de quem usa a máquina:
+ * eles bloqueavam ferramentas e multiplicavam o custo. O login continua valendo.
+ */
+const ISOLATED_CONFIG = ['--setting-sources', 'project,local', '--strict-mcp-config'] as const
+
 export class ClaudeCodeAdapter extends CommonCliRuntime {
   private readonly toolByUseId = new Map<string, { tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string }>()
   constructor(options: ClaudeRuntimeOptions)
@@ -33,11 +40,11 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const session = spec.resumeSessionId?.trim()
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
-      : ['--permission-mode', 'acceptEdits']
-    // '--tools' é variadico no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
+      : [...(isVerificationCommand(spec.verificationCommand) ? ['--allowedTools', `Bash(${spec.verificationCommand})`] : []), '--permission-mode', 'acceptEdits']
+    // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
-      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--resume', session, '--', spec.prompt]
-      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...access, '--', spec.prompt]
+      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]
+      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--', spec.prompt]
   }
 
   protected translateLine(state: RunState, line: ParsedJsonlLine): void {

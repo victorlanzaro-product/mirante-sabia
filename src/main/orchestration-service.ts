@@ -118,8 +118,10 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const run = activeRuns.get(output.runId)
     const agentId = run?.agentId ?? 'system'
     const previous = outputEffects.get(output.runId) ?? Promise.resolve()
+    // Linha JSON é protocolo da CLI, não fala do agente: atividade, evidência e resumo final já saem dela.
+    const isProtocol = typeof output.parsed === 'object' && output.parsed !== null
     const effect = previous.then(async () => {
-      await emitForRun(output.runId, 'message.sent', agentId, {
+      if (!isProtocol) await emitForRun(output.runId, 'message.sent', agentId, {
         from: agentId, to: 'maestro', body: redact(bounded(output.text, 2_000)), stream: output.stream,
         taskId: run?.taskId, threadId: run ? `task:${run.taskId}` : output.runId, act: 'inform',
         runId: output.runId, sequence: output.sequence, truncated: output.truncated
@@ -203,11 +205,14 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     } else {
       await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
     }
-    const effectivePrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
+    const verificationCommand = kind === 'implementation' ? state.projects[projectId]?.verificationCommand : undefined
+    const assembledPrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
+    const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim antes de concluir e informe o resultado real.` : assembledPrompt
     const limits = await getResourceLimits(bus, projectId)
     const spec: RunSpec = {
       runId: executionId, taskId, provider, prompt: effectivePrompt,
       cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
+      ...(verificationCommand ? { verificationCommand } : {}),
       ...(model ? { model } : {}), ...(resumeThreadId ? { resumeSessionId: resumeThreadId } : {})
     }
     const run = await adapter.start(spec)
@@ -365,7 +370,16 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: status === 'cancelled' ? 'idle' : 'blocked' })
       }
       activeRuns.delete(exit.runId)
-    })().catch(() => { activeRuns.delete(exit.runId) })
+    })().catch(async (error: unknown) => {
+      // O provider terminou, mas o resultado não pôde ser registrado: a tarefa não pode ficar parada em silêncio.
+      const run = activeRuns.get(exit.runId)
+      const reason = redact(bounded(`Não foi possível registrar o resultado da execução: ${error instanceof Error ? error.message : String(error)}`))
+      try {
+        if (run && (run.kind === 'implementation' || run.kind === 'review')) await emitForRun(exit.runId, 'task.failed', 'system', { taskId: run.taskId, reason })
+        if (run) await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: run.agentId, status: 'blocked' })
+      } catch { /* o próprio registro de eventos está indisponível */ }
+      activeRuns.delete(exit.runId)
+    })
   }
 
   // A orquestracao resolve o adapter pelo registry: ela conhece um ProviderId,

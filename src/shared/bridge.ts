@@ -12,6 +12,8 @@ export interface MiranteBridge {
     configureProject(input: ConfigureProjectInput): Promise<void>
     selectCodexPersonalProfile(projectId?: string): Promise<void>
     selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>
+    /** Texto vazio retira a permissão. */
+    setVerificationCommand(command: string, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
     createAgent(input: CreateAgentInput): Promise<{ agentId: string }>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>

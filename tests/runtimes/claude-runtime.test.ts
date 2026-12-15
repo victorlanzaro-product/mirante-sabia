@@ -31,7 +31,7 @@ describe('ClaudeCodeAdapter', () => {
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl })
     await adapter.start(spec({ model: 'claude-fixture', resumeSessionId: 'session-fixture' }))
     const argv = spawnImpl.mock.calls[0]?.[1] as string[]
-    expect(argv).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'claude-fixture', '--tools', 'Read,Grep,Glob', '--permission-mode', 'plan', '--resume', 'session-fixture', '--', 'inspect'])
+    expect(argv).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'claude-fixture', '--setting-sources', 'project,local', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--permission-mode', 'plan', '--resume', 'session-fixture', '--', 'inspect'])
     child.emit('close', 0, null)
     const child2 = new FakeChild(); const spawn2 = vi.fn(() => child2 as never)
     const writable = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: spawn2 })
@@ -58,6 +58,32 @@ describe('ClaudeCodeAdapter', () => {
     const argv = spawnImpl.mock.calls[0]?.[1] as string[]
     expect(argv.slice(-2)).toEqual(['--', '--dangerously-skip-permissions'])
     child.emit('close', 0, null)
+  })
+
+  it('never inherits the personal Claude configuration of the machine', async () => {
+    for (const mode of ['read-only', 'workspace-write'] as const) {
+      const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+      await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec({ mode }))
+      const argv = spawnImpl.mock.calls[0]?.[1] as string[]
+      expect(argv[argv.indexOf('--setting-sources') + 1]).toBe('project,local')
+      expect(argv).toContain('--strict-mcp-config')
+      child.emit('close', 0, null)
+    }
+  })
+
+  it('allows only the declared verification command, and only for writers', async () => {
+    const argvFor = async (overrides: Partial<RunSpec>) => {
+      const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+      await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec(overrides))
+      child.emit('close', 0, null)
+      return spawnImpl.mock.calls[0]?.[1] as string[]
+    }
+    const writer = await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test' })
+    expect(writer[writer.indexOf('--allowedTools') + 1]).toBe('Bash(npm test)')
+    expect(writer.slice(-2)).toEqual(['--', 'inspect'])
+    expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test) Bash(*' })).not.toContain('--allowedTools')
   })
 
   it('reports fictional provider errors and omits usage when absent', async () => {

@@ -15,7 +15,7 @@ export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
 export type RuntimeProfileId = 'codex-personal' | 'claude-personal'
-export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string; runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> }
+export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string; verificationCommand?: string; runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> }
 /**
  * Harness que executa um agente. Persistido em evento: adicionar membro e
  * compativel com replay, renomear ou remover nao e. Eventos gravados antes do
@@ -181,7 +181,7 @@ export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyActio
 export interface PolicyDecision { id: Id; projectId: Id; action: PolicyAction; effect: PolicyEffect; allowed: boolean; actorId: Id; resourceId?: Id; reason: string; occurredAt: string }
 
 export type EventType =
-  | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
+  | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
@@ -204,6 +204,8 @@ export interface EventPayloadMap {
   'project.configured': { name: string; goal: string }
   'project.workspace.selected': { workspacePath: string }
   'project.runtime.profile.selected': { profile: RuntimeProfileId; provider?: ProviderId; workspacePath: string }
+  /** `command` ausente retira a permissão. */
+  'project.verification.changed': { command?: string; workspacePath: string }
   'agent.runtime.changed': { agentId: Id; provider: ProviderId; model?: string }
   'specialist.registered': { specialist: SpecialistDefinition }
   'agent.created': { agent?: Agent; agentId?: Id; name?: string; role?: AgentRole; runtime?: Agent['runtime']; model?: string; specialistId?: Id; specialistVersion?: string; status?: AgentStatus; mission?: string }
