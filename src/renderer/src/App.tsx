@@ -20,6 +20,7 @@ import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
 import { ProjectPreparationPanel } from './ProjectPreparationPanel'
 import { RolePresetActions, TaskStartPreview } from './TaskStartPreview'
+import { agentsWithActiveRun } from './task-preview-model'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
@@ -42,6 +43,8 @@ import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 import type { ProjectInspection } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
+
+const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
 
 const labels: Record<string, string> = {
   'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
@@ -116,6 +119,7 @@ export function App() {
   const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
   const [toolDetections, setToolDetections] = useState<ToolDetection[] | null>(null)
   const [checkingTools, setCheckingTools] = useState(false)
+  const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
   const [sceneNow, setSceneNow] = useState(() => Date.now())
   useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
@@ -272,8 +276,8 @@ export function App() {
     if (window.mirante.tools) {
       setCheckingTools(true)
       void window.mirante.tools.detect()
-        .then((items) => setToolDetections(items))
-        .catch(() => setToolDetections(null))
+        .then((items) => { setToolDetections(items); setToolsError(null) })
+        .catch((error) => { setToolDetections(null); setToolsError(toolsFailure(error)) })
         .finally(() => setCheckingTools(false))
     }
   }, [isDemo])
@@ -421,8 +425,8 @@ export function App() {
     if (isDemo || !window.mirante?.tools) return
     setCheckingTools(true)
     void window.mirante.tools.recheck()
-      .then((items) => setToolDetections(items))
-      .catch(() => undefined)
+      .then((items) => { setToolDetections(items); setToolsError(null) })
+      .catch((error) => setToolsError(toolsFailure(error)))
       .finally(() => setCheckingTools(false))
     void window.mirante.codex.providers()
       .then((items) => { setRuntimeProviders(items); setCodexAvailability(items.find((item) => item.provider === 'codex-cli') ?? null) })
@@ -438,6 +442,8 @@ export function App() {
   })
   const applyRolePreset = (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void execute(async () => {
     if (!window.mirante) throw new Error('A troca de ferramenta requer o app Electron.')
+    const busyAgents = agentsWithActiveRun(changes.map((change) => change.agentId), agents, executions)
+    if (busyAgents.length) throw new Error(`Nenhuma troca foi feita: ${busyAgents.join(', ')} ${busyAgents.length > 1 ? 'têm' : 'tem'} execução ativa. Aguarde o término e tente de novo.`)
     for (const change of changes) await window.mirante.commands.setAgentRuntime(change)
   })
   const createTask = () => execute(async () => {
@@ -470,7 +476,10 @@ export function App() {
   })
   const startReadyBatch = () => execute(async () => {
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
-    await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    const results = await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    // Falha parcial continua visível como erro; as execuções que iniciaram seguem rodando.
+    const failed = results.filter((item) => !item.ok).map((item) => `${tasks.find((task) => task.id === item.taskId)?.title ?? item.taskId}: ${item.ok ? '' : item.reason}`)
+    if (failed.length) throw new Error(`Não iniciou: ${failed.join(' · ')}`)
   })
   const proposePlanFor = (goal: string) => execute(async () => {
     if (!window.mirante) throw new Error('O Maestro requer o app Electron.')
@@ -744,6 +753,7 @@ export function App() {
       workspaceReady={Boolean(workspacePath)}
       busy={busy}
       checking={checkingTools}
+      error={toolsError}
       onRecheck={recheckTools}
       onDeclareProfile={declarePersonalProfile}
     />

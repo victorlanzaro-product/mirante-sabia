@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Agent } from '../../shared/domain'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
-import { applyRolePresetInputs, buildRolePresetPreview, buildTaskStartPreview } from './task-preview-model'
+import { applyRolePresetInputs, buildRolePresetPreview, buildTaskStartPreview, swapNeedsConfirmation } from './task-preview-model'
 import { Button, Notice, Panel, PanelHeader } from './ui'
 
 export interface RolePresetActionsProps {
@@ -89,6 +89,7 @@ export interface TaskStartPreviewProps {
   onSwapAgentProvider: (input: { agentId: string; provider: ToolProvider; model?: string }) => void
   onApplyPreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
   onOpenSettings: () => void
+  initialPendingSwapAgentId?: string | null
 }
 
 export function TaskStartPreview({
@@ -99,8 +100,10 @@ export function TaskStartPreview({
   busy,
   onSwapAgentProvider,
   onApplyPreset,
-  onOpenSettings
+  onOpenSettings,
+  initialPendingSwapAgentId = null
 }: TaskStartPreviewProps) {
+  const [pendingSwapAgentId, setPendingSwapAgentId] = useState<string | null>(initialPendingSwapAgentId)
   const preview = buildTaskStartPreview({ agents, taskAssigneeId, detections, verificationCommand })
 
   return <Panel labelledBy="task-start-preview-title" tone="raised" className="task-start-preview">
@@ -120,12 +123,19 @@ export function TaskStartPreview({
         {!role.toolReady && role.unreadyMessage && <div className="task-preview-unready">
           <small>{role.unreadyMessage}</small>
           {role.swapTo
-            ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => onSwapAgentProvider({ agentId: role.agentId, provider: role.swapTo!.provider, model: undefined })}>
+            ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => swapNeedsConfirmation(role) ? setPendingSwapAgentId(role.agentId) : onSwapAgentProvider({ agentId: role.agentId, provider: role.swapTo!.provider, model: undefined })}>
               {role.swapTo.label}
             </Button>
             : <Button variant="text" size="sm" disabled={busy} onClick={onOpenSettings}>
               Abrir Configurações
             </Button>}
+        </div>}
+        {pendingSwapAgentId === role.agentId && role.swapTo && role.explicitModel && <div className="role-preset-confirm" role="region" aria-label={`Confirmar troca de ${role.agentName}`}>
+          <small>{role.agentName} usa o modelo {role.explicitModel}. Ao trocar para {role.swapTo.provider === 'claude-code' ? 'Claude Code' : 'Codex CLI'}, esse modelo será removido e o agente voltará ao modelo padrão da ferramenta.</small>
+          <div className="role-preset-confirm-buttons">
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => { onSwapAgentProvider({ agentId: role.agentId, provider: role.swapTo!.provider, model: undefined }); setPendingSwapAgentId(null) }}>Confirmar troca</Button>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => setPendingSwapAgentId(null)}>Cancelar</Button>
+          </div>
         </div>}
       </li>)}
     </ul>

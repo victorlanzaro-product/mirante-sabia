@@ -1,9 +1,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { applyRolePresetInputs, buildRolePresetPreview, buildTaskStartPreview } from '../../src/renderer/src/task-preview-model'
+import { agentsWithActiveRun, applyRolePresetInputs, buildRolePresetPreview, buildTaskStartPreview, swapNeedsConfirmation } from '../../src/renderer/src/task-preview-model'
 import { RolePresetActions, TaskStartPreview } from '../../src/renderer/src/TaskStartPreview'
-import type { Agent } from '../../src/shared/domain'
+import type { Agent, Execution } from '../../src/shared/domain'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
 const mkAgent = (id: string, name: string, role: Agent['role'], runtime: Agent['runtime'], model?: string): Agent => ({
@@ -119,5 +119,68 @@ describe('TaskStartPreview e RolePresetActions (markup)', () => {
     expect(html).toContain('Confirmar troca')
     expect(html).toContain('Cancelar')
     expect(html).toContain('Sem mudar escolhas existentes sem confirmação')
+  })
+
+  describe('troca de ferramenta que apaga o modelo explícito', () => {
+    const codexDevWithModel: Agent[] = [
+      mkAgent('maestro', 'Maestro', 'maestro', 'claude-code'),
+      mkAgent('dev-1', 'Dev Principal', 'developer', 'codex-cli', 'gpt-ficticio-1'),
+      mkAgent('rev-1', 'Reviewer', 'reviewer', 'claude-code')
+    ]
+    const claudeOnly: ToolDetection[] = [
+      { provider: 'codex-cli', state: 'signed_out', checkedAt: '2026-01-02T03:04:05.000Z', nextAction: 'Entre pelo Codex.' },
+      { provider: 'claude-code', state: 'ready', version: '2.0.0', checkedAt: '2026-01-02T03:04:05.000Z', nextAction: 'Pronto.' }
+    ]
+    const props = { agents: codexDevWithModel, taskAssigneeId: 'dev-1', detections: claudeOnly, verificationCommand: 'npm test', busy: false, onSwapAgentProvider: noop, onApplyPreset: noop, onOpenSettings: noop }
+
+    it('só pede confirmação quando há modelo definido', () => {
+      const preview = buildTaskStartPreview({ agents: codexDevWithModel, taskAssigneeId: 'dev-1', detections: claudeOnly })
+      const dev = preview.roles.find((role) => role.role === 'developer')!
+      const reviewer = preview.roles.find((role) => role.role === 'reviewer')!
+      expect(swapNeedsConfirmation(dev)).toBe(true)
+      expect(dev.explicitModel).toBe('gpt-ficticio-1')
+      expect(dev.swapTo).toBeDefined()
+      const maestro = buildTaskStartPreview({ agents: [mkAgent('m', 'Maestro', 'maestro', 'codex-cli')], detections: claudeOnly }).roles[0]
+      expect(swapNeedsConfirmation(maestro)).toBe(false)
+      expect(swapNeedsConfirmation(reviewer)).toBe(false)
+    })
+
+    it('mostra antes que o modelo volta ao padrão e oferece confirmar ou cancelar', () => {
+      const html = renderToStaticMarkup(createElement(TaskStartPreview, { ...props, initialPendingSwapAgentId: 'dev-1' }))
+      expect(html).toContain('gpt-ficticio-1')
+      expect(html).toContain('voltará ao modelo padrão')
+      expect(html).toContain('Confirmar troca')
+      expect(html).toContain('Cancelar')
+    })
+
+    it('sem confirmação pendente não mostra o aviso', () => {
+      const html = renderToStaticMarkup(createElement(TaskStartPreview, props))
+      expect(html).not.toContain('voltará ao modelo padrão')
+    })
+  })
+
+  describe('preset com execução ativa', () => {
+    const run = (agentId: string, status: Execution['status']): Execution => ({ id: `r-${agentId}`, projectId: 'p1', taskId: 't1', kind: 'implementation', agentId, provider: 'claude-code', status, attempt: 1 })
+    it('lista todos os agentes com execução ativa entre os que seriam trocados', () => {
+      const blocked = agentsWithActiveRun(['maestro', 'dev-1', 'rev-1'], agents, [run('dev-1', 'running'), run('rev-1', 'queued'), run('maestro', 'succeeded')])
+      expect(blocked).toEqual(['Dev Principal', 'Reviewer'])
+    })
+    it('lista vazia quando ninguém está ativo', () => {
+      expect(agentsWithActiveRun(['dev-1'], agents, [run('dev-1', 'failed')])).toEqual([])
+    })
+  })
+
+  describe('aviso de verificação só vale para Dev no Claude', () => {
+    it('Dev no Codex sem comando não recebe o aviso do Claude', () => {
+      const codexDev = [mkAgent('dev-1', 'Dev', 'developer', 'codex-cli')]
+      const preview = buildTaskStartPreview({ agents: codexDev, taskAssigneeId: 'dev-1', detections: bothReady })
+      expect(preview.verificationStatus.claudeDevAffected).toBe(false)
+      expect(preview.verificationStatus.message).not.toContain('Claude')
+      expect(preview.verificationStatus.message).toContain('Sem comando de verificação')
+    })
+    it('Dev no Claude sem comando continua com o aviso', () => {
+      const preview = buildTaskStartPreview({ agents, taskAssigneeId: 'dev-1', detections: bothReady })
+      expect(preview.verificationStatus.message).toContain('Dev no Claude não consegue rodar os testes')
+    })
   })
 })

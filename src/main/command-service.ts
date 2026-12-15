@@ -156,7 +156,8 @@ export async function selectRuntimePersonalProfile(bus: EventBus, provider: Prov
 /** Libera um único comando para o agente escritor rodar sem perguntar. Texto vazio retira a permissão. */
 export async function setVerificationCommand(bus: EventBus, rawCommand: string, requestedProjectId?: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
-  const command = typeof rawCommand === 'string' ? rawCommand.trim() : ''
+  if (typeof rawCommand !== 'string') throw new Error('O comando de verificação deve ser um texto. Envie texto vazio para retirar a permissão.')
+  const command = rawCommand.trim()
   if (command && !isVerificationCommand(command)) throw new Error('Informe um comando único, sem encadear, redirecionar ou usar curinga. Exemplo: npm test.')
   const workspacePath = (await projection(bus)).projects[projectId]?.workspacePath
   if (!workspacePath) throw new Error('Escolha um workspace antes de definir o comando de verificação.')

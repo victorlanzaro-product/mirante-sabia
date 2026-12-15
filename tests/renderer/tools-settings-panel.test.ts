@@ -51,4 +51,22 @@ describe('ToolsSettingsPanel (Item 2)', () => {
     expect(html).toContain('claude auth login')
     expect(html).toContain('Verificar novamente')
   })
+
+  it('falha da detecção aparece na tela com "Verificar novamente" e não fica em "Verificando…"', () => {
+    const html = renderToStaticMarkup(createElement(ToolsSettingsPanel, {
+      detections: null, profiles: {}, workspaceReady: true, busy: false, checking: false, error: 'A verificação falhou: tempo esgotado.',
+      onRecheck: noop, onDeclareProfile: noop
+    }))
+    expect(html).toContain('Não foi possível verificar as ferramentas')
+    expect(html).toContain('tempo esgotado')
+    expect(html).toContain('Verificar novamente')
+    expect(html).not.toContain('Verificando…')
+  })
+
+  it('enquanto verifica, sem falha, continua mostrando "Verificando…"', () => {
+    const html = renderToStaticMarkup(createElement(ToolsSettingsPanel, {
+      detections: null, profiles: {}, workspaceReady: true, busy: false, checking: true, onRecheck: noop, onDeclareProfile: noop
+    }))
+    expect(html).toContain('Verificando…')
+  })
 })

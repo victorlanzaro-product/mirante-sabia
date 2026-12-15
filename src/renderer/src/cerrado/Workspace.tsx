@@ -105,7 +105,7 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
         <summary><Icon name="down" size={16} /><span>Revisão devolvida{item.reviewerName ? ` por ${item.reviewerName}` : ''}{item.taskTitle ? ` · ${item.taskTitle}` : ''}</span></summary>
         <div className="cz-review-body">
           <p className="cz-review-notes">{item.notes}</p>
-          <h4>O que {item.devName ?? 'o Dev'} vai receber</h4>
+          <h4>O que {item.devName ?? 'o Dev'} {item.devStatus === 'received' ? 'recebeu' : 'vai receber'}</h4>
           <ul>{item.devWillReceive.map((entry, index) => <li key={index}><span>{entry}</span></li>)}</ul>
         </div>
       </details>

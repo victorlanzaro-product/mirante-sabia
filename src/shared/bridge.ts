@@ -68,7 +68,7 @@ export interface MiranteBridge {
     start(taskId: string, prompt: string): Promise<CodexRunHandle>
     resume(taskId: string): Promise<CodexRunHandle>
     consult(taskId: string, agentIds: string[]): Promise<CodexRunHandle[]>
-    startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<CodexRunHandle[]>
+    startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<BatchItemResult[]>
     proposePlan(goal: string): Promise<CodexRunHandle>
     /** Compatibility alias for the first UI. */
     run(taskId: string, prompt: string): Promise<CodexRunHandle>
@@ -127,6 +127,9 @@ export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 export type CodexStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'completed' | 'failed' | 'cancelled' | 'timed_out'
+
+/** Resultado por item do lote (G3): falha de um item não apaga a execução iniciada pelo outro. */
+export type BatchItemResult = { taskId: string; ok: true; handle: CodexRunHandle } | { taskId: string; ok: false; reason: string }
 
 export interface CodexRunHandle {
   id: string

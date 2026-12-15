@@ -35,6 +35,20 @@ describe('comando de verificação do projeto', () => {
     await setVerificationCommand(bus, '')
     expect(await current()).toBeUndefined()
   })
+
+  it('entrada que não é texto dá erro e não retira a permissão em silêncio', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await recordWorkspaceSelection(bus, '/workspace')
+    await setVerificationCommand(bus, 'npm test')
+    const current = async () => projectEvents(await bus.list(projectId)).projects[projectId].verificationCommand
+    for (const invalid of [undefined, null, 42, { command: 'npm test' }, ['npm test']]) {
+      await expect(setVerificationCommand(bus, invalid as never), String(invalid)).rejects.toThrow('texto')
+      expect(await current()).toBe('npm test')
+    }
+    await setVerificationCommand(bus, '   ')
+    expect(await current()).toBeUndefined()
+  })
 })
 
 describe('rota de revisão', () => {

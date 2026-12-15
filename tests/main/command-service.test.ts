@@ -226,6 +226,9 @@ describe('command service', () => {
     const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
     task.status = 'in_review'
     await emit(bus, { id: 'task-review', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'test', occurredAt, payload: { task } })
+    // Execução antiga, sem `isolation`: existe na projeção, então segue aprovável.
+    const legacy: Execution = { id: 'execution-a', projectId, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1 }
+    await emit(bus, { id: 'execution-a', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'test', occurredAt, payload: { execution: legacy } })
     const approval: Approval = { id: 'approval-a', projectId, taskId: task.id, executionId: 'execution-a', status: 'pending', requestedBy: 'maestro', requestedAt: occurredAt }
     await emit(bus, { id: 'approval', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'test', occurredAt, payload: { approval } })
 
@@ -233,6 +236,22 @@ describe('command service', () => {
     const projection = projectEvents(await bus.list(projectId))
     expect(projection.tasks[task.id].status).toBe('completed')
     expect(projection.approvals[approval.id].status).toBe('granted')
+  })
+
+  it('blocks approving when the approval points to an execution missing from the projection', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const occurredAt = new Date().toISOString()
+    const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
+    task.status = 'in_review'
+    await emit(bus, { id: 'task-review-m', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'test-m', occurredAt, payload: { task } })
+    const approval: Approval = { id: 'approval-m', projectId, taskId: task.id, executionId: 'execution-inexistente', status: 'pending', requestedBy: 'maestro', requestedAt: occurredAt }
+    await emit(bus, { id: 'approval-m', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'test-m', occurredAt, payload: { approval } })
+
+    await expect(decideHumanApproval(bus, { approvalId: approval.id, approved: true })).rejects.toThrow(/execução desta entrega não foi encontrada/)
+    const projection = projectEvents(await bus.list(projectId))
+    expect(projection.tasks[task.id].status).toBe('awaiting_human')
+    expect(projection.approvals[approval.id].status).toBe('pending')
   })
 
   it('keeps dependent tasks blocked and unlocks them with prerequisite context after approval', async () => {

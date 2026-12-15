@@ -37,17 +37,19 @@ export function ProjectPreparationPanel({
 }: ProjectPreparationPanelProps) {
   const pathDisplay = workspacePath ?? inspection?.workspacePath
   const hasGit = inspection ? inspection.hasGit : false
+  const hasFolder = Boolean(pathDisplay)
+  const localChanges = hasGit ? inspection?.localChangesCount ?? 0 : 0
   const hasProjectsBridge = typeof window !== 'undefined' && Boolean(window.mirante?.projects) && !isDemo
 
   return <Panel labelledBy="project-prep-title" className="project-prep-panel">
     <PanelHeader
       id="project-prep-title"
       title="Preparação do projeto"
-      meta={!inspection ? 'Ainda não verificado' : hasGit ? 'Pronto para worktree' : 'Sem Git'}
+      meta={!inspection ? 'Ainda não verificado' : !hasFolder ? 'Sem pasta vinculada' : hasGit ? 'Pronto para worktree' : 'Sem Git'}
     />
     <dl className="project-prep-facts">
       <div><dt>Caminho</dt><dd>{pathDisplay ?? 'Nenhuma pasta vinculada'}</dd></div>
-      <div><dt>Git</dt><dd>{!inspection ? 'Ainda não verificado' : hasGit ? 'Repositório Git' : 'Sem Git'}</dd></div>
+      <div><dt>Git</dt><dd>{!inspection ? 'Ainda não verificado' : !hasFolder ? '—' : hasGit ? 'Repositório Git' : 'Sem Git'}</dd></div>
       <div><dt>Branch</dt><dd>{hasGit ? (inspection?.branch ?? '—') : '—'}</dd></div>
       <div><dt>Alterações locais</dt><dd>{localChangesText(inspection)}</dd></div>
       <div>
@@ -61,7 +63,15 @@ export function ProjectPreparationPanel({
     </dl>
     <small className="project-prep-profile-note">{PROFILE_DECLARATION_NOTICE}</small>
 
-    {inspection && !hasGit && <Notice
+    {inspection && !hasFolder && <Notice tone="warning" title="Nenhuma pasta vinculada">
+      Escolha a pasta de um repositório Git para este projeto.
+    </Notice>}
+
+    {localChanges > 0 && <Notice tone="warning" title="Alterações locais fora da cópia do agente">
+      As alterações locais ({localChanges}) não entram na cópia de trabalho do agente: ele parte do último commit. Faça commit antes de iniciar se o agente precisar delas.
+    </Notice>}
+
+    {inspection && hasFolder && !hasGit && <Notice
       tone="warning"
       title="Pasta sem Git"
       actions={hasProjectsBridge

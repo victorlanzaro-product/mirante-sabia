@@ -29,6 +29,10 @@ export interface ToolStatusRow {
 export interface ToolStatusContext {
   profiles?: Partial<Record<ToolProvider, string>>
   workspaceReady?: boolean
+  /** A última verificação falhou: sem resultado não é "Verificando…". */
+  failed?: boolean
+  /** `false` explícito: nada em andamento, então a ausência de resultado não é "Verificando…". */
+  checking?: boolean
 }
 
 export const TOOL_LOGIN_COMMAND: Record<ToolProvider, string> = {
@@ -66,10 +70,11 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
         provider,
         label: PROVIDER_LABEL[provider],
         state: 'error',
-        stateLabel: 'Verificando…',
-        tone: 'neutral',
-        nextAction: 'Aguarde a verificação.',
-        actionKind: 'none',
+        stateLabel: context.failed ? 'Falha ao verificar' : context.checking === false ? 'Ainda não verificado' : 'Verificando…',
+        tone: context.failed ? 'danger' : 'neutral',
+        nextAction: context.failed ? 'Não foi possível verificar esta ferramenta. Tente de novo.' : context.checking === false ? 'Verifique para saber se a ferramenta está pronta.' : 'Aguarde a verificação.',
+        actionKind: context.failed || context.checking === false ? 'recheck' : 'none',
+        ...(context.failed || context.checking === false ? { actionLabel: 'Verificar novamente' } : {}),
         declaredProfile,
         checkedLabel: 'Ainda não verificado',
         ready: false
