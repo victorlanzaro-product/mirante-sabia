@@ -175,13 +175,14 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
   const failedTaskIds = new Set(out.filter((item) => item.kind === 'failure' && item.taskId).map((item) => item.taskId!))
   for (const task of Object.values(state.tasks).filter((item) => item.status === 'failed' && !failedTaskIds.has(item.id))) {
     const failedEvent = [...events].reverse().find((event) => event.type === 'task.failed' && payloadOf(event).taskId === task.id)
-    const payload = failedEvent ? payloadOf(failedEvent) : undefined
-    const executionId = typeof payload?.executionId === 'string' ? payload.executionId : undefined
+    if (!failedEvent) continue
+    const payload = payloadOf(failedEvent)
+    const executionId = typeof payload.executionId === 'string' ? payload.executionId : undefined
     const agentId = (executionId ? state.executions[executionId]?.agentId : undefined) ?? task.assigneeId
-    const detail = formatFailureReason(typeof payload?.reason === 'string' ? payload.reason : undefined)
+    const detail = formatFailureReason(typeof payload.reason === 'string' ? payload.reason : undefined)
     const target: RequestTarget = executionId ? { type: 'execution', executionId } : { type: 'task', taskId: task.id }
     const targetId = executionId ?? task.id
-    out.push(request(agentId, { reason: 'failed', since: failedEvent?.occurredAt ?? task.updatedAt ?? task.createdAt, action: 'view_error', taskId: task.id, ...(executionId ? { executionId } : {}), ...(detail ? { detail } : {}) },
+    out.push(request(agentId, { reason: 'failed', since: failedEvent.occurredAt, action: 'view_error', taskId: task.id, ...(executionId ? { executionId } : {}), ...(detail ? { detail } : {}) },
       target, targetId, 'execução falhou'))
   }
   for (const decision of Object.values(state.policyDecisions).filter((item) => !item.allowed)) {
