@@ -69,7 +69,7 @@ function DecisionForm({ decision }: { decision: ReviewDecision }) {
     {missing && <p role="alert">Escreva o que precisa mudar.</p>}
     {decision.error && <p role="alert">{decision.error}</p>}
     <div><button type="button" disabled={decision.busy} onClick={() => decision.onDecide(true)}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes</button></div>
-    <small>Aprovar também integra o commit no projeto, se a política permitir.</small>
+    <small>Aprovar integra o commit no projeto antes de concluir; se a política de integração negar, a aprovação falha.</small>
   </section>
 }
 

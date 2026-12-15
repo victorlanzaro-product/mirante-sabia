@@ -515,7 +515,7 @@ export function App() {
 
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
-  const taskStatus = task?.status.replace('_', ' ') ?? 'sincronizando'
+  const taskStatus = task ? taskStatusText[task.status] : 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
   const setupAction = nextOperatorAction({
@@ -537,7 +537,7 @@ export function App() {
       <label>Responsável<select value={taskAssigneeId} onChange={(event) => setTaskAssigneeId(event.target.value)}><option value="">Maestro delega via Canvas</option>{developers.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
       <label>Escopo opcional<input value={taskScope} onChange={(event) => setTaskScope(event.target.value)} placeholder="Pastas, arquivos ou limites" /></label>
       <label className="wide-field">Critérios de aceite<textarea value={taskCriteria} onChange={(event) => setTaskCriteria(event.target.value)} rows={3} placeholder={'Um critério por linha\nBuild passa\nFluxo principal testado'} /></label>
-      {tasks.length > 0 && <fieldset className="dependency-picker wide-field"><legend>Depende de</legend><p>A missão ficará bloqueada até todas as selecionadas serem aprovadas.</p><div>{tasks.map((candidate) => <label key={candidate.id} className={taskDependencyIds.includes(candidate.id) ? 'selected' : ''}><input type="checkbox" checked={taskDependencyIds.includes(candidate.id)} onChange={() => toggleTaskDependency(candidate.id)} /><span>{candidate.title}</span><small>{candidate.status.replace('_', ' ')}</small></label>)}</div></fieldset>}
+      {tasks.length > 0 && <fieldset className="dependency-picker wide-field"><legend>Depende de</legend><p>A missão ficará bloqueada até todas as selecionadas serem aprovadas.</p><div>{tasks.map((candidate) => <label key={candidate.id} className={taskDependencyIds.includes(candidate.id) ? 'selected' : ''}><input type="checkbox" checked={taskDependencyIds.includes(candidate.id)} onChange={() => toggleTaskDependency(candidate.id)} /><span>{candidate.title}</span><small>{taskStatusText[candidate.status]}</small></label>)}</div></fieldset>}
       <div className="task-form-actions"><button className="secondary" onClick={() => setShowTaskForm(false)}>Cancelar</button><button disabled={busy || !taskTitle.trim() || !taskObjective.trim() || !taskCriteria.trim()} onClick={() => void createTask()}>Criar missão</button></div>
     </div>
   </section>
