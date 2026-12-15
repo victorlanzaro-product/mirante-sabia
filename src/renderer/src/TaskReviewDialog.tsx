@@ -1,4 +1,5 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { taskStatusText } from './ade-model'
 import type { Execution } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
 import { shortSha, type TaskReview } from './task-review-model'
@@ -50,17 +51,39 @@ function StateBody({ review }: { review: TaskReview }) {
   }
 }
 
-export function TaskReviewDialog({ review, onClose }: { review: TaskReview; onClose: () => void }) {
+/** Só existe com uma aprovação pendente da execução exibida; sem ela o painel é somente leitura. */
+export interface ReviewDecision { busy: boolean; adjust?: boolean; error?: string; onDecide: (approved: boolean, reason?: string) => void }
+
+function DecisionForm({ decision }: { decision: ReviewDecision }) {
+  const [reason, setReason] = useState('')
+  const [missing, setMissing] = useState(false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { if (decision.adjust) field.current?.focus() }, [decision.adjust])
+  const adjust = () => {
+    if (!reason.trim()) { setMissing(true); field.current?.focus(); return }
+    decision.onDecide(false, reason.trim())
+  }
+  return <section className="task-review-decision" aria-label="Sua decisão">
+    <label htmlFor="review-reason">O que precisa mudar (obrigatório para pedir ajustes)</label>
+    <textarea id="review-reason" ref={field} value={reason} aria-invalid={missing || undefined} onChange={(event) => { setReason(event.target.value); setMissing(false) }} />
+    {missing && <p role="alert">Escreva o que precisa mudar.</p>}
+    {decision.error && <p role="alert">{decision.error}</p>}
+    <div><button type="button" disabled={decision.busy} onClick={() => decision.onDecide(true)}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes</button></div>
+    <small>Aprovar também integra o commit no projeto, se a política permitir.</small>
+  </section>
+}
+
+export function TaskReviewDialog({ review, onClose, decision }: { review: TaskReview; onClose: () => void; decision?: ReviewDecision }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { titleRef.current?.focus() }, [])
+  useEffect(() => { if (!decision?.adjust) titleRef.current?.focus() }, [])
   const execution = review.execution
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // O painel é modal: nenhum atalho (terminal, abas) recebe teclas enquanto ele está aberto.
     event.stopPropagation()
     if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
     if (event.key !== 'Tab') return
-    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button, [tabindex="0"]') ?? [])
+    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]') ?? [])
     if (!focusable.length) return
     const first = focusable[0]; const last = focusable[focusable.length - 1]
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
@@ -76,7 +99,7 @@ export function TaskReviewDialog({ review, onClose }: { review: TaskReview; onCl
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
         <dl className="task-review-facts">
-          <div><dt>Tarefa</dt><dd>{review.taskStatus.replace('_', ' ')}</dd></div>
+          <div><dt>Tarefa</dt><dd>{taskStatusText[review.taskStatus]}</dd></div>
           {execution && <>
             <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
             <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
@@ -87,6 +110,7 @@ export function TaskReviewDialog({ review, onClose }: { review: TaskReview; onCl
           </>}
         </dl>
         <StateBody review={review} />
+        {decision && <DecisionForm decision={decision} />}
       </div>
     </div>
   </div>

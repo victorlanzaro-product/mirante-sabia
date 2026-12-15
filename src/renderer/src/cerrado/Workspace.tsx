@@ -1,0 +1,260 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { StateIconGlyph, stateMeta, type UiState } from '../ui'
+import type { UsageRow } from '../ade-model'
+import type { OperationalProjection, OperationalRequest } from '../operational-projection'
+import type { Message } from '../../../shared/domain'
+import { maestroSprite, type CastMember } from './cast'
+import { Icon, type IconName } from './icons'
+import { OfficeScene, type SceneSeat } from './OfficeScene'
+import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
+
+export type WorkMode = 'ade' | 'office' | 'split'
+export type DrawerId = 'plan' | 'tasks' | 'agent' | 'maestro' | 'project'
+export interface WorkAgent { id: string; name: string; state: UiState; reason?: string; member: CastMember; requests: OperationalRequest[] }
+
+export interface WorkspaceProps {
+  mode: WorkMode
+  demo: boolean
+  agents: WorkAgent[]
+  selectedAgentId: string
+  onSelectAgent: (id: string) => void
+  onOpenSession: (id: string) => void
+  onOpenOffice: () => void
+  requests: OperationalRequest[]
+  requestPosition?: string
+  /** Só navega: abre a revisão, o plano ou a tela que explica o pedido. Nunca decide. */
+  onOpenRequest: (request: OperationalRequest, adjust?: boolean) => void
+  nextRequestControl: ReactNode
+  timeline: TimelineItem[]
+  files: ChangedFile[]
+  terminal: ReactNode
+  projection: OperationalProjection
+  maestroMessages: Pick<Message, 'id' | 'from' | 'body' | 'occurredAt'>[]
+  draft: string
+  onDraft: (value: string) => void
+  onSend: () => void
+  canSend: boolean
+  /** Aviso honesto do que enviar faz (instrução interrompe execução ativa). */
+  sendHint?: string
+  busy: boolean
+  onMaestroSend: (text: string) => void
+  onDrawer: (drawer: DrawerId) => void
+  usage: UsageRow[]
+}
+
+export function Avatar({ src, size }: { src: string; size: 'sm' | 'md' | 'lg' }) {
+  return <span className={`cz-avatar is-${size}${src === maestroSprite ? ' is-maestro' : ''}`} aria-hidden="true"><img src={src} alt="" draggable={false} /></span>
+}
+
+function StateText({ state }: { state: UiState }) {
+  const meta = stateMeta[state]
+  return <span className={`cz-state ui-state--${meta.tone}`}><StateIconGlyph icon={meta.icon} /><span>{meta.label}</span></span>
+}
+
+function IconButton({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
+}
+
+const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
+const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.label
+
+const extension = (name: string) => {
+  const kind = name.split('.').pop()?.toLowerCase() ?? ''
+  return kind === 'css' ? '#' : kind.slice(0, 4).toUpperCase()
+}
+
+function Tree({ nodes, depth, selected, onOpen }: { nodes: TreeNode[]; depth: number; selected?: string; onOpen: (path: string) => void }) {
+  const [closed, setClosed] = useState<Record<string, boolean>>({})
+  return <ul>{nodes.map((node) => {
+    // Pastas do caminho do arquivo aberto começam abertas; as demais, só a raiz.
+    const open = closed[node.path] === undefined ? depth === 0 || Boolean(selected?.startsWith(`${node.path}/`)) : !closed[node.path]
+    const style = { paddingLeft: 10 + depth * 20 }
+    return <li key={node.path}>{node.file
+      ? <button type="button" className={'cz-file' + (node.path === selected ? ' is-selected' : '')} aria-current={node.path === selected ? 'true' : undefined} style={{ paddingLeft: 30 + depth * 16 }} title={node.path} onClick={() => onOpen(node.path)}><b>{extension(node.name)}</b><span>{node.name}</span></button>
+      : <><button type="button" className="cz-folder" aria-expanded={open} style={style} onClick={() => setClosed((value) => ({ ...value, [node.path]: open }))}><Icon name={open ? 'down' : 'right'} size={14} /><Icon name="folder" size={18} /><span>{node.name}</span></button>
+        {open && <Tree nodes={node.children} depth={depth + 1} selected={selected} onOpen={onOpen} />}</>}
+    </li>
+  })}</ul>
+}
+
+function Composer({ id, label, value, onChange, onSend, disabled, hint, attach }: { id: string; label: string; value: string; onChange: (value: string) => void; onSend: () => void; disabled: boolean; hint?: string; attach?: () => void }) {
+  const submit = (event?: FormEvent) => { event?.preventDefault(); if (!disabled && value.trim()) onSend() }
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit() } }
+  return <form className="cz-composer" onSubmit={submit}>
+    {attach && <button type="button" className="cz-icon-button" aria-label="Compartilhar contexto" title="Compartilhar contexto" onClick={attach}><Icon name="clip" size={24} /></button>}
+    <label className="sr-only" htmlFor={id}>{label}</label>
+    <textarea id={id} rows={1} value={value} placeholder={`${label}...`} aria-describedby={hint && value ? `${id}-hint` : undefined} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} />
+    <button type="submit" className="cz-send" aria-label="Enviar" disabled={disabled || !value.trim()}><Icon name="send" size={22} /></button>
+    {hint && value && <small id={`${id}-hint`}>{hint}</small>}
+  </form>
+}
+
+type CenterTab = 'chat' | 'terminal' | 'code'
+const centerTabs: Array<{ id: CenterTab; label: string; icon: IconName }> = [{ id: 'chat', label: 'Conversa', icon: 'chat' }, { id: 'terminal', label: 'Terminal', icon: 'terminal' }, { id: 'code', label: 'Código', icon: 'code' }]
+
+function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: WorkAgent; onOpenFile: (path: string) => void }) {
+  const byId = new Map(props.agents.map((item) => [item.id, item]))
+  return <div className="cz-timeline">
+    {!props.timeline.length && !agent.requests.length && <p className="cz-empty">Nada registrado para {agent.name} ainda.</p>}
+    {props.timeline.map((item) => {
+      if (item.kind === 'message' && item.from === 'human') return <p key={item.id} className="cz-bubble"><span className="sr-only">Você: </span>{item.body}</p>
+      const author = item.kind === 'message' ? byId.get(item.from) ?? agent : agent
+      if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><p><span className="sr-only">{author.name}: </span>{item.body}</p></div>
+      return <details key={item.id} className="cz-work" open>
+        <summary><Icon name="down" size={16} /><span>{item.title}</span></summary>
+        {(item.files.length > 0 || item.commands.length > 0 || item.error) && <ul>
+          {item.files.map((file) => <li key={file.path}><button type="button" title={file.path} onClick={() => onOpenFile(file.path)}><Icon name="file" /><code>{file.path.split('/').pop()}</code><span className="cz-added">+{file.added}</span><span className="cz-removed">−{file.removed}</span></button></li>)}
+          {item.commands.map((command) => <li key={command.text} className={command.ok ? 'is-ok' : command.ok === false ? 'is-failed' : undefined}><Icon name={command.ok ? 'check' : command.ok === false ? 'cross' : 'terminal'} /><code>{command.text}</code>{command.ok !== undefined && <span className="sr-only">{command.ok ? 'concluído' : 'falhou'}</span>}</li>)}
+          {item.error && <li className="is-failed"><Icon name="cross" /><span>{item.error}</span></li>}
+        </ul>}
+      </details>
+    })}
+    {agent.requests.map((request, index) => <section key={request.id} className="cz-turn" aria-labelledby={index ? undefined : 'ade-request-title'}>
+      <Avatar src={agent.member.sprite} size="sm" />
+      <div>
+        <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
+        <div className="cz-actions">
+          <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{request.kind === 'delivery_approval' && <Icon name="check" />}{requestAction[request.kind]}</button>
+          {request.kind === 'delivery_approval' && <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request, true)}><Icon name="pencil" />Pedir ajustes</button>}
+        </div>
+      </div>
+    </section>)}
+  </div>
+}
+
+export function Workspace(props: WorkspaceProps) {
+  const { mode, agents, requests, projection } = props
+  const [tab, setTab] = useState<CenterTab>('chat')
+  const [filePath, setFilePath] = useState<string>()
+  const [explorerOpen, setExplorerOpen] = useState(true)
+  const [agentsOpen, setAgentsOpen] = useState(true)
+  const [maestroOpen, setMaestroOpen] = useState(true)
+  const maestroLog = useRef<HTMLDivElement>(null)
+  useEffect(() => { maestroLog.current?.scrollTo({ top: maestroLog.current.scrollHeight }) }, [props.maestroMessages.length, maestroOpen])
+  const [maestroDraft, setMaestroDraft] = useState('')
+  const agent = agents.find((item) => item.id === props.selectedAgentId)
+  const maestro = agents.find((item) => item.member.maestro)
+  const tree = useMemo(() => fileTree(props.files), [props.files])
+  const agentFile = [...props.timeline].reverse().flatMap((item) => item.kind === 'work' ? item.files.map((file) => file.path) : [])[0]
+  const shownPath = filePath ?? agentFile
+  const file = props.files.find((item) => item.path === shownPath)
+  useEffect(() => setFilePath(undefined), [props.selectedAgentId])
+  const openFile = (path: string) => { setFilePath(path); setTab('code') }
+  const scroll = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (tab === 'chat' && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight }, [tab, props.selectedAgentId, props.timeline.length])
+
+  const moveAgent = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    if (!delta) return
+    event.preventDefault()
+    const next = (index + delta + agents.length) % agents.length
+    props.onSelectAgent(agents[next].id)
+    event.currentTarget.closest('ul')?.querySelectorAll<HTMLElement>('button')[next]?.focus()
+  }
+  const moveTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = event.key === 'ArrowRight' ? (index + 1) % 3 : event.key === 'ArrowLeft' ? (index + 2) % 3 : event.key === 'Home' ? 0 : event.key === 'End' ? 2 : undefined
+    if (next === undefined) return
+    event.preventDefault()
+    setTab(centerTabs[next].id)
+    document.getElementById(`cz-tab-${centerTabs[next].id}`)?.focus()
+  }
+
+  const seats: SceneSeat[] = agents.map((item) => ({ member: item.member, name: item.name, state: item.state, reason: item.reason }))
+  const left = <nav className="cz-left" aria-label="Arquivos e agentes">
+    <section className={'cz-explorer' + (explorerOpen ? '' : ' is-closed')}>
+      <h2><button type="button" aria-expanded={explorerOpen} title="Arquivos alterados pelos agentes neste projeto" onClick={() => setExplorerOpen(!explorerOpen)}>Explorador<Icon name={explorerOpen ? 'down' : 'right'} size={18} /></button></h2>
+      {explorerOpen && (tree.length ? <div className="cz-scroll"><Tree nodes={tree} depth={0} selected={shownPath} onOpen={openFile} /></div> : <p className="cz-empty">Os arquivos alterados pelos agentes aparecem aqui.</p>)}
+    </section>
+    <section className="cz-agents">
+      <h2><button type="button" aria-expanded={agentsOpen} onClick={() => setAgentsOpen(!agentsOpen)}>Agentes<Icon name={agentsOpen ? 'down' : 'right'} size={18} /></button></h2>
+      {agentsOpen && (agents.length ? <ul className="cz-scroll">{agents.map((item, index) => <li key={item.id}>
+        <button type="button" className={'cz-agent' + (item.id === props.selectedAgentId ? ' is-selected' : '')} aria-current={item.id === props.selectedAgentId ? 'true' : undefined} title={item.reason} onClick={() => props.onSelectAgent(item.id)} onKeyDown={(event) => moveAgent(event, index)}>
+          <Avatar src={item.member.sprite} size="md" /><span><strong>{item.name}</strong><StateText state={item.state} /></span>
+        </button>
+      </li>)}</ul> : <p className="cz-empty">Nenhum agente registrado ainda.</p>)}
+    </section>
+  </nav>
+
+  const center = <section className="cz-center" aria-label="Sessão do agente">
+    <div className="cz-center-tabs"><div role="tablist" aria-label="Sessão">{centerTabs.map((item, index) => <button key={item.id} id={`cz-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls="cz-tab-panel" tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => moveTab(event, index)}><Icon name={item.icon} />{item.label}</button>)}</div>
+      <IconButton icon="more" label="Detalhes do agente" onClick={() => props.onDrawer('agent')} /></div>
+    <div ref={scroll} id="cz-tab-panel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-center-scroll" tabIndex={-1}>
+      {agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
+      {agent && tab === 'chat' && <Timeline props={props} agent={agent} onOpenFile={openFile} />}
+      {tab === 'terminal' && <div className="cz-terminal">{props.terminal}</div>}
+      {tab === 'code' && (file ? <section className="cz-code" aria-label={`Alterações em ${file.path}`}>
+        <header><code>{file.path}</code><span className="cz-added">+{file.added}</span><span className="cz-removed">−{file.removed}</span><small>Último diff registrado · somente leitura</small></header>
+        <pre tabIndex={0}>{file.lines.filter((line) => !/^(---|\+\+\+|index |new file|deleted file)/.test(line.text)).map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.text || ' '}{'\n'}</span>)}</pre>
+      </section> : <p className="cz-empty">Sem alterações registradas para mostrar.</p>)}
+    </div>
+    {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.maestro ? 'Mensagem para o Maestro' : `Mensagem para ${agent.name}`} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
+  </section>
+
+  const queue = <section className="cz-panel cz-queue" aria-labelledby="cz-queue-title">
+    <header><Icon name="bell" size={24} /><h2 id="cz-queue-title">Precisa de você</h2>{props.nextRequestControl}</header>
+    {requests.length ? <ul className="cz-scroll">{requests.map((request) => {
+      const owner = agents.find((item) => item.id === request.agentId)
+      return <li key={request.id}>{owner && <Avatar src={owner.member.sprite} size="md" />}<span title={request.detail}><strong>{owner?.name ?? request.agentId}</strong><small>{requestText(request)}</small></span>
+        <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button></li>
+    })}</ul> : <p className="cz-empty">Nenhum pedido agora. O squad segue sozinho.</p>}
+  </section>
+
+  const columnIcon: Record<string, IconName> = { ideas: 'idea', doing: 'play', review: 'diamond', awaiting: 'clock', done: 'done' }
+  const board = <section className="cz-panel cz-board" aria-labelledby="cz-board-title">
+    <header><Icon name="board" size={24} /><h2 id="cz-board-title">Quadro</h2><IconButton icon="more" label="Abrir quadro completo" onClick={() => props.onDrawer('tasks')} /></header>
+    <ul>{projection.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <li key={column.id}><button type="button" data-column={column.id} onClick={() => props.onDrawer('tasks')}><Icon name={columnIcon[column.id]} /><span>{column.title}</span><b>{column.tasks.length}</b></button></li>)}</ul>
+  </section>
+
+  const lastMaestro = props.maestroMessages.slice(-6)
+  const maestroSession = <section className={'cz-panel cz-maestro' + (maestroOpen ? '' : ' is-closed')} aria-labelledby="cz-maestro-title">
+    <header><button type="button" className="cz-icon-button" aria-label={maestroOpen ? 'Recolher sessão do Maestro' : 'Mostrar sessão do Maestro'} aria-expanded={maestroOpen} onClick={() => setMaestroOpen(!maestroOpen)}><Icon name={maestroOpen ? 'down' : 'right'} /></button><h2 id="cz-maestro-title">Sessão do Maestro</h2><IconButton icon="more" label="Planejar com o Maestro" onClick={() => props.onDrawer('maestro')} /></header>
+    {maestroOpen && <>
+      {maestro && <div className="cz-maestro-head"><Avatar src={maestro.member.sprite} size="lg" /><div><strong>{maestro.name}</strong><StateText state={maestro.state} /></div></div>}
+      <div ref={maestroLog} className="cz-scroll cz-maestro-log" aria-live="polite">{lastMaestro.length ? lastMaestro.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
+        : <div key={message.id} className="cz-turn">{maestro && <Avatar src={maestro.member.sprite} size="sm" />}<div><strong>Maestro</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><p>{message.body}</p></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Maestro monta o plano.</p>}</div>
+      <Composer id="maestro-message" label="Mensagem para o Maestro" value={maestroDraft} onChange={setMaestroDraft} disabled={props.busy} onSend={() => { props.onMaestroSend(maestroDraft.trim()); setMaestroDraft('') }} />
+    </>}
+  </section>
+
+  const { counters } = projection
+  return <div className={`cz-work-area is-${mode}`}>
+    {mode === 'office' ? <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onOpenSession} /> : <>
+      {left}{center}
+      <aside className="cz-right" aria-label="Pedidos, quadro e Maestro">
+        {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
+          <OfficeScene compact seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
+        {queue}{board}{mode === 'ade' && maestroSession}
+      </aside>
+    </>}
+    <footer className="cz-footer" aria-label="Resumo do squad">
+      <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} em execução</span><span className="ui-state--review">{counters.reviewing} em revisão</span><span className="ui-state--needs-you">{counters.awaitingYou} aguardando</span>
+      <details className="cz-usage"><summary>Uso</summary><ul>{props.usage.map((row) => <li key={row.provider}><b>{row.label}</b> entrada {row.inputTokens} · saída {row.outputTokens} · custo {row.cost}</li>)}</ul></details>
+      {props.demo && <span role="status" className="cz-demo">Dados fictícios</span>}
+    </footer>
+  </div>
+}
+
+/** Gaveta modal com as ferramentas que saíram da tela principal. */
+export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const origin = useRef<Element | null>(null)
+  useEffect(() => {
+    origin.current = document.activeElement
+    panel.current?.querySelector<HTMLElement>('h2')?.focus()
+    return () => { if (origin.current instanceof HTMLElement && origin.current.isConnected) origin.current.focus() }
+  }, [])
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+    if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+    if (event.key !== 'Tab') return
+    const items = Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, [tabindex="0"]') ?? []).filter((item) => item.offsetParent)
+    const edge = event.shiftKey ? items[0] : items.at(-1)
+    if (items.length && (document.activeElement === edge || !panel.current?.contains(document.activeElement))) { event.preventDefault(); (event.shiftKey ? items.at(-1) : items[0])?.focus() }
+  }
+  return <div className="cz-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <div ref={panel} className="cz-drawer" role="dialog" aria-modal="true" aria-labelledby="cz-drawer-title" onKeyDown={onKeyDown}>
+      <header><h2 id="cz-drawer-title" tabIndex={-1}>{title}</h2><button type="button" className="cz-icon-button" aria-label="Fechar" onClick={onClose}><Icon name="cross" /></button></header>
+      <div className="cz-drawer-body">{children}</div>
+    </div>
+  </div>
+}

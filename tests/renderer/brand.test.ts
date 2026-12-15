@@ -16,5 +16,5 @@ it('identifica o app no primeiro quadro sem depender do carregamento da imagem',
   vi.stubGlobal('window', { location: { search: '', hash: '' } })
   const html = renderToStaticMarkup(createElement(App))
   expect(html).toContain('<h1>Mirante Sabiá</h1>')
-  expect(html).toMatch(/class="app-brand"><img [^>]*alt=""/)
+  expect(html).toMatch(/class="cz-brand">.*?<img [^>]*alt=""/)
 })

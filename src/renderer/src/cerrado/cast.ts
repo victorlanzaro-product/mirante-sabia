@@ -1,0 +1,38 @@
+import type { Agent } from '../../../shared/domain'
+import { officeRoster } from '../office-roster'
+import type { DomainEvent } from '../../../shared/domain'
+
+const files = import.meta.glob<string>('../../assets/cerrado/*.png', { eager: true, import: 'default', query: '?url' })
+const asset = (name: string) => files[`../../assets/cerrado/${name}.png`] ?? ''
+
+/** Animais das mesas, na ordem do elenco aprovado. O Maestro é sempre o lobo-guará. */
+export const ANIMALS = ['capivara', 'arara-azul', 'onca-pintada', 'tucano', 'tamandua', 'tatu-bola', 'coruja', 'mico-leao-dourado', 'lontra', 'papagaio', 'jabuti'] as const
+
+export interface CastMember { agentId: string; animal: string; sprite: string; maestro: boolean; seat: number }
+
+export const sceneArt = { background: asset('cenario'), chair: asset('cadeira'), desk: (seat: number) => asset(`mesa-${seat % 6}`) }
+export const maestroSprite = asset('maestro')
+
+/**
+ * Quem é quem na lista, na conversa e na cena. Só depende da ordem de criação no Event Log
+ * (`officeRoster`): atenção e status nunca trocam animal nem mesa.
+ */
+export function castFor(events: DomainEvent[], agents: Agent[], projectId?: string): CastMember[] {
+  const roster = officeRoster(events, projectId ? { projectId } : {})
+  const known = new Set(agents.filter((agent) => agent.runtime !== 'human').map((agent) => agent.id))
+  const members: CastMember[] = []
+  if (roster.maestroId && known.has(roster.maestroId)) members.push({ agentId: roster.maestroId, animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 })
+  for (const entry of roster.agents) {
+    if (!known.has(entry.agentId)) continue
+    const animal = ANIMALS[entry.seat % ANIMALS.length]
+    members.push({ agentId: entry.agentId, animal, sprite: asset(animal), maestro: false, seat: entry.seat + 1 })
+  }
+  // Agente fora do elenco (papel antigo) ainda aparece na lista, nas mesas seguintes.
+  const placed = new Set(members.map((member) => member.agentId))
+  for (const id of known) if (!placed.has(id)) {
+    const seat = Math.max(0, ...members.map((member) => member.seat)) + 1
+    const animal = ANIMALS[(seat - 1) % ANIMALS.length]
+    members.push({ agentId: id, animal, sprite: asset(animal), maestro: false, seat })
+  }
+  return members
+}
