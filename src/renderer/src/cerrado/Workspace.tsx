@@ -56,7 +56,7 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
 }
 
 const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
-const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.label
+const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {
   const kind = name.split('.').pop()?.toLowerCase() ?? ''
@@ -100,8 +100,17 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
       if (item.kind === 'message' && item.from === 'human') return <p key={item.id} className="cz-bubble"><span className="sr-only">Você: </span>{item.body}</p>
       const author = item.kind === 'message' ? byId.get(item.from) ?? agent : agent
       if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><p><span className="sr-only">{author.name}: </span>{item.body}</p></div>
+      if (item.kind === 'review_returned') return <details key={item.id} className="cz-work is-review-returned" open>
+        <summary><Icon name="down" size={16} /><span>Revisão devolvida{item.reviewerName ? ` por ${item.reviewerName}` : ''}{item.taskTitle ? ` · ${item.taskTitle}` : ''}</span></summary>
+        <div className="cz-review-body">
+          <p className="cz-review-notes">{item.notes}</p>
+          <h4>O que {item.devName ?? 'o Dev'} {item.devStatus === 'received' ? 'recebeu' : 'vai receber'}</h4>
+          <ul>{item.devWillReceive.map((entry, index) => <li key={index}><span>{entry}</span></li>)}</ul>
+        </div>
+      </details>
       return <details key={item.id} className="cz-work" open>
         <summary><Icon name="down" size={16} /><span>{item.title}</span></summary>
+        {item.lastAction && <p className="cz-last-action">Última ação: <span>{item.lastAction.label}</span> · <small>há {item.lastAction.ago}</small></p>}
         {(item.files.length > 0 || item.commands.length > 0 || item.error) && <ul>
           {item.files.map((file) => <li key={file.path}><button type="button" title={file.path} onClick={() => onOpenFile(file.path)}><Icon name="file" /><code>{file.path.split('/').pop()}</code><span className="cz-added">+{file.added}</span><span className="cz-removed">−{file.removed}</span></button></li>)}
           {item.commands.map((command) => <li key={command.text} className={command.ok ? 'is-ok' : command.ok === false ? 'is-failed' : undefined}><Icon name={command.ok ? 'check' : command.ok === false ? 'cross' : 'terminal'} /><code>{command.text}</code>{command.ok !== undefined && <span className="sr-only">{command.ok ? 'concluído' : 'falhou'}</span>}</li>)}

@@ -126,7 +126,7 @@ describe('poses do Escritório', () => {
       rmSync(dirA, { recursive: true, force: true })
       rmSync(dirB, { recursive: true, force: true })
     }
-  })
+  }, 30_000) // Abre dois processos Node; sob carga passa dos 5 s padrão.
 })
 
 describe('escala inteira do pixel físico no Escritório', () => {

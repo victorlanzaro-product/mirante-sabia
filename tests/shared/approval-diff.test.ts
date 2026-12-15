@@ -91,4 +91,15 @@ describe('evaluateApprovalDiff', () => {
     expect(decision).toMatchObject({ allowed: true, hasDiff: false })
     if (decision.allowed && !decision.hasDiff) expect(decision.warning).toMatch(/sem Git.*diff/i)
   })
+
+  it('bloqueia quando a execução da aprovação não existe na projeção', () => {
+    const decision = evaluateApprovalDiff({ projectId: P, taskId: 't-1', execution: undefined, evidence: [] })
+    expect(decision).toMatchObject({ allowed: false, hasDiff: false, code: 'missing_execution' })
+    if (!decision.allowed) expect(decision.reason).toMatch(/execução.*não foi encontrada/i)
+  })
+
+  it('execução antiga que existe sem isolation continua aprovável com aviso', () => {
+    const decision = evaluateApprovalDiff({ projectId: P, taskId: 't-1', execution: exec('run-1'), evidence: [] })
+    expect(decision).toMatchObject({ allowed: true, hasDiff: false })
+  })
 })

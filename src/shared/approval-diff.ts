@@ -12,7 +12,7 @@ export interface ApprovalDiffInput {
 export type ApprovalDiffDecision =
   | { allowed: true; hasDiff: true; evidence: Evidence }
   | { allowed: true; hasDiff: false; warning: string }
-  | { allowed: false; hasDiff: false; code: 'missing_diff' | 'empty_diff' | 'no_commit_diff'; reason: string }
+  | { allowed: false; hasDiff: false; code: 'missing_diff' | 'empty_diff' | 'no_commit_diff' | 'missing_execution'; reason: string }
 
 export function findGitDiffEvidence(input: ApprovalDiffInput): Evidence | undefined {
   if (!input.execution) return undefined
@@ -32,9 +32,16 @@ export function hasUsableDiffContent(evidence: Evidence | undefined): boolean {
 /**
  * Regra compartilhada entre Main e Renderer:
  * - Execução em worktree Git exige diff utilizável na evidência (diff cortado segue válido).
+ * - Execução ausente da projeção bloqueia; execução antiga sem isolation segue aprovável com aviso.
  * - Projeto sem Git (cópia compartilhada ou sem isolamento registrado) segue aprovável com aviso.
  */
 export function evaluateApprovalDiff(input: ApprovalDiffInput): ApprovalDiffDecision {
+  if (!input.execution) {
+    return {
+      allowed: false, hasDiff: false, code: 'missing_execution',
+      reason: 'Não é possível aprovar porque a execução desta entrega não foi encontrada no registro, então não há diff para conferir; use Pedir ajustes para devolver a tarefa.'
+    }
+  }
   const diffEvidence = findGitDiffEvidence(input)
   if (diffEvidence && hasUsableDiffContent(diffEvidence)) {
     return { allowed: true, hasDiff: true, evidence: diffEvidence }

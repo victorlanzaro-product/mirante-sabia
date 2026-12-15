@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Evidence } from '../shared/domain'
 import type { RuntimeOutput } from '../runtimes/domain'
-import { bounded, record, redact, text } from './redaction'
+import { record, redactBounded, text } from './redaction'
 
 /** Comandos que contam como verificacao, e nao como log qualquer. */
 const TEST_COMMAND = /(^|\s)(test|vitest|jest|pytest|cargo test|go test|npm test|pnpm test|yarn test)(\s|$)/i
@@ -27,7 +27,7 @@ export function commandEvidencesFrom(output: RuntimeOutput, context: EvidenceCon
 }
 
 function evidenceOf(run: CommandRun, id: string, executionId: string, context: EvidenceContext): Evidence {
-  const command = bounded(redact(run.command), COMMAND_LIMIT)
+  const command = redactBounded(run.command, COMMAND_LIMIT)
   return {
     id,
     projectId: context.projectId,
@@ -36,7 +36,7 @@ function evidenceOf(run: CommandRun, id: string, executionId: string, context: E
     kind: TEST_COMMAND.test(command) ? 'test' : 'log',
     label: 'Comando executado',
     command,
-    content: redact(bounded(run.output, 32_000)),
+    content: redactBounded(run.output, 32_000),
     status: run.status,
     ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}),
     createdAt: new Date().toISOString()

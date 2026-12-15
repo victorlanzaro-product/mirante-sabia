@@ -1,4 +1,5 @@
 import type { Agent, Approval, Connection, Execution, Message, PolicyConfig, Task } from '../../shared/domain'
+import { relativeTargetForExecution } from './activity-path'
 import type { NeedsYou } from './project-attention'
 
 export type OfficeVisualState =
@@ -314,6 +315,8 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
     const executionStart = principal?.startedAt ?? (principal ? input.events?.filter((event) => (event.type === 'execution.started' || event.type === 'execution.created') && ((event.payload as { executionId?: string; execution?: { id?: string } }).executionId === principal.id || (event.payload as { execution?: { id?: string } }).execution?.id === principal.id)).at(-1)?.occurredAt : undefined)
     const staleRunning = principal?.status === 'running' && now - Date.parse(executionStart ?? '') > 120000 && (!lastSignal || now - Date.parse(lastSignal) > 120000)
     const stateSince = lastSignal ?? executionStart ?? task?.updatedAt
+    const activityExecution = agent.currentActivity ? input.executions.find((item) => item.id === agent.currentActivity?.executionId) : undefined
+    const currentActivity = agent.currentActivity ? { ...agent.currentActivity, target: relativeTargetForExecution(agent.currentActivity.target, activityExecution) } : undefined
     return {
       id: agent.id,
       name: agent.name,
@@ -327,7 +330,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
       executionId: principal?.id,
       appearance: appearanceForAgent(agent),
       secondaryConsultations,
-      currentActivity: agent.currentActivity,
+      currentActivity,
       activityCount: agent.activityCount ?? 0,
       ...(input.attention?.[agent.id] ? { needsYou: input.attention[agent.id] } : {}),
       readableState: input.attention?.[agent.id] ? 'aguardando você'

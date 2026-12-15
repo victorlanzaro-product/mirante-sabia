@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { CLAUDE_REQUIRED_FLAGS, ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
 import { commandEvidencesFrom } from '../../src/main/evidence-service'
 import type { RunSpec } from '../../src/runtimes/domain'
 
@@ -121,6 +121,14 @@ describe('ClaudeCodeAdapter', () => {
     expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test) Bash(*' })).not.toContain('--allowedTools')
+  })
+
+  it('declares every long flag it passes, so detection can tell an outdated CLI', async () => {
+    const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+    await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec({ mode: 'workspace-write', verificationCommand: 'npm test', model: 'm', resumeSessionId: 's' }))
+    const argv = spawnImpl.mock.calls[0]?.[1] as string[]
+    child.emit('close', 0, null)
+    for (const flag of argv.filter((arg) => /^--\w/.test(arg))) expect(CLAUDE_REQUIRED_FLAGS).toContain(flag)
   })
 
   it('reports fictional provider errors and omits usage when absent', async () => {
