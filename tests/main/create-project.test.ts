@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { createProject, registerCommandService, type CreateProjectInput } from '../../src/main/command-service'
+import { createProject, createTask, registerCommandService, type CreateProjectInput } from '../../src/main/command-service'
 
 // GP-a-UI: o renderer não cria projeto por caminho cru; createProject só é chamado pelo ProjectService no Main.
 const createThroughMain = (bus: EventBus, input: CreateProjectInput) => createProject(bus, input)
@@ -34,8 +34,25 @@ describe('Main create project command', () => {
       expect(first.projectId).not.toBe(other.projectId)
       expect(projectEvents(await bus.list(first.projectId)).projects[first.projectId]).toMatchObject({ name: 'Mesmo nome', workspacePath: await realpath(root) })
       expect(projectEvents(await bus.list(other.projectId)).projects[other.projectId]).toMatchObject({ name: 'Mesmo nome', workspacePath: await realpath(second) })
-      expect((await bus.list(first.projectId)).map((event) => event.type)).toEqual(['project.created'])
-      expect((await bus.list(other.projectId)).map((event) => event.type)).toEqual(['project.created'])
+      expect((await bus.list(first.projectId))[0].type).toBe('project.created')
+      expect((await bus.list(other.projectId))[0].type).toBe('project.created')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('gives a freshly opened folder its own Maestro, Dev, Reviewer and a task can be created at once', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mirante-project-'))
+    try {
+      const bus = new EventBus(new MemoryEventRepository())
+      const { projectId } = await createThroughMain(bus, { name: 'Pasta nova', workspacePath: root })
+      const state = projectEvents(await bus.list(projectId))
+      expect(Object.values(state.agents).map((agent) => `${agent.role}:${agent.runtime}`).sort()).toEqual(['developer:codex-cli', 'human:human', 'maestro:codex-cli', 'reviewer:codex-cli'])
+      expect(Object.values(state.agents).every((agent) => agent.projectId === projectId)).toBe(true)
+      expect(Object.values(state.connections).map((item) => item.kind).sort()).toEqual(['approves', 'delegates', 'reviews'])
+      expect(Object.keys(state.tasks)).toEqual([])
+      const { taskId } = await createTask(bus, { projectId, title: 'Primeira tarefa', objective: 'Fazer algo verificável', acceptanceCriteria: ['Passa'] })
+      expect(projectEvents(await bus.list(projectId)).tasks[taskId]).toMatchObject({ assigneeId: 'dev', status: 'queued' })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

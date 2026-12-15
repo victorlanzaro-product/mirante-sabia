@@ -6,7 +6,7 @@ import { isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
 import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
-import type { Agent, Approval, Connection, ConnectionKind, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
+import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
 import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MaestroIntentInput, MaestroIntentResult, PlanEditInput, PlanEditResult, PreviewIntegrationInput } from '../shared/bridge'
 import { autonomyRules, formatSquadStatus, resolveMaestroIntent } from '../shared/maestro-intent'
 import { inspectIntegrationTarget, integrateWriterCommitVerified, removeWriterWorkspace } from './git-workspace'
@@ -261,15 +261,16 @@ export async function createProject(bus: EventBus, raw: CreateProjectInput): Pro
   const createdAt = now()
   const project: Project = { id: projectId, name, goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt, workspacePath }
   await bus.publish({ id: randomUUID(), type: 'project.created', projectId, actorId: 'human', correlationId: `project:${projectId}`, occurredAt: createdAt, payload: { project } })
+  const { agents, specialists, connections } = defaultSquad(projectId, createdAt)
+  const seed = (type: EventType, actorId: string, payload: Record<string, unknown>) => bus.publish({ id: randomUUID(), type, projectId, actorId, correlationId: `project:${projectId}`, occurredAt: createdAt, payload })
+  for (const specialist of specialists) await seed('specialist.registered', 'maestro', { specialist })
+  for (const agent of agents) await seed('agent.created', 'maestro', { agent })
+  for (const connection of connections) await seed('connection.created', 'maestro', { connection })
   return { projectId }
 }
 
-export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean } = {}): Promise<void> {
-  const { projectId, projection, emit } = projectScope(bus, LEGACY_PROJECT_ID, true)
-  const state = await projection(bus)
-  if (state.projects[projectId]) return
-  const createdAt = now()
-  const project: Project = { id: projectId, name: 'Meu projeto', goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt }
+/** Squad inicial: todo projeto nasce com Maestro, Dev, Reviewer e a pessoa, para a primeira tarefa não depender de configuração oculta. */
+function defaultSquad(projectId: string, createdAt: string) {
   const agents: Agent[] = [
     { id: 'maestro', projectId, name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
     { id: 'dev', projectId, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:dev', specialistVersion: '1.0.0' },
@@ -280,16 +281,26 @@ export async function bootstrapProject(bus: EventBus, options: { includeExampleT
     { id: 'specialist:dev', projectId, version: '1.0.0', name: 'Dev', role: 'developer', mission: 'Implementar a missão com evidências verificáveis.', provider: 'codex-cli', createdAt },
     { id: 'specialist:reviewer', projectId, version: '1.0.0', name: 'Reviewer', role: 'reviewer', mission: 'Revisar a entrega de forma independente e verificável.', provider: 'codex-cli', createdAt }
   ]
-  const task: Task = {
-    id: taskId, projectId, title: 'Criar uma calculadora web', objective: 'Criar uma calculadora web funcional',
-    acceptanceCriteria: ['Interface funcional', 'Operações básicas cobertas', 'Build e testes passam'],
-    dependencyIds: [], assigneeId: 'dev', status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
-  }
   const connections: Connection[] = [
     { id: 'maestro-dev', projectId, sourceId: 'maestro', targetId: 'dev', kind: 'delegates' },
     { id: 'dev-reviewer', projectId, sourceId: 'dev', targetId: 'reviewer', kind: 'reviews' },
     { id: 'reviewer-human', projectId, sourceId: 'reviewer', targetId: 'human', kind: 'approves' }
   ]
+  return { agents, specialists, connections }
+}
+
+export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean } = {}): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, LEGACY_PROJECT_ID, true)
+  const state = await projection(bus)
+  if (state.projects[projectId]) return
+  const createdAt = now()
+  const project: Project = { id: projectId, name: 'Meu projeto', goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt }
+  const task: Task = {
+    id: taskId, projectId, title: 'Criar uma calculadora web', objective: 'Criar uma calculadora web funcional',
+    acceptanceCriteria: ['Interface funcional', 'Operações básicas cobertas', 'Build e testes passam'],
+    dependencyIds: [], assigneeId: 'dev', status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+  }
+  const { agents, specialists, connections } = defaultSquad(projectId, createdAt)
   await emit(bus, 'project.created', 'human', { project })
   for (const specialist of specialists) await emit(bus, 'specialist.registered', 'maestro', { specialist })
   for (const agent of agents) await emit(bus, 'agent.created', 'maestro', { agent })
