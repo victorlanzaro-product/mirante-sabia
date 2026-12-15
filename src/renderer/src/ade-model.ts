@@ -1,18 +1,27 @@
 import type { Agent, DomainEvent, Execution, Message, ProviderId, Task } from '../../shared/domain'
 import type { PaletteToken } from './palette'
 import { attentionQueue, attentionReasonLabel, type NeedsYou } from './project-attention'
+import { stateMeta, type UiState } from './ui/state-meta'
 
 /** Os quatro estados aprovados, mais `unknown` para status vindo de log antigo ou novo demais. */
 export type AdeState = 'working' | 'needs_you' | 'blocked' | 'idle' | 'unknown'
 
-/** Um estado, uma cor e um texto: o mesmo no selo, no ponto, na cena e na legenda. */
+/**
+ * Estado de apresentação (`stateMeta`) de cada estado da ADE. A projeção não muda aqui: `reviewing` continua
+ * caindo em `working` até o P2 separar revisão e entrega pronta.
+ */
+export const adeUiState: Record<AdeState, UiState> = { working: 'running', needs_you: 'needs_you', blocked: 'blocked', idle: 'idle', unknown: 'unknown' }
+
+const adeState = (state: AdeState, token: PaletteToken) => ({ label: stateMeta[adeUiState[state]].label, token, mark: stateMeta[adeUiState[state]].glyph })
+
+/** Um estado, uma cor e um texto: o mesmo no selo, no ponto, na cena e na legenda. Rótulo e marca vêm de `stateMeta`. */
 export const adeStates: Record<AdeState, { label: string; token: PaletteToken; mark: string }> = {
-  working: { label: 'Trabalhando', token: 'stateWorking', mark: '●' },
-  needs_you: { label: 'Aguardando você', token: 'stateNeedsYou', mark: '?' },
-  blocked: { label: 'Bloqueado', token: 'stateBlocked', mark: '×' },
-  idle: { label: 'Ocioso', token: 'stateIdle', mark: '–' },
+  working: adeState('working', 'stateWorking'),
+  needs_you: adeState('needs_you', 'stateNeedsYou'),
+  blocked: adeState('blocked', 'stateBlocked'),
+  idle: adeState('idle', 'stateIdle'),
   // Sem cor própria: usa a de ocioso, e o texto diz que o estado não é conhecido.
-  unknown: { label: 'desconhecido', token: 'stateIdle', mark: '–' }
+  unknown: adeState('unknown', 'stateIdle')
 }
 
 const statusToState: Record<string, AdeState> = { working: 'working', reviewing: 'working', blocked: 'blocked', idle: 'idle', waiting: 'idle' }

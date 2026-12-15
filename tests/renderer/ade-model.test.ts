@@ -25,7 +25,8 @@ describe('estado da ADE (item 13 e borda de estado desconhecido)', () => {
   })
   it('cada estado conhecido tem cor própria e texto, nunca só cor', () => {
     const known = (['working', 'needs_you', 'blocked', 'idle'] as const).map((state) => adeStates[state])
-    expect(known.map((item) => item.label)).toEqual(['Trabalhando', 'Aguardando você', 'Bloqueado', 'Ocioso'])
+    // 5c: rótulos vêm de stateMeta; "Trabalhando" passa a "Em execução", como no plano.
+    expect(known.map((item) => item.label)).toEqual(['Em execução', 'Aguardando você', 'Bloqueado', 'Ocioso'])
     expect(new Set(known.map((item) => item.token)).size).toBe(4)
   })
 })

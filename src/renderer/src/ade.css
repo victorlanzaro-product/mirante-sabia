@@ -21,7 +21,6 @@
 .ade-agent, .ade-task { width: 100%; display: grid; gap: 2px; }
 /* Selecionado visível sem mouse: borda clara, faixa verde e peso do texto. */
 .ade-agent.is-selected, .ade-task.is-selected { border-color: var(--ade-text) !important; box-shadow: inset 6px 0 var(--ade-primary) !important; padding-left: 16px !important; }
-.ade-state { font-size: 13px; font-weight: 700; }
 .ade-reason { font-size: 12px; }
 .ade-collapse { width: 100%; font-size: 12px !important; }
 .is-collapsed .ade-collapse { writing-mode: vertical-rl; width: auto; }
