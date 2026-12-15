@@ -2,8 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type CastMember } from './cast'
 
-/** Cena em pixels nativos 528×296. O miolo com as mesas (390 de largura) sempre cabe; as laterais são cenário. */
-export const SCENE = { w: 528, h: 296, core: 390, columns: [121, 218, 316, 414], labelTops: [134, 204, 272] } as const
+/** Cena em pixels nativos 528×296 (miolo com mesas em 390 de largura). O fundo estendido (888×620) continua piso, parede e céu sem mostrar faixa lisa. */
+export const SCENE = {
+  w: 528,
+  h: 296,
+  core: 390,
+  pad: { x: 180, top: 64, bottom: 260 },
+  bgW: 888,
+  bgH: 620,
+  columns: [121, 218, 316, 414],
+  labelTops: [134, 204, 272]
+} as const
 export const SEATS_PER_PAGE = 12
 /** Corte máximo de cenário (céu no topo) antes de descer um degrau de escala, preservando Maestro e placas. */
 const MAX_SCENERY_CROP = 0.1
@@ -55,7 +64,8 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: Offic
   const image = (src: string, x: number, y: number, w: number, h: number) => <img src={src} alt="" draggable={false} style={{ left: px(x), top: px(y), width: px(w), height: px(h) }} />
   // Fileira de cima por cima: a placa nunca fica encoberta pela cabeça de quem senta abaixo.
   return <div ref={host} className={'cz-scene' + (compact ? ' is-compact' : '')}>
-    <div className="cz-stage" role="group" aria-label="Escritório do squad" style={{ width: px(SCENE.w), height: px(SCENE.h), top: `${top}px`, backgroundImage: `url(${sceneArt.background})`, fontSize: `${Math.max(12, (compact ? 5.8 : 6.1) * scale)}px` }}>
+    <div className="cz-stage" role="group" aria-label="Escritório do squad" style={{ width: px(SCENE.w), height: px(SCENE.h), top: `${top}px`, fontSize: `${Math.max(12, (compact ? 5.8 : 6.1) * scale)}px` }}>
+      <img className="cz-bg" src={sceneArt.background} alt="" draggable={false} style={{ left: px(-SCENE.pad.x), top: px(-SCENE.pad.top), width: px(SCENE.bgW), height: px(SCENE.bgH) }} />
       {seats.filter((seat) => seatPosition(seat.member.seat).page === page).map(({ member, name, state, reason }) => {
         const { x, y } = seatPosition(member.seat)
         const meta = stateMeta[state]

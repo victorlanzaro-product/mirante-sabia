@@ -276,8 +276,8 @@ function planta(t, x, y, n, c = '#4f9a3a', pot = '#c9826a') {
   t.paste(p.ink(), x, y)
 }
 
-/** Cenário 528×296 desenhado a 3x em 1584×888. O miolo 390×296 (x 69) basta para o Dividido. */
-function cenario() {
+/** Miolo 528×296 original desenhado a 3x em 1584×888. O miolo 390×296 (x 69) basta para o Dividido. */
+function cenarioCore() {
   const t = new Tela(528, 296)
   const wall = '#6d4a66'
   t.rect(0, 0, 528, 296, wall)
@@ -325,6 +325,101 @@ function cenario() {
   const ap = new Tela(44, 130), m = '#b5693a'; ap.rect(0, 22, 42, 5, m).rect(2, 27, 4, 80, dark(m)).rect(34, 27, 5, 80, dark(m)).rect(4, 62, 32, 4, m).rect(4, 98, 32, 4, m).rect(8, 4, 4, 18, '#fbe3cf').rect(14, 4, 4, 18, '#fbe3cf').rect(2, 18, 26, 4, '#fbe3cf'); [['#3d8fd1', 14], ['#f0b840', 16], ['#d8503c', 12], ['#7a5aa8', 15]].forEach(([c, hh], i) => ap.rect(12 + i * 5, 62 - hh, 4, hh, c)); t.paste(ap.ink(), 0, 164)
   planta(t, 2, 140, 7, '#6fae2e', '#c98a6a'); planta(t, -16, 236, 11, '#4f9a3a'); planta(t, 482, 232, 11, '#4f9a3a')
   return t
+}
+
+/** Cenário estendido (888×620): continua piso, paredes e céu em torno do miolo 528×296 sem alterar nenhum pixel interno. */
+function cenario() {
+  const core = cenarioCore()
+  const PAD_X = 180, PAD_TOP = 64, PAD_BOTTOM = 260
+  const W = PAD_X + 528 + PAD_X, H = PAD_TOP + 296 + PAD_BOTTOM
+  const big = new Tela(W, H)
+  let extSeed = 1337
+  const rndExt = () => ((extSeed = (extSeed * 16807) % 2147483647) / 2147483647)
+  const ceu = ['#5b3a8e', '#7d3f97', '#a5459a', '#cf4f8f', '#ee6480', '#ff8468', '#ffa65c']
+  const ceuTopo = ['#3c2769', '#4a307c', '#5b3a8e']
+
+  // Parede base em toda a área estendida.
+  big.rect(0, 0, W, H, '#6d4a66')
+
+  // Bandeira superior de céu acima da janela central (y < 0).
+  for (let y = 0; y < PAD_TOP; y++) {
+    const f = (y / PAD_TOP) * 3, i = Math.min(2, Math.floor(f))
+    for (let x = PAD_X + 74; x < PAD_X + 462; x++) {
+      big.set(x, y, ceuTopo[Math.min(2, i + (f - i > .6 && (x + y) % 2 ? 1 : 0))])
+    }
+  }
+  for (const x of [72, 152, 228, 298, 374, 460]) big.rect(PAD_X + x, 0, 3, PAD_TOP, '#2c2438')
+
+  // Janelas laterais com céu do Cerrado, morros, mata e caixilho (esquerda e direita).
+  const janelaLateral = (x1, x2, mullions) => {
+    for (let y = 0; y < PAD_TOP + 4; y++) {
+      const f = (y / (PAD_TOP + 4)) * 3, i = Math.min(2, Math.floor(f))
+      for (let x = x1; x < x2; x++) big.set(x, y, ceuTopo[Math.min(2, i + (f - i > .6 && (x + y) % 2 ? 1 : 0))])
+    }
+    for (let y = 4; y < 62; y++) {
+      const f = (y - 4) / 58 * 7, i = Math.min(6, Math.floor(f))
+      for (let x = x1; x < x2; x++) big.set(x, PAD_TOP + y, ceu[Math.min(6, i + (f - i > .6 && (x + y) % 2 ? 1 : 0))])
+    }
+    for (let i = 0; i < 8; i++) {
+      const cx = x1 + 6 + rndExt() * Math.max(10, x2 - x1 - 28), cy = PAD_TOP + 8 + rndExt() * 34, cw = 10 + rndExt() * 20
+      big.rect(Math.round(cx), Math.round(cy), Math.round(cw), 2, i % 2 ? '#ff9a78' : '#e8688e')
+    }
+    for (let x = x1; x < x2; x++) big.rect(x, PAD_TOP + Math.round(46 - 4 * Math.sin((x - PAD_X) / 31) - 3 * Math.sin((x - PAD_X) / 13)), 1, 20, '#5a3f7c')
+    for (let x = x1 + 2; x < x2 - 2; x += 7) big.el(x, PAD_TOP + 56 + (x % 4), 5, 4, x % 3 ? '#3f4a4a' : '#566a3c')
+    big.rect(x1, PAD_TOP + 60, x2 - x1, 8, '#63813c').rect(x1, PAD_TOP + 60, x2 - x1, 1, '#88a648')
+    big.rect(x1 - 2, PAD_TOP, x2 - x1 + 4, 4, '#2c2438').rect(x1 - 2, PAD_TOP + 64, x2 - x1 + 4, 4, '#2c2438')
+    for (const mx of mullions) big.rect(mx, 0, 3, PAD_TOP + 68, '#2c2438')
+  }
+  janelaLateral(12, PAD_X - 38, [10, 76, PAD_X - 40])
+  janelaLateral(PAD_X + 580, W - 12, [PAD_X + 578, PAD_X + 644, W - 14])
+
+  // Faixa de parede/rodapé (y 68..87) em toda a largura.
+  big.rect(0, PAD_TOP + 68, W, 20, '#70506f').rect(0, PAD_TOP + 68, W, 1, '#8b6888').rect(0, PAD_TOP + 86, W, 2, '#4a3048')
+
+  // Piso de tábuas terracota em toda a largura e até o fundo estendido, alinhado às juntas do miolo.
+  const floorEndY = 296 + PAD_BOTTOM
+  for (let y = 88; y < floorEndY; y++) {
+    const r = Math.floor((y - 88) / 7)
+    big.rect(0, PAD_TOP + y, W, 1, (y - 88) % 7 === 6 ? '#7e3c30' : ['#a9553d', '#b25c41', '#a3503a'][r % 3])
+  }
+  const totalRows = Math.ceil((floorEndY - 88) / 7)
+  for (let r = 0; r < totalRows; r++) {
+    const phase = (r * 53) % 80
+    for (let x = phase - 240; x < 528 + PAD_X; x += 80) {
+      if (x >= -PAD_X) big.rect(PAD_X + x, PAD_TOP + 88 + r * 7, 1, 6, '#7e3c30')
+    }
+  }
+  for (let i = 0; i < 240; i++) {
+    const rx = Math.floor(rndExt() * (W - 18))
+    const ry = PAD_TOP + 90 + Math.floor(rndExt() * (totalRows - 1)) * 7
+    big.rect(rx, ry, 6 + Math.floor(rndExt() * 14), 1, '#c06a4a')
+  }
+
+  // Continuação suave da estante à esquerda (x -28..0) e do cobogó à direita (x 528..568).
+  big.poly([[PAD_X - 28, PAD_TOP - 4], [PAD_X, PAD_TOP], [PAD_X, PAD_TOP + 100], [PAD_X - 28, PAD_TOP + 104]], '#e0a878')
+  for (let x = PAD_X - 28; x <= PAD_X; x += 14) big.line(x, PAD_TOP - 3, x, PAD_TOP + 102, '#f3cb9c', 3).line(x + 3, PAD_TOP - 3, x + 3, PAD_TOP + 102, '#a86c54')
+  for (const y of [24, 50, 76]) big.line(PAD_X - 28, PAD_TOP + y - 3, PAD_X, PAD_TOP + y - 2, '#f3cb9c', 3).line(PAD_X - 28, PAD_TOP + y, PAD_X, PAD_TOP + y + 1, '#a86c54')
+
+  big.poly([[PAD_X + 528, PAD_TOP], [PAD_X + 568, PAD_TOP - 5], [PAD_X + 568, PAD_TOP + 116], [PAD_X + 528, PAD_TOP + 112]], '#e2683c')
+  for (let y = 4; y < 110; y += 12) for (let x = 527; x < 564; x += 12) {
+    const b = '#7c2e2c'
+    big.poly([[PAD_X + x + 1, PAD_TOP + y + 1], [PAD_X + x + 8, PAD_TOP + y + 1], [PAD_X + x + 1, PAD_TOP + y + 8]], b)
+    big.poly([[PAD_X + x + 10, PAD_TOP + y + 3], [PAD_X + x + 10, PAD_TOP + y + 10], [PAD_X + x + 3, PAD_TOP + y + 10]], b)
+  }
+
+  // Fechamento limpo das pontas que encostam nas bordas do miolo (tapete, sofá, plantas dos cantos).
+  big.poly([[PAD_X + 528, PAD_TOP + 196], [PAD_X + 558, PAD_TOP + 204], [PAD_X + 552, PAD_TOP + 244], [PAD_X + 528, PAD_TOP + 238]], '#f0c9a0')
+    .poly([[PAD_X + 528, PAD_TOP + 199], [PAD_X + 551, PAD_TOP + 206], [PAD_X + 547, PAD_TOP + 236], [PAD_X + 528, PAD_TOP + 231]], '#c9452f')
+  const arm = new Tela(22, 74), v = '#b8432f'
+  arm.poly([[0, 0], [16, 2], [18, 34], [0, 34]], v).poly([[0, 30], [18, 30], [18, 50], [0, 50]], light(v, .12)).poly([[0, 48], [18, 48], [18, 54], [0, 54]], dark(v)).rect(10, 54, 4, 14, INK)
+  big.paste(arm.ink(), PAD_X + 527, PAD_TOP + 118)
+  planta(big, PAD_X - 14, PAD_TOP + 68, 11, '#3f8a45', '#d79a80')
+  planta(big, PAD_X - 16, PAD_TOP + 236, 11, '#4f9a3a')
+  planta(big, PAD_X + 482, PAD_TOP + 232, 11, '#4f9a3a')
+
+  // Cola o miolo 528×296 por último: garante 100% de identidade pixel a pixel na área existente.
+  big.paste(core, PAD_X, PAD_TOP)
+  return big
 }
 
 mkdirSync(out, { recursive: true })

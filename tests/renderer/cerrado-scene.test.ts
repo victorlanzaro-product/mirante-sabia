@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inflateSync } from 'node:zlib'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -15,6 +17,31 @@ const pngDimensions = (file: string) => {
   expect(buf.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }
 }
+
+/** Decodifica PNG RGBA sem filtro (gerado por gerar-arte-cerrado.mjs) e recorta uma região. */
+const decodePngCrop = (file: string, x0: number, y0: number, cw: number, ch: number) => {
+  const buf = readFileSync(file)
+  const w = buf.readUInt32BE(16)
+  const h = buf.readUInt32BE(20)
+  const idat: Buffer[] = []
+  let off = 8
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off)
+    const type = buf.subarray(off + 4, off + 8).toString('ascii')
+    if (type === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len))
+    off += 12 + len
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  const out = Buffer.alloc(cw * ch * 4)
+  for (let y = 0; y < ch; y++) {
+    const srcStart = (y0 + y) * (1 + w * 4) + 1 + x0 * 4
+    raw.copy(out, y * cw * 4, srcStart, srcStart + cw * 4)
+  }
+  return { w, h, rgba: out }
+}
+
+/** SHA-256 dos pixels RGBA do cenario.png 528x296 original, antes da extensão de margens. */
+const ORIGINAL_CORE_SCENARIO_SHA256 = '70802feb985264e75fb5ab7be4c90ba417818713a3f2cd956d73cfb2767da221'
 
 describe('poses do Escritório', () => {
   it('cobre todos os estados de ui/state-meta.ts em um mapa único', () => {
@@ -138,5 +165,48 @@ describe('escala inteira do pixel físico no Escritório', () => {
     expect(centerW).toBeGreaterThanOrEqual(centerMinW)
     expect(sceneScale(sceneW, 576, 1)).toBe(2)
     expect(sceneScale(sceneW, 576, 2)).toBe(2)
+  })
+})
+
+describe('cenário estendido sem faixa lisa', () => {
+  it('cenario.png estende piso, paredes e céu mantendo o recorte central 528x296 idêntico pixel a pixel', () => {
+    const pad = SCENE.pad
+    expect(pad.x).toBeGreaterThan(0)
+    expect(pad.top).toBeGreaterThan(0)
+    expect(pad.bottom).toBeGreaterThan(0)
+    expect(SCENE.bgW).toBe(SCENE.w + pad.x * 2)
+    expect(SCENE.bgH).toBe(SCENE.h + pad.top + pad.bottom)
+
+    const { w, h, rgba } = decodePngCrop('src/renderer/assets/cerrado/cenario.png', pad.x, pad.top, SCENE.w, SCENE.h)
+    expect({ w, h }).toEqual({ w: SCENE.bgW, h: SCENE.bgH })
+    const sha = createHash('sha256').update(rgba).digest('hex')
+    expect(sha).toBe(ORIGINAL_CORE_SCENARIO_SHA256)
+  })
+
+  it('o fundo estendido cobre todo o quadro em todos os tamanhos testados (sem faixa lisa)', () => {
+    const viewports: Array<[number, number]> = [
+      [1586, 886], [1440, 794], [1280, 694], // #/office em 1586x992, 1440x900, 1280x800
+      [781, 576], [708, 484], [570, 384] // #/dividido em 1586x992, 1440x900, 1280x800
+    ]
+    for (const ratio of [1, 2]) {
+      for (const [width, height] of viewports) {
+        const scale = sceneScale(width, height, ratio)
+        const top = Math.min(0, Math.round(height - SCENE.h * scale))
+        const bgWidth = SCENE.bgW * scale
+        const bgTop = top - SCENE.pad.top * scale
+        const bgBottom = bgTop + SCENE.bgH * scale
+        expect(bgWidth).toBeGreaterThanOrEqual(width)
+        expect(bgTop).toBeLessThanOrEqual(0)
+        expect(bgBottom).toBeGreaterThanOrEqual(height)
+      }
+    }
+  })
+
+  it('OfficeScene posiciona a imagem de fundo estendida preservando as posições relativas das mesas', () => {
+    const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'running' }], onSelect: () => {} }))
+    expect(html).toContain('class="cz-bg"')
+    // A mesa 0 continua ancorada nas coordenadas do miolo 528x296 (x=121, y=134 -> left=(121-48)*3=219px, top=(134-84)*3=150px).
+    expect(html).toContain('left:219px;top:150px')
   })
 })
