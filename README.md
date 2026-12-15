@@ -27,9 +27,17 @@ Abra <http://localhost:5174/?demo=ipe>. Os dados são fictícios: a demonstraç�
 
 Você precisa de:
 
-- macOS. O `npm run dev` ainda procura o Electron no caminho do macOS e para com erro em outros sistemas.
+- Um destes sistemas:
+
+  | Sistema | Situação |
+  | --- | --- |
+  | macOS | Testado em Apple Silicon |
+  | Linux | Testado em Debian 12 arm64, em contêiner com tela virtual (xvfb). Outras distribuições e x64 ainda não foram testados |
+  | Windows | Ainda não foi testado. O terminal embutido ainda não tem suporte |
+
 - Node.js 22.12 ou mais novo e Git.
 - make, um compilador C++ e Python 3, para compilar o terminal embutido.
+- No Linux, também o `pgrep` (pacote `procps`), que o terminal usa para encerrar processos, e as bibliotecas gráficas do Electron. No Debian 12: `libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`.
 - Uma ferramenta de IA compatível, instalada e com login feito. Hoje: [Codex CLI](https://github.com/openai/codex) ou [Claude Code](https://code.claude.com/docs) (`codex login` ou `claude auth login`).
 
 ```bash
