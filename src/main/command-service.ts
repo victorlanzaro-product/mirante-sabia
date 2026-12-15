@@ -549,8 +549,8 @@ export function bindMaestroRuntime(actions: MaestroRuntimeActions): void {
 
 /**
  * The chief talks to the Maestro. Main interprets the intent against the
- * current projection, applies the same commands the UI buttons use, and
- * persists the Maestro reply so the office and Activity share one trail.
+ * current projection, persists the Maestro reply so the office and Activity
+ * share one trail, and only guides when a plan or delivery needs a decision.
  */
 export async function recordMaestroIntent(
   bus: EventBus,
@@ -584,12 +584,6 @@ export async function recordMaestroIntent(
   let impacts: string[] | undefined
   if (resolved.kind === 'set_autonomy' && resolved.autonomy) {
     await configurePolicy(bus, autonomyRules(resolved.autonomy), undefined, projectId)
-  } else if (resolved.kind === 'apply_plan' && pendingPlan) {
-    await decidePlanProposal(bus, { planId: pendingPlan.id, approved: true })
-  } else if (resolved.kind === 'approve_delivery' && pendingApproval) {
-    await decideHumanApproval(bus, { approvalId: pendingApproval.id, approved: true })
-  } else if (resolved.kind === 'request_adjustments' && pendingApproval) {
-    await decideHumanApproval(bus, { approvalId: pendingApproval.id, approved: false, reason: 'A entrega precisa de ajustes antes da aprovação.' })
   } else if (resolved.kind === 'pause_flow') {
     await Promise.all(activeExecutions.map((execution) => runtime.cancel?.(execution.id)))
     reply = `${activeExecutions.length} execução(ões) interrompida(s) com segurança. O histórico foi preservado.`

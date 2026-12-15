@@ -4,10 +4,7 @@ export type AutonomyMode = 'autonomous' | 'approval'
 
 export type MaestroIntentKind =
   | 'set_autonomy'
-  | 'apply_plan'
   | 'edit_plan'
-  | 'approve_delivery'
-  | 'request_adjustments'
   | 'pause_flow'
   | 'shout'
   | 'status'
@@ -66,17 +63,23 @@ export function resolveMaestroIntent(body: string, facts: MaestroIntentFacts): R
         : 'Modo atualizado: o Maestro pedirá aprovação antes de avançar.'
     }
   }
-  if (facts.hasPendingPlan && /(apliqu|aplic|deleg|execut|confirm)/.test(normalized)) {
-    return { kind: 'apply_plan', reply: 'Plano aplicado. O Maestro iniciou a delegação conforme a ordem aprovada.' }
+  if (
+    facts.hasPendingApproval &&
+    (/(aprov|liber|reprov|recus)/.test(normalized) ||
+      /(pedir|peca|solicitar|solicite).*(ajust)/.test(normalized) ||
+      (/(ajust)/.test(normalized) && /entrega/.test(normalized)) ||
+      (/(confirm)/.test(normalized) && !facts.hasPendingPlan))
+  ) {
+    return { kind: 'note', reply: 'O chat não aprova nem pede ajustes em entregas. Abra a revisão da entrega em "Precisa de você" para decidir.' }
+  }
+  if (facts.hasPendingPlan && /(apliqu|aplic|deleg|execut|confirm|rejeit|recus)/.test(normalized)) {
+    return { kind: 'note', reply: 'O chat não aplica nem rejeita planos. Abra o plano em "Precisa de você" para revisar e decidir.' }
   }
   if (facts.hasPendingPlan && /(ajust|edit|mude|revis|corrig)/.test(normalized)) {
     return { kind: 'edit_plan', reply: 'Abri a proposta para edição. Os impactos aparecerão antes de salvar.' }
   }
-  if (facts.hasPendingApproval && /(aprov|confirm|liber)/.test(normalized)) {
-    return { kind: 'approve_delivery', reply: 'Entrega aprovada. O Maestro liberou o próximo passo do fluxo.' }
-  }
-  if (facts.hasPendingApproval && /(ajust|reprov|recus)/.test(normalized)) {
-    return { kind: 'request_adjustments', reply: 'Pedi ajustes. O Maestro devolveu a entrega ao fluxo de trabalho.' }
+  if (facts.hasPendingApproval && /(ajust)/.test(normalized)) {
+    return { kind: 'note', reply: 'O chat não aprova nem pede ajustes em entregas. Abra a revisão da entrega em "Precisa de você" para decidir.' }
   }
   if (/(paus|pare|parar|cance|interrom)/.test(normalized) && facts.hasActiveExecution) {
     return { kind: 'pause_flow', reply: 'Execuções interrompidas com segurança. O histórico foi preservado.' }
@@ -89,7 +92,7 @@ export function resolveMaestroIntent(body: string, facts: MaestroIntentFacts): R
   }
   if (/(planej|decompon|nova missao|missao|squad)/.test(normalized) || !facts.hasTask) {
     if (!facts.hasWorkspace) return { kind: 'propose_plan', reply: 'Entendi a missão. Escolha um workspace para eu gerar a proposta.' }
-    if (facts.hasPendingPlan) return { kind: 'propose_plan', reply: 'Já existe uma proposta aguardando decisão. Posso abrir a edição ou aplicar o plano.' }
+    if (facts.hasPendingPlan) return { kind: 'propose_plan', reply: 'Já existe uma proposta aguardando decisão. Abra o plano em "Precisa de você" para decidir ou peça para editar a proposta.' }
     return { kind: 'propose_plan', reply: 'Entendi a missão. Vou preparar uma proposta de squad e tarefas.' }
   }
   return { kind: 'note', reply: 'Instrução recebida. O Maestro vai considerar isso no próximo passo seguro.' }

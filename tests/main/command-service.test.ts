@@ -350,9 +350,10 @@ describe('command service', () => {
     expect(Object.values(state.policies)[0].rules.implementation).toBe('allow')
   })
 
-  it('applies a pending plan when the chief confirms it in the Maestro line', async () => {
+  it('guides instead of deciding pending plans or approvals from Maestro chat', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const nowIso = new Date().toISOString()
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'Squad mínimo.',
       specialists: [
@@ -360,11 +361,34 @@ describe('command service', () => {
         { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }
       ],
       tasks: [{ key: 'task', title: 'Tarefa', objective: 'Entregar', acceptanceCriteria: ['Pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }]
-    }), { id: 'intent-plan', projectId, goal: 'Entrega', createdAt: new Date().toISOString() })
+    }), { id: 'intent-plan', projectId, goal: 'Entrega', createdAt: nowIso })
     await emit(bus, { id: 'intent-plan-event', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
-    const result = await recordMaestroIntent(bus, { body: 'Aplique o plano atual' })
-    expect(result.kind).toBe('apply_plan')
-    expect(projectEvents(await bus.list(projectId)).plans[plan.id].status).toBe('applied')
+    await emit(bus, {
+      id: 'exec-impl-created', type: 'execution.created', projectId, actorId: 'maestro', correlationId: 'exec-impl', occurredAt: nowIso,
+      payload: { execution: { id: 'exec-impl', projectId, taskId: 'task-calculator', agentId: 'dev', provider: 'codex-cli', kind: 'implementation', status: 'queued', prompt: 'Impl', attempt: 1 } }
+    })
+    await emit(bus, { id: 'exec-impl-ok', type: 'execution.succeeded', projectId, actorId: 'dev', correlationId: 'exec-impl', occurredAt: nowIso, payload: { executionId: 'exec-impl', taskId: 'task-calculator', summary: 'Pronto', evidenceIds: [] } })
+    await emit(bus, {
+      id: 'approval-req', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'exec-impl', occurredAt: nowIso,
+      payload: { approval: { id: 'approval-1', projectId, taskId: 'task-calculator', executionId: 'exec-impl', status: 'pending', requestedBy: 'maestro', requestedAt: nowIso }, summary: 'Pronto para revisar' }
+    })
+
+    for (const phrase of ['aprovar entrega', 'pode liberar', 'aplicar o plano', 'pedir ajustes']) {
+      const result = await recordMaestroIntent(bus, { body: phrase })
+      expect(result.kind).toBe('note')
+      expect(result.reply).toContain('Precisa de você')
+      expect(result.reply).not.toMatch(/plano aplicado|entrega aprovada|pedi ajustes|devolveu/i)
+    }
+
+    const events = await bus.list(projectId)
+    const eventTypes = events.map((event) => event.type)
+    expect(eventTypes).not.toContain('approval.granted')
+    expect(eventTypes).not.toContain('approval.rejected')
+    expect(eventTypes).not.toContain('plan.applied')
+    expect(eventTypes).not.toContain('plan.rejected')
+    const state = projectEvents(events)
+    expect(state.plans[plan.id].status).toBe('proposed')
+    expect(state.approvals['approval-1'].status).toBe('pending')
   })
 
   it('asks the runtime to plan a mission instead of leaving interpretation in the renderer', async () => {

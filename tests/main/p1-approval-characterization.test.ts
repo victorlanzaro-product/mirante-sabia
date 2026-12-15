@@ -224,55 +224,57 @@ describe('P1 · ordem integrar → decidir (muda no G4a)', () => {
   })
 })
 
-describe('P1 · chat do Maestro que decide (command-service.ts:587-592)', () => {
+describe('P1 · chat do Maestro só orienta (não decide aprovação nem plano)', () => {
   beforeEach(async () => { await activateProject(CERRADO) })
 
-  it('ATUAL (muda no G4a): "Aprovar entrega" decide a aprovação pendente e integra antes de registrar a decisão', async () => {
+  it('"Aprovar entrega" orienta para a revisão sem aprovar nem integrar', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('chat0001'))
     const before = (await bus.list(CERRADO)).length
     const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
-    expect(result.kind).toBe('approve_delivery')
-    expect(git.seenAtIntegration[0].slice(before)).toEqual(['message.sent', 'policy.evaluated'])
-    expect((await types(bus, CERRADO)).slice(before)).toEqual(['message.sent', 'policy.evaluated', 'approval.granted', 'execution.integrated', 'message.sent', 'agent.status.changed', 'message.sent'])
-    expect((await state(bus, CERRADO)).approvals['ap-lia']).toMatchObject({ status: 'granted', decidedBy: 'human' })
+    expect(result.kind).toBe('note')
+    expect(result.reply).toContain('Precisa de você')
+    expect(git.log).toEqual([])
+    expect((await types(bus, CERRADO)).slice(before)).toEqual(['message.sent', 'message.sent'])
+    expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('pending')
   })
 
-  it('ATUAL: o chat não usa ID explícito; com duas pendentes, aprova a primeira na ordem do log', async () => {
+  it('"Pode liberar" com duas aprovações pendentes mantém ambas pendentes', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' })
     await seedPendingApproval(bus, CERRADO, { task: 't-caio', execution: 'run-caio', approval: 'ap-caio' })
-    await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Pode liberar' })
+    const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Pode liberar' })
+    expect(result.kind).toBe('note')
     const s = await state(bus, CERRADO)
-    expect(s.approvals['ap-lia'].status).toBe('granted')
+    expect(s.approvals['ap-lia'].status).toBe('pending')
     expect(s.approvals['ap-caio'].status).toBe('pending')
   })
 
-  it('"Peça ajustes" reprova a pendente com motivo fixo, sem integrar', async () => {
+  it('"Peça ajustes" orienta sem reprovar nem integrar', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('chat0002'))
     const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Peça ajustes nessa entrega' })
-    expect(result.kind).toBe('request_adjustments')
-    expect((await state(bus, CERRADO)).approvals['ap-lia']).toMatchObject({ status: 'rejected', reason: 'A entrega precisa de ajustes antes da aprovação.' })
+    expect(result.kind).toBe('note')
+    expect(result.reply).toContain('Precisa de você')
+    expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('pending')
     expect(git.log).toEqual([])
   })
 
   it('sem aprovação pendente, "Aprovar entrega" não decide nada', async () => {
-    const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
-    expect(result.kind).not.toBe('approve_delivery')
+    await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
     expect(await types(bus, CERRADO)).not.toContain('approval.granted')
+    expect(await types(bus, CERRADO)).not.toContain('approval.rejected')
   })
 
-  it('ATUAL (suspeito): "Não aprove ainda" com aprovação pendente é lido como aprovar', () => {
+  it('"Não aprove ainda" com aprovação pendente não aprova', () => {
     const facts = { hasPendingPlan: false, hasPendingApproval: true, hasActiveExecution: false, hasWorkspace: true, hasTask: false }
-    expect(resolveMaestroIntent('Não aprove ainda', facts).kind).toBe('approve_delivery')
+    expect(resolveMaestroIntent('Não aprove ainda', facts).kind).toBe('note')
   })
 
-  it('ATUAL (suspeito): intenção com projectId diferente do ativo decide no projeto ATIVO, não no pedido', async () => {
+  it('intenção em outro projeto apenas orienta e grava fala e resposta no projeto pedido', async () => {
     await seedProject(bus, OUTRO)
     await seedPendingApproval(bus, OUTRO, { task: 't-outro', execution: 'run-outro', approval: 'ap-outro' })
-    // Ativo = Cerrado (sem pendentes); a intenção pede o projeto Outro.
-    await expect(recordMaestroIntent(bus, { projectId: OUTRO, body: 'Aprovar entrega' })).rejects.toThrow('Approval is not pending.')
+    const result = await recordMaestroIntent(bus, { projectId: OUTRO, body: 'Aprovar entrega' })
+    expect(result.kind).toBe('note')
     const outro = await bus.list(OUTRO)
     expect(projectEvents(outro).approvals['ap-outro'].status).toBe('pending')
-    // A fala do operador já foi gravada em Outro; a resposta do Maestro, não.
-    expect(outro.filter((event) => event.type === 'message.sent').map((event) => (event.payload as { from: string }).from)).toEqual(['human'])
+    expect(outro.filter((event) => event.type === 'message.sent').map((event) => (event.payload as { from: string }).from)).toEqual(['human', 'maestro'])
   })
 })
