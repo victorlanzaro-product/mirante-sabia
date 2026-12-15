@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contrastRatio, palette } from '../../src/renderer/src/palette'
+import { contrastRatio, palette, primitives, semanticColors } from '../../src/renderer/src/palette'
 
 const round = (value: number) => Math.round(value * 100) / 100
 const backgrounds = { bg: palette.bg, surface: palette.surface, surfaceRaised: palette.surfaceRaised }
@@ -36,5 +36,52 @@ describe('contraste AA sobre os tokens da paleta (item 13/14)', () => {
 
   it('título grande (texto) passa 3:1', () => {
     for (const surface of Object.values(backgrounds)) expect(contrastRatio(palette.text, surface)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('contraste AA dos tokens semânticos Cerrado (5a)', () => {
+  const c = semanticColors
+  const grounds = { bg: c.bg, surface: c.surface, surfaceRaised: c.surfaceRaised }
+  const states = ['Running', 'Review', 'NeedsYou', 'Blocked', 'Idle'] as const
+
+  for (const token of ['text', 'textMuted'] as const) {
+    for (const [groundName, ground] of Object.entries(grounds)) {
+      it(`${token} sobre ${groundName} passa 4,5:1`, () => {
+        expect(contrastRatio(c[token], ground)).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
+
+  const mix14 = (fg: string, bg: string) => '#' + [1, 3, 5].map((o) =>
+    Math.round(parseInt(fg.slice(o, o + 2), 16) * 0.14 + parseInt(bg.slice(o, o + 2), 16) * 0.86).toString(16).padStart(2, '0')).join('')
+
+  for (const state of states) {
+    it(`estado ${state}: fundo tingido é a cor do estado a 14% sobre surface`, () => {
+      expect(c[`state${state}Bg`]).toBe(mix14(c[`state${state}`], c.surface))
+    })
+
+    it(`estado ${state}: texto passa 4,5:1 sobre surface e sobre o próprio fundo tingido`, () => {
+      expect(contrastRatio(c[`state${state}`], c.surface)).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(c[`state${state}`], c[`state${state}Bg`])).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(c.text, c[`state${state}Bg`])).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it(`estado ${state}: borda passa 3:1 sobre surface (elemento gráfico)`, () => {
+      expect(contrastRatio(c[`state${state}Border`], c.surface)).toBeGreaterThanOrEqual(3)
+    })
+  }
+
+  it('violeta de "em revisão" #B89CFF passa 4,5:1 como texto sobre #19233A (6,88) e #10182B (7,78)', () => {
+    expect(primitives.violet300).toBe('#b89cff')
+    expect(round(contrastRatio(c.stateReview, primitives.night800))).toBe(6.88)
+    expect(round(contrastRatio(c.stateReview, primitives.night900))).toBe(7.78)
+  })
+
+  it('foco passa 3:1 sobre bg, surface e o botão primário', () => {
+    for (const ground of [c.bg, c.surface, c.surfaceRaised, c.actionPrimary]) expect(contrastRatio(c.focus, ground)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('texto do botão primário passa 4,5:1 sobre a ação primária', () => {
+    expect(contrastRatio(c.onActionPrimary, c.actionPrimary)).toBeGreaterThanOrEqual(4.5)
   })
 })
