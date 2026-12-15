@@ -33,7 +33,7 @@ describe('textos honestos sobre status, posto de comando e aprovação', () => {
     expect(html).toContain('dentro da revisão')
   })
 
-  it('TaskReviewDialog descreve que a aprovação falha se a política de integração negar', () => {
+  it('TaskReviewDialog descreve que aprovar não altera o Git e que a integração ocorre em ação separada', () => {
     const state = projectEvents(createIpeEvents())
     const projectId = Object.keys(state.projects)[0]
     const approval = Object.values(state.approvals).find((item) => item.status === 'pending')!
@@ -42,16 +42,15 @@ describe('textos honestos sobre status, posto de comando e aprovação', () => {
       task: state.tasks[approval.taskId],
       executions: Object.values(state.executions),
       evidence: Object.values(state.evidence),
-      agents: Object.values(state.agents),
-      executionId: approval.executionId
-    })!
+      agents: Object.values(state.agents)
+    }, approval.executionId)!
     const html = renderToStaticMarkup(createElement(TaskReviewDialog, {
       review,
       onClose: () => {},
       decision: { busy: false, onDecide: () => {} }
     }))
-    expect(html).not.toContain('se a política permitir')
-    expect(html).toContain('integra o commit')
-    expect(html).toMatch(/política.*negar.*aprovação falha/i)
+    expect(html).not.toContain('integra o commit no projeto antes de concluir')
+    expect(html).toContain('sem alterar o Git')
+    expect(html).toMatch(/ação separada/i)
   })
 })

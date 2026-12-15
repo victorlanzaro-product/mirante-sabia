@@ -97,7 +97,7 @@ describe('decisão só dentro da revisão', () => {
   })
   it('com aprovação pendente oferece as duas decisões, motivo e o efeito de aprovar', () => {
     const view = html({ busy: false, onDecide: () => {} })
-    for (const text of ['Aprovar entrega', 'Pedir ajustes', '<textarea', 'integra o commit']) expect(view).toContain(text)
+    for (const text of ['Aprovar entrega', 'Pedir ajustes', '<textarea', 'sem alterar o Git']) expect(view).toContain(text)
   })
   it('o espaço de trabalho não chama a ponte nem decide', () => {
     expect(readFileSync('src/renderer/src/cerrado/Workspace.tsx', 'utf8')).not.toMatch(/window\.mirante|decideApproval|decidePlan|Aprovar/)

@@ -31,7 +31,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -326,6 +326,19 @@ describe('Dev -> Reviewer orchestration', () => {
       await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).approvals).some((approval) => approval.status === 'pending')).toBe(true))
       const pending = Object.values(projectEvents(await bus.list(projectId)).approvals).find((approval) => approval.status === 'pending')!
       await decideHumanApproval(bus, { approvalId: pending.id, approved: true })
+      const afterApproval = projectEvents(await bus.list(projectId))
+      expect(() => readFileSync(join(repository, 'ISOLATED.md'))).toThrow()
+      expect(afterApproval.executions[implementation.id].integratedAt).toBeUndefined()
+      expect(afterApproval.tasks[task.taskId].status).toBe('completed')
+
+      const preview = await previewIntegration(bus, { executionId: implementation.id })
+      await integrateExecution(bus, {
+        executionId: implementation.id,
+        targetBranch: preview.targetBranch,
+        sourceCommitSha: preview.sourceCommitSha,
+        targetHeadSha: preview.targetHeadSha,
+        humanConfirmed: true
+      })
       const final = projectEvents(await bus.list(projectId))
       expect(readFileSync(join(repository, 'ISOLATED.md'), 'utf8')).toBe('isolated\n')
       expect(final.executions[implementation.id].integratedAt).toBeDefined()
