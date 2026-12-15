@@ -18,7 +18,11 @@ describe('redact · variáveis sensíveis', () => {
     ['credential', 'GOOGLE_CREDENTIALS=fake', 'GOOGLE_CREDENTIALS=[REDACTED]'],
     ['auth como palavra', 'BASIC_AUTH=user:fake', 'BASIC_AUTH=[REDACTED]'],
     ['apikey junto', 'apikey=fake', 'apikey=[REDACTED]'],
-    ['NOME: valor', 'GITHUB_TOKEN: fake', 'GITHUB_TOKEN: [REDACTED]'],
+    ['NOME: valor (MAIÚSCULAS)', 'GITHUB_TOKEN: fake', 'GITHUB_TOKEN: [REDACTED]'],
+    ['NOME: valor com cara de segredo', 'GITHUB_TOKEN: ghp_xxxxxxxxxxxxxxxx', 'GITHUB_TOKEN: [REDACTED]'],
+    ['chave JSON entre aspas', '"api_key": "abc123def456ghi789"', '"api_key": [REDACTED]'],
+    ['nome comum com string literal', "password: 'hunter2'", 'password: [REDACTED]'],
+    ['nome comum com sequência longa', 'apiKey: abc123def456ghi789', 'apiKey: [REDACTED]'],
     ['export NOME=valor', 'export STRIPE_SECRET_KEY=fake', 'export STRIPE_SECRET_KEY=[REDACTED]'],
     ['valor entre aspas', 'API_SECRET="com espaço"', 'API_SECRET=[REDACTED]'],
     ['--nome valor', 'cli --api-key fake123 run', 'cli --api-key [REDACTED] run'],
@@ -45,7 +49,15 @@ describe('redact · variáveis sensíveis', () => {
     ['flag --author', 'git log --author maria'],
     ['URL com auth sem valor', 'redirect para auth://callback'],
     ['texto comum', 'npm test passou em 3 arquivos'],
-    ['--no-token sem valor', 'cli --no-token']
+    ['--no-token sem valor', 'cli --no-token'],
+    ['tipo TS string', 'password: string'],
+    ['tipo TS com ponto e vírgula', 'apiKey: string;'],
+    ['propriedade opcional TS', 'token?: string'],
+    ['process.env', 'secret: process.env.X'],
+    ['zod', 'password: z.string()'],
+    ['Record', 'credentials: Record<string, string>'],
+    ['variável camelCase', 'secret: mySecretValue,'],
+    ['tipos number/boolean/any/unknown', 'token: number; secret: boolean; apiKey: any; password: unknown']
   ]
   it.each(negativos)('não altera: %s', (_nome, entrada) => {
     expect(redact(entrada)).toBe(entrada)
