@@ -6,9 +6,11 @@ import { paletteCssVariables, semanticColors, tokenCssVariables, usedPairs, type
 // o que importa é que nenhuma cor fuja dos tokens, que todo token usado exista e que cada cor de texto seja um par medido.
 const dir = 'src/renderer/src'
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
-const chromeSheets = ['styles.css', 'controls.css', 'office.css', 'natural-theme.css', 'ade.css']
+const chromeSheets = ['styles.css', 'controls.css', 'office.css', 'natural-theme.css', 'ade.css', 'ui/ui.css']
 const sheets = Object.fromEntries(chromeSheets.map((name) => [name, stripComments(readFileSync(`${dir}/${name}`, 'utf8'))]))
-const sources = readdirSync(dir).filter((name) => /\.(css|tsx?)$/.test(name)).map((name) => [name, readFileSync(`${dir}/${name}`, 'utf8')] as const)
+// 5c: os primitivos moram em ui/; entram na varredura de tokens junto com as folhas da raiz.
+const sources = ['', 'ui/'].flatMap((sub) => readdirSync(`${dir}/${sub}`).filter((name) => /\.(css|tsx?)$/.test(name)).map((name) => `${sub}${name}`))
+  .map((name) => [name, readFileSync(`${dir}/${name}`, 'utf8')] as const)
 
 interface Declaration { sheet: string, selector: string, property: string, value: string }
 const declarations: Declaration[] = Object.entries(sheets).flatMap(([sheet, css]) =>

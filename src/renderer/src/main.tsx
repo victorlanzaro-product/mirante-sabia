@@ -14,5 +14,6 @@ import './controls.css'
 import './office.css'
 import './natural-theme.css'
 import './ade.css'
+import './ui/ui.css'
 
 createRoot(document.getElementById('root')!).render(<App />)
