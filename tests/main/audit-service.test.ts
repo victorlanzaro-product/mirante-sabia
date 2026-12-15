@@ -16,4 +16,24 @@ describe('audit export', () => {
     expect(serialized).not.toContain('super-secret')
     expect(serialized).not.toContain('raw-secret')
   })
+
+  it('redige na exportacao as formas que redact() cobre e preserva diff de codigo', () => {
+    // Valores ficticios.
+    const event: DomainEvent = {
+      id: 'event-2', type: 'message.sent', projectId: 'project-b', actorId: 'dev', correlationId: 'run-2', occurredAt: '2026-08-27T10:00:00Z',
+      payload: {
+        env: 'export GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxx',
+        flag: 'cli --api-key abc --verbose',
+        header: 'Authorization: Bearer x',
+        diff: '+  password: string'
+      }
+    }
+    const serialized = JSON.stringify(buildAuditBundle([event], '2026-08-27T11:00:00Z'))
+    expect(serialized).toContain('GITHUB_TOKEN=[REDACTED]')
+    expect(serialized).not.toContain('ghp_xxxxxxxxxxxxxxxx')
+    expect(serialized).toContain('--api-key [REDACTED]')
+    expect(serialized).not.toContain('--api-key abc')
+    expect(serialized).toContain('Authorization: Bearer [REDACTED]')
+    expect(serialized).toContain('+  password: string')
+  })
 })
