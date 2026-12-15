@@ -20,9 +20,20 @@ export function listWorktrees(workspace: string, gitList: (cwd: string) => strin
 }
 const defaultGitList = (cwd: string) => execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd, encoding: 'utf8', timeout: 5000 })
 
-/** Processos ainda vivos na sessão `sid` (Linux e macOS têm `pgrep -s`). */
-export function sessionMembers(sid: number): number[] {
-  try { return execFileSync('pgrep', ['-s', String(sid)], { encoding: 'utf8', timeout: 2000 }).split('\n').map(Number).filter((pid) => pid > 0 && pid !== sid) } catch { return [] }
+/** getsid(2) é a syscall 310 no macOS. O Perl do sistema vem em todo Mac; Python só existe com as ferramentas da Apple. */
+const DARWIN_SESSION_MEMBERS = 'my $sid = shift; for (split /\\s+/, `/bin/ps -u $< -o pid=`) { next unless /^\\d+$/; print "$_\\n" if syscall(310, $_ + 0) == $sid }'
+
+/** Processos ainda vivos na sessão `sid`: `pgrep -s` no Linux; o `pgrep` do macOS não tem essa opção. */
+export function sessionMembers(sid: number, platform: NodeJS.Platform = process.platform): number[] {
+  if (!Number.isInteger(sid) || sid <= 0) return []
+  const [command, args] = platform === 'darwin' ? ['/usr/bin/perl', ['-e', DARWIN_SESSION_MEMBERS, String(sid)]] as const : ['pgrep', ['-s', String(sid)]] as const
+  try {
+    return execFileSync(command, args, { encoding: 'utf8', timeout: 2000 }).split('\n').map(Number).filter((pid) => pid > 0 && pid !== sid)
+  } catch (error) {
+    // `pgrep` sai com 1 quando não há ninguém; qualquer outra falha deixaria processos órfãos sem aviso.
+    if ((error as { status?: number }).status !== 1) console.error('Não foi possível listar os processos da sessão do terminal.', error)
+    return []
+  }
 }
 
 export interface TerminalServiceOptions { bus: EventBus; projectId: string | (() => string); workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike }

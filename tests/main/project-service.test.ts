@@ -14,7 +14,7 @@ import { bootstrapProject, registerCommandService } from '../../src/main/command
 import { forwardProjectEvents } from '../../src/main/event-service'
 import { projectScope } from '../../src/main/project-context'
 import { activateProject, getActiveProjectId, ipcProjectId, knownProjectIds, loadProjectRegistry, resetActiveProjectForTests } from '../../src/main/active-project'
-import { createProjectService, registerProjectIpc } from '../../src/main/project-service'
+import { createProjectService, inspectProjectFolder, registerProjectIpc } from '../../src/main/project-service'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Ficticio', '-c', 'user.email=ficticio@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, stdio: 'pipe' })
 async function repo(root: string, name: string, commit = true) {
@@ -150,14 +150,46 @@ describe('GP-a-UI · recentes e retomada', () => {
     expect(getActiveProjectId()).toBe(LEGACY_PROJECT_ID)
   })
 
-  it('IPC expõe só list/choose/resume, sem caminho cru', async () => {
+  it('IPC expõe só list/choose/resume/inspect, sem caminho cru', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     registerProjectIpc({ handle: (channel, listener) => { handlers.set(channel, listener as never) } }, setup())
-    expect([...handlers.keys()]).toEqual(['mirante:projects:list', 'mirante:projects:choose', 'mirante:projects:resume'])
+    expect([...handlers.keys()]).toEqual(['mirante:projects:list', 'mirante:projects:choose', 'mirante:projects:resume', 'mirante:projects:inspect'])
     picked = [null]
     await expect(handlers.get('mirante:projects:choose')!({}, '/caminho/injetado')).rejects.toThrow('project path rejected')
+    await expect(handlers.get('mirante:projects:inspect')!({}, '/caminho/injetado')).rejects.toThrow('project path rejected')
     expect(getActiveProjectId()).toBe(LEGACY_PROJECT_ID)
     expect(created()).toEqual([])
+  })
+
+  it('inspectProjectFolder lê branch, alterações locais, sugestão de teste e nunca roda git init em pasta sem Git', async () => {
+    const gitDir = await repo(root, 'com-git')
+    await writeFile(join(gitDir, 'package.json'), JSON.stringify({ name: 'ficticio', scripts: { test: 'vitest run' } }))
+    const dirty = await inspectProjectFolder(gitDir)
+    expect(dirty).toMatchObject({
+      workspacePath: gitDir,
+      hasGit: true,
+      branch: 'main',
+      localChangesCount: 1,
+      suggestedVerificationCommand: 'npm test'
+    })
+
+    // Índice corrompido: não dá para afirmar que não há alterações.
+    const broken = await repo(root, 'indice-corrompido')
+    await writeFile(join(broken, '.git', 'index'), 'invalido')
+    const unknown = await inspectProjectFolder(broken)
+    expect(unknown.hasGit).toBe(true)
+    expect(unknown.localChangesCount).toBeUndefined()
+
+    const plainDir = join(root, 'sem-git-inspecao')
+    await mkdir(plainDir)
+    const nonGit = await inspectProjectFolder(plainDir)
+    expect(nonGit).toMatchObject({ workspacePath: plainDir, hasGit: false })
+    expect(nonGit.localChangesCount).toBeUndefined()
+    expect(existsSync(join(plainDir, '.git'))).toBe(false)
+
+    const service = setup()
+    await service.openFolder(gitDir)
+    expect(await service.inspect()).toMatchObject({ workspacePath: gitDir, hasGit: true, branch: 'main', suggestedVerificationCommand: 'npm test' })
   })
 })
 

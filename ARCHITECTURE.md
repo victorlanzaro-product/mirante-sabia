@@ -97,6 +97,16 @@ têm o `maestri-pixel.db` migrado uma única vez, e apenas quando não existe ba
   a cor de ocioso e o texto "desconhecido". `adeAgentRows` ordena a esquerda pela fila do G1.
   `adeSession` filtra atividade e mensagens só do agente selecionado. `boardFor` monta o quadro.
   `usageRows` monta a barra "Uso" a partir de `providerSignals`.
+- `operational-projection.ts` (P2): `projectOperational(state, { now, projectId, providerDetection? })`
+  é a projeção operacional única, pura e com `now` injetado. Devolve `agents` (nove estados:
+  running, reviewing, delivery_ready, plan_pending, blocked, failed, no_signal, idle, unknown, com
+  motivo e `requestIds`), `requests` (um item por pedido — aprovação, plano, falha, bloqueio — com
+  `targetId` explícito e ordem estável, mais antigo primeiro), `board` (Revisão só com `in_review`;
+  `awaiting_human` em coluna própria, "Entrega pronta") e `counters`. "Sem login" só com evidência
+  (detecção do J1 `signed_out` ou motivo registrado inequívoco); perfil ausente é "sem perfil
+  declarado". `projectAttention`, `adeAgentRows(..., projection)`, `requestQueue` e `boardFor`
+  derivam dela; as formas legadas (um pedido por agente, quatro colunas) ficam até a UI ler a
+  projeção. `operational-state-meta.ts` dá rótulo, ícone e cor de cada estado. Não há evento novo.
 - `AdeShell.tsx` e `EixoScene.tsx` não têm hooks nem acesso à ponte: recebem dados e callbacks.
   A seleção (`selectedAgentId`) é uma só, no `App`, e vale para a ADE e para a cena.
 - `palette.ts` concentra as cores; `ade.css` usa só as variáveis `--ade-*` geradas dela.

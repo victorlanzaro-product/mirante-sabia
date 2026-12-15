@@ -1,20 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../shared/domain'
 
+// "git" como palavra solta: caminhos como /digital/ ou /github/ não contam (nem `.git` ou `/git/`).
+const MENTIONS_GIT = /(?<![\w/.-])git(?![\w-])|repositório/i
+
+export function isNonGitProjectError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return MENTIONS_GIT.test(message) && !/commit|HEAD/i.test(message)
+}
+
 export function projectError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('feche os terminais')) return 'Feche os terminais abertos antes de trocar de projeto.'
   if (message.includes('project switch blocked')) return 'Há uma execução em andamento. Aguarde o término antes de trocar de projeto.'
   if (/permission|permissão|EACCES|EPERM/i.test(message)) return 'Sem acesso à pasta. Escolha uma pasta com permissão de leitura e escrita.'
   if (/commit|HEAD/i.test(message)) return 'Escolha um repositório Git com pelo menos um commit.'
-  if (/git|repositório/i.test(message)) return 'Escolha a raiz de um repositório Git válido. O Mirante não inicia o Git.'
+  if (MENTIONS_GIT.test(message)) return 'Escolha a raiz de um repositório Git válido. Inicialização automática fica fora — o Mirante não inicia o Git.'
   return 'Não foi possível abrir o projeto. Confira se a pasta existe e tente novamente.'
 }
 
-export function ProjectPicker({ activeId, busy }: { activeId: string; busy: boolean }) {
+export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: { activeId: string; busy: boolean; chooseLabel?: string }) {
   const api = window.mirante!.projects
   const [recent, setRecent] = useState<Project[]>([])
   const [notice, setNotice] = useState('')
+  const [nonGitRejected, setNonGitRejected] = useState(false)
   const [opening, setOpening] = useState(false)
   const lock = useRef(false)
   useEffect(() => {
@@ -30,6 +39,7 @@ export function ProjectPicker({ activeId, busy }: { activeId: string; busy: bool
     lock.current = true
     setOpening(true)
     setNotice('')
+    setNonGitRejected(false)
     try {
       const next = await (recentProject ? window.mirante!.projects.resume(recentProject.id) : window.mirante!.projects.choose())
       // Somente o Main confirma a troca. Remontar descarta formulários e sessões da origem.
@@ -39,13 +49,14 @@ export function ProjectPicker({ activeId, busy }: { activeId: string; busy: bool
       }
     } catch (error) {
       setNotice(projectError(error))
+      setNonGitRejected(isNonGitProjectError(error))
     }
     lock.current = false
     setOpening(false)
   }
 
   return <div className="project-picker">
-    <button type="button" disabled={busy} aria-disabled={opening} onClick={() => void open()}>Abrir pasta</button>
+    <button type="button" disabled={busy} aria-disabled={opening} onClick={() => void open()}>{nonGitRejected ? 'Escolher outra pasta' : chooseLabel}</button>
     {opening && <small role="status">Abrindo projeto…</small>}
     {notice && <small role="alert">{notice}</small>}
     {recent.length ? <details>

@@ -1,0 +1,589 @@
+{
+  "versao": 1,
+  "paleta": {
+    "base": [
+      "#10182B",
+      "#19233A",
+      "#293750",
+      "#86E5CC",
+      "#FFD181",
+      "#FF9DB4",
+      "#B89CFF",
+      "#F5F7FC"
+    ],
+    "tons": [
+      "#1F4FA0",
+      "#2F6FD0",
+      "#2F7D33",
+      "#4A5E26",
+      "#4CB04F",
+      "#5B4130",
+      "#6B4328",
+      "#6B4F34",
+      "#6B6B80",
+      "#6E6558",
+      "#6E8B3D",
+      "#7A4A12",
+      "#7A5A44",
+      "#8A5A3A",
+      "#8A6840",
+      "#8B6B4A",
+      "#9A8F7F",
+      "#A68762",
+      "#A9551B",
+      "#A9A9B8",
+      "#B58B5A",
+      "#B59373",
+      "#B8A66A",
+      "#D9772B",
+      "#E04B4B",
+      "#E3A93B",
+      "#E3CBA4",
+      "#F2A21E",
+      "#FF9A2E"
+    ]
+  },
+  "poses": [
+    "working",
+    "waiting",
+    "reviewing",
+    "blocked",
+    "idle"
+  ],
+  "sprites": [
+    {
+      "id": "maestro",
+      "nome": "Maestro",
+      "especie": "lobo-guará",
+      "arquivo": "maestro.png",
+      "celula": {
+        "w": 32,
+        "h": 48
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 6,
+        "y": 0,
+        "w": 20,
+        "h": 20
+      },
+      "corDominante": "#D9772B",
+      "provisional": true
+    },
+    {
+      "id": "capivara",
+      "nome": "Capivara",
+      "especie": "Capivara",
+      "arquivo": "capivara.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#8B6B4A",
+      "provisional": true
+    },
+    {
+      "id": "onca-pintada",
+      "nome": "Onça-pintada",
+      "especie": "Onça-pintada",
+      "arquivo": "onca-pintada.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#E3A93B",
+      "provisional": true
+    },
+    {
+      "id": "tamandua",
+      "nome": "Tamanduá-bandeira",
+      "especie": "Tamanduá-bandeira",
+      "arquivo": "tamandua.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#9A8F7F",
+      "provisional": true
+    },
+    {
+      "id": "tatu-bola",
+      "nome": "Tatu-bola",
+      "especie": "Tatu-bola",
+      "arquivo": "tatu-bola.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#A9A9B8",
+      "provisional": true
+    },
+    {
+      "id": "mico-leao-dourado",
+      "nome": "Mico-leão-dourado",
+      "especie": "Mico-leão-dourado",
+      "arquivo": "mico-leao-dourado.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#F2A21E",
+      "provisional": true
+    },
+    {
+      "id": "lontra",
+      "nome": "Lontra",
+      "especie": "Lontra",
+      "arquivo": "lontra.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#7A5A44",
+      "provisional": true
+    },
+    {
+      "id": "jabuti",
+      "nome": "Jabuti",
+      "especie": "Jabuti",
+      "arquivo": "jabuti.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 16,
+        "y": 4,
+        "w": 16,
+        "h": 18
+      },
+      "corDominante": "#6E8B3D",
+      "provisional": true
+    },
+    {
+      "id": "arara-azul",
+      "nome": "Arara-azul",
+      "especie": "Arara-azul",
+      "arquivo": "arara-azul.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 8,
+        "y": 0,
+        "w": 22,
+        "h": 14
+      },
+      "corDominante": "#2F6FD0",
+      "provisional": true
+    },
+    {
+      "id": "tucano",
+      "nome": "Tucano",
+      "especie": "Tucano",
+      "arquivo": "tucano.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 8,
+        "y": 0,
+        "w": 22,
+        "h": 14
+      },
+      "corDominante": "#10182B",
+      "provisional": true
+    },
+    {
+      "id": "coruja",
+      "nome": "Coruja",
+      "especie": "Coruja",
+      "arquivo": "coruja.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 8,
+        "y": 0,
+        "w": 22,
+        "h": 14
+      },
+      "corDominante": "#B58B5A",
+      "provisional": true
+    },
+    {
+      "id": "papagaio",
+      "nome": "Papagaio",
+      "especie": "Papagaio",
+      "arquivo": "papagaio.png",
+      "celula": {
+        "w": 32,
+        "h": 32
+      },
+      "colunas": 2,
+      "poses": {
+        "working": {
+          "linha": 0,
+          "quadros": 2
+        },
+        "waiting": {
+          "linha": 1,
+          "quadros": 2
+        },
+        "reviewing": {
+          "linha": 2,
+          "quadros": 1
+        },
+        "blocked": {
+          "linha": 3,
+          "quadros": 1
+        },
+        "idle": {
+          "linha": 4,
+          "quadros": 1
+        }
+      },
+      "avatarCrop": {
+        "x": 8,
+        "y": 0,
+        "w": 22,
+        "h": 14
+      },
+      "corDominante": "#4CB04F",
+      "provisional": true
+    }
+  ],
+  "tileset": {
+    "arquivo": "tileset-provisorio.png",
+    "tile": {
+      "w": 16,
+      "h": 16
+    },
+    "tiles": [
+      {
+        "id": "piso-taco",
+        "coluna": 0
+      },
+      {
+        "id": "mesa",
+        "coluna": 1
+      },
+      {
+        "id": "monitor",
+        "coluna": 2
+      },
+      {
+        "id": "luminaria",
+        "coluna": 3
+      },
+      {
+        "id": "cadeira",
+        "coluna": 4
+      },
+      {
+        "id": "cobogo",
+        "coluna": 5
+      },
+      {
+        "id": "planta",
+        "coluna": 6
+      },
+      {
+        "id": "janela",
+        "coluna": 7
+      }
+    ],
+    "provisional": true
+  }
+}

@@ -55,6 +55,8 @@ export interface RunSpec {
   /** Escritores usam `workspace-write`; revisores sao intencionalmente `read-only`. */
   mode: 'read-only' | 'workspace-write'
   timeoutMs: number
+  /** Único comando que o escritor pode rodar sem perguntar. Ausente: nenhum. */
+  verificationCommand?: string
   /** Ausente significa o default configurado no provider. */
   model?: string
   /** Retoma uma sessao anterior do provider em vez de criar uma nova. */
@@ -102,6 +104,9 @@ export type RuntimeActivity = {
   kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'
   tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'
   target: string
+  /** Comando completo (ferramenta shell), ainda sem redação; o Main redige e limita. */
+  command?: string
+  exitCode?: number
   status?: 'ok' | 'error'
   sequence: number
 }

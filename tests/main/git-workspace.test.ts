@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { integrateWriterCommit, prepareWriterWorkspace, commitWriterWorkspace, removeWriterWorkspace } from '../../src/main/git-workspace'
+import { inspectWriterCommit, parseFileChanges, integrateWriterCommit, prepareWriterWorkspace, commitWriterWorkspace, removeWriterWorkspace } from '../../src/main/git-workspace'
 
 const paths: string[] = []
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
@@ -91,5 +91,32 @@ describe('isolated Git writer workspace', () => {
     await integrateWriterCommit(repository, correctedCommit!)
     expect(readFileSync(join(repository, 'DELIVERABLE.md'), 'utf8')).toBe('corrected attempt\n')
     await removeWriterWorkspace(prepared)
+  })
+
+  it('lists added, modified and removed files with line counts', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-diff-'))
+    paths.push(repository)
+    git(repository, 'init')
+    writeFileSync(join(repository, 'keep.txt'), 'a\nb\nc\n')
+    writeFileSync(join(repository, 'gone.txt'), 'x\ny\n')
+    git(repository, 'add', '-A')
+    git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
+    const prepared = await prepareWriterWorkspace(repository, `diff-${Date.now()}`)
+    writeFileSync(join(prepared.path, 'keep.txt'), 'a\nB\nc\nd\n')
+    writeFileSync(join(prepared.path, 'novo arquivo.txt'), '1\n2\n3\n')
+    rmSync(join(prepared.path, 'gone.txt'))
+    const commitSha = await commitWriterWorkspace(prepared, 'Diff rico')
+    const diff = await inspectWriterCommit(prepared, commitSha!)
+    expect(diff.fileChanges).toEqual([
+      { path: 'gone.txt', status: 'deleted', additions: 0, deletions: 2 },
+      { path: 'keep.txt', status: 'modified', additions: 2, deletions: 1 },
+      { path: 'novo arquivo.txt', status: 'added', additions: 3, deletions: 0 }
+    ])
+    expect(diff.files).toHaveLength(3)
+    await removeWriterWorkspace(prepared)
+  })
+
+  it('omits line counts for binary files', () => {
+    expect(parseFileChanges('A\0img.bin\0', '-\t-\timg.bin\0')).toEqual([{ path: 'img.bin', status: 'added' }])
   })
 })

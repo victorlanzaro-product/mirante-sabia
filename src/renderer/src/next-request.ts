@@ -1,21 +1,37 @@
 import type { AdeAgentRow } from './ade-model'
 import type { NeedsYou } from './project-attention'
 import type { AppView } from './app-views'
+import { compareRequests, type OperationalRequest } from './operational-projection'
 
 /**
  * G5 · "Próximo que precisa de mim". Só navega: lê a fila já derivada dos eventos
  * (adeAgentRows → attentionQueue) e nunca decide, aprova ou muda permissão.
  */
-export interface RequestItem { key: string; agentId: string; agentName: string; reason: string; needsYou: NeedsYou }
+export interface RequestItem {
+  key: string; agentId: string; agentName: string; reason: string; needsYou: NeedsYou
+  /** Presente quando a fila vem da projeção operacional (P2). */
+  request?: OperationalRequest
+}
 
 /** Identidade do pedido: o mesmo agente com outro motivo, aprovação ou plano é outro pedido. */
 export function requestKey(agentId: string, item: NeedsYou): string {
   return [agentId, item.reason, item.since, item.taskId ?? '', item.approvalId ?? '', item.planId ?? '', item.executionId ?? ''].join('|')
 }
 
-/** A mesma ordem da lista lateral: um pedido por agente, mais antigo primeiro, agentId no empate; humano já está fora. */
+/**
+ * A fila de pedidos, humano já fora.
+ * - Linhas sem `requests` (forma legada): um pedido por agente, na ordem da lista lateral.
+ * - Linhas com `requests` (P2, `adeAgentRows(..., projection)`): um item POR PEDIDO, inclusive
+ *   vários do mesmo agente, mais antigo primeiro (`compareRequests`).
+ */
 export function requestQueue(rows: AdeAgentRow[]): RequestItem[] {
-  return rows.filter((row) => row.needsYou && row.runtime !== 'human').map((row) => ({
+  const humanFree = rows.filter((row) => row.runtime !== 'human')
+  if (humanFree.some((row) => row.requests)) {
+    return humanFree.flatMap((row) => (row.requests ?? []).map((request) => ({ row, request })))
+      .sort((a, b) => compareRequests(a.request, b.request))
+      .map(({ row, request }) => ({ key: requestKey(row.id, request.needsYou), agentId: row.id, agentName: row.name, reason: request.label, needsYou: request.needsYou, request }))
+  }
+  return humanFree.filter((row) => row.needsYou).map((row) => ({
     key: requestKey(row.id, row.needsYou!), agentId: row.id, agentName: row.name, reason: row.reason ?? '', needsYou: row.needsYou!
   }))
 }
@@ -76,8 +92,8 @@ export function focusAllowsShortcut({ target, modalOpen }: FocusContext): boolea
   return !target?.closest?.(PROTECTED)
 }
 
-/** F8 vale só onde o botão aparece: ADE e Escritório. */
-export const shortcutViews: ReadonlyArray<AppView> = ['ade', 'office']
+/** F8 vale nas três formas de ver a sessão. */
+export const shortcutViews: ReadonlyArray<AppView> = ['ade', 'office', 'split']
 
 /** Onde o foco deve pousar para o pedido: plano abre a proposta; o resto fica no título do cartão. */
 export function focusTargetFor(item: NeedsYou, pendingPlanId?: string): 'plan' | 'request' {

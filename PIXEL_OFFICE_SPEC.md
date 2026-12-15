@@ -1,8 +1,57 @@
 # Mirante Sabiá — Pixel Office Visual Spec
 
-Status: aprovado para implementacao incremental  
-Versao: 1.0  
-Data: 27 de agosto de 2026
+- Status: v2 em revisão (Escritório "Cerrado ao Entardecer"); a v1 segue como histórico
+- Versao: 2.0
+- Data: 14 de dezembro de 2026
+- Versao anterior: 1.0, 27 de agosto de 2026 (preservada abaixo, com marcas de substituição)
+
+## 0. Mudanças da v2
+
+Esta versão acompanha o goal "ADE funcional com o design Cerrado" (PR 7a, E0 do plano).
+Referências aprovadas: `escritorio-v2.png` e `dividido-v2.png`, em
+`docs/cerrado/referencias/` do plano. As imagens são só referência visual: não
+entram como fundo nem como sprite.
+
+Como ler: o texto das seções 1 a 18 é a v1. Onde a v2 muda algo, a seção traz a
+marca **[SUBSTITUÍDO NA v2]** ou **[ATUALIZADO NA v2]** com a seção nova que vale.
+Nada foi apagado. Em caso de conflito, vale a seção 19 em diante.
+
+### Mantido da v1
+
+- Tese: entender em até cinco segundos quem trabalha, em quê e quem está bloqueado (§1).
+- O renderer só projeta o estado e pede comandos validados ao Main; posição e
+  animação nunca são fonte de verdade (§1, §7, §12).
+- Estado nunca só por cor: sempre texto e ícone ou forma (§5, §13).
+- Tiles de 16 × 16, escala inteira, `image-rendering: pixelated` (§9).
+- Modelo de cena determinístico: mesmo snapshot, mesma cena (§12).
+- Acessibilidade por teclado e equivalente semântico no DOM (§13).
+- Demos fictícias; Maestro como ponto de entrada e posto de comando (§8).
+- Fora do corte: editor de planta, customizador manual, vários andares, arrastar
+  personagem para comandar, clones do mesmo agente, personagens de propriedade
+  audiovisual (§15).
+
+### Substituído pela v2
+
+| v1 | v2 |
+| --- | --- |
+| Hot desks que pertencem a tarefas; agentes circulam (§2, §4.2) | Uma mesa por agente, pela ordem de criação (§20) |
+| Sala do orquestrador com vidro, fila de atendimento (§4.1) | Posto próprio do Maestro, fora da grade (§19.2, §20.4) |
+| Salas de colaboração, área de descanso, caminhada e pathfinding (§4.3, §4.4, §6, §11) | Sem deslocamento de personagens; movimento só por evento (§24) |
+| Planta com tamanho único e "reorganiza hot desks" (§10) | Planta procedural por faixas, sem paginação (§20) |
+| Pixi, aparência por roupa e sprite 24 × 32 (§8, §13) | SVG/DOM com sprites PNG de animais, célula 32 × 32 (§21, §22) |
+| Luz de dia, paleta Paper/Sage/Walnut (§9) | Entardecer fixo com a paleta fechada do Cerrado (§19.1, §21.4) |
+| Exclusão de zoom e pan (§10, §15) | Câmera com zoom inteiro 1 a 6, pan, centralizar, foco e tela cheia (§23) |
+| Loops de animação do SVG atual (`ade.css`) | Quadros só por evento real (§24) |
+| Rótulo da mesa com título da tarefa (§4.2) | Etiqueta com nome, ícone e estado em texto (§22) |
+
+### Acrescentado pela v2
+
+- Tema e elenco de 12 animais, com o Maestro lobo-guará (§19).
+- Planta procedural por faixas e regra de ocupação (§20).
+- Contrato dos sprites e do manifesto `sprites.json` (§21).
+- Etiqueta por mesa e tecnologia de renderização (§22).
+- Câmera (§23), movimento (§24) e modo Dividido (§25).
+- Decisões abertas (§26) e critérios de aceite por PR, E1 a E10 (§27).
 
 ## 1. Tese do produto
 
@@ -23,6 +72,8 @@ verdade.
 
 ## 2. Decisoes fechadas
 
+> **[ATUALIZADO NA v2]** Substituídos: hot desks por tarefa, circulação e sala do orquestrador (ver §0 e §20). Valem os demais itens.
+
 - O Office e a home do produto e ocupa o primeiro viewport.
 - O Canvas passa a ser uma pagina separada para configurar agentes, conexoes e
   rotas.
@@ -41,6 +92,8 @@ verdade.
 - O primeiro corte prioriza fidelidade dos estados operacionais.
 
 ## 3. Arquitetura de informacao
+
+> **[ATUALIZADO NA v2]** O desenho abaixo é da v1. A planta v2 está em §20.
 
 Navegacao primaria:
 
@@ -74,6 +127,8 @@ sob demanda.
 ```
 
 ## 4. Modelo espacial
+
+> **[SUBSTITUÍDO NA v2]** Sem hot desks de tarefa, salas de colaboração, descanso ou fila. Vale §20.
 
 ### 4.1 Sala do orquestrador
 
@@ -142,6 +197,8 @@ icone e rotulo textual.
 
 ## 6. Coreografia dos fluxos
 
+> **[SUBSTITUÍDO NA v2]** Ninguém caminha. A delegação, a consulta e o bloqueio aparecem na etiqueta e na pose, por evento (§22, §24).
+
 ### 6.1 Delegacao
 
 1. O Main persiste a atribuicao.
@@ -191,6 +248,8 @@ Regras:
 
 ## 8. Personagens e roupas
 
+> **[SUBSTITUÍDO NA v2]** Os personagens passam a ser os 12 animais (§19.2 e §21). O posto de comando do Maestro (fim desta seção) continua válido.
+
 - Cada `agentId` gera uma aparencia deterministica na primeira criacao.
 - A aparencia inclui tom de pele, cabelo, camisa, calca e um acessorio pequeno.
 - O conjunto e persistido para evitar mudanca visual entre reinicios.
@@ -220,6 +279,8 @@ Regras:
   painel lateral e materializa a delegacao no canvas por eventos reais.
 
 ## 9. Direcao visual
+
+> **[ATUALIZADO NA v2]** Paleta, luz e sprite 24 × 32 substituídos por §19.1 e §21. Tipografia e grade de 16 × 16 continuam.
 
 ### Paleta base
 
@@ -289,6 +350,8 @@ inteiramente sustentada por eventos reais.
 
 ## 10. Camera e responsividade
 
+> **[ATUALIZADO NA v2]** Zoom e pan deixam de ser exclusão: ver §23. A largura mínima de `920 × 640` continua.
+
 - O estado padrao mostra todo o escritorio, sem pan obrigatorio.
 - O layout reorganiza hot desks para manter todos os agentes relevantes visiveis.
 - Zoom e pan ficam fora do primeiro corte; `Centralizar escritorio` fica reservado
@@ -299,6 +362,8 @@ inteiramente sustentada por eventos reais.
   menores, o inspetor vira drawer sobreposto.
 
 ## 11. Movimento, pathfinding e ocupacao
+
+> **[SUBSTITUÍDO NA v2]** Sem pathfinding. Vale §24.
 
 - A planta usa uma grade caminhavel com obstaculos declarados.
 - Pontos interativos possuem slots de ocupacao explicitos.
@@ -326,6 +391,8 @@ nao podem alterar o significado operacional.
 
 ## 13. Acessibilidade e confianca
 
+> **[ATUALIZADO NA v2]** Onde se lê "elementos PixiJS", leia "mesas da cena"; elas são botões do DOM (§22).
+
 - Estado nao depende apenas de cor, movimento ou som.
 - Todos os agentes, tarefas, salas e comandos sao alcancaveis pelo teclado.
 - Elementos PixiJS interativos possuem equivalente semantico no DOM.
@@ -336,6 +403,8 @@ nao podem alterar o significado operacional.
 - Erros explicam o que falhou e qual acao segura esta disponivel.
 
 ## 14. Performance
+
+> **[ATUALIZADO NA v2]** Sem ticker nem 60 fps contínuos: a cena fica parada sem evento (§24). O aceite de 12 agentes continua.
 
 - Meta de renderizacao: 60 fps em hardware desktop comum; sprites podem animar a
   6–10 quadros visuais por segundo.
@@ -348,6 +417,8 @@ nao podem alterar o significado operacional.
 
 ## 15. Fora do primeiro corte
 
+> **[ATUALIZADO NA v2]** Pan, zoom e minimapa entram (§23, §20). O resto da lista continua.
+
 - Editor de planta.
 - Customizador manual de personagem.
 - Multiplos andares.
@@ -358,6 +429,8 @@ nao podem alterar o significado operacional.
 - Replica de layout, marca ou personagens de propriedade audiovisual existente.
 
 ## 16. Fases de implementacao
+
+> **[SUBSTITUÍDO NA v2]** O trabalho segue os PRs E1 a E10 (§27).
 
 ### Fase A — Contrato visual
 
@@ -390,6 +463,8 @@ nao podem alterar o significado operacional.
 - Preservar deep links, selecao e estado ao trocar de visualizacao.
 
 ## 17. Criterios de aceite
+
+> **[ATUALIZADO NA v2]** Os itens 4, 5, 6, 7, 9 e 12 dependem de salas, hot desks e Pixi e estão substituídos pelos critérios de §27. Os demais continuam.
 
 1. Ao abrir o produto, o primeiro viewport mostra o escritorio inteiro e o
    orquestrador dentro de sua sala.
@@ -424,3 +499,271 @@ nao podem alterar o significado operacional.
 - Resultado de typecheck, suite de testes e build.
 - Relatorio de integracao confirmando que arquivos da frente paralela foram
   preservados ou reconciliados explicitamente.
+
+---
+
+# Parte v2 — Escritório "Cerrado ao Entardecer"
+
+As seções 19 a 27 são a especificação vigente do Escritório. Regras gerais do
+goal que continuam valendo: o Event Log é a fonte de verdade; decisão humana só
+dentro da revisão ou do plano (a cena só navega); nada se move sem evento real;
+estado nunca só por cor; a lista de agentes é o equivalente acessível da cena;
+demos (`?demo=6`, `?demo=12`) são fictícias e sem CLI.
+
+## 19. Tema e elenco
+
+### 19.1 Direção visual (decidido)
+
+- Pixel-art brasileira "Cerrado ao Entardecer": escritório modernista, com
+  Brasília ao entardecer vista pela janela, ipê-amarelo e cobogó.
+- O entardecer é fixo. A cena não muda de hora nem de luz.
+- A interface ao redor usa a paleta escura Cerrado do plano (fundo `#10182B`,
+  painel `#19233A`, execução `#86E5CC`, atenção `#FFD181`, bloqueio `#FF9DB4`).
+  A cena usa uma paleta fechada própria, declarada no manifesto (§21.4).
+- Imagens geradas são só referência. Não servem de fundo nem de sprite.
+
+### 19.2 Os 12 animais (decidido)
+
+| # | Animal | Observação |
+| --- | --- | --- |
+| 1 | Maestro, lobo-guará | Em pé, maior, com posto próprio fora da grade. Pernas longas, meias pretas, crina e orelhas grandes. |
+| 2 | Capivara | |
+| 3 | Arara-azul | |
+| 4 | Onça-pintada | |
+| 5 | Tucano | |
+| 6 | Tamanduá | |
+| 7 | Tatu-bola | |
+| 8 | Coruja | |
+| 9 | Mico-leão-dourado | |
+| 10 | Lontra | |
+| 11 | Papagaio | |
+| 12 | Jabuti | |
+
+Não existe "Raposa". A correspondência entre agente e animal está em aberto (§26).
+
+## 20. Planta procedural
+
+### 20.1 Regras (decidido)
+
+- Sem paginação. O `SLOTS_PER_PAGE = 4` da cena atual sai.
+- Uma função pura, `layoutOffice`, recebe a lista de agentes e devolve as
+  posições. Mesmo elenco, mesma planta.
+- O lugar de cada agente vem da ordem de criação. O elenco só acrescenta: um
+  agente novo toma o próximo lugar livre; ninguém é remanejado.
+- Mudar a atenção (entrega pronta, bloqueio, revisão) não move ninguém. O estado
+  muda a etiqueta e a pose, nunca o lugar.
+- As mesas formam ilhas de 2 × 2. Sem sobreposição de mesa, etiqueta ou posto.
+
+### 20.2 Faixas (decidido)
+
+| Agentes | Planta |
+| --- | --- |
+| 1 a 4 | Uma ilha |
+| 5 a 8 | Segunda ilha |
+| 9 a 12 | Terceira ilha |
+| 13 a 24 | Segunda ala |
+| 25 a 50 | Alas e minimapa |
+
+### 20.3 Limites
+
+Valem 4, 8, 12, 24 e 50 agentes. O comportamento acima de 50 não faz parte desta
+versão; o E9 testa 60 agentes só para garantir que a planta não quebra.
+
+### 20.4 Posto do Maestro
+
+O Maestro fica fora da grade das ilhas, em posto próprio, sempre no mesmo lugar,
+independentemente do número de agentes. O posto não conta como vaga de ilha.
+
+## 21. Sprites
+
+### 21.1 Células (decidido)
+
+- Célula de 32 × 32 por animal. Maestro em 32 × 48.
+- Tileset de 16 × 16.
+- Paleta fechada, declarada no manifesto. Cor fora da paleta reprova no validador.
+
+### 21.2 Poses (decidido)
+
+Trabalhando (2 quadros), esperando, revisando, bloqueado e ocioso. Cada animal
+traz todas as poses; o validador reprova sprite incompleto.
+
+### 21.3 Avatar
+
+O avatar da lista de agentes e dos cartões é um recorte do mesmo sprite, definido
+por `avatarCrop` no manifesto. Não há segundo conjunto de imagens.
+
+### 21.4 Manifesto `sprites.json` (decidido)
+
+Para cada animal: arquivo, tamanho da célula, quadro de cada pose, `avatarCrop` e
+referência à paleta. Um validador de PNG, em node, confere tamanhos, quadros,
+paleta e `avatarCrop`.
+
+### 21.5 Provisório e final
+
+O E3 usa sprites provisórios que cumprem o contrato. A arte final (E8) troca os
+arquivos sem mudar o manifesto nem o código. Quem produz a arte final está em
+aberto (§26).
+
+## 22. Cena, etiqueta e tecnologia
+
+### 22.1 Tecnologia (decidido)
+
+- SVG/DOM com sprites PNG, `image-rendering: pixelated`, escala inteira.
+- Etiquetas em HTML, não dentro da imagem.
+- Cada mesa é um `<button>` com nome acessível (nome, estado e motivo, quando houver).
+- A lista de agentes continua sendo o equivalente acessível da cena. Selecionar
+  na mesa ou na lista dá o mesmo resultado.
+- Sai o PixiJS (E10). A cena atual em SVG 1280 × 720 com um sprite de lobo é substituída.
+
+### 22.2 Etiqueta por mesa (decidido)
+
+Cada mesa mostra nome, ícone e estado em texto:
+
+| Situação | Ícone | Texto | Destaque |
+| --- | --- | --- | --- |
+| Em execução | ▶ | Em execução | |
+| Em revisão (o reviewer trabalhando) | ◆ | Em revisão | |
+| Entrega pronta | relógio | Entrega pronta | contorno amarelo |
+| Aguardando você | relógio | Aguardando você | contorno amarelo |
+| Bloqueado | ícone de bloqueio | Bloqueado, com o motivo | |
+
+Estado nunca só por cor: o texto e o ícone sempre estão presentes. O nome que a
+etiqueta mostra (real ou do animal) está em aberto (§26).
+
+## 23. Câmera (decidido)
+
+- Zoom inteiro de 1 a 6. Nenhuma escala fracionária.
+- Deslocamento (pan), botão de centralizar, foco no agente selecionado e tela cheia.
+- Isto atualiza a exclusão de zoom e pan da v1 (§10, §15).
+- A largura mínima do aplicativo segue em `920 × 640`.
+- Câmera é estado de visualização do renderer, não vai para o Event Log.
+- Teclado: zoom, deslocamento, centralizar e tela cheia têm atalhos e botões
+  rotulados. Escape sai da tela cheia.
+
+## 24. Movimento (decidido em parte)
+
+- Os loops atuais (`ade.css`) saem.
+- Nada se move sem evento real. Sem evento, a cena fica parada.
+- Um evento de atividade (`execution.activity`) dispara cerca de 600 ms de quadros
+  no agente afetado e a cena volta a parar.
+- Com `prefers-reduced-motion`, nada se move; os estados continuam por texto,
+  ícone e pose estática.
+- Não há caminhada, pathfinding nem deslocamento entre mesas.
+- Se a cena fica totalmente parada ou usa poucos quadros por evento está em aberto
+  (§26). Os 600 ms acima são o ponto de partida do plano, não uma decisão fechada.
+
+## 25. Modo Dividido
+
+- Trabalho à esquerda e Escritório ao vivo à direita, com a fila ("Precisa de
+  você") e o Quadro compactos.
+- A cena do Dividido usa as mesmas coordenadas e a mesma planta do Escritório;
+  só muda o tamanho.
+- Nomes com tamanho mínimo legível. Se não couberem, vale o recorte da câmera,
+  nunca texto ilegível.
+- A seleção é a mesma nos três modos: selecionar no Escritório, no Dividido ou na
+  lista seleciona o mesmo agente. Nenhum modo tem estado próprio.
+
+## 26. Decisões abertas (não decididas)
+
+| # | Decisão | Opções | Antes de |
+| --- | --- | --- | --- |
+| a | Movimento | Cena parada, ou poucos quadros por evento (§24) | E7 |
+| b | Animal de cada agente | Hash determinístico ou evento persistido | E1 |
+| c | Mais de 12 agentes | Variantes por acessório ou cor, ou numeração | E9 |
+| d | Nome na etiqueta | Nome real do agente ou nome do animal | E4 |
+| e | Agrupamento por equipe | Agrupar as ilhas por equipe ou manter só a ordem de criação | E9 |
+| f | Arte final | Quem produz (artista, ferramenta) e licença | E8 |
+
+Enquanto uma decisão estiver aberta, o PR que depende dela não começa.
+
+## 27. Critérios de aceite por PR
+
+Todo PR passa `npm test`, `npm run typecheck`, `git diff --check` e
+`ferramentas/checa_entrega.sh`. PRs visuais anexam captura comparada com a
+referência aprovada.
+
+### E1 · Elenco estável (`office-roster.ts`)
+
+1. O lugar do agente é função da ordem de criação; mesmo log, mesmos lugares.
+2. Acrescentar um agente não muda nenhum lugar existente.
+3. Mudar a atenção (entrega pronta, bloqueio, revisão) não muda nenhum lugar.
+4. O estado da cena vem do estado operacional já projetado, sem novo caminho de escrita.
+5. Teste cobre as três regras acima e a repetição do mesmo log.
+6. Depende da decisão b (§26).
+
+### E2 · Planta (`layoutOffice`)
+
+1. Função pura e determinística.
+2. Ilhas 2 × 2, nas faixas 1–4, 5–8, 9–12, 13–24 (segunda ala) e 25–50 (alas e minimapa).
+3. Maestro fora da grade, no mesmo lugar em todas as faixas.
+4. Sem sobreposição de mesa, etiqueta ou posto, testado nos limites 4, 8, 12, 24 e 50.
+5. Acrescentar um agente só acrescenta lugares.
+
+### E3 · Sprites provisórios
+
+1. `sprites.json` com célula 32 × 32 e Maestro 32 × 48.
+2. Os 12 animais com todas as poses (trabalhando em 2 quadros, esperando, revisando, bloqueado e ocioso).
+3. `avatarCrop` por animal; o avatar da lista sai do mesmo sprite.
+4. Tileset 16 × 16.
+5. Validador de PNG em node reprova tamanho errado, pose faltante, cor fora da paleta e `avatarCrop` inválido, com teste dos casos de falha.
+
+### E4 · Nova cena
+
+1. 12 mesas visíveis, sem paginação; `SLOTS_PER_PAGE` removido.
+2. Etiqueta por mesa com nome, ícone e estado em texto, e o motivo quando bloqueado.
+3. Entrega pronta e Aguardando você com contorno amarelo.
+4. Sprites `pixelated`, escala inteira.
+5. Cada mesa é `<button>` com `aria-label`; a lista de agentes continua equivalente.
+6. O teste `renderer-commands-only` segue verde.
+7. Depende da decisão d (§26).
+
+### E5 · Câmera
+
+1. Reducer de zoom inteiro de 1 a 6; zoom fora do intervalo é limitado, nunca fracionário.
+2. Pan, centralizar, foco no selecionado e tela cheia.
+3. Teste prova que nenhuma escala fracionária é produzida.
+4. Atalhos de teclado e botões rotulados.
+5. Estado da câmera não é publicado no Event Log.
+
+### E6 · Dividido
+
+1. Cena à direita com as mesmas coordenadas do Escritório.
+2. Nomes com tamanho mínimo definido e testado.
+3. A seleção é a mesma nos três modos; teste de seleção cruzada.
+4. Fila e Quadro compactos continuam só navegando; a decisão humana fica na revisão ou no plano.
+
+### E7 · Movimento por evento
+
+1. `execution.activity` dispara cerca de 600 ms de quadros no agente afetado.
+2. Os loops de `ade.css` foram removidos.
+3. Sem evento, nada se move.
+4. Com `prefers-reduced-motion`, nada se move.
+5. Depende da decisão a (§26).
+
+### E8 · Arte final
+
+1. 12 animais, Maestro e cenário (Brasília, ipê, cobogó) no contrato do manifesto.
+2. Validador do manifesto verde.
+3. Fonte e licença da arte registradas no repositório.
+4. Depende da decisão f (§26).
+
+### E9 · Panorâmica
+
+1. Grupos e minimapa para 25 a 50 agentes.
+2. Testes com 25 e 60 agentes.
+3. Selecionar no minimapa move a câmera ao agente.
+4. Depende das decisões c e e (§26).
+
+### E10 · Remoção do legado
+
+1. Removidos `Office.tsx`, `office-layout`, `office-hud`, `office-interactions`, PixiJS, `@pixi/react` e os testes deles.
+2. Nenhuma importação restante.
+3. `build` OK.
+4. Os testes que liam texto do código removido foram reescritos, não só apagados.
+
+### Evidências do conjunto
+
+- Capturas do Escritório com 6 e 12 agentes, comparadas com `escritorio-v2.png`.
+- Captura do Dividido comparada com `dividido-v2.png`.
+- Verificação por teclado de seleção, zoom, pan e tela cheia.
+- Teste com `prefers-reduced-motion` ativo.

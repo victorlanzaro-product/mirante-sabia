@@ -1,7 +1,8 @@
 import type { KeyboardEvent, ReactNode } from 'react'
-import { adeStates, taskStatusText, type AdeAgentRow, type AdeSession, type BoardColumnId, type UsageRow } from './ade-model'
+import { adeUiState, taskStatusText, type AdeAgentRow, type AdeSession, type BoardColumnId, type UsageRow } from './ade-model'
 import { providerLabel } from './runtime-provider-view'
-import { palette, paletteCssVariables } from './palette'
+import { paletteCssVariables } from './palette'
+import { StateBadge } from './ui'
 import type { Task } from '../../shared/domain'
 
 export interface AdeShellProps {
@@ -36,9 +37,9 @@ function runtimeName(runtime: AdeAgentRow['runtime']) {
   return runtime === 'human' ? 'Pessoa' : providerLabel(runtime)
 }
 
-export function StateBadge({ state }: { state: AdeAgentRow['state'] }) {
-  const meta = adeStates[state]
-  return <span className="ade-state" style={{ color: palette[meta.token] }}><span aria-hidden="true">{meta.mark}</span> {meta.label}</span>
+/** Selo de estado da ADE: o primitivo `StateBadge` com o mapa único `stateMeta`. */
+export function AdeStateBadge({ state }: { state: AdeAgentRow['state'] }) {
+  return <StateBadge state={adeUiState[state]} className="ade-state" />
 }
 
 /** Setas mudam a seleção e o foco: selecionar um agente leva 1 tecla. */
@@ -68,7 +69,7 @@ export function AdeShell(props: AdeShellProps) {
           <button type="button" className={'ade-agent' + (row.id === selectedAgentId ? ' is-selected' : '')} aria-current={row.id === selectedAgentId ? 'true' : undefined}
             onClick={() => props.onSelectAgent(row.id)} onKeyDown={(event) => moveSelection(event, rows, index, props.onSelectAgent)}>
             <span className="ade-identity"><strong>{row.name}</strong><small>{runtimeName(row.runtime)}</small></span>
-            <StateBadge state={row.state} />
+            <AdeStateBadge state={row.state} />
             {row.reason && <small className="ade-reason">{row.reason}</small>}
           </button>
         </li>)}</ul> : <p className="ade-empty">Nenhum agente registrado no Event Log.</p>}
@@ -77,7 +78,7 @@ export function AdeShell(props: AdeShellProps) {
 
     <section className="ade-center" aria-label="Sessão do agente">
       <header className="ade-session-head">
-        {session ? <><div><small>{runtimeName(session.agent.runtime)}</small><h2 id="ade-session-title" className="ade-session-title" tabIndex={-1}>{session.agent.name}</h2></div><StateBadge state={session.agent.state} /></> : <h2>Selecione um agente</h2>}
+        {session ? <><div><small>{runtimeName(session.agent.runtime)}</small><h2 id="ade-session-title" className="ade-session-title" tabIndex={-1}>{session.agent.name}</h2></div><AdeStateBadge state={session.agent.state} /></> : <h2>Selecione um agente</h2>}
         <button type="button" className="ade-primary" onClick={props.onOpenOffice}>Ver no escritório</button>
       </header>
       {session?.agent.needsYou && <section className={'ade-needs-you' + (props.requestPosition ? ' is-visited' : '')} aria-labelledby="ade-request-title">

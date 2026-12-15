@@ -1,0 +1,314 @@
+import type { Projection } from '../../core/projector'
+import type { Agent, DomainEvent, Execution, ProviderId, Task } from '../../shared/domain'
+import { formatFailureReason } from './failure-message'
+import type { AttentionReason, NeedsYou } from './project-attention'
+import type { OperationalState } from './operational-state-meta'
+
+/**
+ * P2 · Projeção operacional única. Função pura sobre o estado projetado (`projectEvents`)
+ * e um `now` injetado: não publica evento, não lê relógio, não toca no Main.
+ * Lista de agentes, fila de pedidos, quadro e rodapé leem daqui, então contam a mesma coisa.
+ */
+
+export type RequestKind = 'delivery_approval' | 'plan' | 'failure' | 'block'
+export type RequestTarget =
+  | { type: 'approval'; approvalId: string }
+  | { type: 'plan'; planId: string }
+  | { type: 'execution'; executionId: string }
+  | { type: 'task'; taskId: string }
+  /** Dispatch recusado (`policy.evaluated` negado): a ação é ir a Configurações. */
+  | { type: 'policy_decision'; decisionId: string }
+  /** Bloqueio declarado em `agent.status.changed`. */
+  | { type: 'agent_status'; eventId: string }
+
+/** De onde vem o rótulo de um bloqueio. "Sem login" só com evidência explícita. */
+export type BlockEvidence = 'not_logged_in' | 'not_found' | 'provider_unavailable' | 'missing_profile' | 'reported' | 'unreported'
+
+export interface OperationalRequest {
+  /** Identidade estável e única: `tipo:alvo`. */
+  id: string
+  kind: RequestKind
+  reason: AttentionReason
+  agentId: string
+  taskId?: string
+  since: string
+  /** O que você decide ou abre: approvalId, planId, executionId ou o fato que bloqueou. */
+  target: RequestTarget
+  targetId: string
+  /** Texto curto e honesto do pedido. */
+  label: string
+  detail?: string
+  block?: BlockEvidence
+  /** Forma legada, para quem ainda consome `NeedsYou`. */
+  needsYou: NeedsYou
+}
+
+export interface OperationalAgent {
+  id: string
+  name: string
+  runtime: Agent['runtime']
+  state: OperationalState
+  reason: string
+  /** Todos os pedidos do agente, na ordem da fila. */
+  requestIds: string[]
+  taskId?: string
+  executionId?: string
+}
+
+export type OperationalColumnId = 'ideas' | 'doing' | 'review' | 'awaiting' | 'done'
+export interface OperationalColumn { id: OperationalColumnId; title: string; statuses: Task['status'][]; tasks: Task[] }
+
+export interface OperationalCounters { agents: number; running: number; reviewing: number; awaitingYou: number; blocked: number }
+
+export interface OperationalProjection {
+  agents: OperationalAgent[]
+  requests: OperationalRequest[]
+  board: OperationalColumn[]
+  counters: OperationalCounters
+}
+
+/** Estado de detecção de ferramenta (forma do `ToolDetection` do J1); opcional enquanto o J1 não entra. */
+export type ProviderDetectionState = 'missing' | 'signed_out' | 'incompatible' | 'error' | 'ready'
+export type ProviderDetection = Partial<Record<ProviderId, { state: ProviderDetectionState }>>
+
+export interface OperationalOptions {
+  /** Epoch em ms. Sempre injetado: a projeção não lê o relógio. */
+  now: number
+  projectId?: string
+  providerDetection?: ProviderDetection
+}
+
+/** Execução rodando sem nenhum sinal por mais que isto vira "sem sinal do provider". */
+export const NO_SIGNAL_MS = 120_000
+
+/**
+ * Quadro. `awaiting_human` tem coluna própria ("Entrega pronta"): a revisão do agente
+ * terminou e falta só você; "Revisão" fica só com `in_review`.
+ */
+export const operationalColumns: ReadonlyArray<Omit<OperationalColumn, 'tasks'>> = [
+  { id: 'ideas', title: 'Ideias', statuses: ['draft', 'queued'] },
+  { id: 'doing', title: 'Em curso', statuses: ['in_progress', 'failed'] },
+  { id: 'review', title: 'Revisão', statuses: ['in_review'] },
+  { id: 'awaiting', title: 'Entrega pronta', statuses: ['awaiting_human'] },
+  { id: 'done', title: 'Entregue', statuses: ['completed'] }
+]
+
+export function operationalBoard(tasks: Task[]): OperationalColumn[] {
+  return operationalColumns.map((column) => ({ ...column, statuses: [...column.statuses], tasks: tasks.filter((task) => column.statuses.includes(task.status)) }))
+}
+
+/** Prioridade de um pedido para decidir o estado do agente (menor vence). */
+export const requestPriority: Record<AttentionReason, number> = { gate: 0, plan: 1, failed: 2, timed_out: 2, provider_unavailable: 3, missing_profile: 3, blocked: 4 }
+
+const kindFor: Record<AttentionReason, RequestKind> = {
+  gate: 'delivery_approval', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block'
+}
+
+const blockLabel: Record<BlockEvidence, string> = {
+  not_logged_in: 'sem login', not_found: 'provider não encontrado', provider_unavailable: 'provider indisponível',
+  missing_profile: 'sem perfil declarado', reported: 'bloqueado', unreported: 'bloqueado sem motivo registrado'
+}
+
+const LOGIN_TEXT = /sem login|not logged in|signed[ _-]?out|logged[ _-]?out/i
+const NOT_FOUND_TEXT = /não encontrad|nao encontrad|not found|enoent/i
+
+/**
+ * Evidência de um provider recusado. Ordem: detecção do J1 (se houver), depois o motivo
+ * registrado, inequívoco. Sem nenhum dos dois, "provider indisponível" — nunca "sem login".
+ */
+export function classifyUnavailable(provider: string | undefined, recordedReason: string, detection?: ProviderDetection): BlockEvidence {
+  const detected = provider ? detection?.[provider as ProviderId]?.state : undefined
+  if (detected === 'signed_out') return 'not_logged_in'
+  if (detected === 'missing') return 'not_found'
+  if (LOGIN_TEXT.test(recordedReason)) return 'not_logged_in'
+  if (NOT_FOUND_TEXT.test(recordedReason)) return 'not_found'
+  return 'provider_unavailable'
+}
+
+function request(agentId: string, needsYou: NeedsYou, target: RequestTarget, targetId: string, label: string, block?: BlockEvidence): OperationalRequest {
+  return {
+    id: `${target.type}:${targetId}`, kind: kindFor[needsYou.reason], reason: needsYou.reason, agentId, since: needsYou.since, target, targetId, label,
+    ...(needsYou.taskId ? { taskId: needsYou.taskId } : {}), ...(needsYou.detail ? { detail: needsYou.detail } : {}), ...(block ? { block } : {}), needsYou
+  }
+}
+
+/** Ordem estável da fila: mais antigo primeiro, depois agente, prioridade e id. */
+export function compareRequests(a: OperationalRequest, b: OperationalRequest): number {
+  return a.since.localeCompare(b.since) || a.agentId.localeCompare(b.agentId) || requestPriority[a.reason] - requestPriority[b.reason] || a.id.localeCompare(b.id)
+}
+
+const payloadOf = (event: DomainEvent) => event.payload as Record<string, unknown>
+const executionIdOfCreated = (event: DomainEvent) => (payloadOf(event).execution as { id?: string } | undefined)?.id
+
+/**
+ * Todos os pedidos abertos do log, um por fato (aprovação, plano, execução, recusa, bloqueio),
+ * sem filtrar projeto nem agente. Mesmas regras de abertura e resolução do G1.
+ */
+export function collectRequests(state: Projection, detection?: ProviderDetection): OperationalRequest[] {
+  const events = state.events
+  const out: OperationalRequest[] = []
+  for (const approval of Object.values(state.approvals).filter((item) => item.status === 'pending')) {
+    const task = state.tasks[approval.taskId]
+    const agentId = task?.assigneeId ?? approval.requestedBy
+    out.push(request(agentId, { reason: 'gate', since: approval.requestedAt, action: 'decide', taskId: approval.taskId, approvalId: approval.id },
+      { type: 'approval', approvalId: approval.id }, approval.id, 'entrega pronta para sua aprovação'))
+  }
+  for (const plan of Object.values(state.plans).filter((item) => item.status === 'proposed')) {
+    const agentId = events.find((event) => event.type === 'plan.proposed' && (payloadOf(event).plan as { id?: string } | undefined)?.id === plan.id)?.actorId ?? 'maestro'
+    out.push(request(agentId, { reason: 'plan', since: plan.createdAt, action: 'review_plan', planId: plan.id }, { type: 'plan', planId: plan.id }, plan.id, 'plano proposto aguardando decisão'))
+  }
+  const createdIndex = (id: string) => events.findIndex((event) => event.type === 'execution.created' && executionIdOfCreated(event) === id)
+  for (const execution of Object.values(state.executions)) {
+    if (execution.status !== 'failed' && execution.status !== 'timed_out') continue
+    const created = createdIndex(execution.id)
+    const recovered = Object.values(state.executions).some((later) => {
+      if (later.agentId !== execution.agentId || later.id === execution.id || later.status !== 'succeeded') return false
+      const laterIndex = createdIndex(later.id)
+      const succeededIndex = events.findIndex((event) => event.type === 'execution.succeeded' && payloadOf(event).executionId === later.id)
+      return laterIndex > created && succeededIndex > laterIndex
+    })
+    if (recovered) continue
+    const detail = formatFailureReason(execution.error)
+    out.push(request(execution.agentId, { reason: execution.status, since: execution.finishedAt ?? execution.startedAt ?? '', action: 'view_error', taskId: execution.taskId, executionId: execution.id, ...(detail ? { detail } : {}) },
+      { type: 'execution', executionId: execution.id }, execution.id, execution.status === 'failed' ? 'execução falhou' : 'execução expirou'))
+  }
+  const failedTaskIds = new Set(out.filter((item) => item.kind === 'failure' && item.taskId).map((item) => item.taskId!))
+  for (const task of Object.values(state.tasks).filter((item) => item.status === 'failed' && !failedTaskIds.has(item.id))) {
+    const failedEvent = [...events].reverse().find((event) => event.type === 'task.failed' && payloadOf(event).taskId === task.id)
+    if (!failedEvent) continue
+    const payload = payloadOf(failedEvent)
+    const executionId = typeof payload.executionId === 'string' ? payload.executionId : undefined
+    const agentId = (executionId ? state.executions[executionId]?.agentId : undefined) ?? task.assigneeId
+    const detail = formatFailureReason(typeof payload.reason === 'string' ? payload.reason : undefined)
+    const target: RequestTarget = executionId ? { type: 'execution', executionId } : { type: 'task', taskId: task.id }
+    const targetId = executionId ?? task.id
+    out.push(request(agentId, { reason: 'failed', since: failedEvent.occurredAt, action: 'view_error', taskId: task.id, ...(executionId ? { executionId } : {}), ...(detail ? { detail } : {}) },
+      target, targetId, 'execução falhou'))
+  }
+  for (const decision of Object.values(state.policyDecisions).filter((item) => !item.allowed)) {
+    const text = decision.reason.toLowerCase()
+    const reason: AttentionReason | undefined = /indispon|unavailable/.test(text) || LOGIN_TEXT.test(text) ? 'provider_unavailable' : /perfil|profile/.test(text) ? 'missing_profile' : undefined
+    if (!reason || !decision.resourceId) continue
+    const decisionIndex = events.findIndex((event) => event.type === 'policy.evaluated' && (payloadOf(event).decision as { id?: string } | undefined)?.id === decision.id)
+    const later = events.slice(decisionIndex + 1)
+    const runtimeChange = [...later].reverse().find((event) => event.type === 'agent.runtime.changed' && payloadOf(event).agentId === decision.resourceId)
+    const agent = state.agents[decision.resourceId]
+    const provider = runtimeChange ? (payloadOf(runtimeChange).provider as string | undefined) : agent?.runtime
+    const project = state.projects[decision.projectId]
+    const configured = provider === 'codex-cli' ? project?.runtimeProfiles?.['codex-cli'] ?? project?.runtimeProfile : project?.runtimeProfiles?.[provider as ProviderId]
+    const profileSelected = later.some((event) => event.type === 'project.runtime.profile.selected' && payloadOf(event).provider === provider && Boolean(payloadOf(event).profile))
+    const recovered = later.some((created, index) => {
+      if (created.type !== 'execution.created') return false
+      const execution = payloadOf(created).execution as { id?: string; agentId?: string } | undefined
+      const executionId = execution?.id
+      if (execution?.agentId !== decision.resourceId || !executionId) return false
+      const started = later.findIndex((event, after) => after > index && event.type === 'execution.started' && payloadOf(event).executionId === executionId)
+      const succeeded = later.findIndex((event, after) => after > started && event.type === 'execution.succeeded' && payloadOf(event).executionId === executionId)
+      return started >= 0 && succeeded > started
+    })
+    if (profileSelected || recovered || (reason === 'missing_profile' && configured)) continue
+    const target: RequestTarget = { type: 'policy_decision', decisionId: decision.id }
+    if (runtimeChange) {
+      if (configured) continue
+      out.push(request(decision.resourceId, { reason: 'missing_profile', since: runtimeChange.occurredAt, action: 'open_settings', detail: `Sem perfil para ${provider ?? 'provider selecionado'}` },
+        target, decision.id, blockLabel.missing_profile, 'missing_profile'))
+      continue
+    }
+    const block = reason === 'missing_profile' ? 'missing_profile' : classifyUnavailable(provider, decision.reason, detection)
+    out.push(request(decision.resourceId, { reason, since: decision.occurredAt, action: 'open_settings', detail: decision.reason }, target, decision.id, blockLabel[block], block))
+  }
+  for (const agent of Object.values(state.agents).filter((item) => item.status === 'blocked')) {
+    const statusEvent = [...events].reverse().find((event) => event.type === 'agent.status.changed' && payloadOf(event).agentId === agent.id && payloadOf(event).status === 'blocked')
+    const detail = statusEvent && payloadOf(statusEvent).reason
+    if (typeof detail === 'string' && detail.trim()) {
+      out.push(request(agent.id, { reason: 'blocked', since: statusEvent!.occurredAt, action: 'view_block', detail }, { type: 'agent_status', eventId: statusEvent!.id }, statusEvent!.id, `bloqueado: ${detail.trim()}`, 'reported'))
+    }
+  }
+  return out.sort(compareRequests)
+}
+
+/** O pedido que define o estado do agente: maior prioridade, depois o mais antigo. */
+export function primaryRequest(requests: OperationalRequest[]): OperationalRequest | undefined {
+  return requests.reduce<OperationalRequest | undefined>((best, item) =>
+    !best || requestPriority[item.reason] < requestPriority[best.reason] || (requestPriority[item.reason] === requestPriority[best.reason] && item.since < best.since) ? item : best, undefined)
+}
+
+const stateForRequest: Record<AttentionReason, OperationalState> = {
+  gate: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked'
+}
+
+const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
+
+function lastSignalFor(agent: Agent, state: Projection): number | undefined {
+  const stamps = [agent.currentActivity?.since]
+  for (const event of state.events) if (event.type === 'execution.activity' && payloadOf(event).agentId === agent.id) stamps.push(event.occurredAt)
+  for (const message of Object.values(state.messages)) if (message.from === agent.id || message.to === agent.id) stamps.push(message.occurredAt)
+  const times = stamps.filter((value): value is string => Boolean(value)).map((value) => Date.parse(value)).filter((value) => !Number.isNaN(value))
+  return times.length ? Math.max(...times) : undefined
+}
+
+function startOf(execution: Execution, state: Projection): number {
+  const stamp = execution.startedAt ?? state.events.filter((event) => (event.type === 'execution.started' && payloadOf(event).executionId === execution.id) || (event.type === 'execution.created' && executionIdOfCreated(event) === execution.id)).at(-1)?.occurredAt
+  return stamp ? Date.parse(stamp) : Number.NaN
+}
+
+/** Execução rodando há mais de `NO_SIGNAL_MS` e sem sinal (atividade, mensagem) há mais que isso. */
+export function isWithoutSignal(execution: Execution, agent: Agent, state: Projection, now: number): boolean {
+  if (execution.status !== 'running') return false
+  const started = startOf(execution, state)
+  if (Number.isNaN(started) || now - started <= NO_SIGNAL_MS) return false
+  const last = lastSignalFor(agent, state)
+  return last === undefined || now - last > NO_SIGNAL_MS
+}
+
+const minutes = (ms: number) => Math.max(2, Math.floor(ms / 60_000))
+
+function agentState(agent: Agent, state: Projection, requests: OperationalRequest[], now: number): Omit<OperationalAgent, 'id' | 'name' | 'runtime' | 'requestIds'> {
+  const primary = primaryRequest(requests)
+  if (primary) return { state: stateForRequest[primary.reason], reason: primary.label, ...(primary.taskId ? { taskId: primary.taskId } : {}), ...(primary.needsYou.executionId ? { executionId: primary.needsYou.executionId } : {}) }
+  if (agent.status === 'blocked') return { state: 'blocked', reason: blockLabel.unreported }
+  const active = Object.values(state.executions).filter((execution) => execution.agentId === agent.id && ACTIVE.includes(execution.status)).at(-1)
+  const task = active ? state.tasks[active.taskId] : undefined
+  const on = task ? `: ${task.title}` : ''
+  const ids = { ...(active ? { executionId: active.id, taskId: active.taskId } : {}) }
+  if (active && isWithoutSignal(active, agent, state, now)) {
+    const last = lastSignalFor(agent, state) ?? startOf(active, state)
+    return { state: 'no_signal', reason: `sem sinal do provider há ${minutes(now - last)} min`, ...ids }
+  }
+  if (active?.kind === 'review' || agent.status === 'reviewing') return { state: 'reviewing', reason: `revisando${on}`, ...ids }
+  if (active || agent.status === 'working') return { state: 'running', reason: active?.status === 'running' || !active ? `em execução${on}` : `iniciando${on}`, ...ids }
+  if (agent.status === 'idle' || agent.status === 'waiting') return { state: 'idle', reason: 'ocioso' }
+  return { state: 'unknown', reason: `status desconhecido: ${String(agent.status)}` }
+}
+
+/** A projeção operacional do projeto: agentes, pedidos, quadro e contadores, todos do mesmo estado. */
+export function projectOperational(state: Projection, options: OperationalOptions): OperationalProjection {
+  const { now, projectId, providerDetection } = options
+  const agents = Object.values(state.agents).filter((agent) => agent.runtime !== 'human' && (!projectId || agent.projectId === projectId))
+  const known = new Set(agents.map((agent) => agent.id))
+  const requests = collectRequests(state, providerDetection).filter((item) => known.has(item.agentId))
+  const byAgent = new Map<string, OperationalRequest[]>()
+  for (const item of requests) byAgent.set(item.agentId, [...(byAgent.get(item.agentId) ?? []), item])
+  const operational: OperationalAgent[] = agents.map((agent) => {
+    const own = byAgent.get(agent.id) ?? []
+    return { id: agent.id, name: agent.name, runtime: agent.runtime, ...agentState(agent, state, own, now), requestIds: own.map((item) => item.id) }
+  })
+  const tasks = Object.values(state.tasks).filter((task) => !projectId || task.projectId === projectId)
+  return {
+    agents: operational,
+    requests,
+    board: operationalBoard(tasks),
+    counters: {
+      agents: operational.length,
+      running: operational.filter((agent) => agent.state === 'running').length,
+      reviewing: operational.filter((agent) => agent.state === 'reviewing').length,
+      awaitingYou: requests.length,
+      blocked: operational.filter((agent) => agent.state === 'blocked').length
+    }
+  }
+}
+
+/** Texto do rodapé: "N agentes · X em execução · Y em revisão · Z aguardando". */
+export function countersText(counters: OperationalCounters): string {
+  return `${counters.agents} ${counters.agents === 1 ? 'agente' : 'agentes'} · ${counters.running} em execução · ${counters.reviewing} em revisão · ${counters.awaitingYou} aguardando`
+}

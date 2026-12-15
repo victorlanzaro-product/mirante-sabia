@@ -28,19 +28,29 @@ describe('Maestro intent router', () => {
     expect(autonomyModeFromMessage('Sempre pedir minha aprovação')).toBe('approval')
   })
 
-  it('routes confirmation of a pending plan before treating the text as a new mission', () => {
+  it('guides the chief to "Precisa de você" instead of applying a pending plan from chat', () => {
     const facts = { ...idle, hasPendingPlan: true }
-    expect(resolveMaestroIntent('Aplique o plano atual', facts).kind).toBe('apply_plan')
-    expect(resolveMaestroIntent('Aplicar este plano', facts).reply).toContain('Plano aplicado')
+    for (const phrase of ['Aplique o plano atual', 'Aplicar o plano', 'Aplicar este plano']) {
+      const resolved = resolveMaestroIntent(phrase, facts)
+      expect(resolved.kind).toBe('note')
+      expect(resolved.reply).toContain('Precisa de você')
+      expect(resolved.reply).not.toMatch(/plano aplicado|delegação/i)
+    }
   })
 
   it('opens plan editing when the chief asks to adjust a pending proposal', () => {
     expect(resolveMaestroIntent('Quero ajustar o plano', { ...idle, hasPendingPlan: true }).kind).toBe('edit_plan')
   })
 
-  it('approves or returns a human gate from chat', () => {
-    expect(resolveMaestroIntent('Aprovar entrega', { ...idle, hasPendingApproval: true }).kind).toBe('approve_delivery')
-    expect(resolveMaestroIntent('Peça ajustes nessa entrega', { ...idle, hasPendingApproval: true }).kind).toBe('request_adjustments')
+  it('guides the chief to delivery review instead of approving or requesting adjustments from chat', () => {
+    const facts = { ...idle, hasPendingApproval: true }
+    for (const phrase of ['Aprovar entrega', 'Pode liberar', 'Pedir ajustes', 'Peça ajustes nessa entrega', 'Não aprove ainda']) {
+      const resolved = resolveMaestroIntent(phrase, facts)
+      expect(resolved.kind).toBe('note')
+      expect(resolved.reply).toContain('Precisa de você')
+      expect(resolved.reply).toMatch(/revisão da entrega/i)
+      expect(resolved.reply).not.toMatch(/entrega aprovada|pedi ajustes|devolveu/i)
+    }
   })
 
   it('pauses active work and shouts only at a focused operational agent', () => {

@@ -1,4 +1,5 @@
 import { useOperatorSession } from './operator-session'
+import { Button } from './ui'
 
 export function SettingsPage() {
   const session = useOperatorSession()
@@ -6,12 +7,12 @@ export function SettingsPage() {
     <div className="view-heading">
       <div><span>Configurações</span><h2>Projeto, governança e auditoria</h2></div>
       <div>
-        <button className="secondary" onClick={session.openProjectForm}>Editar projeto</button>
-        <button disabled={session.busy} onClick={session.exportAudit}>Exportar auditoria</button>
+        <Button variant="secondary" onClick={session.openProjectForm}>Editar projeto</Button>
+        <Button variant="primary" disabled={session.busy} onClick={session.exportAudit}>Exportar auditoria</Button>
       </div>
     </div>
     {session.projectConfiguration}
-    {!session.showPolicy && <button className="secondary settings-open-policy" onClick={session.openPolicy}>Abrir governança</button>}
+    {!session.showPolicy && <Button variant="secondary" className="settings-open-policy" onClick={session.openPolicy}>Abrir governança</Button>}
     {session.policyConfiguration}
     {session.settingsSummary}
   </div>

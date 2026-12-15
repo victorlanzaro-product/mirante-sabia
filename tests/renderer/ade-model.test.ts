@@ -25,7 +25,8 @@ describe('estado da ADE (item 13 e borda de estado desconhecido)', () => {
   })
   it('cada estado conhecido tem cor própria e texto, nunca só cor', () => {
     const known = (['working', 'needs_you', 'blocked', 'idle'] as const).map((state) => adeStates[state])
-    expect(known.map((item) => item.label)).toEqual(['Trabalhando', 'Aguardando você', 'Bloqueado', 'Ocioso'])
+    // 5c: rótulos vêm de stateMeta; "Trabalhando" passa a "Em execução", como no plano.
+    expect(known.map((item) => item.label)).toEqual(['Em execução', 'Aguardando você', 'Bloqueado', 'Ocioso'])
     expect(new Set(known.map((item) => item.token)).size).toBe(4)
   })
 })
@@ -92,5 +93,9 @@ describe('barra "Uso" (item 7)', () => {
       { provider: 'codex-cli', label: 'Codex', inputTokens: '2.000 tokens', outputTokens: '300 tokens', cost: 'sem dado' },
       { provider: 'claude-code', label: 'Claude', inputTokens: 'sem dado', outputTokens: '50 tokens', cost: 'US$ 0.13' }
     ])
+  })
+  it('zero reportado continua 0; métrica ausente continua "sem dado"', () => {
+    const rows = usageRows([execution('claude-code', { outputBytes: 1, outputLines: 1, inputTokens: 0, estimatedCostUsd: 0 })])
+    expect(rows[1]).toEqual({ provider: 'claude-code', label: 'Claude', inputTokens: '0 tokens', outputTokens: 'sem dado', cost: 'US$ 0.00' })
   })
 })

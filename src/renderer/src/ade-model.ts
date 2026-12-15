@@ -1,18 +1,29 @@
 import type { Agent, DomainEvent, Execution, Message, ProviderId, Task } from '../../shared/domain'
+import { relativeTargetForExecution } from './activity-path'
 import type { PaletteToken } from './palette'
 import { attentionQueue, attentionReasonLabel, type NeedsYou } from './project-attention'
+import { stateMeta, type UiState } from './ui/state-meta'
+import { operationalBoard, primaryRequest, type OperationalAgent, type OperationalColumnId, type OperationalProjection, type OperationalRequest } from './operational-projection'
 
 /** Os quatro estados aprovados, mais `unknown` para status vindo de log antigo ou novo demais. */
 export type AdeState = 'working' | 'needs_you' | 'blocked' | 'idle' | 'unknown'
 
-/** Um estado, uma cor e um texto: o mesmo no selo, no ponto, na cena e na legenda. */
+/**
+ * Estado de apresentação (`stateMeta`) de cada estado da ADE. A projeção não muda aqui: `reviewing` continua
+ * caindo em `working` até o P2 separar revisão e entrega pronta.
+ */
+export const adeUiState: Record<AdeState, UiState> = { working: 'running', needs_you: 'needs_you', blocked: 'blocked', idle: 'idle', unknown: 'unknown' }
+
+const adeState = (state: AdeState, token: PaletteToken) => ({ label: stateMeta[adeUiState[state]].label, token, mark: stateMeta[adeUiState[state]].glyph })
+
+/** Um estado, uma cor e um texto: o mesmo no selo, no ponto, na cena e na legenda. Rótulo e marca vêm de `stateMeta`. */
 export const adeStates: Record<AdeState, { label: string; token: PaletteToken; mark: string }> = {
-  working: { label: 'Trabalhando', token: 'stateWorking', mark: '●' },
-  needs_you: { label: 'Aguardando você', token: 'stateNeedsYou', mark: '?' },
-  blocked: { label: 'Bloqueado', token: 'stateBlocked', mark: '×' },
-  idle: { label: 'Ocioso', token: 'stateIdle', mark: '–' },
+  working: adeState('working', 'stateWorking'),
+  needs_you: adeState('needs_you', 'stateNeedsYou'),
+  blocked: adeState('blocked', 'stateBlocked'),
+  idle: adeState('idle', 'stateIdle'),
   // Sem cor própria: usa a de ocioso, e o texto diz que o estado não é conhecido.
-  unknown: { label: 'desconhecido', token: 'stateIdle', mark: '–' }
+  unknown: adeState('unknown', 'stateIdle')
 }
 
 const statusToState: Record<string, AdeState> = { working: 'working', reviewing: 'working', blocked: 'blocked', idle: 'idle', waiting: 'idle' }
@@ -22,23 +33,41 @@ export function adeStateFor(status: string, needsYou?: NeedsYou): AdeState {
   return statusToState[status] ?? 'unknown'
 }
 
-export interface AdeAgentRow { id: string; name: string; runtime: Agent['runtime']; state: AdeState; needsYou?: NeedsYou; reason?: string }
+export interface AdeAgentRow {
+  id: string; name: string; runtime: Agent['runtime']; state: AdeState; needsYou?: NeedsYou; reason?: string
+  /** Só quando a projeção operacional é passada: estado de nove valores e motivo honesto. */
+  operational?: OperationalAgent
+  /** Só quando a projeção operacional é passada: todos os pedidos do agente, na ordem da fila. */
+  requests?: OperationalRequest[]
+}
 
 /**
  * Agentes do projeto ativo para a coluna esquerda. Quem precisa de você vem primeiro,
  * na ordem da fila do G1 (`attentionQueue`); o resto mantém a ordem do Event Log.
  * O operador humano não é agente e não entra.
+ *
+ * Com `projection` (P2), o pedido principal de cada agente vem da projeção operacional e
+ * a linha carrega `operational` e `requests` (todos os pedidos dele). `state` segue o
+ * vocabulário de quatro estados até a UI passar a ler `operational.state` com `stateMeta`.
  */
-export function adeAgentRows(agents: Agent[], attention: Record<string, NeedsYou>, projectId?: string): AdeAgentRow[] {
+export function adeAgentRows(agents: Agent[], attention: Record<string, NeedsYou>, projectId?: string, projection?: OperationalProjection): AdeAgentRow[] {
+  const operationalById = new Map(projection?.agents.map((agent) => [agent.id, agent]))
+  const requestById = new Map(projection?.requests.map((item) => [item.id, item]))
+  const requestsOf = (id: string) => (operationalById.get(id)?.requestIds ?? []).map((key) => requestById.get(key)).filter((item): item is OperationalRequest => Boolean(item))
+  const effective: Record<string, NeedsYou> = projection
+    ? Object.fromEntries(projection.agents.flatMap((agent) => { const primary = primaryRequest(requestsOf(agent.id)); return primary ? [[agent.id, primary.needsYou]] : [] }))
+    : attention
   const eligible = agents.filter((agent) => agent.runtime !== 'human' && (!projectId || agent.projectId === projectId))
   const byId = new Map(eligible.map((agent) => [agent.id, agent]))
-  const queued = attentionQueue(attention).map((item) => byId.get(item.agentId)).filter((agent): agent is Agent => Boolean(agent))
+  const queued = attentionQueue(effective).map((item) => byId.get(item.agentId)).filter((agent): agent is Agent => Boolean(agent))
   const queuedIds = new Set(queued.map((agent) => agent.id))
   return [...queued, ...eligible.filter((agent) => !queuedIds.has(agent.id))].map((agent) => {
-    const needsYou = attention[agent.id]
+    const needsYou = effective[agent.id]
+    const operational = operationalById.get(agent.id)
     return {
       id: agent.id, name: agent.name, runtime: agent.runtime, state: adeStateFor(agent.status, needsYou),
-      ...(needsYou ? { needsYou, reason: needsYou.detail ?? attentionReasonLabel(needsYou.reason) } : {})
+      ...(needsYou ? { needsYou, reason: needsYou.detail ?? attentionReasonLabel(needsYou.reason) } : {}),
+      ...(operational ? { operational, requests: requestsOf(agent.id) } : {})
     }
   })
 }
@@ -49,15 +78,17 @@ export interface AdeSession { agent: AdeAgentRow; activity: AdeSessionItem[]; me
 const toolLabel: Record<string, string> = { shell: 'Comando', edit: 'Edição', read: 'Leitura', search: 'Busca', web: 'Web', other: 'Ferramenta' }
 
 /** Sessão do agente selecionado: só eventos dele. Trocar de A para B não carrega nada de A. */
-export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], messages: Message[], limit = 12): AdeSession | undefined {
+export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], messages: Message[], limit = 12, executions: Execution[] = []): AdeSession | undefined {
   if (!row) return undefined
+  const executionById = new Map(executions.map((item) => [item.id, item]))
   const activity = events
     .filter((event) => event.type === 'execution.activity' && (event.payload as { agentId?: string }).agentId === row.id)
     .slice(-limit)
     .map((event) => {
-      const payload = event.payload as { kind?: string; tool?: string; target?: string }
+      const payload = event.payload as { executionId?: string; kind?: string; tool?: string; target?: string }
       const verb = payload.kind === 'tool_finished' ? 'terminou' : payload.kind === 'tool_started' ? 'começou' : payload.kind === 'thinking' ? 'pensando' : 'mensagem'
-      return { id: event.id, at: event.occurredAt, text: `${toolLabel[payload.tool ?? 'other'] ?? 'Ferramenta'} ${verb}: ${payload.target ?? ''}`.trim() }
+      const target = payload.target ? relativeTargetForExecution(payload.target, payload.executionId ? executionById.get(payload.executionId) : undefined) : ''
+      return { id: event.id, at: event.occurredAt, text: `${toolLabel[payload.tool ?? 'other'] ?? 'Ferramenta'} ${verb}: ${target}`.trim() }
     })
   const agentMessages = messages
     .filter((message) => message.from === row.id || message.to === row.id)
@@ -67,6 +98,11 @@ export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], 
 }
 
 export type BoardColumnId = 'ideas' | 'doing' | 'review' | 'done'
+/**
+ * Quadro legado de quatro colunas (a cena e a ADE desenham quatro). Deriva de
+ * `operationalBoard`, que separa "Entrega pronta" (`awaiting_human`); aqui ela volta a
+ * dobrar dentro de "Revisão" até a UI passar a ler o quadro operacional.
+ */
 export const boardColumns: Array<{ id: BoardColumnId; title: string; statuses: Task['status'][] }> = [
   { id: 'ideas', title: 'Ideias', statuses: ['draft', 'queued'] },
   { id: 'doing', title: 'Em curso', statuses: ['in_progress', 'failed'] },
@@ -74,12 +110,16 @@ export const boardColumns: Array<{ id: BoardColumnId; title: string; statuses: T
   { id: 'done', title: 'Entregue', statuses: ['completed'] }
 ]
 
+const foldedInto: Record<OperationalColumnId, BoardColumnId> = { ideas: 'ideas', doing: 'doing', review: 'review', awaiting: 'review', done: 'done' }
+
 export const taskStatusText: Record<Task['status'], string> = {
   draft: 'rascunho', queued: 'na fila', in_progress: 'em execução', failed: 'falhou', in_review: 'em revisão', awaiting_human: 'aguardando você', completed: 'entregue'
 }
 
 export function boardFor(tasks: Task[]): Array<{ id: BoardColumnId; title: string; tasks: Task[] }> {
-  return boardColumns.map((column) => ({ id: column.id, title: column.title, tasks: tasks.filter((task) => column.statuses.includes(task.status)) }))
+  const columnOf = new Map<string, BoardColumnId>()
+  for (const column of operationalBoard(tasks)) for (const task of column.tasks) columnOf.set(task.id, foldedInto[column.id])
+  return boardColumns.map((column) => ({ id: column.id, title: column.title, tasks: tasks.filter((task) => columnOf.get(task.id) === column.id) }))
 }
 
 /**

@@ -4,11 +4,41 @@ Data: 2026-09-29
 
 ## Objetivo
 
-Documento histórico do planejamento inicial. A implementação F1 atual suporta Codex CLI e Claude Code com perfis pessoais declarados; não implementa Cursor nem seleção de provider na interface.
+Documento histórico do planejamento inicial (29/09/2026), com um bloco de estado atualizado logo abaixo. Para saber o que o código faz hoje, leia **Estado em 14/12/2026**; as demais seções registram o plano e as regras de produto que o motivaram.
 
 Este documento é um plano. Nenhuma conta ou credencial foi conectada.
 
-## Estado atual confirmado
+## Estado em 14/12/2026
+
+Conferido contra `origin/main` (commit `1a6b75c`). Cada afirmação cita arquivo:linha.
+
+### O que existe hoje
+
+- **Dois adapters de execução.** `CodexCliAdapter` (`codex-cli`, comando `codex`, `src/runtimes/codex/runtime.ts:13-19`) e `ClaudeCodeAdapter` (`claude-code`, comando `claude`, `src/runtimes/claude/runtime.ts:21-28`). Ambos estendem `CommonCliRuntime` e são registrados no registry padrão (`src/runtimes/codex/factory.ts:11-19,25-27`).
+- **Claude em modo headless.** Usa `-p --output-format stream-json --verbose`, com retomada por `--resume` e modelo por `--model` (`src/runtimes/claude/runtime.ts:30-41`). Leitura usa `--tools Read,Grep,Glob` e `--permission-mode plan`; escrita usa `--permission-mode acceptEdits` (`claude/runtime.ts:19,34-36`). Codex usa `exec --json` com `--sandbox <modo>` e `exec resume` para retomar (`codex/runtime.ts:21-28`).
+- **Sem fallback silencioso de provider.** `providerOf()` lança erro e bloqueia a execução quando o provider do agente não está registrado (`src/main/orchestration-service.ts:391-395`). O fallback descrito na seção histórica foi removido.
+- **Provider e modelo por agente.** O Inspector tem o seletor "Runtime" (opções indisponíveis ficam desabilitadas e mostram o motivo) e o campo "Modelo (opcional)" (`src/renderer/src/Inspector.tsx:54-56`; opções em `src/renderer/src/runtime-provider-view.ts:14-16`). O comando `setAgentRuntime` emite `agent.runtime.changed`, recusa agente humano e recusa troca com execução ativa (`src/main/command-service.ts:156-167`). Provider e modelo ficam fixados no evento de execução, o que preserva o histórico (`ARCHITECTURE.md:129`).
+- **Perfis pessoais por provider.** `RuntimeProfileId` é `'codex-personal' | 'claude-personal'` e o projeto guarda `runtimeProfiles` por provider, além do campo legado `runtimeProfile` lido como Codex (`src/shared/domain.ts:17-18`). O comando `selectRuntimePersonalProfile` declara o perfil e exige workspace (`src/main/command-service.ts:144-152`). O dispatch é bloqueado, com recusa registrada, se o perfil do provider do agente não foi declarado (`src/main/runtime-profile.ts:3-8`; `src/main/orchestration-service.ts:164-168`).
+- **Disponibilidade e login.** A sondagem roda `--version` e depois o comando de status de login (`codex login status`, `claude auth status`); sem login, a resposta traz a versão e o erro "sem login ativo" (`src/runtimes/cli-runtime.ts:121-146`; `codex/runtime.ts:18`; `claude/runtime.ts:27`). Antes de iniciar um dispatch, o Main confere `isAvailable()` do adapter do agente e bloqueia se indisponível (`src/main/orchestration-service.ts:171-175`). A lista por provider é exposta em `mirante:runtime:providers` (`src/main/orchestration-service.ts:582-584`; `src/preload/index.ts:60`).
+- **Configurações.** Lista cada runtime registrado com status (Disponível, Sem login ou Não encontrado), versão, perfil pessoal declarado e o botão "Declarar perfil pessoal" (`src/renderer/src/App.tsx:575`; estados em `src/renderer/src/runtime-provider-view.ts:5-12`).
+- **Uso informado pelo provider.** Tokens e custo só aparecem quando o provider os envia; Claude informa custo e Codex não (`ARCHITECTURE.md:117-118`).
+
+### O que não existe hoje
+
+- **Cursor.** Não há `ProviderId`, adapter nem referência a Cursor como runtime no código: `ProviderId` é `'codex-cli' | 'claude-code' | 'openai-compatible'` (`src/shared/domain.ts:24`). Tampouco há ação "abrir no Cursor".
+- **Antigravity.** Nenhuma ocorrência no código.
+- **`openai-compatible`.** Existe só como valor do tipo; não há adapter registrado (`src/runtimes/codex/factory.ts:25-27`) e `setAgentRuntime` o recusa (`src/main/command-service.ts:159`). Em Configurações não pode receber perfil (`runtime-provider-view.ts:11`; `command-service.ts:146-148`).
+- **Seleção global "usar Claude nos três papéis".** A escolha é feita agente a agente no Inspector. Maestro, Dev e Reviewer nascem com `codex-cli` (`src/main/command-service.ts:255-257`), assim como os agentes criados por plano do Maestro (`src/main/command-service.ts:415`). Não há ação que troque os três de uma vez.
+- **Perfil só para ambiente pessoal.** Os únicos perfis são pessoais; não há perfil de ambiente externo no tipo `RuntimeProfileId` (`src/shared/domain.ts:17`).
+- **Isolamento por projeto.** A constante `project-calculator` segue como projeto padrão dos serviços do Main (`ARCHITECTURE.md:146-147`).
+
+### Lacuna conhecida na UI
+
+- A linha de execução no Inspector só rotula `codex-personal` como "pessoal"; qualquer outro perfil, inclusive `claude-personal`, aparece como "perfil não registrado" (`src/renderer/src/Inspector.tsx:90`).
+
+## Estado atual confirmado (histórico, 29/09/2026)
+
+> **Seção histórica.** Descreve o código na data do plano e está desatualizada em vários pontos: já existem adapters Codex e Claude, seleção de provider e modelo por agente e perfis pessoais por provider. Consulte **Estado em 14/12/2026**, acima. O texto abaixo foi mantido sem alteração.
 
 - O contrato `RuntimeAdapter` e o registry já permitem adicionar runtimes sem acoplar a orquestração a uma CLI.
 - Somente `codex-cli` possui adapter. `claude-code` existe no domínio, mas ainda não executa; Cursor ainda não possui `ProviderId`.
@@ -81,6 +111,15 @@ As etapas 2 e 3 podem ser fatiadas: entregar primeiro a seleção de perfil com 
 - Os dois acessos externos usam login de assinatura/SSO, API corporativa ou gateway gerenciado?
 - O Mirante poderá guardar prompts, outputs e diffs de repositórios externos no banco SQLite local? Qual política de retenção/exportação vale?
 - Há repositórios externos aprovados para o piloto? O Codex pessoal está explicitamente excluído desses repositórios até confirmação.
+
+## Cursor: editor versus agente executor
+
+São duas capacidades distintas, e este plano trata somente da segunda.
+
+- **Abrir no Cursor (editor).** Atalho para abrir o workspace ou o worktree de um agente no editor, para o operador inspecionar ou editar. Não executa agente, não usa perfil de runtime e não passa pelo `RuntimeAdapter`. Não existe hoje.
+- **Cursor como agente executor (adapter).** `cursor-agent` como provider, com `ProviderId`, adapter, disponibilidade, perfil, modo de acesso e uso, como descrito na etapa 2. Não existe hoje.
+
+Ter uma não implica a outra: a licença do editor não libera a execução pela CLI (etapa 0), e abrir o editor não exige nenhuma decisão de fronteira de dados.
 
 ## Referências oficiais
 

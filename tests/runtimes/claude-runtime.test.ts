@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { CLAUDE_REQUIRED_FLAGS, ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { commandEvidencesFrom } from '../../src/main/evidence-service'
 import type { RunSpec } from '../../src/runtimes/domain'
 
 const spec = (overrides: Partial<RunSpec> = {}): RunSpec => ({ runId: '', taskId: 'task-a', provider: 'claude-code', prompt: 'inspect', cwd: '/workspace', mode: 'read-only', timeoutMs: 30_000, ...overrides })
@@ -26,12 +27,48 @@ describe('ClaudeCodeAdapter', () => {
     expect(activity).toMatchObject([{ kind: 'tool_started', tool: 'read', target: 'src/demo.ts' }, { kind: 'tool_finished', tool: 'read', target: 'src/demo.ts', status: 'ok' }])
   })
 
+  it('records the full Bash command and its result in the same shape as Codex', async () => {
+    const child = new FakeChild(); const activity: any[] = []; const outputs: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item), onOutput: (item) => outputs.push(item) })
+    await adapter.start(spec({ mode: 'workspace-write' }))
+    const lines = [
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fx-1', name: 'Bash', input: { command: 'npm run build' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'fx-1', content: [{ type: 'text', text: 'build ok' }] }] } },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fx-2', name: 'Bash', input: { command: 'npm test' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'fx-2', is_error: true, content: 'falhou' }] } }
+    ]
+    child.stdout.emit('data', Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm run build' },
+      { kind: 'tool_finished', tool: 'shell', target: 'npm', command: 'npm run build', status: 'ok' },
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm test' },
+      { kind: 'tool_finished', tool: 'shell', command: 'npm test', status: 'error' }
+    ])
+    const annotated = outputs.flatMap((item) => item.parsed?.mirante_commands ?? [])
+    expect(annotated).toEqual([{ command: 'npm run build', output: 'build ok', isError: false }, { command: 'npm test', output: 'falhou', isError: true }])
+  })
+
+  it('keeps every result when one message answers parallel commands', async () => {
+    const child = new FakeChild(); const outputs: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', idFactory: () => 'parallel', spawnImpl: vi.fn(() => child as never), onOutput: (item) => outputs.push(item) })
+    await adapter.start(spec({ mode: 'workspace-write' }))
+    const use = (id: string, command: string) => ({ type: 'tool_use', id, name: 'Bash', input: { command } })
+    const result = (id: string, content: string) => ({ type: 'tool_result', tool_use_id: id, content })
+    const lines = [{ type: 'assistant', message: { content: [use('p-1', 'npm test'), use('p-2', 'git status')] } }, { type: 'user', message: { content: [result('p-1', 'testes ok'), result('p-2', 'limpo')] } }]
+    child.stdout.emit('data', Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n'))
+    child.emit('close', 0, null)
+    const evidence = outputs.flatMap((item) => commandEvidencesFrom(item, { projectId: 'p', taskId: 't' }))
+    expect(evidence.map(({ command, content }) => [command, content])).toEqual([['npm test', 'testes ok'], ['git status', 'limpo']])
+    expect(new Set(evidence.map((item) => item.id)).size).toBe(2)
+  })
+
   it('uses distinct read-only and workspace-write argv, preserves resume/model as argv values', async () => {
     const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl })
     await adapter.start(spec({ model: 'claude-fixture', resumeSessionId: 'session-fixture' }))
     const argv = spawnImpl.mock.calls[0]?.[1] as string[]
-    expect(argv).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'claude-fixture', '--tools', 'Read,Grep,Glob', '--permission-mode', 'plan', '--resume', 'session-fixture', '--', 'inspect'])
+    expect(argv).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'claude-fixture', '--setting-sources', 'project,local', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--permission-mode', 'plan', '--resume', 'session-fixture', '--', 'inspect'])
     child.emit('close', 0, null)
     const child2 = new FakeChild(); const spawn2 = vi.fn(() => child2 as never)
     const writable = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: spawn2 })
@@ -58,6 +95,40 @@ describe('ClaudeCodeAdapter', () => {
     const argv = spawnImpl.mock.calls[0]?.[1] as string[]
     expect(argv.slice(-2)).toEqual(['--', '--dangerously-skip-permissions'])
     child.emit('close', 0, null)
+  })
+
+  it('never inherits the personal Claude configuration of the machine', async () => {
+    for (const mode of ['read-only', 'workspace-write'] as const) {
+      const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+      await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec({ mode }))
+      const argv = spawnImpl.mock.calls[0]?.[1] as string[]
+      expect(argv[argv.indexOf('--setting-sources') + 1]).toBe('project,local')
+      expect(argv).toContain('--strict-mcp-config')
+      child.emit('close', 0, null)
+    }
+  })
+
+  it('allows only the declared verification command, and only for writers', async () => {
+    const argvFor = async (overrides: Partial<RunSpec>) => {
+      const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+      await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec(overrides))
+      child.emit('close', 0, null)
+      return spawnImpl.mock.calls[0]?.[1] as string[]
+    }
+    const writer = await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test' })
+    expect(writer[writer.indexOf('--allowedTools') + 1]).toBe('Bash(npm test)')
+    expect(writer.slice(-2)).toEqual(['--', 'inspect'])
+    expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test) Bash(*' })).not.toContain('--allowedTools')
+  })
+
+  it('declares every long flag it passes, so detection can tell an outdated CLI', async () => {
+    const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
+    await new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl }).start(spec({ mode: 'workspace-write', verificationCommand: 'npm test', model: 'm', resumeSessionId: 's' }))
+    const argv = spawnImpl.mock.calls[0]?.[1] as string[]
+    child.emit('close', 0, null)
+    for (const flag of argv.filter((arg) => /^--\w/.test(arg))) expect(CLAUDE_REQUIRED_FLAGS).toContain(flag)
   })
 
   it('reports fictional provider errors and omits usage when absent', async () => {

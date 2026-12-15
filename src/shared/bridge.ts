@@ -1,5 +1,6 @@
 import type { ConnectionKind, DomainEvent, Project, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 import type { MaestroIntentKind } from './maestro-intent'
+import type { ToolDetection } from './tool-detection'
 
 export interface MiranteBridge {
   events: {
@@ -12,6 +13,8 @@ export interface MiranteBridge {
     configureProject(input: ConfigureProjectInput): Promise<void>
     selectCodexPersonalProfile(projectId?: string): Promise<void>
     selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>
+    /** Texto vazio retira a permissão. */
+    setVerificationCommand(command: string, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
     createAgent(input: CreateAgentInput): Promise<{ agentId: string }>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
@@ -35,6 +38,8 @@ export interface MiranteBridge {
     choose(): Promise<Project | null>
     /** Só projeto recente conhecido (inclui o legado). Erros: `project rejected: ...`, `project path rejected: ...`, `project switch blocked: ...`. */
     resume(id: string): Promise<Project>
+    /** Inspeciona a pasta do projeto ativo (Git, branch, alterações locais e sugestão de verificação). Sem caminho cru. */
+    inspect(): Promise<ProjectInspection>
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
   /** Terminal por worktree (A1b-1). O renderer só escolhe o worktree; comando, pasta e ambiente ficam no Main. */
@@ -46,6 +51,11 @@ export interface MiranteBridge {
     close(sessionId: string): Promise<void | { error: string }>
     status(sessionId: string): Promise<TerminalSessionStatus | null | { error: string }>
     subscribe(sessionId: string, listener: (data: string) => void): () => void
+  }
+  /** Detecção de ferramentas: o renderer só pede; o Main consulta as CLIs sem enviar prompt. */
+  tools: {
+    detect(): Promise<ToolDetection[]>
+    recheck(): Promise<ToolDetection[]>
   }
   codex: {
     available(): Promise<boolean>
@@ -82,6 +92,14 @@ export interface ShareContextInput { taskId: string; content: string; audienceId
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
 export interface ProjectList { active: Project; recent: Project[] }
+export interface ProjectInspection {
+  workspacePath?: string
+  hasGit: boolean
+  branch?: string
+  /** Ausente quando não há Git ou quando a leitura falhou: nunca vira zero. */
+  localChangesCount?: number
+  suggestedVerificationCommand?: string
+}
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
 export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }

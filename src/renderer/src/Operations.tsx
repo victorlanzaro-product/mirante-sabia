@@ -1,5 +1,8 @@
 import { useAppStore } from './store'
 import { projectOperations, type OperationsLane } from './operations-model'
+import { taskStatusText } from './ade-model'
+import { Button } from './ui'
+import { NOT_REPORTED } from './usage-format'
 
 const laneLabels: Record<OperationsLane, string> = { backlog: 'Fila', active: 'Em execução', gate: 'Gate humano', attention: 'Atenção', done: 'Concluídas' }
 const compactNumber = (value: number) => new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
@@ -11,16 +14,16 @@ export function Operations({ selectedTaskId, onSelectTask, onDispatchBatch, busy
   const readyCount = operations.tasks.filter((item) => item.task.status === 'queued' || item.task.status === 'failed').length
   return <section className="operations panel" aria-label="Operations Center">
     <div className="panel-title"><span>Operations center</span><small>fila → execução → gate → entrega</small></div>
-    {onDispatchBatch && readyCount > 1 && <div className="operations-batch-action"><span>{readyCount} missões prontas</span><button className="secondary" disabled={busy || !workspaceReady} onClick={onDispatchBatch}>Maestro: despachar fila</button></div>}
+    {onDispatchBatch && readyCount > 1 && <div className="operations-batch-action"><span>{readyCount} missões prontas</span><Button variant="secondary" size="sm" disabled={busy || !workspaceReady} onClick={onDispatchBatch}>Maestro: despachar fila</Button></div>}
     <div className="operations-summary">
       <div className="capacity"><span>Capacidade</span><strong>{operations.activeExecutions} / {operations.maxConcurrentExecutions}</strong><i><b style={{ width: `${usage}%` }} /></i></div>
       <div><span>Gates pendentes</span><strong>{operations.pendingGates}</strong></div>
       <div><span>Context Packs</span><strong>{operations.contextCount}</strong></div>
       <div><span>Handoffs</span><strong>{operations.handoffCount}</strong></div>
       <div><span>Output processado</span><strong>{(operations.outputBytes / 1024).toFixed(1)} KB</strong><small>{operations.outputLines} linhas</small></div>
-      <div><span>Tokens do provider</span><strong>{compactNumber(operations.inputTokens + operations.outputTokens)}</strong><small>{operations.costKnown ? `US$ ${operations.estimatedCostUsd.toFixed(4)} estimado` : 'custo não informado'}</small></div>
+      <div><span>Tokens do provider</span><strong>{operations.tokensKnown ? compactNumber(operations.inputTokens + operations.outputTokens) : NOT_REPORTED}</strong><small>{operations.costKnown ? `US$ ${operations.estimatedCostUsd.toFixed(4)} estimado` : 'custo não informado'}</small></div>
       <div className={operations.breakerOpen ? 'breaker-open' : 'breaker-closed'}><span>Circuit breaker</span><strong>{operations.breakerOpen ? 'ABERTO' : 'OK'}</strong></div>
     </div>
-    <div className="operations-board">{(Object.keys(laneLabels) as OperationsLane[]).map((lane) => <div className={`operations-lane ${lane}`} key={lane}><header><span>{laneLabels[lane]}</span><b>{operations.lanes[lane].length}</b></header><div>{operations.lanes[lane].length ? operations.lanes[lane].map((item) => <button key={item.task.id} className={item.task.id === selectedTaskId ? 'selected' : ''} onClick={() => onSelectTask(item.task.id)}><strong>{item.task.title}</strong><small>{item.task.status.replace('_', ' ')}</small><footer><span>{item.activeExecutions ? `${item.activeExecutions} run(s)` : 'sem run ativo'}</span><span>{item.contextCount} ctx · {item.handoffCount} handoff</span></footer></button>) : <p>Sem tarefas</p>}</div></div>)}</div>
+    <div className="operations-board">{(Object.keys(laneLabels) as OperationsLane[]).map((lane) => <div className={`operations-lane ${lane}`} key={lane}><header><span>{laneLabels[lane]}</span><b>{operations.lanes[lane].length}</b></header><div>{operations.lanes[lane].length ? operations.lanes[lane].map((item) => <button key={item.task.id} className={item.task.id === selectedTaskId ? 'selected' : ''} onClick={() => onSelectTask(item.task.id)}><strong>{item.task.title}</strong><small>{taskStatusText[item.task.status]}</small><footer><span>{item.activeExecutions ? `${item.activeExecutions} run(s)` : 'sem run ativo'}</span><span>{item.contextCount} ctx · {item.handoffCount} handoff</span></footer></button>) : <p>Sem tarefas</p>}</div></div>)}</div>
   </section>
 }

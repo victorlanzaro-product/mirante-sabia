@@ -44,7 +44,7 @@ pode ir para `failed`; revisão reprovada devolve a tarefa para `queued` sob o D
 | `execution.created` | `execution` (com `provider`, `model`, isolamento) | registra tentativa |
 | `execution.starting` | `executionId`, `taskId` | execução `starting` |
 | `execution.started` | `startedAt` | execução `running` |
-| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `actionCount`, `status?`; kind/tool desconhecidos são saneados na projeção (tool vira `other`) | atividade atual e contagem de ações reconstruídas por replay; `actionCount` conserva quantas ferramentas começaram numa janela coalescida; alvo redigido e limitado a 120 caracteres |
+| `execution.activity` | `executionId`, `agentId`, `taskId`, `kind`, `tool`, `target`, `command?`, `exitCode?`, `actionCount`, `status?`; kind/tool desconhecidos são saneados na projeção (tool vira `other`) | atividade atual e contagem de ações reconstruídas por replay; `actionCount` conserva quantas ferramentas começaram numa janela coalescida; alvo redigido e limitado a 120 caracteres; `command?` (só ferramenta shell, igual em Codex e Claude) é o comando completo, redigido e limitado a 500 caracteres, e `exitCode?` só existe quando o provider informa (Codex) |
 | `execution.succeeded` | `summary`, `evidenceIds`, `providerThreadId`, `usage` | execução `succeeded` |
 | `execution.failed` | `reason`, `providerThreadId`, `usage` | execução `failed` |
 | `execution.cancelled` | `reason`, `usage` | execução `cancelled` |
@@ -60,12 +60,17 @@ G1 não adiciona tipos de evento. `projectAttention` deriva atenção do log exi
 
 | Evento | Payload | Efeito na projeção |
 | --- | --- | --- |
-| `evidence.recorded` | `evidence` (comando, saída, tipo) | prova verificável da entrega |
+| `evidence.recorded` | `evidence` (comando, saída, tipo; opcionais: `files?`, `status?`, `exitCode?`) | prova verificável da entrega |
 | `message.sent` | `from`, `to`, `body`, `act`, `threadId` | Activity e inbox do destinatário |
 | `context.shared` | `context` com `audienceIds` | contexto disponível só para a audiência |
 
 Comando e saída passam por redação antes de virar evento: um segredo que entre no log não sai
-mais.
+mais. O comando é limitado a 2.000 caracteres e a saída a 32.000.
+
+Campos opcionais de `evidence` (PR 6d; eventos antigos não os trazem e continuam válidos, sem migração):
+
+- `files?: { path, status: 'added' | 'modified' | 'deleted', additions?, deletions? }[]` na evidência `kind: 'file'` do diff Git (até 200 arquivos; `additions`/`deletions` ausentes em binários). Mesma fonte do rótulo "Diff Git · N arquivo(s)".
+- `status?: 'ok' | 'error'` e `exitCode?` na evidência de comando. Codex e Claude (Bash) produzem o mesmo formato: `command`, `content`, `status`; `exitCode` só no Codex, pois o `tool_result` do Claude traz apenas `is_error`.
 
 ## Revisão e autoridade humana
 

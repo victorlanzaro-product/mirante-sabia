@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
 import { projectAttention } from '../../src/renderer/src/project-attention'
-import { adeAgentRows, adeSession, boardFor, usageRows } from '../../src/renderer/src/ade-model'
+import { adeAgentRows, adeSession, adeStates, adeUiState, boardFor, usageRows, type AdeState } from '../../src/renderer/src/ade-model'
+import { stateMeta } from '../../src/renderer/src/ui/state-meta'
 import { AdeShell, type AdeShellProps } from '../../src/renderer/src/AdeShell'
 import { readFileSync } from 'node:fs'
 import { BOARD_TITLE_MAX_CHARS, EixoScene, eixoLabelRect, fitLabel, NAME_MAX_CHARS, pageOf, rectsOverlap, type EixoSceneProps } from '../../src/renderer/src/EixoScene'
@@ -187,4 +188,27 @@ it('mantém a atividade Claude ao receber um evento atrasado do agente Codex', (
   const recent = activity('B', b.id, '2026-01-01T12:01:00Z')
   const delayed = activity('A', a.id, '2026-01-01T12:00:00Z')
   expect(adeSession(b, [recent, delayed], [])?.activity.map(item => item.id)).toEqual(['B'])
+})
+
+describe('5c · selo de estado da ADE usa o primitivo e o mapa único', () => {
+  const markup = renderToStaticMarkup(createElement(AdeShell, shellProps()))
+
+  it('cada agente da lista mostra ícone + texto, com o rótulo como nome acessível e a classe do tom', () => {
+    const badges = [...markup.matchAll(/<span class="ui-state-badge ui-state--([a-z-]+) ade-state" data-state="([a-z_]+)" role="img" aria-label="([^"]+)"><svg class="ui-state-icon"/g)]
+    // Uma por agente na lista e uma no topo da sessão.
+    expect(badges).toHaveLength(rows.length + 1)
+    for (const [, tone, state, label] of badges) {
+      expect(stateMeta[state as keyof typeof stateMeta]).toMatchObject({ tone, label })
+    }
+    expect(new Set(badges.map(([, , state]) => state))).toEqual(new Set(rows.map((row) => adeUiState[row.state])))
+    expect(markup).not.toMatch(/style="color:/)
+  })
+
+  it('rótulo e marca de adeStates (cena) vêm de stateMeta, sem mudar a projeção', () => {
+    for (const state of Object.keys(adeStates) as AdeState[]) {
+      const meta = stateMeta[adeUiState[state]]
+      expect(adeStates[state]).toMatchObject({ label: meta.label, mark: meta.glyph })
+    }
+    expect(adeUiState).toEqual({ working: 'running', needs_you: 'needs_you', blocked: 'blocked', idle: 'idle', unknown: 'unknown' })
+  })
 })

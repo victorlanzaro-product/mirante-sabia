@@ -1,4 +1,5 @@
-import type { Evidence, Execution, Task } from '../../shared/domain'
+import type { DomainEvent, Evidence, Execution, Task } from '../../shared/domain'
+import { formatFailureReason } from './failure-message'
 
 export interface RecoverySummary {
   execution?: Execution
@@ -10,12 +11,14 @@ export interface RecoverySummary {
   canResume: boolean
 }
 
-export function getRecoverySummary(task: Task, executions: Execution[], evidence: Evidence[], hasWorkspace: boolean): RecoverySummary | undefined {
+export function getRecoverySummary(task: Task, executions: Execution[], evidence: Evidence[], hasWorkspace: boolean, events: DomainEvent[] = []): RecoverySummary | undefined {
   if (task.status !== 'failed') return undefined
   const taskExecutions = executions.filter((item) => item.taskId === task.id)
   const execution = [...taskExecutions].sort((a, b) => (b.finishedAt ?? b.startedAt ?? '').localeCompare(a.finishedAt ?? a.startedAt ?? '')).at(0)
   const executionEvidence = execution ? evidence.filter((item) => item.executionId === execution.id) : []
-  const reason = execution?.error?.trim() || 'A execução foi encerrada antes de concluir a missão.'
+  const failedEvent = [...events].reverse().find((event) => event.type === 'task.failed' && (event.payload as { taskId?: string }).taskId === task.id)
+  const eventReason = typeof (failedEvent?.payload as { reason?: unknown } | undefined)?.reason === 'string' ? (failedEvent!.payload as { reason: string }).reason : undefined
+  const reason = formatFailureReason(execution?.error) ?? formatFailureReason(eventReason) ?? 'A execução foi encerrada antes de concluir a missão.'
   const attempt = execution?.attempt ?? (taskExecutions.length || 1)
   const preserved = [
     execution?.isolation === 'git_worktree' ? 'Worktree isolado preservado para rework' : hasWorkspace ? 'Workspace selecionado continua disponível' : undefined,

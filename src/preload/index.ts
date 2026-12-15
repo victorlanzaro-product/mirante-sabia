@@ -14,6 +14,7 @@ const bridge: MiranteBridge = {
     bootstrap: () => ipcRenderer.invoke('mirante:commands:bootstrap'),
     configureProject: (input) => ipcRenderer.invoke('mirante:commands:configure-project', input),
     selectCodexPersonalProfile: (projectId) => ipcRenderer.invoke('mirante:commands:select-codex-personal', projectId),
+    setVerificationCommand: (command, projectId) => ipcRenderer.invoke('mirante:commands:set-verification-command', command, projectId),
     selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),
     setAgentRuntime: (input) => ipcRenderer.invoke('mirante:commands:set-agent-runtime', input),
     createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
@@ -34,7 +35,8 @@ const bridge: MiranteBridge = {
   projects: {
     list: () => ipcRenderer.invoke('mirante:projects:list'),
     choose: () => ipcRenderer.invoke('mirante:projects:choose'),
-    resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id)
+    resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id),
+    inspect: () => ipcRenderer.invoke('mirante:projects:inspect')
   },
   workspace: {
     choose: (projectId) => ipcRenderer.invoke('mirante:workspace:choose', projectId),
@@ -53,6 +55,10 @@ const bridge: MiranteBridge = {
       void ipcRenderer.invoke('mirante:terminal:subscribe', sessionId)
       return () => ipcRenderer.removeListener('mirante:terminal:data', handler)
     }
+  },
+  tools: {
+    detect: () => ipcRenderer.invoke('mirante:runtime:detect-tools'),
+    recheck: () => ipcRenderer.invoke('mirante:runtime:recheck-tools')
   },
   codex: {
     available: () => ipcRenderer.invoke('mirante:runtime:available'),
