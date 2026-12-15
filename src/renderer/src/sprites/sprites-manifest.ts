@@ -80,7 +80,8 @@ export function carregarManifesto(bruto: unknown): ManifestoSprites {
   for (const cor of PALETA_BASE) if (!base.includes(cor)) erros.push(`paleta.base não contém ${cor}`)
   const permitidas = new Set([...base, ...tons])
 
-  if (!Array.isArray(bruto.poses) || POSES.some((p, i) => bruto.poses[i] !== p) || bruto.poses.length !== POSES.length) {
+  const poses = bruto.poses
+  if (!Array.isArray(poses) || poses.length !== POSES.length || POSES.some((p, i) => poses[i] !== p)) {
     erros.push(`poses deve ser exatamente ${POSES.join(', ')}`)
   }
 
