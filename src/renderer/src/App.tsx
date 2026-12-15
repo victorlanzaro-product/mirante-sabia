@@ -36,7 +36,7 @@ import { projectEvents } from '../../core/projector'
 import { TerminalPanel } from './TerminalPanel'
 import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
-import { adeAgentRows, taskStatusText, usageRows } from './ade-model'
+import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-model'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
@@ -628,7 +628,7 @@ export function App() {
 
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
-  const taskStatus = task ? taskStatusText[task.status] : 'sincronizando'
+  const taskStatus = task ? taskStatusLabel(task.status, operational.awaitingIntegrationTaskIds.includes(task.id)) : 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
   const setupAction = nextOperatorAction({
@@ -726,7 +726,7 @@ export function App() {
           <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>
         </>}
         {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
-        {task.status === 'completed' && <div className="complete">Entrega concluída e aprovada</div>}
+        {task.status === 'completed' && <div className="complete">{operational.awaitingIntegrationTaskIds.includes(task.id) ? 'Entrega aprovada · falta integrar' : 'Entrega concluída e aprovada'}</div>}
       </section>}
   </>
   const agentTools = <>
@@ -863,7 +863,7 @@ export function App() {
       {drawer === 'tasks' && <>
         <button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}
         <div className="cz-tasks">{operational.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <section key={column.id} aria-label={column.title}><h3>{column.title} · {column.tasks.length}</h3>
-          <ul>{column.tasks.map((item) => <li key={item.id}><button type="button" className={item.id === selectedTaskId ? 'is-selected' : ''} aria-current={item.id === selectedTaskId ? 'true' : undefined} onClick={() => setSelectedTaskId(item.id)}><span>{item.title}</span><small>{taskStatusText[item.status]}</small></button></li>)}</ul></section>)}</div>
+          <ul>{column.tasks.map((item) => <li key={item.id}><button type="button" className={item.id === selectedTaskId ? 'is-selected' : ''} aria-current={item.id === selectedTaskId ? 'true' : undefined} onClick={() => setSelectedTaskId(item.id)}><span>{item.title}</span><small>{taskStatusLabel(item.status, operational.awaitingIntegrationTaskIds.includes(item.id))}</small></button></li>)}</ul></section>)}</div>
         {focusedTask}{commandCenter}</>}
     </Drawer>}
     {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? {

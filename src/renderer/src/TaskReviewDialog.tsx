@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { taskStatusText } from './ade-model'
+import { taskStatusLabel } from './ade-model'
+import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
 import { shortSha, type TaskReview } from './task-review-model'
@@ -117,14 +118,14 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
     <h3>Integrar entrega aprovada</h3>
     {integration.loading && <p className="task-review-note">Verificando branch local e SHAs no Git…</p>}
     {preview && <>
+      <p className="task-review-path"><span>Origem (worktree)</span><code title={preview.sourceWorktreePath}>{preview.sourceWorktreePath || 'Não informado'}</code></p>
       <dl className="task-review-facts">
-        <div><dt>Origem (worktree)</dt><dd><code>{preview.sourceWorktreePath || 'Não informado'}</code></dd></div>
         <Sha label="SHA de origem" value={preview.sourceCommitSha} missing="Indisponível" />
         <div><dt>Branch de destino</dt><dd><code>{preview.targetBranch || 'HEAD destacado'}</code></dd></div>
         <Sha label="HEAD do destino" value={preview.targetHeadSha} missing="Indisponível" />
-        <div><dt>Workspace de destino</dt><dd><code>{preview.targetWorkspacePath}</code></dd></div>
-        <div><dt>Resumo</dt><dd>{preview.summary}</dd></div>
       </dl>
+      <p className="task-review-path"><span>Workspace de destino</span><code title={preview.targetWorkspacePath}>{preview.targetWorkspacePath}</code></p>
+      {preview.summary && <details className="task-review-summary"><summary>Resumo da entrega</summary><div>{renderInlineMarkdown(preview.summary)}</div></details>}
       {preview.blockReason && <p className="task-review-warning" role="alert">{preview.blockReason}</p>}
       {integration.error && <p className="task-review-warning" role="alert">{integration.error}</p>}
       <label>
@@ -142,7 +143,7 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
       </div>
     </>}
     {!preview && !integration.loading && integration.error && <p className="task-review-warning" role="alert">{integration.error}</p>}
-    <small>A integração aplica o commit apenas na branch local escolhida e nunca faz push. Em conflito, o destino volta ao estado anterior e o worktree de origem é preservado.</small>
+    <small>A integração aplica o commit apenas na branch local escolhida e nunca faz push. Nunca apaga edições suas. Em conflito, ela tenta desfazer a operação e a mensagem de erro diz se o destino foi restaurado; se não foi, confira o git status do projeto. O worktree de origem não é alterado.</small>
   </section>
 }
 
@@ -172,7 +173,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
         <dl className="task-review-facts">
-          <div><dt>Tarefa</dt><dd>{taskStatusText[review.taskStatus]}</dd></div>
+          <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
           {execution && <>
             <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
             <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
@@ -183,9 +184,9 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
             {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
           </>}
         </dl>
+        {integration && <IntegrationForm integration={integration} />}
         <StateBody review={review} />
         {decision && <DecisionForm decision={decision} review={review} />}
-        {integration && <IntegrationForm integration={integration} />}
       </div>
     </div>
   </div>

@@ -126,4 +126,94 @@ describe('G4b · projeção operacional e tela de integração', () => {
     expect(html).toContain('Integrar na branch local')
     expect(html).toMatch(/nunca faz push|sem push/i)
   })
+
+  const granted = (): DomainEvent => ({ id: '8', type: 'approval.granted', projectId: P, actorId: 'human', correlationId: 'c', occurredAt: at(5), payload: { approvalId: 'ap1', taskId: 't1', executionId: 'e1' } })
+  const integrated = (): DomainEvent => ({ id: '9', type: 'execution.integrated', projectId: P, actorId: 'system', correlationId: 'c', occurredAt: at(7), payload: { executionId: 'e1', taskId: 't1', commitSha: 'a'.repeat(40), integratedAt: at(7), targetBranch: 'main', targetHeadBefore: '1'.repeat(40), targetHeadAfter: 'b'.repeat(40) } })
+  const columns = (events: DomainEvent[]) => Object.fromEntries(projectOperational(projectEvents(events), { now: Date.parse(at(8)), projectId: P }).board.map((column) => [column.id, column.tasks.map((task) => task.id)]))
+
+  it('aprovada e ainda não integrada fica em "Entrega pronta", nunca em "Entregue"; integrar a leva a "Entregue"', () => {
+    expect(projectEvents([...baseEvents(), granted()]).tasks['t1'].status).toBe('completed') // o status gravado não muda
+    const before = columns([...baseEvents(), granted()])
+    expect(before.awaiting).toEqual(['t1'])
+    expect(before.done).toEqual([])
+    const after = columns([...baseEvents(), granted(), integrated()])
+    expect(after.awaiting).toEqual([])
+    expect(after.done).toEqual(['t1'])
+  })
+
+  it('sem Git, aprovar basta: vai direto para "Entregue"', () => {
+    const shared = baseEvents().map((ev) => ev.id === '5'
+      ? { ...ev, payload: { execution: { ...(ev.payload as { execution: Record<string, unknown> }).execution, isolation: 'shared', commitSha: undefined } } }
+      : ev)
+    const result = columns([...shared, granted()])
+    expect(result.done).toEqual(['t1'])
+    expect(result.awaiting).toEqual([])
+  })
+
+  it('histórico antigo (aprovar já integrava) continua "Entregue"', () => {
+    const result = columns([...baseEvents(), integrated(), granted()])
+    expect(result.done).toEqual(['t1'])
+    expect(result.awaiting).toEqual([])
+  })
+
+  it('o diálogo diz "Aprovada · falta integrar" e não "entregue" enquanto falta integrar', () => {
+    const events = [...baseEvents(), granted()]
+    const state = projectEvents(events)
+    const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
+    const open = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {}, integration: { busy: false, onIntegrate: () => {} } }))
+    expect(open).toContain('Aprovada · falta integrar')
+    expect(open).not.toMatch(/<dd>entregue<\/dd>/)
+    const plain = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {} }))
+    expect(plain).toMatch(/<dd>entregue<\/dd>/)
+  })
+
+  it('a ação de integrar vem antes do diff, o resumo tem largura total e o caminho fica em linha própria', () => {
+    const events = [...baseEvents(), granted()]
+    const state = projectEvents(events)
+    const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
+    const preview: IntegrationPreview = {
+      executionId: 'e1', taskId: 't1', taskTitle: 'Entrega isolada', sourceWorktreePath: '/ficticio/wt/e1', sourceCommitSha: 'a'.repeat(40), sourceBaseSha: '1'.repeat(40),
+      targetWorkspacePath: '/ficticio/repo', targetBranch: 'main', targetHeadSha: '2'.repeat(40), targetDirty: false, targetDetached: false,
+      summary: '**Alterações:**\n- um\n- dois', alreadyIntegrated: false, canIntegrate: true
+    }
+    const html = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {}, integration: { busy: false, preview, onIntegrate: () => {} } }))
+    expect(html.indexOf('Integrar na branch local')).toBeGreaterThan(-1)
+    expect(html.indexOf('Integrar na branch local')).toBeLessThan(html.indexOf('task-review-diff'))
+    expect(html).toContain('task-review-path')
+    expect(html).toContain('task-review-summary')
+    expect(html).not.toContain('<dt>Resumo</dt>')
+  })
+
+  it('o rodapé não promete restauração que pode falhar', () => {
+    const events = [...baseEvents(), granted()]
+    const state = projectEvents(events)
+    const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
+    const html = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {}, integration: { busy: false, onIntegrate: () => {} } }))
+    expect(html).not.toContain('o destino volta ao estado anterior')
+    expect(html).toContain('nunca faz push')
+    expect(html).toContain('git status')
+  })
+
+  it('a fala do Maestro no Workspace não mostra ** nem crases e não cria HTML bruto', () => {
+    const state = projectEvents(baseEvents())
+    const projection = projectOperational(state, { now: Date.parse(at(6)), projectId: P })
+    const cast = castFor(baseEvents(), Object.values(state.agents), P)
+    const workAgents = cast.map((member) => {
+      const op = projection.agents.find((a) => a.id === member.agentId)!
+      return { id: op.id, name: op.name, state: op.state, reason: op.reason, member, requests: [] }
+    })
+    const message = { id: 'm1', projectId: P, taskId: 't1', threadId: 'x', from: 'maestro', to: 'human', act: 'inform' as const, occurredAt: at(6), body: '**Verificação:**\n- `npm test` passa\n<img src=x onerror=alert(1)>' }
+    const html = renderToStaticMarkup(createElement(Workspace, {
+      mode: 'ade', demo: true, agents: workAgents, selectedAgentId: 'dev',
+      onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
+      requests: [], onOpenRequest: () => {}, timeline: [], files: [], projection, maestroMessages: [message],
+      terminal: null, draft: '', onDraft: () => {}, busy: false, canSend: false,
+      onSend: () => {}, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+    }))
+    expect(html).toContain('<strong>Verificação:</strong>')
+    expect(html).toContain('<code>npm test</code>')
+    expect(html).not.toContain('**')
+    expect(html).not.toContain('<img src=x')
+    expect(html).toContain('&lt;img src=x')
+  })
 })

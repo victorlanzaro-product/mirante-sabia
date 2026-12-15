@@ -3,6 +3,7 @@ import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import type { Message } from '../../../shared/domain'
+import { renderInlineMarkdown } from '../inline-markdown'
 import { maestroSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneSeat } from './OfficeScene'
@@ -99,7 +100,7 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
     {props.timeline.map((item) => {
       if (item.kind === 'message' && item.from === 'human') return <p key={item.id} className="cz-bubble"><span className="sr-only">Você: </span>{item.body}</p>
       const author = item.kind === 'message' ? byId.get(item.from) ?? agent : agent
-      if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><p><span className="sr-only">{author.name}: </span>{item.body}</p></div>
+      if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><div className="cz-md"><span className="sr-only">{author.name}: </span>{renderInlineMarkdown(item.body)}</div></div>
       if (item.kind === 'review_returned') return <details key={item.id} className="cz-work is-review-returned" open>
         <summary><Icon name="down" size={16} /><span>Revisão devolvida{item.reviewerName ? ` por ${item.reviewerName}` : ''}{item.taskTitle ? ` · ${item.taskTitle}` : ''}</span></summary>
         <div className="cz-review-body">
@@ -229,7 +230,7 @@ export function Workspace(props: WorkspaceProps) {
     {maestroOpen && <>
       {maestro && <div className="cz-maestro-head"><Avatar src={maestro.member.sprite} size="lg" /><div><strong>{maestro.name}</strong><StateText state={maestro.state} /></div></div>}
       <div ref={maestroLog} className="cz-scroll cz-maestro-log" aria-live="polite">{lastMaestro.length ? lastMaestro.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
-        : <div key={message.id} className="cz-turn">{maestro && <Avatar src={maestro.member.sprite} size="sm" />}<div><strong>Maestro</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><p>{message.body}</p></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Maestro monta o plano.</p>}</div>
+        : <div key={message.id} className="cz-turn">{maestro && <Avatar src={maestro.member.sprite} size="sm" />}<div><strong>Maestro</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><div className="cz-md">{renderInlineMarkdown(message.body)}</div></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Maestro monta o plano.</p>}</div>
       <Composer id="maestro-message" label="Mensagem para o Maestro" value={maestroDraft} onChange={setMaestroDraft} disabled={props.busy} onSend={() => { props.onMaestroSend(maestroDraft.trim()); setMaestroDraft('') }} />
     </>}
   </section>

@@ -1,5 +1,5 @@
 import type { Projection } from '../../core/projector'
-import type { Agent, DomainEvent, Execution, ProviderId, Task } from '../../shared/domain'
+import type { Agent, Approval, DomainEvent, Execution, ProviderId, Task } from '../../shared/domain'
 import { formatFailureReason } from './failure-message'
 import type { AttentionReason, NeedsYou } from './project-attention'
 import type { OperationalState } from './operational-state-meta'
@@ -65,6 +65,8 @@ export interface OperationalProjection {
   agents: OperationalAgent[]
   requests: OperationalRequest[]
   board: OperationalColumn[]
+  /** Tarefas aprovadas cuja integração no Git ainda falta (status gravado segue `completed`). */
+  awaitingIntegrationTaskIds: string[]
   counters: OperationalCounters
 }
 
@@ -94,8 +96,11 @@ export const operationalColumns: ReadonlyArray<Omit<OperationalColumn, 'tasks'>>
   { id: 'done', title: 'Entregue', statuses: ['completed'] }
 ]
 
-export function operationalBoard(tasks: Task[]): OperationalColumn[] {
-  return operationalColumns.map((column) => ({ ...column, statuses: [...column.statuses], tasks: tasks.filter((task) => column.statuses.includes(task.status)) }))
+/** `awaitingIntegration`: tarefas aprovadas e ainda não integradas contam em "Entrega pronta", não em "Entregue". */
+export function operationalBoard(tasks: Task[], awaitingIntegration: ReadonlySet<string> = new Set()): OperationalColumn[] {
+  const columnOf = (task: Task): OperationalColumnId | undefined =>
+    task.status === 'completed' && awaitingIntegration.has(task.id) ? 'awaiting' : operationalColumns.find((column) => column.statuses.includes(task.status))?.id
+  return operationalColumns.map((column) => ({ ...column, statuses: [...column.statuses], tasks: tasks.filter((task) => columnOf(task) === column.id) }))
 }
 
 /** Prioridade de um pedido para decidir o estado do agente (menor vence). */
@@ -142,6 +147,27 @@ const payloadOf = (event: DomainEvent) => event.payload as Record<string, unknow
 const executionIdOfCreated = (event: DomainEvent) => (payloadOf(event).execution as { id?: string } | undefined)?.id
 
 /**
+ * Entregas aprovadas em worktree Git que ainda não foram integradas. O projector marca a tarefa
+ * como `completed` ao aprovar; "entregue" de verdade só existe depois de integrar. Sem Git
+ * (`shared`) ou com `integratedAt` (inclusive histórico em que aprovar já integrava) não entra.
+ */
+export function pendingIntegrations(state: Projection): Array<{ approval: Approval; task: Task; execution: Execution }> {
+  const out: Array<{ approval: Approval; task: Task; execution: Execution }> = []
+  const seen = new Set<string>()
+  for (const approval of Object.values(state.approvals).filter((item) => item.status === 'granted')) {
+    const task = state.tasks[approval.taskId]
+    const execution = state.executions[approval.executionId]
+    if (!task || task.status !== 'completed') continue
+    if (!execution || execution.projectId !== approval.projectId) continue
+    if (execution.isolation !== 'git_worktree' || !execution.commitSha || execution.integratedAt) continue
+    if (seen.has(execution.id)) continue
+    seen.add(execution.id)
+    out.push({ approval, task, execution })
+  }
+  return out
+}
+
+/**
  * Todos os pedidos abertos do log, um por fato (aprovação, plano, execução, recusa, bloqueio),
  * sem filtrar projeto nem agente. Mesmas regras de abertura e resolução do G1.
  */
@@ -154,15 +180,7 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
     out.push(request(agentId, { reason: 'gate', since: approval.requestedAt, action: 'decide', taskId: approval.taskId, approvalId: approval.id },
       { type: 'approval', approvalId: approval.id }, approval.id, 'entrega pronta para sua aprovação'))
   }
-  const seenIntegrations = new Set<string>()
-  for (const approval of Object.values(state.approvals).filter((item) => item.status === 'granted')) {
-    const task = state.tasks[approval.taskId]
-    const execution = state.executions[approval.executionId]
-    if (!task || task.status !== 'completed') continue
-    if (!execution || execution.projectId !== approval.projectId) continue
-    if (execution.isolation !== 'git_worktree' || !execution.commitSha || execution.integratedAt) continue
-    if (seenIntegrations.has(execution.id)) continue
-    seenIntegrations.add(execution.id)
+  for (const { approval, task, execution } of pendingIntegrations(state)) {
     const agentId = task.assigneeId ?? execution.agentId
     const since = approval.decidedAt ?? approval.requestedAt
     out.push(request(agentId, { reason: 'integration', since, action: 'integrate', taskId: task.id, executionId: execution.id, approvalId: approval.id },
@@ -309,10 +327,12 @@ export function projectOperational(state: Projection, options: OperationalOption
     return { id: agent.id, name: agent.name, runtime: agent.runtime, ...agentState(agent, state, own, now), requestIds: own.map((item) => item.id) }
   })
   const tasks = Object.values(state.tasks).filter((task) => !projectId || task.projectId === projectId)
+  const awaitingIntegrationTaskIds = pendingIntegrations(state).map((item) => item.task.id).filter((id) => tasks.some((task) => task.id === id))
   return {
     agents: operational,
     requests,
-    board: operationalBoard(tasks),
+    board: operationalBoard(tasks, new Set(awaitingIntegrationTaskIds)),
+    awaitingIntegrationTaskIds,
     counters: {
       agents: operational.length,
       running: operational.filter((agent) => agent.state === 'running').length,

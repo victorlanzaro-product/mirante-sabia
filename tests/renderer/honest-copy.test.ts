@@ -12,7 +12,7 @@ describe('textos honestos sobre status, posto de comando e aprovação', () => {
   it('App.tsx usa taskStatusText em vez de status.replace("_", " ")', () => {
     const appSource = readFileSync('src/renderer/src/App.tsx', 'utf8')
     expect(appSource).not.toMatch(/\.status\.replace\(['"]_['"]/)
-    expect(appSource).toContain('taskStatusText[task.status]')
+    expect(appSource).toContain('taskStatusLabel(task.status')
     expect(appSource).toContain('taskStatusText[candidate.status]')
   })
 
