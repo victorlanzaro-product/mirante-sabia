@@ -744,7 +744,7 @@ export function App() {
     {selectedAgent && selectedAgent.runtime !== 'human' && <details className="office-context"><summary>Detalhes do agente</summary><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></details>}
   </>
 
-  const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
+  const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
   const settingsSummary = <>
     <ToolsSettingsPanel
