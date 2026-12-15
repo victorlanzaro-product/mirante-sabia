@@ -15,6 +15,8 @@ export interface OperationsProjection {
   inputTokens: number
   cachedInputTokens: number
   outputTokens: number
+  /** Algum provider informou tokens de entrada ou saída; sem isso o total 0 seria inventado. */
+  tokensKnown: boolean
   estimatedCostUsd: number
   costKnown: boolean
   breakerOpen: boolean
@@ -52,6 +54,7 @@ export function projectOperations(tasks: Task[], executions: Execution[], approv
     inputTokens: executions.reduce((sum, execution) => sum + (execution.usage?.inputTokens ?? 0), 0),
     cachedInputTokens: executions.reduce((sum, execution) => sum + (execution.usage?.cachedInputTokens ?? 0), 0),
     outputTokens: executions.reduce((sum, execution) => sum + (execution.usage?.outputTokens ?? 0), 0),
+    tokensKnown: executions.some((execution) => execution.usage?.inputTokens !== undefined || execution.usage?.outputTokens !== undefined),
     estimatedCostUsd: costs.reduce((sum, value) => sum + value, 0),
     costKnown: costs.length > 0,
     breakerOpen: last.length === limit && last.every((execution) => execution.status !== 'succeeded')
