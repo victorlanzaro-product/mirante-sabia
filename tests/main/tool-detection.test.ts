@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TOOL_SPECS, defaultExec, detectTool, detectTools, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
@@ -136,6 +136,51 @@ describe('defaultExec · timeout com escalonamento para SIGKILL', () => {
       if (childPid && Number.isFinite(childPid)) {
         try { process.kill(childPid, 'SIGKILL') } catch { /* já encerrado */ }
       }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 10_000)
+
+  it('detectTools com CLIs fictícias locais: classifica estados sem enviar prompt nem ler credenciais', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mirante-fake-clis-'))
+    const logFile = join(dir, 'invocations.log')
+    const writeCli = (name: string, body: string) => {
+      const file = join(dir, name)
+      writeFileSync(file, `#!/bin/sh\nprintf '%s %s\\n' "${name}" "$*" >> ${JSON.stringify(logFile)}\n${body}\n`)
+      chmodSync(file, 0o755)
+      return file
+    }
+    try {
+      const codexBin = writeCli('codex', `
+if [ "$1" = "--version" ]; then echo "codex-fake 1.4.2"; exit 0; fi
+if [ "$1" = "exec" ] && [ "$2" = "--help" ]; then echo "--json --skip-git-repo-check --sandbox --model"; exit 0; fi
+if [ "$1" = "login" ] && [ "$2" = "status" ]; then echo "SECRET_TOKEN_SHOULD_NEVER_BE_READ"; exit 1; fi
+exit 2`)
+      const claudeBin = writeCli('claude', `
+if [ "$1" = "--version" ]; then echo "claude-fake 2.1.0"; exit 0; fi
+if [ "$1" = "--help" ]; then echo "--print --output-format --verbose --model --tools --permission-mode --resume"; exit 0; fi
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then echo "SECRET_CLAUDE_SESSION_IGNORED"; exit 0; fi
+exit 2`)
+
+      const results = await detectTools({
+        resolveExecutable: (cmd) => (cmd === 'codex' ? codexBin : cmd === 'claude' ? claudeBin : undefined),
+        timeoutMs: 3_000
+      })
+
+      const byProvider = Object.fromEntries(results.map((r) => [r.provider, r]))
+      expect(byProvider['codex-cli']).toMatchObject({ state: 'signed_out', version: 'codex-fake 1.4.2' })
+      expect(byProvider['claude-code']).toMatchObject({ state: 'ready', version: 'claude-fake 2.1.0' })
+      expect(JSON.stringify(results)).not.toContain('SECRET_')
+
+      const logged = readFileSync(logFile, 'utf8').trim().split('\n').sort()
+      expect(logged).toEqual([
+        'claude --help',
+        'claude --version',
+        'claude auth status',
+        'codex --version',
+        'codex exec --help',
+        'codex login status'
+      ])
+    } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 10_000)
