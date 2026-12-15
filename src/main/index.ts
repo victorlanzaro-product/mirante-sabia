@@ -25,7 +25,7 @@ const createWindow = () => {
   const window = new BrowserWindow({
     icon: validIcon ? icon : undefined,
     width: 1440, height: 900, minWidth: 980, minHeight: 680,
-    backgroundColor: '#EEF1F6',
+    backgroundColor: '#10182B',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
   })
   if (is.dev && process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)

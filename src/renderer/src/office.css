@@ -8,7 +8,8 @@
   --paper:#eef1f6;
 }
 
-body { min-width:920px; background:var(--paper); }
+html, body { background:var(--color-bg); color:var(--color-text); }
+body { min-width:920px; }
 .app-shell { width:100%; max-width:1800px; min-height:100vh; margin:0 auto; padding:16px 22px 28px; }
 .app-shell-header { position:relative; z-index:20; display:grid; grid-template-columns:minmax(220px,1fr) auto minmax(220px,.8fr); gap:16px; align-items:center; min-height:64px; padding:10px 14px; }
 .app-brand { display:flex; align-items:center; gap:12px; min-width:0; }
