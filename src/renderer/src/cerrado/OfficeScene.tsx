@@ -16,6 +16,12 @@ export const SCENE = {
 export const SEATS_PER_PAGE = 12
 /** Corte máximo de cenário (céu no topo) antes de descer um degrau de escala, preservando Maestro e placas. */
 const MAX_SCENERY_CROP = 0.1
+/** Escala mínima em que a etiqueta de duas linhas (nome + estado) cabe sem encobrir a fileira abaixo. */
+export const TWO_LINE_MIN_SCALE = 2
+
+export function isCompactPlate(scale: number, compact?: boolean): boolean {
+  return Boolean(compact) || scale < TWO_LINE_MIN_SCALE
+}
 
 export interface SceneSeat { member: CastMember; name: string; state: UiState; reason?: string }
 export interface OfficeSceneProps { seats: SceneSeat[]; selectedAgentId?: string; compact?: boolean; onSelect: (agentId: string) => void }
@@ -56,6 +62,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: Offic
     return () => observer.disconnect()
   }, [])
   const { scale, top } = view
+  const compactPlates = isCompactPlate(scale, compact)
   const pages = Math.max(1, ...seats.map((seat) => seatPosition(seat.member.seat).page + 1))
   const selectedSeat = seats.find((seat) => seat.member.agentId === selectedAgentId)?.member.seat ?? 0
   const [page, setPage] = useState(0)
@@ -63,8 +70,8 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: Offic
   const px = (value: number) => `${value * scale}px`
   const image = (src: string, x: number, y: number, w: number, h: number) => <img src={src} alt="" draggable={false} style={{ left: px(x), top: px(y), width: px(w), height: px(h) }} />
   // Fileira de cima por cima: a placa nunca fica encoberta pela cabeça de quem senta abaixo.
-  return <div ref={host} className={'cz-scene' + (compact ? ' is-compact' : '')}>
-    <div className="cz-stage" role="group" aria-label="Escritório do squad" style={{ width: px(SCENE.w), height: px(SCENE.h), top: `${top}px`, fontSize: `${Math.max(12, (compact ? 5.8 : 6.1) * scale)}px` }}>
+  return <div ref={host} className={'cz-scene' + (compactPlates ? ' is-compact' : '')}>
+    <div className="cz-stage" role="group" aria-label="Escritório do squad" style={{ width: px(SCENE.w), height: px(SCENE.h), top: `${top}px`, fontSize: `${Math.max(12, (compactPlates ? 5.8 : 6.1) * scale)}px` }}>
       <img className="cz-bg" src={sceneArt.background} alt="" draggable={false} style={{ left: px(-SCENE.pad.x), top: px(-SCENE.pad.top), width: px(SCENE.bgW), height: px(SCENE.bgH) }} />
       {seats.filter((seat) => seatPosition(seat.member.seat).page === page).map(({ member, name, state, reason }) => {
         const { x, y } = seatPosition(member.seat)
@@ -79,7 +86,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: Offic
           {member.maestro ? <>{image(sceneArt.desk(0), 12, 38, 84, 56)}{image(sprite, -4, 1, 62, 86)}</>
             : <>{image(sprite, 5, 30, 50, 48)}{image(sceneArt.desk(member.seat), 12, 38, 84, 56)}</>}
           <span className="cz-plate" style={{ top: px(84) }}>
-            <StateIconGlyph icon={meta.icon} /><span><strong>{name}</strong>{!compact && <small>{meta.label}</small>}</span>
+            <StateIconGlyph icon={meta.icon} /><span><strong>{name}</strong>{!compactPlates && <small>{meta.label}</small>}</span>
           </span>
         </button>
       })}

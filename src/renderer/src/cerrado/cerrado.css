@@ -148,9 +148,10 @@
 .cz-stage { position: absolute; left: 50%; top: 0; transform: translateX(-50%); background-size: 100% 100%; image-rendering: pixelated; }
 .cz-stage img { position: absolute; max-width: none; image-rendering: pixelated; pointer-events: none; }
 .cz.cz button.cz-seat { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text); font-size: inherit; box-shadow: none; filter: none; transform: translate(0); }
-.cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .6em; max-width: 112%; padding: .22em .7em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
-.cz-scene:not(.is-compact) .cz-plate { min-width: 86%; } .cz-plate > svg { width: 1.5em; height: 1.5em; } .cz-plate strong { display: block; font-size: 1.08em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; font-size: max(12px, .92em); font-weight: 400; line-height: 1.25; }
-.is-compact .cz-plate { padding: .1em .6em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
+.cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .6em; max-width: 96%; box-sizing: border-box; overflow: hidden; padding: .22em .7em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
+.cz-plate > span { min-width: 0; overflow: hidden; }
+.cz-scene:not(.is-compact) .cz-plate { min-width: 86%; } .cz-plate > svg { width: 1.5em; height: 1.5em; } .cz-plate strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(12px, .92em); font-weight: 400; line-height: 1.25; }
+.is-compact .cz-plate { gap: .35em; padding: .1em .45em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-size: 1em; font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
 .cz-seat:is(.ui-state--needs-you, .ui-state--blocked) .cz-plate { border-color: var(--cz-tone); }
 .cz-seat:hover .cz-plate { background: var(--color-surface-raised); } .cz-seat.is-selected .cz-plate { background: var(--color-state-running-bg); }
 .cz-pager { position: absolute; right: 16px; bottom: 12px; }

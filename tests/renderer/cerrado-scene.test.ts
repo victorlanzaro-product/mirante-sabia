@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ANIMALS, POSES, maestroSprite, poseForState, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { OfficeScene, SCENE, sceneScale, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { isCompactPlate, OfficeScene, SCENE, sceneScale, TWO_LINE_MIN_SCALE, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -208,5 +208,38 @@ describe('cenário estendido sem faixa lisa', () => {
     expect(html).toContain('class="cz-bg"')
     // A mesa 0 continua ancorada nas coordenadas do miolo 528x296 (x=121, y=134 -> left=(121-48)*3=219px, top=(134-84)*3=150px).
     expect(html).toContain('left:219px;top:150px')
+  })
+})
+
+describe('etiquetas sem sobreposição', () => {
+  it('ativa modo compacto automaticamente quando a escala é pequena demais para duas linhas', () => {
+    expect(TWO_LINE_MIN_SCALE).toBe(2)
+    expect(isCompactPlate(1, false)).toBe(true)
+    expect(isCompactPlate(1.5, false)).toBe(true)
+    expect(isCompactPlate(2, false)).toBe(false)
+    expect(isCompactPlate(2.5, false)).toBe(false)
+    expect(isCompactPlate(3, false)).toBe(false)
+    expect(isCompactPlate(3, true)).toBe(true)
+  })
+
+  it('CSS limita largura da placa dentro da coluna (sem sobreposição horizontal) e trunca com reticências', () => {
+    const css = readFileSync('src/renderer/src/cerrado/cerrado.css', 'utf8')
+    const plateRule = css.match(/\.cz-plate\s*\{[^}]+\}/)?.[0] ?? ''
+    const maxW = plateRule.match(/max-width:\s*([\d.]+)%/)
+    expect(maxW).not.toBeNull()
+    expect(Number(maxW![1])).toBeLessThanOrEqual(96)
+    expect(plateRule).toContain('overflow: hidden')
+    expect(css).toMatch(/\.cz-plate\s+strong[^{]*\{[^}]*text-overflow:\s*ellipsis/)
+  })
+
+  it('preserva nome completo no aria-label e mantém fonte mínima de 12px', () => {
+    const longName = 'Mico-leão-dourado do Cerrado'
+    const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), maestro: false, seat: 7 }
+    const html = renderToStaticMarkup(createElement(OfficeScene, { compact: true, seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
+    expect(html).toContain(`aria-label="${longName}, Aguardando você, Aguarda revisão"`)
+    expect(html).not.toContain('<small>')
+    const fontMatch = html.match(/font-size:([\d.]+)px/)
+    expect(fontMatch).not.toBeNull()
+    expect(Number(fontMatch![1])).toBeGreaterThanOrEqual(12)
   })
 })
