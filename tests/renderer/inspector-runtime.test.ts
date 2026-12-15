@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { modelChangeForAgent, modelFieldProps, runtimeChangeForAgent } from '../../src/renderer/src/Inspector'
 
@@ -19,5 +20,16 @@ describe('Inspector runtime edits', () => {
 
   it('clears the model override when changing providers', () => {
     expect(runtimeChangeForAgent({ id: 'specialist-1' }, 'claude-code')).toEqual({ agentId: 'specialist-1', provider: 'claude-code', model: undefined })
+  })
+})
+
+describe('Inspector histórico de execução', () => {
+  const source = readFileSync('src/renderer/src/Inspector.tsx', 'utf8')
+
+  it('usa os formatadores honestos em vez de tratar ausência como zero ou perfil Claude como não registrado', () => {
+    expect(source).toContain('formatExecutionProfile(execution.runtimeProfile)')
+    expect(source).toContain('formatExecutionUsage(execution.usage)')
+    expect(source).not.toContain('perfil não registrado')
+    expect(source).not.toMatch(/usage\.(inputTokens|outputTokens|cachedInputTokens) \?\? 0/)
   })
 })

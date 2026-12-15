@@ -1,6 +1,7 @@
 import { useAppStore } from './store'
 import type { ProviderId } from '../../shared/domain'
 import { runtimeSelectorOptions } from './runtime-provider-view'
+import { formatExecutionProfile, formatExecutionUsage } from './usage-format'
 
 export function runtimeChangeForAgent(agent: { id: string }, provider: ProviderId) {
   return { agentId: agent.id, provider, model: undefined }
@@ -87,7 +88,7 @@ export function Inspector({ agentId, taskId, providers = [], onSetRuntime }: { a
     <section className="inspector-section">
       <div className="inspector-heading"><span>Execuções</span><b>{agentExecutions.length}</b></div>
       <div className="execution-list">{agentExecutions.length ? [...agentExecutions].reverse().map((execution) => <article key={execution.id}>
-        <span>{execution.kind}</span><strong>{execution.status}</strong><small>tentativa {execution.attempt}{execution.startedAt ? ` · ${when(execution.startedAt)}` : ''}</small><small>{execution.provider} · {execution.runtimeProfile === 'codex-personal' ? 'pessoal' : 'perfil não registrado'}{execution.model ? ` · ${execution.model}` : ' · modelo padrão'}{execution.usage ? ` · ${(execution.usage.outputBytes / 1024).toFixed(1)} KB · ${execution.usage.outputLines} linhas` : ''}{execution.providerThreadId ? ` · sessão ${execution.providerThreadId.slice(0, 8)}` : ''}</small>{execution.usage && (execution.usage.inputTokens !== undefined || execution.usage.outputTokens !== undefined || execution.usage.estimatedCostUsd !== undefined) && <small>{execution.usage.inputTokens ?? 0} in · {execution.usage.outputTokens ?? 0} out{execution.usage.cachedInputTokens !== undefined ? ` · ${execution.usage.cachedInputTokens} cache` : ''}{execution.usage.estimatedCostUsd !== undefined ? ` · US$ ${execution.usage.estimatedCostUsd.toFixed(4)}` : ' · custo não informado'}</small>}{execution.isolation && <small>{execution.isolation === 'git_worktree' ? 'worktree isolado' : 'workspace compartilhado'}{execution.commitSha ? ` · ${execution.commitSha.slice(0, 8)}` : ''}{execution.integratedAt ? ' · integrado' : ''}</small>}
+        <span>{execution.kind}</span><strong>{execution.status}</strong><small>tentativa {execution.attempt}{execution.startedAt ? ` · ${when(execution.startedAt)}` : ''}</small><small>{execution.provider} · {formatExecutionProfile(execution.runtimeProfile)}{execution.model ? ` · ${execution.model}` : ' · modelo padrão'}{execution.usage ? ` · ${(execution.usage.outputBytes / 1024).toFixed(1)} KB · ${execution.usage.outputLines} linhas` : ''}{execution.providerThreadId ? ` · sessão ${execution.providerThreadId.slice(0, 8)}` : ''}</small>{formatExecutionUsage(execution.usage) && <small>{formatExecutionUsage(execution.usage)}</small>}{execution.isolation && <small>{execution.isolation === 'git_worktree' ? 'worktree isolado' : 'workspace compartilhado'}{execution.commitSha ? ` · ${execution.commitSha.slice(0, 8)}` : ''}{execution.integratedAt ? ' · integrado' : ''}</small>}
       </article>) : <p className="inspector-hint">Este agente ainda não executou a tarefa.</p>}</div>
     </section>
 
