@@ -123,4 +123,20 @@ describe('escala inteira do pixel físico no Escritório', () => {
     expect(sceneScale(1586, 886, 1)).toBe(3)
     expect(sceneScale(1586, 886, 2)).toBe(3)
   })
+
+  it('no Dividido a 1586x992 a coluna direita garante escala 2 com ratio 1 e 2 sem quebrar a coluna central', () => {
+    const css = readFileSync('src/renderer/src/cerrado/cerrado.css', 'utf8')
+    const match = css.match(/\.cz-work-area\.is-split\s*\{\s*grid-template-columns:\s*(\d+)px\s+minmax\((\d+)px,\s*1fr\)\s+minmax\(\d+px,\s*([\d.]+)vw\)/)
+    expect(match).not.toBeNull()
+    const leftW = Number(match![1])
+    const centerMinW = Number(match![2])
+    const rightVw = Number(match![3])
+    const rightW = 1586 * (rightVw / 100)
+    const centerW = 1586 - leftW - rightW
+    // .is-split .cz-right tem padding: 8px (16px) e .cz-live tem border: 1px (2px).
+    const sceneW = Math.floor(rightW - 18)
+    expect(centerW).toBeGreaterThanOrEqual(centerMinW)
+    expect(sceneScale(sceneW, 576, 1)).toBe(2)
+    expect(sceneScale(sceneW, 576, 2)).toBe(2)
+  })
 })

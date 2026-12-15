@@ -40,7 +40,7 @@
 /* Grade das três telas */
 .cz-panel-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cz-work-area { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) 52px / 292px minmax(0, 1fr) clamp(340px, 29.6vw, 560px); }
-.cz-work-area.is-split { grid-template-columns: 276px minmax(340px, 1fr) minmax(480px, 49.5vw); }
+.cz-work-area.is-split { grid-template-columns: 276px minmax(340px, 1fr) minmax(480px, 50.4vw); }
 .cz-work-area.is-office { grid-template-columns: minmax(0, 1fr); }
 .cz-scroll { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .cz-work-area ul { list-style: none; margin: 0; padding: 0; }
