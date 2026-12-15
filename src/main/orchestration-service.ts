@@ -95,7 +95,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const run = activeRuns.get(item.runId)
     if (!run) return
     const previous = activityEffects.get(item.runId) ?? Promise.resolve()
-    const effect = previous.then(() => emitForRun(item.runId, 'execution.activity', agentId, { agentId, taskId: run.taskId, kind: item.kind, tool: item.tool, target: bounded(redact(item.target), 119), actionCount, ...(item.status ? { status: item.status } : {}) })).then(() => undefined).catch(() => undefined)
+    const effect = previous.then(() => emitForRun(item.runId, 'execution.activity', agentId, { agentId, taskId: run.taskId, kind: item.kind, tool: item.tool, target: bounded(redact(item.target), 119), ...(item.command ? { command: bounded(redact(item.command), 500) } : {}), ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}), actionCount, ...(item.status ? { status: item.status } : {}) })).then(() => undefined).catch(() => undefined)
     activityEffects.set(item.runId, effect)
   })
 
@@ -287,7 +287,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
               gitEvidenceId = `evidence:${exit.runId}:git-diff`
               await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: {
                 id: gitEvidenceId, projectId, taskId, executionId: exit.runId, kind: 'file', label: `Diff Git · ${diff.files.length} arquivo(s)`,
-                uri: run.workspace.path, command: diff.command, content: redact(bounded(`${diff.stat}\n\n${diff.patch}`, 64_000)), createdAt: finishedAt
+                uri: run.workspace.path, command: diff.command, files: diff.fileChanges, content: redact(bounded(`${diff.stat}\n\n${diff.patch}`, 64_000)), createdAt: finishedAt
               } })
             }
           } catch (error) {
