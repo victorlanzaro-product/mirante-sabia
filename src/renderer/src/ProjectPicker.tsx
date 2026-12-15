@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '../../shared/domain'
 
+// "git" como palavra solta: caminhos como /digital/ ou /github/ não contam (nem `.git` ou `/git/`).
+const MENTIONS_GIT = /(?<![\w/.-])git(?![\w-])|repositório/i
+
 export function isNonGitProjectError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
-  return /git|repositório/i.test(message) && !/commit|HEAD/i.test(message)
+  return MENTIONS_GIT.test(message) && !/commit|HEAD/i.test(message)
 }
 
 export function projectError(error: unknown) {
@@ -12,7 +15,7 @@ export function projectError(error: unknown) {
   if (message.includes('project switch blocked')) return 'Há uma execução em andamento. Aguarde o término antes de trocar de projeto.'
   if (/permission|permissão|EACCES|EPERM/i.test(message)) return 'Sem acesso à pasta. Escolha uma pasta com permissão de leitura e escrita.'
   if (/commit|HEAD/i.test(message)) return 'Escolha um repositório Git com pelo menos um commit.'
-  if (/git|repositório/i.test(message)) return 'Escolha a raiz de um repositório Git válido. Inicialização automática fica fora — o Mirante não inicia o Git.'
+  if (MENTIONS_GIT.test(message)) return 'Escolha a raiz de um repositório Git válido. Inicialização automática fica fora — o Mirante não inicia o Git.'
   return 'Não foi possível abrir o projeto. Confira se a pasta existe e tente novamente.'
 }
 

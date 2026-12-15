@@ -160,7 +160,9 @@ export function buildTaskStartPreview(input: {
     : {
       allowed: false,
       claudeDevAffected: devRole?.provider === 'claude-code',
-      message: 'Sem comando de verificação liberado: o Dev no Claude não consegue rodar os testes e o Reviewer tende a devolver.'
+      message: devRole?.provider === 'claude-code'
+        ? 'Sem comando de verificação liberado: o Dev no Claude não consegue rodar os testes e o Reviewer tende a devolver.'
+        : 'Sem comando de verificação liberado: o Reviewer tende a devolver a entrega sem testes registrados.'
     }
 
   return {

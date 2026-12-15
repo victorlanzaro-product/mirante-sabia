@@ -44,6 +44,8 @@ import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '.
 import type { ProjectInspection } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
+const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
+
 const labels: Record<string, string> = {
   'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
   'review.requested': 'Revisão solicitada', 'review.completed': 'Revisão concluída', 'human.approval.requested': 'Aprovação necessária',
@@ -113,6 +115,7 @@ export function App() {
   const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
   const [toolDetections, setToolDetections] = useState<ToolDetection[] | null>(null)
   const [checkingTools, setCheckingTools] = useState(false)
+  const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
   const [sceneNow, setSceneNow] = useState(() => Date.now())
   useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
@@ -225,8 +228,8 @@ export function App() {
     if (window.mirante.tools) {
       setCheckingTools(true)
       void window.mirante.tools.detect()
-        .then((items) => setToolDetections(items))
-        .catch(() => setToolDetections(null))
+        .then((items) => { setToolDetections(items); setToolsError(null) })
+        .catch((error) => { setToolDetections(null); setToolsError(toolsFailure(error)) })
         .finally(() => setCheckingTools(false))
     }
   }, [isDemo])
@@ -374,8 +377,8 @@ export function App() {
     if (isDemo || !window.mirante?.tools) return
     setCheckingTools(true)
     void window.mirante.tools.recheck()
-      .then((items) => setToolDetections(items))
-      .catch(() => undefined)
+      .then((items) => { setToolDetections(items); setToolsError(null) })
+      .catch((error) => setToolsError(toolsFailure(error)))
       .finally(() => setCheckingTools(false))
     void window.mirante.codex.providers()
       .then((items) => { setRuntimeProviders(items); setCodexAvailability(items.find((item) => item.provider === 'codex-cli') ?? null) })
@@ -688,6 +691,7 @@ export function App() {
       workspaceReady={Boolean(workspacePath)}
       busy={busy}
       checking={checkingTools}
+      error={toolsError}
       onRecheck={recheckTools}
       onDeclareProfile={declarePersonalProfile}
     />

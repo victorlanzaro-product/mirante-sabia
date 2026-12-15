@@ -8,6 +8,8 @@ export interface ToolsSettingsPanelProps {
   workspaceReady: boolean
   busy: boolean
   checking: boolean
+  /** Mensagem da última verificação que falhou (a tela não pode ficar em "Verificando…"). */
+  error?: string | null
   onRecheck: () => void
   onDeclareProfile: (provider: ToolProvider) => void
 }
@@ -18,10 +20,11 @@ export function ToolsSettingsPanel({
   workspaceReady,
   busy,
   checking,
+  error = null,
   onRecheck,
   onDeclareProfile
 }: ToolsSettingsPanelProps) {
-  const rows = toolStatusRows(detections, { profiles, workspaceReady })
+  const rows = toolStatusRows(detections, { profiles, workspaceReady, checking, failed: Boolean(error) && !detections })
   return <Panel labelledBy="tools-settings-title" className="tools-settings-panel">
     <PanelHeader
       id="tools-settings-title"
@@ -29,6 +32,9 @@ export function ToolsSettingsPanel({
       meta="Detecção sem enviar prompt"
       actions={<Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Verificar novamente'}</Button>}
     />
+    {error && <Notice tone="warning" title="Não foi possível verificar as ferramentas" actions={<Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Verificar novamente'}</Button>}>
+      {error}
+    </Notice>}
     <div className="tools-status-list">
       {rows.map((row) => <article key={row.provider} className={`tool-status-card tone-${row.tone}`}>
         <div className="tool-status-head">
