@@ -55,6 +55,10 @@ const bridge: MiranteBridge = {
       return () => ipcRenderer.removeListener('mirante:terminal:data', handler)
     }
   },
+  tools: {
+    detect: () => ipcRenderer.invoke('mirante:runtime:detect-tools'),
+    recheck: () => ipcRenderer.invoke('mirante:runtime:recheck-tools')
+  },
   codex: {
     available: () => ipcRenderer.invoke('mirante:runtime:available'),
     availability: () => ipcRenderer.invoke('mirante:runtime:availability'),

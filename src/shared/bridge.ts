@@ -1,5 +1,6 @@
 import type { ConnectionKind, DomainEvent, Project, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 import type { MaestroIntentKind } from './maestro-intent'
+import type { ToolDetection } from './tool-detection'
 
 export interface MiranteBridge {
   events: {
@@ -48,6 +49,11 @@ export interface MiranteBridge {
     close(sessionId: string): Promise<void | { error: string }>
     status(sessionId: string): Promise<TerminalSessionStatus | null | { error: string }>
     subscribe(sessionId: string, listener: (data: string) => void): () => void
+  }
+  /** Detecção de ferramentas: o renderer só pede; o Main consulta as CLIs sem enviar prompt. */
+  tools: {
+    detect(): Promise<ToolDetection[]>
+    recheck(): Promise<ToolDetection[]>
   }
   codex: {
     available(): Promise<boolean>
