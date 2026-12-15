@@ -18,13 +18,20 @@ const optionalUsage = (value: unknown): ProviderUsage | undefined => {
 /** Lista positiva do modo read-only: nenhuma ferramenta de escrita ou execução (Edit, Write, Bash, NotebookEdit...). */
 export const CLAUDE_READ_ONLY_TOOLS = ['Read', 'Grep', 'Glob'] as const
 
+/** Fonte única do comando e das consultas de login; a detecção de ferramentas reaproveita estes valores. */
+export const CLAUDE_COMMAND = 'claude'
+export const CLAUDE_AUTH_ARGS: readonly string[] = ['auth', 'status']
+/** Flags que `argsFor` realmente passa ao `claude`; sua ausência em `claude --help` indica CLI incompatível. */
+export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--permission-mode', '--resume']
+export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
+
 export class ClaudeCodeAdapter extends CommonCliRuntime {
   private readonly toolByUseId = new Map<string, { tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string }>()
   constructor(options: ClaudeRuntimeOptions)
   constructor(cwd: string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void)
   constructor(optionsOrCwd: ClaudeRuntimeOptions | string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void) {
     const options: ClaudeRuntimeOptions = typeof optionsOrCwd === 'string' ? { cwd: optionsOrCwd, onOutput, onExit } : optionsOrCwd
-    super({ ...options, provider: 'claude-code', command: options.command ?? 'claude', authArgs: ['auth', 'status'], unavailableMessage: 'Claude Code sem login ativo.' })
+    super({ ...options, provider: 'claude-code', command: options.command ?? CLAUDE_COMMAND, authArgs: [...CLAUDE_AUTH_ARGS], unavailableMessage: 'Claude Code sem login ativo.' })
   }
 
   protected argsFor(spec: RunSpec): string[] {

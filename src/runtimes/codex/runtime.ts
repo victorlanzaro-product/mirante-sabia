@@ -10,12 +10,19 @@ export type { RunSpec, RuntimeAdapter } from '../domain'
 export type CodexRuntimeOptions = Omit<CommonCliRuntimeOptions, 'provider' | 'authArgs' | 'unavailableMessage' | 'command'> & { command?: string }
 type ProviderUsage = Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
 
+/** Fonte única do comando e das consultas de login; a detecção de ferramentas reaproveita estes valores. */
+export const CODEX_COMMAND = 'codex'
+export const CODEX_AUTH_ARGS: readonly string[] = ['login', 'status']
+/** Flags que `argsFor` realmente passa a `codex exec`; sua ausência em `codex exec --help` indica CLI incompatível. */
+export const CODEX_REQUIRED_FLAGS: readonly string[] = ['--json', '--skip-git-repo-check', '--sandbox', '--model']
+export const CODEX_HELP_ARGS: readonly string[] = ['exec', '--help']
+
 export class CodexCliAdapter extends CommonCliRuntime {
   constructor(options: CodexRuntimeOptions)
   constructor(cwd: string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void)
   constructor(optionsOrCwd: CodexRuntimeOptions | string, onOutput?: (output: RuntimeOutput) => void, onExit?: (exit: RuntimeExit) => void) {
     const options: CodexRuntimeOptions = typeof optionsOrCwd === 'string' ? { cwd: optionsOrCwd, onOutput, onExit } : optionsOrCwd
-    super({ ...options, provider: 'codex-cli', command: options.command ?? 'codex', authArgs: ['login', 'status'], unavailableMessage: 'Codex CLI sem login ativo.' })
+    super({ ...options, provider: 'codex-cli', command: options.command ?? CODEX_COMMAND, authArgs: [...CODEX_AUTH_ARGS], unavailableMessage: 'Codex CLI sem login ativo.' })
   }
 
   protected argsFor(spec: RunSpec): string[] {
