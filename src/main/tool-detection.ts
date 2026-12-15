@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ToolDetection, ToolProvider, ToolState } from '../shared/tool-detection'
@@ -11,6 +11,8 @@ import { CODEX_AUTH_ARGS, CODEX_COMMAND, CODEX_HELP_ARGS, CODEX_REQUIRED_FLAGS }
  * login nunca é lida, só o código de saída.
  */
 export const TOOL_PROBE_TIMEOUT_MS = 5_000
+export const TOOL_KILL_GRACE_MS = 500
+const MAX_BUFFER_BYTES = 1024 * 1024
 
 export type ExecOutcome =
   | { kind: 'exit'; code: number; stdout: string; stderr: string }
@@ -38,18 +40,80 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
 ]
 
 export const defaultExec: ToolExec = (file, args, { timeoutMs }) => new Promise((resolve) => {
-  try {
-    execFile(file, [...args], { timeout: timeoutMs, windowsHide: true, encoding: 'utf8', maxBuffer: 1024 * 1024, shell: false }, (error, stdout, stderr) => {
-      if (!error) return resolve({ kind: 'exit', code: 0, stdout, stderr })
-      const failure = error as NodeJS.ErrnoException & { killed?: boolean }
-      if (failure.code === 'ENOENT') return resolve({ kind: 'not_found' })
-      if (failure.killed || failure.code === 'ETIMEDOUT') return resolve({ kind: 'timeout' })
-      if (typeof failure.code === 'number') return resolve({ kind: 'exit', code: failure.code, stdout: stdout ?? '', stderr: stderr ?? '' })
-      resolve({ kind: 'error', message: failure.message })
-    })
-  } catch (error) {
-    resolve({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+  let settled = false
+  let timedOut = false
+  let timeoutTimer: ReturnType<typeof setTimeout> | undefined
+  let killTimer: ReturnType<typeof setTimeout> | undefined
+  let finalTimer: ReturnType<typeof setTimeout> | undefined
+
+  const clearTimers = () => {
+    if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = undefined }
+    if (killTimer) { clearTimeout(killTimer); killTimer = undefined }
+    if (finalTimer) { clearTimeout(finalTimer); finalTimer = undefined }
   }
+
+  const finish = (outcome: ExecOutcome) => {
+    if (settled) return
+    settled = true
+    clearTimers()
+    resolve(outcome)
+  }
+
+  let child
+  try {
+    child = spawn(file, [...args], { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch (error) {
+    return finish({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+  }
+
+  let stdout = ''
+  let stderr = ''
+  let stdoutBytes = 0
+  let stderrBytes = 0
+
+  child.stdout?.on('data', (chunk: Buffer) => {
+    if (stdoutBytes >= MAX_BUFFER_BYTES) return
+    stdoutBytes += chunk.length
+    stdout += chunk.toString('utf8')
+  })
+  child.stderr?.on('data', (chunk: Buffer) => {
+    if (stderrBytes >= MAX_BUFFER_BYTES) return
+    stderrBytes += chunk.length
+    stderr += chunk.toString('utf8')
+  })
+
+  const killSafe = (signal: NodeJS.Signals) => {
+    try { child.kill(signal) } catch { /* processo já encerrado */ }
+  }
+
+  timeoutTimer = setTimeout(() => {
+    timedOut = true
+    killSafe('SIGTERM')
+    killTimer = setTimeout(() => {
+      killSafe('SIGKILL')
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      finalTimer = setTimeout(() => finish({ kind: 'timeout' }), 200)
+    }, TOOL_KILL_GRACE_MS)
+  }, timeoutMs)
+
+  child.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return finish({ kind: 'not_found' })
+    finish({ kind: 'error', message: error.message })
+  })
+
+  child.on('exit', () => {
+    if (!timedOut) return
+    child.stdout?.destroy()
+    child.stderr?.destroy()
+    finish({ kind: 'timeout' })
+  })
+
+  child.on('close', (code, signal) => {
+    if (timedOut) return finish({ kind: 'timeout' })
+    if (typeof code === 'number') return finish({ kind: 'exit', code, stdout, stderr })
+    finish({ kind: 'error', message: signal ? `Processo encerrado por sinal ${signal}.` : 'Processo encerrado sem código.' })
+  })
 })
 
 /** Procura o executável no PATH sem shell. */

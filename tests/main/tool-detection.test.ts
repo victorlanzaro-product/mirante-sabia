@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { TOOL_SPECS, detectTool, detectTools, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { TOOL_SPECS, defaultExec, detectTool, detectTools, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
 import { CLAUDE_REQUIRED_FLAGS } from '../../src/runtimes/claude/runtime'
 import { CODEX_REQUIRED_FLAGS } from '../../src/runtimes/codex/runtime'
 
@@ -97,4 +100,43 @@ describe('IPC de detecção', () => {
     await handlers.get('mirante:runtime:recheck-tools')!()
     expect(runs).toBe(4)
   })
+})
+
+describe('defaultExec · timeout com escalonamento para SIGKILL', () => {
+  it('escala SIGTERM para SIGKILL quando o processo filho ignora SIGTERM e sempre resolve', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mirante-tool-detect-'))
+    const pidFile = join(dir, 'child.pid')
+    const script = `
+      const fs = require('node:fs');
+      process.on('SIGTERM', () => {});
+      fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+      setInterval(() => {}, 1000);
+    `
+    let childPid: number | undefined
+    try {
+      const outcome = await Promise.race([
+        defaultExec(process.execPath, ['-e', script], { timeoutMs: 250 }),
+        new Promise<ExecOutcome>((resolve) => setTimeout(() => resolve({ kind: 'error', message: 'TEST_DEADLINE_EXCEEDED' }), 2_500))
+      ])
+      try { childPid = Number(readFileSync(pidFile, 'utf8').trim()) } catch { /* não gravou pid */ }
+      expect(outcome).toEqual({ kind: 'timeout' })
+      expect(childPid).toBeGreaterThan(0)
+      // Aguarda um instante para o SO colher o processo morto por SIGKILL
+      await new Promise((r) => setTimeout(r, 100))
+      let alive = false
+      try {
+        process.kill(childPid!, 0)
+        alive = true
+      } catch (err) {
+        expect((err as NodeJS.ErrnoException).code).toBe('ESRCH')
+      }
+      expect(alive).toBe(false)
+    } finally {
+      try { childPid ??= Number(readFileSync(pidFile, 'utf8').trim()) } catch { /* ok */ }
+      if (childPid && Number.isFinite(childPid)) {
+        try { process.kill(childPid, 'SIGKILL') } catch { /* já encerrado */ }
+      }
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 10_000)
 })
