@@ -1,6 +1,7 @@
 import type { Agent, Evidence, Execution, Task } from '../../shared/domain'
 import { evaluateApprovalDiff, findGitDiffEvidence, hasUsableDiffContent, type ApprovalDiffDecision } from '../../shared/approval-diff'
 import { relativeTargetForExecution } from './activity-path'
+import { formatFailureReason } from './failure-message'
 
 /** Marcador que o Main acrescenta ao patch cortado em 60.000 caracteres (git-workspace.ts). */
 export const PATCH_TRUNCATION_MARKER = '… diff truncado'
@@ -100,7 +101,7 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
     return { ...view, state: { kind: 'diff', evidence, completeness: diffCompleteness(content), lines: diffLines(content) } }
   }
   if (ACTIVE.includes(execution.status)) return { ...view, state: { kind: 'running' } }
-  if (FAILED.includes(execution.status)) return { ...view, state: { kind: 'failed', reason: execution.error, permission: PERMISSION.test(execution.error ?? '') } }
+  if (FAILED.includes(execution.status)) return { ...view, state: { kind: 'failed', reason: formatFailureReason(execution.error), permission: PERMISSION.test(execution.error ?? '') } }
   return {
     ...view,
     state: {

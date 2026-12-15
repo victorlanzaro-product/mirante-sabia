@@ -56,7 +56,7 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
 }
 
 const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
-const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.label
+const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {
   const kind = name.split('.').pop()?.toLowerCase() ?? ''

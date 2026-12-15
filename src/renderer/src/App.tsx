@@ -8,6 +8,7 @@ import { useAppStore } from './store'
 import { ProjectPicker } from './ProjectPicker'
 import { isDemoSearch, useEventStream } from './events'
 import { Inspector } from './Inspector'
+import { formatFailureReason } from './failure-message'
 import { getRecoverySummary } from './recovery'
 import { Operations } from './Operations'
 import { projectOfficeScene } from './office-scene-model'
@@ -330,7 +331,7 @@ export function App() {
   const execute = async (action: () => Promise<unknown>) => {
     setBusy(true)
     setLaunchError(null)
-    try { await action() } catch (error) { setLaunchError(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+    try { await action() } catch (error) { const raw = error instanceof Error ? error.message : String(error); setLaunchError(formatFailureReason(raw) ?? raw) } finally { setBusy(false) }
   }
   const chooseWorkspace = () => execute(async () => {
     const path = await window.mirante?.workspace.choose()
@@ -530,7 +531,7 @@ export function App() {
     taskCount: tasks.length,
     focusedTaskStatus: task?.status
   })
-  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath)) : undefined
+  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
   const taskForm = showTaskForm && <section className="task-create panel" aria-label="Nova missão">
     <div className="panel-title"><span>Nova missão</span><small>hot desk criada quando a execução começar</small></div>
     <div className="task-form-grid">

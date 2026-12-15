@@ -1,4 +1,5 @@
 import type { DomainEvent, Evidence, Execution, Message } from '../../../shared/domain'
+import { formatFailureReason } from '../failure-message'
 import { diffLines, type DiffLine } from '../task-review-model'
 
 /** Conversa, arquivos e código do Trabalho: funções puras sobre o que o Event Log já registrou. */
@@ -79,7 +80,7 @@ export function timelineFor(agentId: string, input: { messages: Message[]; execu
     if (execution.agentId !== agentId) continue
     items.push({
       kind: 'work', id: execution.id, at: execution.finishedAt ?? execution.startedAt ?? '', title: workTitle(execution, input.now), running: ACTIVE.includes(execution.status),
-      ...(execution.error ? { error: execution.error } : {}), files: executionFiles(execution.id, input.evidence), commands: commandsOf(execution, input.events, input.evidence)
+      ...(execution.error ? { error: formatFailureReason(execution.error) } : {}), files: executionFiles(execution.id, input.evidence), commands: commandsOf(execution, input.events, input.evidence)
     })
   }
   return items.sort((a, b) => a.at.localeCompare(b.at))
