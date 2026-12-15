@@ -30,14 +30,21 @@ export async function detectGitRoot(workspace: string): Promise<string | undefin
   try { return await git(workspace, ['rev-parse', '--show-toplevel']) } catch { return undefined }
 }
 
-export async function prepareWriterWorkspace(workspace: string, executionId: string): Promise<PreparedWorkspace> {
+/** SHA do HEAD atual do repositório do workspace; `undefined` fora do Git. */
+export async function readBaseSha(workspace: string): Promise<string | undefined> {
+  const root = await detectGitRoot(workspace)
+  return root ? git(root, ['rev-parse', 'HEAD']) : undefined
+}
+
+/** `baseSha` fixa a base: duas cópias de um lote partem do mesmo commit mesmo se o HEAD andar no meio. */
+export async function prepareWriterWorkspace(workspace: string, executionId: string, baseSha?: string): Promise<PreparedWorkspace> {
   const root = await detectGitRoot(workspace)
   if (!root) return { path: workspace, basePath: workspace, isolation: 'shared' }
-  const initialHead = await git(root, ['rev-parse', 'HEAD'])
+  const initialHead = baseSha ?? await git(root, ['rev-parse', 'HEAD'])
   const parent = join(tmpdir(), 'mirante-sabia-worktrees', basename(root))
   const path = join(parent, executionId)
   await mkdir(parent, { recursive: true })
-  await git(root, ['worktree', 'add', '--detach', path, 'HEAD'])
+  await git(root, ['worktree', 'add', '--detach', path, initialHead])
   return { path, basePath: root, isolation: 'git_worktree', initialHead }
 }
 

@@ -428,7 +428,10 @@ export function App() {
   })
   const startReadyBatch = () => execute(async () => {
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
-    await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    const results = await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    // Falha parcial continua visível como erro; as execuções que iniciaram seguem rodando.
+    const failed = results.filter((item) => !item.ok).map((item) => `${tasks.find((task) => task.id === item.taskId)?.title ?? item.taskId}: ${item.ok ? '' : item.reason}`)
+    if (failed.length) throw new Error(`Não iniciou: ${failed.join(' · ')}`)
   })
   const proposePlanFor = (goal: string) => execute(async () => {
     if (!window.mirante) throw new Error('O Maestro requer o app Electron.')
