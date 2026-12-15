@@ -45,6 +45,22 @@ describe('T2: abas ADE e Escritório no topo', () => {
     expect(tabForKey('ade', 'Enter')).toBeUndefined()
   })
 
+  it('5c: usa o primitivo Tabs, com um só marcador de aba ativa', () => {
+    const html = tabs('office')
+    expect(html).toContain('class="ui-tabs app-navigation" role="tablist" aria-label="Áreas do projeto"')
+    expect(html).toContain('id="app-tab-office" type="button" role="tab" aria-selected="true" aria-controls="app-tab-panel" tabindex="0" class="ui-tab app-nav-button is-selected">Escritório<')
+    expect(html).toContain('id="app-tab-ade" type="button" role="tab" aria-selected="false" aria-controls="app-tab-panel" tabindex="-1" class="ui-tab app-nav-button">ADE<')
+    // Antes havia dois marcadores: o sublinhado de ade.css e a faixa interna menta de natural-theme.css (mais o fundo de pílula).
+    const sheets = ['ade.css', 'natural-theme.css', 'office.css'].map((name) => readFileSync(resolve('src/renderer/src', name), 'utf8')).join('\n')
+    expect(sheets).not.toMatch(/\.app-nav-button\.active/)
+    expect(sheets).not.toMatch(/app-nav[^{]*\{[^}]*(text-decoration|box-shadow: inset|background)/)
+  })
+
+  it('sem aba marcada (Atividade, Configurações), a primeira continua alcançável por Tab', () => {
+    expect(tabs('settings').match(/tabindex="0"/g)).toHaveLength(1)
+    expect(tabs('settings')).toMatch(/id="app-tab-ade"[^>]*tabindex="0"/)
+  })
+
   it('hashes antigos continuam válidos', () => {
     expect(parseViewHash('#/canvas')).toBe('ade')
     expect(parseViewHash('#office')).toBe('office')

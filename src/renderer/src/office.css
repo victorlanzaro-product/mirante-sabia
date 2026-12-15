@@ -21,10 +21,6 @@ body { min-width:920px; }
 .app-brand .eyebrow { display:none; }
 
 .app-navigation { display:flex; align-items:center; gap:2px; padding:3px; }
-.app-navigation .app-nav-button { position:relative; padding:8px 14px; border:0; background:transparent; color:var(--color-text-muted); box-shadow:none; font:590 13px/1.2 var(--font-ui); }
-.app-navigation .app-nav-button:hover { transform:none; box-shadow:none; }
-.app-navigation .app-nav-button.active { background:var(--color-surface-raised); color:var(--color-text); }
-.app-navigation .app-nav-button.active::after { display:none; }
 .header-task-switcher { display:grid; gap:4px; justify-self:end; width:min(100%, 340px); }
 .header-task-switcher label { color:var(--color-text-muted); font-size:var(--text-xs); }
 .header-task-switcher select { width:100%; min-width:0; padding:8px 10px; font:13px var(--font-ui); }

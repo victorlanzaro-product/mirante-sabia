@@ -94,7 +94,6 @@
 .ade button:is(.ade-task, .ade-agent):not(.is-selected) { background: transparent; }
 .ade button:is(.ade-task, .ade-agent, .ade-collapse, .ade-primary):hover { border-color: var(--ade-focus); }
 .ade .ade-collapse { color: var(--ade-text-muted); text-align: center; }
-.app-navigation .app-nav-button.active { text-decoration: underline 3px var(--natural-ink); text-underline-offset: 4px; }
 .app-shell-header select { border-color: var(--natural-muted) !important; }
 .ade :is(summary, input, textarea, select):focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
