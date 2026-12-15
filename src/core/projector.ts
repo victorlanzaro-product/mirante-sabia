@@ -603,6 +603,14 @@ export interface HumanStopInfo {
   execution?: Execution
 }
 
+export function hasHumanStopRequest(state: Projection, executionId: string): boolean {
+  return state.events.some((event) =>
+    event.type === 'execution.stop.requested'
+    && event.actorId === 'human'
+    && stringValue(record(event.payload).executionId) === executionId
+  )
+}
+
 /**
  * Deriva do Event Log se a tarefa terminou em `failed` por parada explícita do humano.
  * Retorna `undefined` para falhas comuns, cancelamentos de shutdown ou erro interno,
@@ -611,7 +619,20 @@ export interface HumanStopInfo {
 export function findHumanStop(state: Projection, taskId: string): HumanStopInfo | undefined {
   const task = state.tasks[taskId]
   if (!task || task.status !== 'failed') return undefined
-  let cancelledExecutionId: string | undefined
+  const latestExecution = task.executionIds
+    .map((id) => state.executions[id])
+    .filter((item): item is Execution => Boolean(item) && item.kind !== 'consultation' && item.kind !== 'planning')
+    .at(-1)
+  if (latestExecution) {
+    if (hasHumanStopRequest(state, latestExecution.id)) return { execution: latestExecution }
+    const cancelledByHuman = state.events.some((event) =>
+      event.type === 'execution.cancelled'
+      && event.actorId === 'human'
+      && stringValue(record(event.payload).executionId) === latestExecution.id
+    )
+    if (cancelledByHuman) return { execution: latestExecution }
+    if (['failed', 'cancelled', 'timed_out'].includes(latestExecution.status)) return undefined
+  }
   for (let index = state.events.length - 1; index >= 0; index -= 1) {
     const event = state.events[index]
     const payload = record(event.payload)
@@ -619,33 +640,8 @@ export function findHumanStop(state: Projection, taskId: string): HumanStopInfo 
       if (stringValue(payload.taskId) === taskId) return undefined
       continue
     }
-    if (event.type === 'execution.cancelled' || event.type === 'execution.failed' || event.type === 'execution.timed_out') {
-      const executionId = stringValue(payload.executionId)
-      const execution = executionId ? state.executions[executionId] : undefined
-      const eventTaskId = execution?.taskId ?? stringValue(payload.taskId)
-      if (eventTaskId !== taskId) continue
-      if (execution && (execution.kind === 'consultation' || execution.kind === 'planning')) continue
-      if (cancelledExecutionId && executionId !== cancelledExecutionId) return undefined
-      if (event.type === 'execution.cancelled' && event.actorId === 'human') return { execution }
-      return undefined
-    }
-    if (event.type === 'task.failed') {
-      if (stringValue(payload.taskId) !== taskId) continue
-      const executionId = stringValue(payload.executionId)
-      const execution = executionId ? state.executions[executionId] : undefined
-      if (execution && (execution.kind === 'consultation' || execution.kind === 'planning')) continue
-      if (event.actorId === 'human') {
-        const fallback = execution ?? task.executionIds
-          .map((id) => state.executions[id])
-          .filter((item): item is Execution => Boolean(item) && item.kind !== 'consultation' && item.kind !== 'planning')
-          .at(-1)
-        return { execution: fallback }
-      }
-      if (executionId && execution?.status === 'cancelled') {
-        cancelledExecutionId = executionId
-        continue
-      }
-      return undefined
+    if (event.type === 'task.failed' && stringValue(payload.taskId) === taskId && event.actorId === 'human') {
+      return { execution: latestExecution }
     }
   }
   return undefined

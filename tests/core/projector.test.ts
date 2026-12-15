@@ -270,5 +270,24 @@ describe('projectEvents', () => {
       event('task-failed2', 'task.failed', { executionId: 'exec-2', taskId: task.id, reason: 'erro comum' }, 'dev'),
     ])
     expect(isTaskStoppedByHuman(restartedAfterStop, task.id)).toBe(false)
+
+    const withSecondTaskFailedNoExecId = projectEvents([
+      ...humanCancelled.events,
+      event('second-failed', 'task.failed', { taskId: task.id, reason: 'Erro secundário sem executionId.' }, 'system'),
+    ])
+    expect(isTaskStoppedByHuman(withSecondTaskFailedNoExecId, task.id)).toBe(true)
+    expect(findHumanStop(withSecondTaskFailedNoExecId, task.id)?.execution?.id).toBe(execution.id)
+
+    const ordinaryFailedWithSecond = projectEvents([
+      event('task', 'task.created', { task }),
+      event('queued', 'task.queued', { taskId: task.id }),
+      event('exec', 'execution.created', { execution }),
+      event('starting', 'execution.starting', { executionId: execution.id, taskId: task.id }),
+      event('started', 'execution.started', { executionId: execution.id, taskId: task.id }),
+      event('failed', 'execution.failed', { executionId: execution.id, taskId: task.id, reason: 'falha comum' }, 'dev'),
+      event('task-failed', 'task.failed', { executionId: execution.id, taskId: task.id, reason: 'falha comum' }, 'dev'),
+      event('second-failed', 'task.failed', { taskId: task.id, reason: 'falha secundária' }, 'system'),
+    ])
+    expect(isTaskStoppedByHuman(ordinaryFailedWithSecond, task.id)).toBe(false)
   })
 })
