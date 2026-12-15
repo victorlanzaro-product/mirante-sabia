@@ -6,8 +6,8 @@
   --cerrado-night-900: #10182b;
   --cerrado-night-800: #19233a;
   --cerrado-night-700: #293750;
-  --cerrado-night-750: #202b40;
   --cerrado-night-600: #344058;
+  --cerrado-slate-500: #7f8fa8;
   --cerrado-mint-300: #86e5cc;
   --cerrado-amber-200: #ffd181;
   --cerrado-rose-300: #ff9db4;
@@ -22,11 +22,13 @@
   --color-surface: #19233a;
   --color-surface-raised: #293750;
   --color-border: #344058;
+  --color-border-strong: #7f8fa8;
   --color-text: #f5f7fc;
   --color-text-muted: #c1d0e6;
   --color-focus: #ffd181;
   --color-action-primary: #00846c;
   --color-on-action-primary: #ffffff;
+  --color-action-text: #86e5cc;
   --color-state-running: #86e5cc;
   --color-state-running-bg: #283e4e;
   --color-state-running-border: #86e5cc;
