@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { JsonlParser } from '../../src/runtimes/codex/jsonl-parser'
+import { JsonlParser } from '../../src/runtimes/jsonl-parser'
 
 describe('JsonlParser', () => {
   it('handles split chunks, multiple lines and CRLF', () => {
