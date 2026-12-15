@@ -119,4 +119,86 @@ describe('Reviewer que devolve', () => {
     expect(html).toContain('O que Dev vai receber')
     expect(html).toContain('Manter compatibilidade com dados antigos.')
   })
+
+  describe('devoluções repetidas', () => {
+    const T = (n: number) => `2026-12-15T11:${String(n).padStart(2, '0')}:00.000Z`
+    const feedback = (id: string, at: string, content: string, executionId: string): DomainEvent =>
+      ev(`ctx-${id}`, 'context.shared', 'rev', at, { context: { id, projectId: 'p1', taskId: 't1', sourceAgentId: 'rev', kind: 'review_feedback', content, audienceIds: ['dev'], executionId, evidenceIds: [], createdAt: at } })
+    const returned = (id: string, at: string, notes: string, reviewExecutionId: string): DomainEvent =>
+      ev(id, 'review.completed', 'rev', at, { taskId: 't1', reviewExecutionId, subjectExecutionId: 'run-dev', approved: false, notes, evidenceIds: [] })
+    const devRun = (id: string, at: string): DomainEvent =>
+      ev(`created-${id}`, 'execution.created', 'dev', at, { execution: { id, projectId: 'p1', taskId: 't1', kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'queued', attempt: 2 } })
+    const base = buildEvents().slice(0, 7) // até task.started
+    const returnsOnly = (): DomainEvent[] => [
+      ...base,
+      returned('r1', T(1), 'Parecer um.', 'run-rev-1'), feedback('fb1', T(1), 'Parecer um.', 'run-rev-1'),
+      devRun('run-dev-2', T(2)),
+      ev('ctx-late', 'context.shared', 'human', T(3), { context: { id: 'ctx-late', projectId: 'p1', taskId: 't1', sourceAgentId: 'human', kind: 'operator_instruction', content: 'Instrução criada depois da primeira devolução.', audienceIds: ['dev'], evidenceIds: [], createdAt: T(3) } }),
+      returned('r2', T(4), 'Parecer dois.', 'run-rev-2'), feedback('fb2', T(4), 'Parecer dois.', 'run-rev-2')
+    ]
+    const timelineOf = (events: DomainEvent[], status?: 'completed') => {
+      const state = projectEvents(events)
+      return timelineFor('dev', {
+        messages: Object.values(state.messages), executions: Object.values(state.executions), events,
+        evidence: Object.values(state.evidence), contexts: Object.values(state.contexts), tasks: Object.values(state.tasks).map((task) => status ? { ...task, status } : task),
+        agents: Object.values(state.agents), now: Date.parse('2026-12-15T12:00:00.000Z')
+      }).flatMap((item) => item.kind === 'review_returned' ? [item] : [])
+    }
+
+    it('a devolução antiga só lista o que existia nela e diz "recebeu"; a última pendente inclui o que chegou depois', () => {
+      const [first, second] = timelineOf(returnsOnly())
+      expect(first.devStatus).toBe('received')
+      expect(first.devWillReceive.join('\n')).toContain('Parecer um.')
+      expect(first.devWillReceive.join('\n')).not.toContain('Parecer dois.')
+      expect(first.devWillReceive.join('\n')).not.toContain('Instrução criada depois')
+      expect(first.devWillReceive.filter((line) => line.includes('Parecer um.'))).toHaveLength(1)
+      expect(second.devStatus).toBe('will_receive')
+      expect(second.devWillReceive.filter((line) => line.includes('Parecer dois.'))).toHaveLength(1)
+      expect(second.devWillReceive.join('\n')).toContain('Instrução criada depois')
+    })
+
+    it('instrução e mensagem posteriores entram na devolução pendente', () => {
+      const events = [...returnsOnly(), ev('m-late', 'message.sent', 'human', T(5), { from: 'human', to: 'dev', taskId: 't1', threadId: 'task:t1', act: 'inform', body: 'Mensagem posterior ficticia.' })]
+      const [, second] = timelineOf(events)
+      expect(second.devWillReceive.join('\n')).toContain('Mensagem posterior ficticia.')
+    })
+
+    it('duas devoluções seguidas de aprovação: nenhuma diz "vai receber"', () => {
+      const events = [
+        ...returnsOnly(), devRun('run-dev-3', T(6)),
+        ev('granted', 'approval.granted', 'human', T(7), { approvalId: 'a1', taskId: 't1', executionId: 'run-dev-3' })
+      ]
+      const items = timelineOf(events, 'completed')
+      expect(items).toHaveLength(2)
+      expect(items.map((item) => item.devStatus)).toEqual(['received', 'received'])
+    })
+
+    it('tarefa concluída nunca diz "vai receber", mesmo sem nova execução', () => {
+      const items = timelineOf(returnsOnly(), 'completed')
+      expect(items.map((item) => item.devStatus)).toEqual(['received', 'received'])
+    })
+
+    it('a tela mostra "recebeu" para a devolução já refeita e "vai receber" para a pendente', () => {
+      const events = returnsOnly()
+      const state = projectEvents(events)
+      const now = Date.parse('2026-12-15T12:00:00.000Z')
+      const cast = castFor(events, Object.values(state.agents), 'p1')
+      const timeline = timelineFor('dev', {
+        messages: Object.values(state.messages), executions: Object.values(state.executions), events,
+        evidence: Object.values(state.evidence), contexts: Object.values(state.contexts), tasks: Object.values(state.tasks),
+        agents: Object.values(state.agents), now
+      })
+      const props: WorkspaceProps = {
+        mode: 'ade', demo: false,
+        agents: cast.map((member) => ({ id: member.agentId, name: state.agents[member.agentId].name, state: 'idle', member, requests: [] })),
+        selectedAgentId: 'dev', onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {}, requests: [], onOpenRequest: () => {},
+        nextRequestControl: null, timeline, files: [], terminal: null, projection: projectOperational(state, { now, projectId: 'p1' }),
+        maestroMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+      }
+      const html = renderToStaticMarkup(createElement(Workspace, props))
+      expect(html).toContain('O que Dev recebeu')
+      expect(html).toContain('O que Dev vai receber')
+      expect(html.indexOf('O que Dev recebeu')).toBeLessThan(html.indexOf('O que Dev vai receber'))
+    })
+  })
 })

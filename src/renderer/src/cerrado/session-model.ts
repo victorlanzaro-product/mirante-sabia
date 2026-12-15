@@ -34,7 +34,7 @@ export interface LastAction { label: string; since: string; ago: string }
 export type TimelineItem =
   | { kind: 'message'; id: string; at: string; from: string; body: string }
   | { kind: 'work'; id: string; at: string; title: string; running: boolean; lastAction?: LastAction; error?: string; files: FileDiff[]; commands: CommandRun[] }
-  | { kind: 'review_returned'; id: string; at: string; reviewerId: string; reviewerName?: string; devId: string; devName?: string; taskTitle?: string; notes: string; devWillReceive: string[] }
+  | { kind: 'review_returned'; id: string; at: string; reviewerId: string; reviewerName?: string; devId: string; devName?: string; taskTitle?: string; notes: string; devWillReceive: string[]; devStatus: 'will_receive' | 'received' }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
 
@@ -85,21 +85,27 @@ const contextLabel: Record<Context['kind'], string> = {
   memory_summary: 'Memória condensada'
 }
 
-/** Espelha `assembleAgentPrompt`: mostra exatamente o contexto e inbox que o Dev recebe na próxima tentativa. */
-function devHandoffItems(taskId: string, devId: string, notes: string, contexts: Context[], messages: Message[], agentName: (id: string) => string): string[] {
+/**
+ * Espelha `assembleAgentPrompt`: mostra o contexto e o inbox que o Dev recebe na tentativa seguinte.
+ * Com `until`, devolve só o que existia naquela devolução (devolução já refeita); o parecer da própria
+ * devolução (`ownExecutionId`) entra mesmo sendo publicado logo depois de `review.completed`.
+ */
+function devHandoffItems(taskId: string, devId: string, notes: string, contexts: Context[], messages: Message[], agentName: (id: string) => string, until?: { at: string; ownExecutionId?: string }): string[] {
+  const own = (context: Context) => context.kind === 'review_feedback' && until?.ownExecutionId !== undefined && context.executionId === until.ownExecutionId
   const allContexts = contexts
-    .filter((context) => context.taskId === taskId && context.audienceIds.includes(devId))
+    .filter((context) => context.taskId === taskId && context.audienceIds.includes(devId) && (!until || context.createdAt <= until.at || own(context)))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const latestMemory = allContexts.filter((context) => context.kind === 'memory_summary').at(-1)
   const effectiveContexts = latestMemory
-    ? [latestMemory, ...allContexts.filter((context) => context.kind !== 'memory_summary' && context.createdAt > latestMemory.createdAt)]
+    ? [latestMemory, ...allContexts.filter((context) => context.kind !== 'memory_summary' && (context.createdAt > latestMemory.createdAt || own(context)))]
     : allContexts
   const items = effectiveContexts.map((context) => `${contextLabel[context.kind]}: ${context.content}`)
   if (notes && !effectiveContexts.some((context) => context.kind === 'review_feedback' && context.content === notes)) {
     items.push(`${contextLabel.review_feedback}: ${notes}`)
   }
   const inbox = messages
-    .filter((message) => message.taskId === taskId && message.to === devId && message.executionId === undefined && (!latestMemory || message.occurredAt > latestMemory.createdAt))
+    .filter((message) => message.taskId === taskId && message.to === devId && message.executionId === undefined
+      && (!latestMemory || message.occurredAt > latestMemory.createdAt) && (!until || message.occurredAt <= until.at))
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   for (const message of inbox) items.push(`Mensagem de ${agentName(message.from)}: ${message.body}`)
   return items
@@ -158,8 +164,14 @@ export function timelineFor(agentId: string, input: {
   const taskById = new Map((input.tasks ?? []).map((task) => [task.id, task]))
   const agentName = (id: string) => id === 'human' ? 'Você' : agentById.get(id)?.name ?? id
   const returnedMessageKeys = new Set<string>()
+  // Só a última devolução de cada tarefa ainda pode estar pendente; as anteriores já foram refeitas.
+  const lastReturnIndex = new Map<string, number>()
+  input.events.forEach((event, index) => {
+    const payload = event.payload as { taskId?: string; approved?: boolean }
+    if (event.type === 'review.completed' && payload.approved === false && payload.taskId) lastReturnIndex.set(payload.taskId, index)
+  })
 
-  for (const event of input.events) {
+  for (const [eventIndex, event] of input.events.entries()) {
     if (event.type !== 'review.completed') continue
     const payload = event.payload as { taskId?: string; approved?: boolean; notes?: string; reviewExecutionId?: string; subjectExecutionId?: string }
     if (payload.approved !== false || !payload.taskId) continue
@@ -171,6 +183,12 @@ export function timelineFor(agentId: string, input: {
     if (agentId !== reviewerId && agentId !== devId) continue
     const notes = typeof payload.notes === 'string' && payload.notes.trim() ? payload.notes.trim() : 'Revisão devolvida sem parecer registrado.'
     if (payload.reviewExecutionId) returnedMessageKeys.add(`${payload.reviewExecutionId}:${reviewerId}:${devId}`)
+    const reworked = devId !== '' && input.events.slice(eventIndex + 1).some((later) => {
+      if (later.type !== 'execution.created') return false
+      const created = (later.payload as { execution?: Execution }).execution
+      return created !== undefined && created.taskId === payload.taskId && created.agentId === devId
+    })
+    const pending = lastReturnIndex.get(payload.taskId) === eventIndex && !reworked && task?.status !== 'completed'
     items.push({
       kind: 'review_returned',
       id: `review-returned:${event.id}`,
@@ -181,7 +199,10 @@ export function timelineFor(agentId: string, input: {
       ...(devId && agentById.get(devId)?.name ? { devName: agentById.get(devId)!.name } : {}),
       ...(task?.title ? { taskTitle: task.title } : {}),
       notes,
-      devWillReceive: devId ? devHandoffItems(payload.taskId, devId, notes, input.contexts ?? [], input.messages, agentName) : [`${contextLabel.review_feedback}: ${notes}`]
+      devStatus: pending ? 'will_receive' : 'received',
+      devWillReceive: devId
+        ? devHandoffItems(payload.taskId, devId, notes, input.contexts ?? [], input.messages, agentName, pending ? undefined : { at: event.occurredAt, ...(payload.reviewExecutionId ? { ownExecutionId: payload.reviewExecutionId } : {}) })
+        : [`${contextLabel.review_feedback}: ${notes}`]
     })
   }
 
