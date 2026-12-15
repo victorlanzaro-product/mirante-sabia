@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { EvidenceFile } from '../shared/domain'
-import { bounded, redact } from './redaction'
+import { redact, redactBounded } from './redaction'
 
 const runFile = promisify(execFile)
 
@@ -69,7 +69,7 @@ export function parseFileChanges(nameStatus: string, numstat: string): EvidenceF
     const code = parts[i][0]
     const path = parts[i + 1]
     const status = code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified'
-    files.push({ path: redact(bounded(path, 500)), status, ...(counts.get(path) ?? {}) })
+    files.push({ path: redactBounded(path, 500), status, ...(counts.get(path) ?? {}) })
   }
   return files.slice(0, MAX_EVIDENCE_FILES)
 }
@@ -83,9 +83,10 @@ export async function inspectWriterCommit(workspace: PreparedWorkspace, commitSh
     git(workspace.path, ['diff', '--stat', baseRef, commitSha]),
     git(workspace.path, ['diff', '--no-ext-diff', '--unified=3', baseRef, commitSha])
   ])
+  const safePatch = redact(patch)
   return {
-    files: names.split('\n').map((item) => item.trim()).filter(Boolean), fileChanges: parseFileChanges(nameStatus, numstat), stat,
-    patch: patch.length > 60_000 ? `${patch.slice(0, 60_000)}\n… diff truncado` : patch,
+    files: names.split('\n').map((item) => item.trim()).filter(Boolean), fileChanges: parseFileChanges(nameStatus, numstat), stat: redact(stat),
+    patch: safePatch.length > 60_000 ? `${safePatch.slice(0, 60_000)}\n… diff truncado` : safePatch,
     command: `git diff ${baseRef} ${commitSha}`
   }
 }
