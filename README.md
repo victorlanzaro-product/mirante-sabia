@@ -1,6 +1,6 @@
 # Mirante Sabiá
 
-App desktop local para coordenar um squad de agentes de IA no seu repositório. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelo Codex CLI ou pelo Claude Code instalados na sua máquina.
+App desktop local para coordenar um squad de agentes de IA no seu repositório. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina. Codex CLI e Claude Code são as primeiras, e a arquitetura tem espaço para outras.
 
 ![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
@@ -30,7 +30,7 @@ Você precisa de:
 - macOS. O `npm run dev` ainda procura o Electron no caminho do macOS e para com erro em outros sistemas.
 - Node.js 22.12 ou mais novo e Git.
 - make, um compilador C++ e Python 3, para compilar o terminal embutido.
-- [Codex CLI](https://github.com/openai/codex) ou [Claude Code](https://code.claude.com/docs), instalado e com login feito (`codex login` ou `claude auth login`).
+- Uma ferramenta de IA compatível, instalada e com login feito. Hoje: [Codex CLI](https://github.com/openai/codex) ou [Claude Code](https://code.claude.com/docs) (`codex login` ou `claude auth login`).
 
 ```bash
 npm run setup
@@ -72,13 +72,14 @@ São duas decisões separadas, e as duas são suas, mesmo quando o Maestro execu
 ## Como funciona
 
 ```text
-Interface (React)  →  processo principal (Electron)  →  Codex CLI ou Claude Code
+Interface (React)  →  processo principal (Electron)  →  adaptador  →  ferramenta de IA
         ↑                          ↓
         └───────────  registro de eventos (SQLite local)
 ```
 
 A interface só envia pedidos e mostra o que está no registro de eventos. O processo principal executa os agentes, aplica as regras e grava cada passo.
 
+- Cada ferramenta entra por um adaptador em `src/runtimes`. Hoje existem dois, Codex CLI e Claude Code; novos providers entram pelo mesmo caminho.
 - Provider e modelo são escolhidos por agente. Se a ferramenta faltar ou estiver sem login, a execução para; o app não troca de provider por conta própria.
 - O perfil é uma declaração sua. O app não tem como provar que a conta é pessoal.
 - O registro fica na sua máquina, e o app remove segredos em formatos conhecidos antes de gravar evidências. O conteúdo que os agentes leem é enviado ao provider que você escolheu.
@@ -96,7 +97,7 @@ npm run build       # build do app
 | --- | --- |
 | `src/core` | Eventos, projeções e máquinas de estado |
 | `src/main` | Orquestração, Git, políticas e terminal |
-| `src/runtimes` | Adaptadores do Codex CLI e do Claude Code |
+| `src/runtimes` | Adaptadores das ferramentas de IA |
 | `src/renderer` | Interface e arte |
 | `tests` | Testes |
 
