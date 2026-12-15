@@ -3,6 +3,7 @@ import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MaestroCommandCenter } from './MaestroCommandCenter'
 import { PlanEditor } from './PlanEditor'
+import { PlanProposalPanel, selectPendingPlan } from './PlanProposalPanel'
 import { useAppStore } from './store'
 import { ProjectPicker } from './ProjectPicker'
 import { isDemoSearch, useEventStream } from './events'
@@ -89,6 +90,7 @@ export function App() {
   const [consultantIds, setConsultantIds] = useState<string[]>([])
   const [showMaestro, setShowMaestro] = useState(false)
   const [planEditorOpen, setPlanEditorOpen] = useState(false)
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
   const [maestroGoal, setMaestroGoal] = useState('')
   const [showPolicy, setShowPolicy] = useState(false)
   const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
@@ -128,7 +130,7 @@ export function App() {
   const commandApproval = pendingApproval ?? pendingApprovals[0]
   const commandApprovalTask = commandApproval ? tasks.find((candidate) => candidate.id === commandApproval.taskId) : undefined
   const readyTasks = tasks.filter((item) => item.status === 'queued' || item.status === 'failed')
-  const pendingPlan = [...plans].reverse().find((plan) => plan.status === 'proposed')
+  const pendingPlan = selectPendingPlan(plans, selectedPlanId)
   const planningExecution = [...executions].reverse().find((execution) => execution.kind === 'planning' && ['queued', 'starting', 'running'].includes(execution.status))
   const attention = useMemo(() => projectAttention(events), [events])
   const operationalNow = demoMode === 'ipe' ? Date.parse(IPE_NOW) : isDemo ? Date.parse(DEMO_NOW) : sceneNow
@@ -163,7 +165,11 @@ export function App() {
     if (request.kind === 'delivery_approval') { openReviewFor(request, adjust); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
-    if (request.kind === 'plan') setDrawer('plan')
+    if (request.kind === 'plan') {
+      setSelectedPlanId(request.targetId)
+      setPlanEditorOpen(false)
+      setDrawer('plan')
+    }
     else if (request.needsYou.action === 'open_settings') session.openSettings()
     else navigate('activity')
   }
@@ -372,9 +378,9 @@ export function App() {
     setMaestroChatFeedback('O Maestro está analisando o workspace. A proposta aparecerá no Posto de comando.')
   })
   const proposePlan = () => proposePlanFor(maestroGoal)
-  const decidePlan = (approved: boolean) => pendingPlan && execute(async () => {
+  const decidePlan = (approved: boolean, reason?: string) => pendingPlan && execute(async () => {
     if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
-    await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : 'O plano precisa ser reformulado.' })
+    await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : reason?.trim() })
     if (!approved) setMaestroGoal(pendingPlan.goal)
   })
   const editPlan = (draft: PlanProposal) => execute(async () => {
@@ -549,7 +555,7 @@ export function App() {
   const maestroPanel = (showMaestro || pendingPlan || planningExecution) && <section className="maestro-planner panel">
     <div className="panel-title"><span>Maestro / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="maestro-prompt"><label>Objetivo para decompor<textarea rows={3} value={maestroGoal} onChange={(event) => setMaestroGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !maestroGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Maestro planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
-    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <div className="plan-proposal"><div className="plan-summary"><span>Proposta persistida</span><h3 id="plan-proposal-title" className="plan-proposal-title" tabIndex={-1}>{pendingPlan.summary}</h3><p>{pendingPlan.goal}</p>{pendingPlan.impactSummary && <div className="plan-impact-warning"><strong>Última revisão registrada</strong><ul>{pendingPlan.impactSummary.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}</div><div className="plan-columns"><div><h4>Especialistas ({pendingPlan.specialists.length})</h4>{pendingPlan.specialists.map((specialist) => <article key={specialist.key}><strong>{specialist.name}</strong><small>{specialist.role}</small><p>{specialist.mission}</p></article>)}</div><div><h4>DAG ({pendingPlan.tasks.length} tarefas)</h4>{pendingPlan.tasks.map((proposed) => <article key={proposed.key}><strong>{proposed.title}</strong><small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small><p>{proposed.objective}</p></article>)}</div></div><div className="plan-actions"><button className="secondary" disabled={busy} onClick={() => setPlanEditorOpen(true)}>Editar proposta</button><button className="secondary" disabled={busy} onClick={() => void decidePlan(false)}>Rejeitar plano</button><button disabled={busy} onClick={() => void decidePlan(true)}>Aplicar squad e DAG</button></div></div>)}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel plan={pendingPlan} busy={busy} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
 
   const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do squad</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button className="secondary" onClick={() => setShowProjectForm(false)}>Cancelar</button><button disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
@@ -577,9 +583,9 @@ export function App() {
         onStartDev={() => void startCommandCenterDev()}
         onOpenSettings={() => navigate('settings')}
         onSelectMaestro={() => setSelectedAgentId('maestro')}
-        onOpenPlanner={() => { setSelectedAgentId('maestro'); setMaestroGoal(projectGoal); setShowMaestro(true); setDrawer('maestro') }}
+        onOpenPlanner={() => { setSelectedAgentId('maestro'); setMaestroGoal(projectGoal); setShowMaestro(true); setSelectedPlanId(null); setDrawer('maestro') }}
         onOpenTask={() => { setSelectedAgentId('maestro'); setShowTaskForm(true) }}
-        onDecidePlan={() => setDrawer('plan')}
+        onDecidePlan={() => { setSelectedPlanId(null); setDrawer('plan') }}
         onDecideApproval={() => setDrawer(null)}
       />
   </div>
@@ -622,7 +628,7 @@ export function App() {
     : isMaestro ? undefined : !task ? 'Escolha uma tarefa no Quadro antes de enviar.'
     : agentRunning ? `Enviar interrompe a execução atual de ${selectedAgent?.name ?? 'agente'}.` : undefined
   const drawerTitle: Record<DrawerId, string> = { plan: 'Plano do projeto', tasks: 'Quadro', agent: selectedAgent ? `Detalhes de ${selectedAgent.name}` : 'Detalhes', maestro: 'Planejar com o Maestro', project: 'Projeto' }
-  const openDrawer = (id: DrawerId) => { if (id === 'maestro') setShowMaestro(true); setDrawer(id) }
+  const openDrawer = (id: DrawerId) => { if (id === 'maestro') setShowMaestro(true); if (id === 'plan' || id === 'maestro') setSelectedPlanId(null); setDrawer(id) }
 
   return <OperatorSessionProvider value={session}>
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
@@ -656,7 +662,7 @@ export function App() {
     </div>}
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
-    {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} onClose={() => setDrawer(null)}>
+    {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
       {(drawer === 'plan' || drawer === 'maestro') && (maestroPanel || <p className="cz-empty">Nenhum plano aguardando decisão.</p>)}
       {drawer === 'agent' && <>{recoveryPanel}{agentTools}</>}
       {drawer === 'project' && <>{project?.workspacePath && <p>{project.workspacePath}</p>}<p>{projectGoal}</p>

@@ -408,6 +408,61 @@ describe('command service', () => {
   })
 
 
+  it('rejects human approval denial without a reason and publishes no events, while approval needs no reason', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    const nowIso = new Date().toISOString()
+    const task = { ...projectEvents(await bus.list(projectId)).tasks['task-calculator'], status: 'in_review' as const }
+    await emit(bus, { id: 'task-reason-review', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'exec-reason', occurredAt: nowIso, payload: { task } })
+    await emit(bus, {
+      id: 'exec-reason-created', type: 'execution.created', projectId, actorId: 'maestro', correlationId: 'exec-reason', occurredAt: nowIso,
+      payload: { execution: { id: 'exec-reason', projectId, taskId: 'task-calculator', agentId: 'dev', provider: 'codex-cli', kind: 'implementation', status: 'succeeded', prompt: 'Impl', attempt: 1 } }
+    })
+    await emit(bus, {
+      id: 'approval-reason-req', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'exec-reason', occurredAt: nowIso,
+      payload: { approval: { id: 'approval-reason', projectId, taskId: 'task-calculator', executionId: 'exec-reason', status: 'pending', requestedBy: 'maestro', requestedAt: nowIso }, summary: 'Pronto' }
+    })
+    const before = (await bus.list(projectId)).length
+    await expect(decideHumanApproval(bus, { approvalId: 'approval-reason', approved: false })).rejects.toThrow(/motivo/i)
+    await expect(decideHumanApproval(bus, { approvalId: 'approval-reason', approved: false, reason: '   ' })).rejects.toThrow(/motivo/i)
+    expect((await bus.list(projectId)).length).toBe(before)
+    expect(projectEvents(await bus.list(projectId)).approvals['approval-reason'].status).toBe('pending')
+
+    await decideHumanApproval(bus, { approvalId: 'approval-reason', approved: true })
+    expect(projectEvents(await bus.list(projectId)).approvals['approval-reason'].status).toBe('granted')
+  })
+
+  it('rejects plan denial without a reason and publishes no events, while applying needs no reason', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const nowIso = new Date().toISOString()
+    const makePlan = (id: string) => parsePlanProposal(JSON.stringify({
+      summary: `Resumo ${id}`,
+      specialists: [{ key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' }, { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }],
+      tasks: [{ key: 'task', title: 'Tarefa', objective: 'Entregar', acceptanceCriteria: ['Pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }]
+    }), { id, projectId, goal: 'Entrega', createdAt: nowIso })
+    const planA = makePlan('plan-a')
+    const planB = makePlan('plan-b')
+    await emit(bus, { id: 'plan-a-event', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: planA.id, occurredAt: nowIso, payload: { plan: planA } })
+    await emit(bus, { id: 'plan-b-event', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: planB.id, occurredAt: nowIso, payload: { plan: planB } })
+    const before = (await bus.list(projectId)).length
+
+    await expect(decidePlanProposal(bus, { planId: planA.id, approved: false })).rejects.toThrow(/motivo/i)
+    await expect(decidePlanProposal(bus, { planId: planA.id, approved: false, reason: '  \n\t ' })).rejects.toThrow(/motivo/i)
+    expect((await bus.list(projectId)).length).toBe(before)
+    expect(projectEvents(await bus.list(projectId)).plans[planA.id].status).toBe('proposed')
+
+    await decidePlanProposal(bus, { planId: planA.id, approved: false, reason: '  Falta dividir as tarefas de teste.  ' })
+    const afterRejectEvents = await bus.list(projectId)
+    const afterReject = projectEvents(afterRejectEvents)
+    expect(afterReject.plans[planA.id].status).toBe('rejected')
+    expect(afterRejectEvents.find((event) => event.type === 'plan.rejected')?.payload).toMatchObject({ planId: planA.id, reason: 'Falta dividir as tarefas de teste.' })
+    expect(afterReject.plans[planB.id].status).toBe('proposed')
+
+    await decidePlanProposal(bus, { planId: planB.id, approved: true })
+    expect(projectEvents(await bus.list(projectId)).plans[planB.id].status).toBe('applied')
+  })
+
   it('keeps a proposed plan untouched when project policy denies application', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)

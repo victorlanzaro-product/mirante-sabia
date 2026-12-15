@@ -338,6 +338,7 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
   const task = state.tasks[approval.taskId]
   if (!task || task.status !== 'awaiting_human') throw new Error('Task is not awaiting human approval.')
   const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
+  if (!raw.approved && !reason) throw new Error('Informe o motivo para pedir ajustes.')
   const implementation = state.executions[approval.executionId]
   if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true }, projectId)
   if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
@@ -399,9 +400,11 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   const state = await projection(bus)
   const plan = state.plans[planId]
   if (!plan || plan.status !== 'proposed') throw new Error('Plan proposal is not pending.')
+  const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
+  if (!raw.approved && !reason) throw new Error('Informe o motivo para rejeitar o plano.')
   const decidedAt = now()
   if (!raw.approved) {
-    await emit(bus, 'plan.rejected', 'human', { planId, reason: typeof raw.reason === 'string' ? raw.reason.trim() : undefined, decidedAt }, `plan:${planId}`)
+    await emit(bus, 'plan.rejected', 'human', { planId, reason, decidedAt }, `plan:${planId}`)
     return
   }
   await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
