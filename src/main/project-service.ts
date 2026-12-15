@@ -7,7 +7,7 @@ import { LEGACY_PROJECT_ID, type Project } from '../shared/domain'
 import type { EventBus } from '../core/event-bus'
 import type { ProjectInspection, ProjectList } from '../shared/bridge'
 import { activateProject, getActiveProjectId, isKnownProject, knownProjectIds } from './active-project'
-import { createProject } from './command-service'
+import { createProject, seedDefaultSquad } from './command-service'
 
 const runFile = promisify(execFile)
 export const RECENT_LIMIT = 10
@@ -101,6 +101,26 @@ async function projectOf(bus: EventBus, projectId: string): Promise<Project | un
   return projectEvents(await bus.list(projectId)).projects[projectId]
 }
 
+const squadInFlight = new Map<string, Promise<void>>()
+
+/**
+ * Projetos criados antes do squad padrão (ex.: "Abrir pasta" antigo) ficam sem Maestro, Dev e Reviewer.
+ * Cria o squad só se o projeto existe e tem ZERO agentes; qualquer agente já presente deixa tudo como está.
+ * Chamadas simultâneas para o mesmo projeto compartilham a mesma execução.
+ */
+export function ensureDefaultSquad(bus: EventBus, projectId: string): Promise<void> {
+  const running = squadInFlight.get(projectId)
+  if (running) return running
+  const work = (async () => {
+    const state = projectEvents(await bus.list(projectId))
+    if (!state.projects[projectId]) return
+    if (Object.values(state.agents).some((agent) => agent.projectId === projectId)) return
+    await seedDefaultSquad(bus, projectId, new Date().toISOString())
+  })().finally(() => { squadInFlight.delete(projectId) })
+  squadInFlight.set(projectId, work)
+  return work
+}
+
 export function createProjectService({ bus, pickFolder, switchBlocked, onSwitched }: ProjectServiceDeps) {
   let queue: Promise<unknown> = Promise.resolve()
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
@@ -117,6 +137,7 @@ export function createProjectService({ bus, pickFolder, switchBlocked, onSwitche
 
   const activate = async (projectId: string) => {
     const previous = getActiveProjectId()
+    await ensureDefaultSquad(bus, projectId)
     await activateProject(projectId)
     if (previous !== projectId) onSwitched?.(projectId)
   }

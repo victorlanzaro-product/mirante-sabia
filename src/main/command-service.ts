@@ -262,12 +262,17 @@ export async function createProject(bus: EventBus, raw: CreateProjectInput): Pro
   const createdAt = now()
   const project: Project = { id: projectId, name, goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt, workspacePath }
   await bus.publish({ id: randomUUID(), type: 'project.created', projectId, actorId: 'human', correlationId: `project:${projectId}`, occurredAt: createdAt, payload: { project } })
+  await seedDefaultSquad(bus, projectId, createdAt)
+  return { projectId }
+}
+
+/** Publica o squad padrão de um projeto. Quem chama garante que o projeto ainda não tem agentes. */
+export async function seedDefaultSquad(bus: EventBus, projectId: string, createdAt: string): Promise<void> {
   const { agents, specialists, connections } = defaultSquad(projectId, createdAt)
   const seed = (type: EventType, actorId: string, payload: Record<string, unknown>) => bus.publish({ id: randomUUID(), type, projectId, actorId, correlationId: `project:${projectId}`, occurredAt: createdAt, payload })
   for (const specialist of specialists) await seed('specialist.registered', 'maestro', { specialist })
   for (const agent of agents) await seed('agent.created', 'maestro', { agent })
   for (const connection of connections) await seed('connection.created', 'maestro', { connection })
-  return { projectId }
 }
 
 /** Squad inicial: todo projeto nasce com Maestro, Dev, Reviewer e a pessoa, para a primeira tarefa não depender de configuração oculta. */
