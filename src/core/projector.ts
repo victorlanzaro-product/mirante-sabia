@@ -598,3 +598,55 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
 export function projectEvents(events: DomainEvent[]): Projection {
   return events.map(normalizeEventProjectId).reduce(reduceProjection, emptyProjection())
 }
+
+export interface HumanStopInfo {
+  execution?: Execution
+}
+
+export function hasHumanStopRequest(state: Projection, executionId: string): boolean {
+  return state.events.some((event) =>
+    event.type === 'execution.stop.requested'
+    && event.actorId === 'human'
+    && stringValue(record(event.payload).executionId) === executionId
+  )
+}
+
+/**
+ * Deriva do Event Log se a tarefa terminou em `failed` por parada explícita do humano.
+ * Retorna `undefined` para falhas comuns, cancelamentos de shutdown ou erro interno,
+ * logs legados sem `actorId: 'human'` e tarefas já retomadas posteriormente.
+ */
+export function findHumanStop(state: Projection, taskId: string): HumanStopInfo | undefined {
+  const task = state.tasks[taskId]
+  if (!task || task.status !== 'failed') return undefined
+  const latestExecution = task.executionIds
+    .map((id) => state.executions[id])
+    .filter((item): item is Execution => Boolean(item) && item.kind !== 'consultation' && item.kind !== 'planning')
+    .at(-1)
+  if (latestExecution) {
+    if (hasHumanStopRequest(state, latestExecution.id)) return { execution: latestExecution }
+    const cancelledByHuman = state.events.some((event) =>
+      event.type === 'execution.cancelled'
+      && event.actorId === 'human'
+      && stringValue(record(event.payload).executionId) === latestExecution.id
+    )
+    if (cancelledByHuman) return { execution: latestExecution }
+    if (['failed', 'cancelled', 'timed_out'].includes(latestExecution.status)) return undefined
+  }
+  for (let index = state.events.length - 1; index >= 0; index -= 1) {
+    const event = state.events[index]
+    const payload = record(event.payload)
+    if (event.type === 'task.queued' || event.type === 'task.started' || event.type === 'task.completed') {
+      if (stringValue(payload.taskId) === taskId) return undefined
+      continue
+    }
+    if (event.type === 'task.failed' && stringValue(payload.taskId) === taskId && event.actorId === 'human') {
+      return { execution: latestExecution }
+    }
+  }
+  return undefined
+}
+
+export function isTaskStoppedByHuman(state: Projection, taskId: string): boolean {
+  return Boolean(findHumanStop(state, taskId))
+}

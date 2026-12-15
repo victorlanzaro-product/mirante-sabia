@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { getRecoverySummary } from '../../src/renderer/src/recovery'
+import { describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { getRecoverySummary, RecoveryPanel } from '../../src/renderer/src/recovery'
 import type { Evidence, Execution, Task } from '../../src/shared/domain'
 
 const task: Task = {
@@ -37,5 +39,55 @@ describe('operational recovery summary', () => {
 
   it('does not show recovery for a healthy task', () => {
     expect(getRecoverySummary({ ...task, status: 'queued' }, [execution], [], true)).toBeUndefined()
+  })
+
+  it('offers an explicit new attempt on the same task and shows the refusal reason after resume() is refused', () => {
+    const refusedReason = 'Não é possível retomar a tarefa parada porque o worktree da execução anterior não existe mais. Inicie uma nova tentativa.'
+    const recovery = getRecoverySummary(
+      task,
+      [{ ...execution, status: 'cancelled', providerThreadId: 'thread-123' }],
+      [],
+      true,
+      [],
+      refusedReason,
+    )!
+    expect(recovery.canResume).toBe(false)
+    expect(recovery.refusalReason).toBe(refusedReason)
+    expect(recovery.actionLabel).toBe('Iniciar nova tentativa')
+
+    const html = renderToStaticMarkup(createElement(RecoveryPanel, {
+      taskTitle: task.title,
+      recovery,
+      busy: false,
+      hasWorkspace: true,
+      consultationsRunning: false,
+      onOpenNewTask: vi.fn(),
+      onResume: vi.fn(),
+      onStartNewAttempt: vi.fn(),
+      onChooseWorkspace: vi.fn(),
+    }))
+    expect(html).toContain(refusedReason)
+    expect(html).toContain('Iniciar nova tentativa')
+    expect(html).not.toContain('Retomar sessão')
+  })
+
+  it('does not offer resume when the latest stopped execution is a review', () => {
+    const reviewExec: Execution = {
+      ...execution,
+      id: 'run-review',
+      kind: 'review',
+      status: 'cancelled',
+      providerThreadId: 'thread-rev',
+      startedAt: undefined,
+      finishedAt: undefined,
+    }
+    const recovery = getRecoverySummary(
+      { ...task, executionIds: [execution.id, reviewExec.id] },
+      [{ ...execution, status: 'succeeded', providerThreadId: 'thread-dev' }, reviewExec],
+      [],
+      true,
+    )!
+    expect(recovery.canResume).toBe(false)
+    expect(recovery.actionLabel).toBe('Tentar missão novamente')
   })
 })

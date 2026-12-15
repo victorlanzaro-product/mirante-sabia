@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { EventBus } from '../core/event-bus'
-import { projectEvents } from '../core/projector'
+import { findHumanStop, hasHumanStopRequest, isTaskStoppedByHuman, projectEvents } from '../core/projector'
 import { submitReviewDecision } from './command-service'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
@@ -93,6 +93,11 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
+  const preparingRuns = new Set<string>()
+  const preparingTaskIds = new Map<string, string>()
+  const humanCancelledRuns = new Set<string>()
+  const recordedRuns = new Set<string>()
+  const pendingExitEffects = new Set<Promise<void>>()
   const outputEffects = new Map<string, Promise<void>>()
   const activityEffects = new Map<string, Promise<void>>()
   let coordinationPromise: Promise<RunHandle[]> | undefined
@@ -114,8 +119,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     id: randomUUID(), type, actorId, payload, projectId: eventProjectId, correlationId, occurredAt: new Date().toISOString()
   })
 
-  const emitForRun = (runId: string, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>) => {
-    const run = activeRuns.get(runId)
+  const emitForRun = (runId: string, type: DomainEvent['type'], actorId: string, payload: Record<string, unknown>, fallbackRun?: ActiveRun) => {
+    const run = activeRuns.get(runId) ?? fallbackRun
     return emit(type, actorId, { ...payload, executionId: runId }, run?.correlationId ?? runId, run?.projectId ?? projectId)
   }
 
@@ -145,6 +150,72 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     ...(commitSha ? { commitSha } : {}),
     ...(parentExecutionId ? { parentExecutionId } : {})
   })
+
+  const cleanupPreparing = (executionId: string) => {
+    preparingRuns.delete(executionId)
+    preparingTaskIds.delete(executionId)
+    humanCancelledRuns.delete(executionId)
+    activeRuns.delete(executionId)
+    activityEffects.delete(executionId)
+  }
+
+  const abortPreparedExecution = async (executionId: string, taskId: string, kind: ExecutionKind, agentId: string, executionStarting = true): Promise<RunHandle> => {
+    preparingRuns.delete(executionId)
+    preparingTaskIds.delete(executionId)
+    const humanStopped = humanCancelledRuns.delete(executionId)
+    const actorId = humanStopped ? 'human' : 'system'
+    const reason = humanStopped ? 'Execução cancelada.' : 'Execução cancelada antes de iniciar.'
+    const finishedAt = new Date().toISOString()
+    if (!executionStarting) await emitForRun(executionId, 'execution.starting', agentId, { executionId, taskId }).catch(() => undefined)
+    await emitForRun(executionId, 'execution.cancelled', actorId, { taskId, reason, finishedAt }).catch(() => undefined)
+    if (kind !== 'consultation' && kind !== 'planning') await emitForRun(executionId, 'task.failed', actorId, { taskId, reason }).catch(() => undefined)
+    await emitForRun(executionId, 'agent.status.changed', 'system', { agentId, status: 'idle' }).catch(() => undefined)
+    activeRuns.delete(executionId)
+    await activityCoalescer.flushRun(executionId).catch(() => undefined)
+    activityEffects.delete(executionId)
+    queueMicrotask(() => { if (!closed) void coordinate(['queued']) })
+    return { id: executionId, runId: executionId, executionId, taskId, status: 'cancelled' }
+  }
+
+  const failPreparedExecution = async (
+    executionId: string,
+    taskId: string,
+    kind: ExecutionKind,
+    agentId: string,
+    provider: ProviderId,
+    error: unknown,
+    options: { executionCreated: boolean; executionStarting: boolean; adapterStarted: boolean }
+  ): Promise<RunHandle | undefined> => {
+    if (humanCancelledRuns.has(executionId)) {
+      if (options.adapterStarted) {
+        recordedRuns.add(executionId)
+        await adapterFor(provider).cancel(executionId).catch(() => undefined)
+      }
+      if (options.executionCreated) {
+        const handle = await abortPreparedExecution(executionId, taskId, kind, agentId, options.executionStarting)
+        recordedRuns.delete(executionId)
+        return handle
+      }
+      cleanupPreparing(executionId)
+      await activityCoalescer.flushRun(executionId).catch(() => undefined)
+      return { id: executionId, runId: executionId, executionId, taskId, status: 'cancelled' }
+    }
+    if (options.adapterStarted) {
+      recordedRuns.add(executionId)
+      await adapterFor(provider).cancel(executionId).catch(() => undefined)
+    }
+    cleanupPreparing(executionId)
+    await activityCoalescer.flushRun(executionId).catch(() => undefined)
+    if (options.executionCreated) {
+      const reason = redactBounded(error instanceof Error ? error.message : String(error))
+      const correlationId = executionId
+      await emit('execution.failed', agentId, { executionId, taskId, reason, finishedAt: new Date().toISOString() }, correlationId).catch(() => undefined)
+      if (kind === 'implementation' || kind === 'review') await emit('task.failed', agentId, { taskId, reason }, correlationId).catch(() => undefined)
+      await emit('agent.status.changed', 'system', { agentId, status: 'blocked' }, correlationId).catch(() => undefined)
+    }
+    recordedRuns.delete(executionId)
+    return undefined
+  }
 
   const startExecution = async (taskId: string, prompt: string, kind: ExecutionKind, agentId: string, parentExecutionId?: string, resourcesPreflighted = false, resumeThreadId?: string, baseSha?: string, slotId?: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
@@ -180,17 +251,25 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}, indisponível neste computador. Confira instalação e login em Configurações.`)
     }
     const executionId = randomUUID()
+    preparingRuns.add(executionId)
+    preparingTaskIds.set(executionId, taskId)
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
     const previousImplementation = lastImplementation(state, taskId, agentId)
-    const executionWorkspace: PreparedWorkspace = kind === 'implementation'
-      ? reusableWorktree(previousImplementation)
-        ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
-        : await prepareWriterWorkspace(workspace, executionId, baseSha)
-      : kind === 'review' && parentExecution?.workspacePath
-        ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
-        : { path: workspace, basePath: workspace, isolation: 'shared' }
-    if (kind === 'implementation' && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
-      throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
+    let executionWorkspace: PreparedWorkspace
+    try {
+      executionWorkspace = kind === 'implementation'
+        ? reusableWorktree(previousImplementation)
+          ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
+          : await prepareWriterWorkspace(workspace, executionId, baseSha)
+        : kind === 'review' && parentExecution?.workspacePath
+          ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
+          : { path: workspace, basePath: workspace, isolation: 'shared' }
+      if (kind === 'implementation' && !humanCancelledRuns.has(executionId) && !closed && executionWorkspace.isolation === 'shared' && [...activeRuns.values()].some((run) => run.kind === 'implementation')) {
+        throw new Error('Este workspace não é Git. Aguarde o escritor ativo terminar ou inicialize Git para usar worktrees paralelos.')
+      }
+    } catch (error) {
+      cleanupPreparing(executionId)
+      throw error
     }
     const correlationId = executionId
     const attempt = Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === kind && execution.agentId === agentId).length + 1
@@ -198,42 +277,53 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     activeRuns.set(executionId, { executionId, taskId, correlationId, projectId, kind, agentId, parentExecutionId, workspace: executionWorkspace, provider })
     // A vaga reservada vira esta run no mesmo passo: nunca contada duas vezes, nunca solta no meio.
     if (slotId) pendingSlots.delete(slotId)
-    if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
-    const model = state.agents[agentId]?.model
-    const specialist = state.agents[agentId]
-    await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, provider, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion, runtimeProfile) }, correlationId)
-    await emit('execution.starting', agentId, { executionId, taskId }, correlationId)
-    if (kind === 'implementation') {
-      await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
-      await emit('task.started', agentId, { taskId }, correlationId)
-    } else if (kind === 'review') {
-      await emit('agent.status.changed', 'system', { agentId, status: 'reviewing' }, correlationId)
-    } else {
-      await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
+    let executionCreated = false
+    let executionStarting = false
+    let adapterStarted = false
+    try {
+      if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
+      const model = state.agents[agentId]?.model
+      const specialist = state.agents[agentId]
+      await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, provider, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion, runtimeProfile) }, correlationId)
+      executionCreated = true
+      await emit('execution.starting', agentId, { executionId, taskId }, correlationId)
+      executionStarting = true
+      if (kind === 'implementation') {
+        await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
+        await emit('task.started', agentId, { taskId }, correlationId)
+      } else if (kind === 'review') {
+        await emit('agent.status.changed', 'system', { agentId, status: 'reviewing' }, correlationId)
+      } else {
+        await emit('agent.status.changed', 'system', { agentId, status: 'working' }, correlationId)
+      }
+      if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, taskId, kind, agentId)
+      const verificationCommand = kind === 'implementation' ? state.projects[projectId]?.verificationCommand : undefined
+      const assembledPrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
+      const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim antes de concluir e informe o resultado real.` : assembledPrompt
+      const limits = await getResourceLimits(bus, projectId)
+      if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, taskId, kind, agentId)
+      const spec: RunSpec = {
+        runId: executionId, taskId, provider, prompt: effectivePrompt,
+        cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
+        ...(verificationCommand ? { verificationCommand } : {}),
+        ...(model ? { model } : {}), ...(resumeThreadId ? { resumeSessionId: resumeThreadId } : {})
+      }
+      const run = await adapter.start(spec)
+      adapterStarted = true
+      preparingRuns.delete(executionId)
+      preparingTaskIds.delete(executionId)
+      if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
+      if ((humanCancelledRuns.has(executionId) || closed) && ['queued', 'starting', 'running'].includes(run.status)) {
+        await adapter.cancel(executionId).catch(() => undefined)
+        return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: 'cancelled', startedAt: run.startedAt, pid: run.pid }
+      }
+      return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
+    } catch (error) {
+      const cancelledHandle = await failPreparedExecution(executionId, taskId, kind, agentId, provider, error, { executionCreated, executionStarting, adapterStarted })
+      if (cancelledHandle) return cancelledHandle
+      if (adapterStarted) throw error
+      throw new Error(redactBounded(error instanceof Error ? error.message : String(error)))
     }
-    const verificationCommand = kind === 'implementation' ? state.projects[projectId]?.verificationCommand : undefined
-    const assembledPrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
-    const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim antes de concluir e informe o resultado real.` : assembledPrompt
-    const limits = await getResourceLimits(bus, projectId)
-    const spec: RunSpec = {
-      runId: executionId, taskId, provider, prompt: effectivePrompt,
-      cwd: executionWorkspace.path, mode: kind === 'implementation' ? 'workspace-write' : 'read-only', timeoutMs: limits.timeoutMinutes * 60_000,
-      ...(verificationCommand ? { verificationCommand } : {}),
-      ...(model ? { model } : {}), ...(resumeThreadId ? { resumeSessionId: resumeThreadId } : {})
-    }
-    let run: RuntimeRun
-    try { run = await adapter.start(spec) } catch (error) {
-      // O provider recusou antes de existir processo: fecha só esta execução, sem deixá-la "iniciando".
-      // A cópia isolada fica onde está; nada é removido automaticamente.
-      const reason = redactBounded(error instanceof Error ? error.message : String(error))
-      activeRuns.delete(executionId)
-      await emit('execution.failed', agentId, { executionId, taskId, reason, finishedAt: new Date().toISOString() }, correlationId)
-      if (kind === 'implementation' || kind === 'review') await emit('task.failed', agentId, { taskId, reason }, correlationId)
-      await emit('agent.status.changed', 'system', { agentId, status: 'blocked' }, correlationId)
-      throw new Error(reason)
-    }
-    if (run.status === 'running') await emit('execution.started', agentId, { executionId, taskId, startedAt: run.startedAt }, correlationId)
-    return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
 
   const startReview = async (taskId: string, subjectExecutionId: string, implementationSummary: string, reviewerAgentId: string): Promise<RunHandle> => {
@@ -272,16 +362,24 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     Boolean(execution?.workspacePath && execution.isolation === 'git_worktree' && existsSync(execution.workspacePath))
 
   const onExit = (exit: RuntimeExit) => {
-    void (async () => {
+    const capturedRun = activeRuns.get(exit.runId)
+    const effect = (async () => {
       await outputEffects.get(exit.runId)
       outputEffects.delete(exit.runId)
       await activityCoalescer.flushRun(exit.runId)
       await activityEffects.get(exit.runId)
       activityEffects.delete(exit.runId)
-      const run = activeRuns.get(exit.runId)
+      if (recordedRuns.has(exit.runId)) {
+        humanCancelledRuns.delete(exit.runId)
+        activeRuns.delete(exit.runId)
+        return
+      }
+      const run = activeRuns.get(exit.runId) ?? capturedRun
       const taskId = run?.taskId ?? exit.taskId
       if (!taskId) return
       const status = exit.status ?? (exit.code === 0 ? 'succeeded' : 'failed')
+      const humanStopped = humanCancelledRuns.delete(exit.runId)
+      recordedRuns.add(exit.runId)
       const finishedAt = exit.finishedAt ?? new Date().toISOString()
       const telemetry = {
         ...(exit.providerThreadId ? { providerThreadId: exit.providerThreadId } : {}),
@@ -291,7 +389,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
           outputLines: typeof exit.outputLines === 'number' ? exit.outputLines : 0
         }
       }
-      if (status === 'succeeded') {
+      if (status === 'succeeded' && !humanStopped) {
         const agentId = run?.agentId ?? 'system'
         const kind = run?.kind ?? 'implementation'
         const summary = redactBounded(text(exit.finalMessage, kind === 'review' ? 'Reviewer concluiu sem mensagem final.' : 'Execução concluída sem mensagem final.'))
@@ -393,27 +491,35 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         }
       } else {
         const agentId = run?.agentId ?? 'system'
-        const reason = redactBounded(text(exit.error, status === 'cancelled' ? 'Execução cancelada.' : status === 'timed_out' ? 'Execução excedeu o tempo limite.' : `O provider encerrou com código ${exit.code ?? 'desconhecido'}`))
-        const eventType = status === 'cancelled' ? 'execution.cancelled' : status === 'timed_out' ? 'execution.timed_out' : 'execution.failed'
-        await emitForRun(exit.runId, eventType, agentId, { taskId, reason, finishedAt, ...telemetry })
-        if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
-        await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: status === 'cancelled' ? 'idle' : 'blocked' })
+        const effectiveStatus = humanStopped ? 'cancelled' : status
+        const actorId = humanStopped ? 'human' : agentId
+        const reason = humanStopped
+          ? 'Execução cancelada.'
+          : redactBounded(text(exit.error, effectiveStatus === 'cancelled' ? 'Execução cancelada.' : effectiveStatus === 'timed_out' ? 'Execução excedeu o tempo limite.' : `O provider encerrou com código ${exit.code ?? 'desconhecido'}`))
+        const eventType = effectiveStatus === 'cancelled' ? 'execution.cancelled' : effectiveStatus === 'timed_out' ? 'execution.timed_out' : 'execution.failed'
+        await emitForRun(exit.runId, eventType, actorId, { taskId, reason, finishedAt, ...telemetry }, run)
+        if (run?.kind !== 'consultation' && run?.kind !== 'planning') await emitForRun(exit.runId, 'task.failed', actorId, { taskId, reason }, run)
+        await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: effectiveStatus === 'cancelled' ? 'idle' : 'blocked' }, run)
       }
       activeRuns.delete(exit.runId)
     })().catch(async (error: unknown) => {
       // O provider terminou, mas o resultado não pôde ser registrado: a tarefa não pode ficar parada em silêncio.
-      const run = activeRuns.get(exit.runId)
+      const run = activeRuns.get(exit.runId) ?? capturedRun
       const reason = redactBounded(`Não foi possível registrar o resultado da execução: ${error instanceof Error ? error.message : String(error)}`)
       try {
-        if (run && (run.kind === 'implementation' || run.kind === 'review')) await emitForRun(exit.runId, 'task.failed', 'system', { taskId: run.taskId, reason })
-        if (run) await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: run.agentId, status: 'blocked' })
+        if (run && (run.kind === 'implementation' || run.kind === 'review')) await emitForRun(exit.runId, 'task.failed', 'system', { taskId: run.taskId, reason }, run)
+        if (run) await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: run.agentId, status: 'blocked' }, run)
       } catch { /* o próprio registro de eventos está indisponível */ }
-      activeRuns.delete(exit.runId)
     }).finally(() => {
+      humanCancelledRuns.delete(exit.runId)
+      activeRuns.delete(exit.runId)
+      recordedRuns.delete(exit.runId)
+      pendingExitEffects.delete(effect)
       // Agente e vaga liberados: tarefa pronta que esperava por eles pode começar agora.
       // Só `queued`: tarefa que acabou de falhar não é refeita sozinha.
       if (!closed) void coordinate(['queued'])
     })
+    pendingExitEffects.add(effect)
   }
 
   // A orquestracao resolve o adapter pelo registry: ela conhece um ProviderId,
@@ -520,6 +626,20 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
+    const stopped = findHumanStop(state, taskId)
+    if (stopped) {
+      const stoppedExecution = stopped.execution
+      if (!stoppedExecution || stoppedExecution.kind !== 'implementation') {
+        throw new Error('Não é possível retomar esta tarefa parada porque a execução interrompida não é uma sessão de implementação. Inicie uma nova tentativa.')
+      }
+      if (!stoppedExecution.providerThreadId) {
+        throw new Error('Não é possível retomar a tarefa parada porque a sessão anterior do provider não foi registrada. Inicie uma nova tentativa.')
+      }
+      if (stoppedExecution.isolation !== 'git_worktree' || !stoppedExecution.workspacePath || !existsSync(stoppedExecution.workspacePath)) {
+        throw new Error('Não é possível retomar a tarefa parada porque o worktree da execução anterior não existe mais. Inicie uma nova tentativa.')
+      }
+      return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, stoppedExecution.providerThreadId)
+    }
     const previous = [...task.executionIds.map((id) => state.executions[id]).filter((execution): execution is NonNullable<typeof execution> => Boolean(execution) && execution.kind === 'implementation')].reverse().find((execution) => execution.status === 'failed' && execution.providerThreadId)
     if (!previous?.providerThreadId) return start(taskId, 'Retomar a missão a partir do histórico persistido, validar a causa da falha e concluir a entrega.')
     return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, previous.providerThreadId)
@@ -621,6 +741,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       for (const candidate of candidates) {
         const latest = projectEvents(await bus.list(projectId))
         if (!statuses.includes(latest.tasks[candidate.id]?.status ?? '')) continue
+        if (isTaskStoppedByHuman(latest, candidate.id)) continue
         if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
         const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
@@ -632,7 +753,10 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
           `Critérios de aceite:\n${criteria}`,
           'Trabalhe no workspace atribuído, preserve o contexto compartilhado e entregue evidências verificáveis.'
         ].filter(Boolean).join('\n\n')
-        try { handles.push(await start(candidate.id, prompt)) } catch { /* the operator can retry from the Recovery Center */ }
+        try {
+          const handle = await start(candidate.id, prompt)
+          if (['queued', 'starting', 'running'].includes(handle.status)) handles.push(handle)
+        } catch { /* the operator can retry from the Recovery Center */ }
       }
       return handles
     })()
@@ -672,62 +796,100 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()
     const executionId = randomUUID()
+    preparingRuns.add(executionId)
     const planTaskId = `plan:${planId}`
+    preparingTaskIds.set(executionId, planTaskId)
     const executionWorkspace: PreparedWorkspace = { path: workspace, basePath: workspace, isolation: 'shared' }
     const correlationId = executionId
     activeRuns.set(executionId, { executionId, taskId: planTaskId, correlationId, projectId, kind: 'planning', agentId: 'maestro', provider: planProvider, workspace: executionWorkspace, planId, planGoal: goal })
     // A vaga reservada vira esta run no mesmo passo: nunca contada duas vezes, nunca solta no meio.
     pendingSlots.delete(admission.slotId)
-    const model = state.agents.maestro?.model
-    const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, planProvider, undefined, undefined, model, undefined, undefined, runtimeProfile)
-    await emit('execution.created', 'maestro', { execution }, correlationId)
-    await emit('execution.starting', 'maestro', { executionId, taskId: planTaskId }, correlationId)
-    await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'working' }, correlationId)
-    const project = state.projects[projectId]
-    const prompt = [
-      'Você é o Maestro de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
-      `Projeto: ${project?.name ?? projectId}`,
-      `Objetivo do projeto: ${project?.goal ?? ''}`,
-      `Objetivo desta operação: ${goal}`,
-      'Responda APENAS JSON válido neste formato:',
-      '{"summary":"...","specialists":[{"key":"frontend","name":"Frontend","role":"developer","mission":"..."},{"key":"frontend_review","name":"Frontend Reviewer","role":"reviewer","mission":"..."}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"developerKey":"frontend","reviewerKey":"frontend_review","dependencyKeys":[]}]}',
-      'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
-    ].join('\n\n')
-    const limits = await getResourceLimits(bus, projectId)
-    let run: RuntimeRun
+    let executionCreated = false
+    let executionStarting = false
+    let adapterStarted = false
     try {
-      run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+      const model = state.agents.maestro?.model
+      const execution = createExecution(executionId, planTaskId, 'planning', 'maestro', executionWorkspace, 1, planProvider, undefined, undefined, model, undefined, undefined, runtimeProfile)
+      await emit('execution.created', 'maestro', { execution }, correlationId)
+      executionCreated = true
+      await emit('execution.starting', 'maestro', { executionId, taskId: planTaskId }, correlationId)
+      executionStarting = true
+      await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'working' }, correlationId)
+      if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
+      const project = state.projects[projectId]
+      const prompt = [
+        'Você é o Maestro de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
+        `Projeto: ${project?.name ?? projectId}`,
+        `Objetivo do projeto: ${project?.goal ?? ''}`,
+        `Objetivo desta operação: ${goal}`,
+        'Responda APENAS JSON válido neste formato:',
+        '{"summary":"...","specialists":[{"key":"frontend","name":"Frontend","role":"developer","mission":"..."},{"key":"frontend_review","name":"Frontend Reviewer","role":"reviewer","mission":"..."}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"developerKey":"frontend","reviewerKey":"frontend_review","dependencyKeys":[]}]}',
+        'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
+      ].join('\n\n')
+      const limits = await getResourceLimits(bus, projectId)
+      if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
+      const run = await planAdapter.start({ runId: executionId, taskId: planTaskId, provider: planProvider, prompt, cwd: workspace, mode: 'read-only', timeoutMs: limits.timeoutMinutes * 60_000, ...(model ? { model } : {}) })
+      adapterStarted = true
+      preparingRuns.delete(executionId)
+      preparingTaskIds.delete(executionId)
+      if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
+      if ((humanCancelledRuns.has(executionId) || closed) && ['queued', 'starting', 'running'].includes(run.status)) {
+        await planAdapter.cancel(executionId).catch(() => undefined)
+        return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: 'cancelled', startedAt: run.startedAt, pid: run.pid }
+      }
+      return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
     } catch (error) {
-      // O provider recusou antes de existir processo: fecha só esta execução e devolve a vaga.
-      const reason = redactBounded(error instanceof Error ? error.message : String(error))
-      activeRuns.delete(executionId)
-      await emit('execution.failed', 'maestro', { executionId, taskId: planTaskId, reason, finishedAt: new Date().toISOString() }, correlationId)
-      await emit('agent.status.changed', 'system', { agentId: 'maestro', status: 'blocked' }, correlationId)
-      throw new Error(reason)
+      const cancelledHandle = await failPreparedExecution(executionId, planTaskId, 'planning', 'maestro', planProvider, error, { executionCreated, executionStarting, adapterStarted })
+      if (cancelledHandle) return cancelledHandle
+      if (adapterStarted) throw error
+      throw new Error(redactBounded(error instanceof Error ? error.message : String(error)))
     }
-    if (run.status === 'running') await emit('execution.started', 'maestro', { executionId, taskId: planTaskId, startedAt: run.startedAt }, correlationId)
-    return { id: run.id, runId: run.id, executionId, taskId: planTaskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
   }
   const cancel = async (runId: string): Promise<void> => {
     if (typeof runId !== 'string' || !runId.trim()) throw new Error('runId is required.')
+    const active = activeRuns.get(runId)
+    const targetTaskId = active?.taskId ?? preparingTaskIds.get(runId)
+    let persistError: unknown
+    if (!closed && !recordedRuns.has(runId) && (active || preparingRuns.has(runId))) {
+      humanCancelledRuns.add(runId)
+      try {
+        await emit('execution.stop.requested', 'human', { executionId: runId, ...(targetTaskId ? { taskId: targetTaskId } : {}) }, active?.correlationId ?? runId, active?.projectId ?? projectId)
+      } catch (error) {
+        persistError = error
+      }
+    }
     // O run pertence a um provider especifico; cancelar no adapter errado seria
     // um no-op silencioso e deixaria o processo vivo.
-    const owner = activeRuns.get(runId)?.provider
+    const owner = active?.provider
     await (owner ? adapterFor(owner).cancel(runId) : Promise.all([...adapters.values()].map((adapter) => adapter.cancel(runId).catch(() => undefined))))
+    if (persistError) throw persistError
   }
   const reconcile = async (): Promise<number> => {
     const state = projectEvents(await bus.list(projectId))
     const interrupted = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
     for (const execution of interrupted) {
       const correlationId = `recovery:${execution.id}`
-      const reason = 'Execução interrompida por encerramento ou reinício do aplicativo. O histórico e o workspace recuperável foram preservados.'
-      await emit('execution.failed', 'system', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt: new Date().toISOString() }, correlationId)
       const task = state.tasks[execution.taskId]
-      if (task && (execution.kind === 'implementation' || execution.kind === 'review')) {
-        await emit('task.failed', 'system', { taskId: task.id, reason }, correlationId)
-        await emit('agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, correlationId)
-      } else {
+      if (hasHumanStopRequest(state, execution.id)) {
+        const reason = 'Execução cancelada.'
+        const finishedAt = new Date().toISOString()
+        if (execution.status === 'queued') {
+          await emit('execution.starting', 'system', { executionId: execution.id, taskId: execution.taskId }, correlationId)
+        }
+        await emit('execution.cancelled', 'human', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt }, correlationId)
+        if (task && (execution.kind === 'implementation' || execution.kind === 'review')) {
+          await emit('task.failed', 'human', { executionId: execution.id, taskId: task.id, reason }, correlationId)
+        }
         await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId)
+      } else {
+        const reason = 'Execução interrompida por encerramento ou reinício do aplicativo. O histórico e o workspace recuperável foram preservados.'
+        await emit('execution.failed', 'system', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt: new Date().toISOString() }, correlationId)
+        if (task && (execution.kind === 'implementation' || execution.kind === 'review')) {
+          await emit('task.failed', 'system', { taskId: task.id, reason }, correlationId)
+          await emit('agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, correlationId)
+        } else {
+          await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId)
+        }
       }
       if (task) await compactTaskMemory(bus, task.id, projectId)
     }
@@ -750,6 +912,17 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       unsubscribeInstruction()
       stopFollowing()
       await Promise.all([...adapters.values()].map((adapter) => adapter.shutdown().catch(() => undefined)))
+      if (pendingExitEffects.size > 0) {
+        let timer: NodeJS.Timeout | undefined
+        await Promise.race([
+          Promise.allSettled([...pendingExitEffects]),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 2_000)
+            timer.unref?.()
+          })
+        ])
+        if (timer) clearTimeout(timer)
+      }
       activeRuns.clear()
     }
   }

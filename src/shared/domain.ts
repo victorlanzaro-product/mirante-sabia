@@ -221,7 +221,7 @@ export type EventType =
   | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
-  | 'execution.activity' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
+  | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
   | 'execution.commit.created' | 'execution.integrated' | 'execution.integration.failed'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
@@ -271,6 +271,7 @@ export interface EventPayloadMap {
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string; targetBranch?: string; targetHeadBefore?: string; targetHeadAfter?: string }
   'execution.integration.failed': { executionId: Id; taskId: Id; sourceCommitSha: string; targetBranch: string; targetHeadSha: string; reason: string; occurredAt: string }
+  'execution.stop.requested': { executionId: Id; taskId?: Id; requestedAt?: string }
   'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'execution.cancelled': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'execution.timed_out': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
