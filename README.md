@@ -1,86 +1,112 @@
 # Mirante Sabiá
 
-Desktop local para coordenar um squad de agentes de IA. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. O app abre na ADE, a mesa de trabalho do operador; o escritório "Lobinhos do Eixo" é a mesma informação em cena. Os dois só projetam o Event Log.
+App desktop local para coordenar um squad de agentes de IA no seu repositório. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina. Codex CLI e Claude Code são as primeiras, e a arquitetura tem espaço para outras.
 
-![ADE com a demo fictícia de 12 agentes](outputs/a1a-ade-demo12.png)
+![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
-![Escritório Lobinhos do Eixo, demo fictícia](outputs/a1a-eixo-demo12.png)
+![Escritório do Cerrado com o mesmo squad fictício](outputs/escritorio.png)
 
-Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo — a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o log guarda o que aconteceu e responde por cada decisão.
+Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo: a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o app registra o que aconteceu e quem decidiu.
 
-## Como rodar (missão real)
+> Projeto em desenvolvimento (v0.1.0). Não há instalador; rode a partir do código.
 
-O squad só roda no **Electron**. Configure o provider desejado em Configurações e declare um perfil pessoal para o workspace; Codex CLI e Claude Code precisam estar instalados e autenticados.
+## Ver a demonstração
+
+É o jeito mais rápido de conhecer o app. Precisa de Node.js 22.12 ou mais novo, sem login em nenhum provider.
+
+```bash
+git clone https://github.com/victorlanzaro-product/mirante-sabia.git
+cd mirante-sabia
+npm ci --ignore-scripts
+npm run dev:web
+```
+
+Abra <http://localhost:5174/?demo=ipe>. Os dados são fictícios: a demonstração não executa agentes, não abre pastas e não grava nada. `?demo=6` e `?demo=12` mostram outros squads.
+
+## Rodar de verdade
+
+Você precisa de:
+
+- macOS. O `npm run dev` ainda procura o Electron no caminho do macOS e para com erro em outros sistemas.
+- Node.js 22.12 ou mais novo e Git.
+- make, um compilador C++ e Python 3, para compilar o terminal embutido.
+- Uma ferramenta de IA compatível, instalada e com login feito. Hoje: [Codex CLI](https://github.com/openai/codex) ou [Claude Code](https://code.claude.com/docs) (`codex login` ou `claude auth login`).
 
 ```bash
 npm run setup
 npm run dev
 ```
 
-`npm run setup` instala sem rodar scripts de pacotes (`npm ci --ignore-scripts`), baixa o Electron (`node node_modules/electron/install.js`) e compila o `node-pty` para a versão do Electron (`npm run rebuild:pty`, node-gyp 11 com headers do Electron). Precisa de make, g++ e Python 3. Use esse comando em vez de `npm install`/`npm ci` direto: nesses comandos o `node-pty` é compilado para o Node do sistema, e o node-gyp do Debian falha com `cannot find -lnode`. Depois de trocar a versão do Electron, rode `npm run rebuild:pty`. O terminal real é testado dentro do Electron com `npm run test:pty`.
+Use `npm run setup` em vez de `npm install`: ele baixa o Electron e compila o `node-pty` para a versão certa. Se trocar a versão do Electron, rode `npm run rebuild:pty`.
 
-1. Complete o Welcome (autonomia: o squad segue sozinho ou pede sua aprovação).
-2. Em **Configurações**, confira os providers registrados (Disponível / Não encontrado / Sem login) e declare o perfil pessoal do provider escolhido.
-3. Escolha um workspace (pasta absoluta). Sem isso o Maestro não planeja e o Dev não escreve.
-4. Crie a primeira missão (**Planejar missão** ou **Nova tarefa**). O bootstrap não cria tarefa de exemplo.
-5. Se a autonomia for “pedir aprovação”, clique **Executar Dev**.
-6. O Reviewer corre sozinho. O gate humano aparece no posto de comando.
+### Primeira tarefa
 
-A UI só pede. O processo principal persiste o Event Bus em SQLite, escolhe o provider configurado por agente no próximo dispatch e aplica o plano. Execuções antigas preservam o provider registrado no início.
+1. Escolha como o Maestro deve agir: sempre pedir sua aprovação ou executar sozinho. Dá para mudar depois.
+2. Clique no nome do projeto, no topo, e abra a raiz de um repositório Git. O app não executa `git init`.
+3. Em **Configurações**, confira se a ferramenta aparece como "Pronto" e declare o perfil pessoal dela.
+4. Se quiser, salve um comando de verificação, como `npm test`. O Dev poderá rodá-lo sem perguntar.
+5. Descreva o resultado que você quer na **Sessão do Maestro** e revise o plano proposto.
+6. Quando a entrega passar pelo Reviewer, ela aparece em **Precisa de você**.
 
-![Primeira jornada no Welcome](outputs/welcome-natural.png)
+O Dev trabalha em uma cópia separada (Git worktree) que parte do último commit. Alterações sem commit não entram nessa cópia.
 
-## Demo e uso
+### Aprovar e integrar
 
-O preview abaixo é a forma mais rápida de conhecer as telas sem autenticar
-providers. `?demo=6` e `?demo=12` exibem estados fictícios; não executam CLIs,
-não selecionam workspace e não gravam missões. `?demo=12` abre na ADE. As imagens acima
-mostram a ADE e o escritório com a demo de 12 agentes; a do Welcome registra a primeira
-etapa da jornada. Para gerar de novo: `npm run dev:web` e, em outro terminal,
-`xvfb-run -a npx electron scripts/capture-ade.cjs`.
+São duas decisões separadas, e as duas são suas, mesmo quando o Maestro executa sozinho:
 
-## Preview no navegador
+- **Aprovar entrega** registra sua decisão e não mexe no Git. **Pedir ajustes** devolve a tarefa com o motivo.
+- **Integrar na branch local** mostra origem e destino, pede confirmação e aplica o commit com `cherry-pick`. O app não faz push. Se houver alterações locais sem commit, a integração não começa; se houver conflito, o app tenta desfazer e avisa o resultado.
 
-```bash
-npm run dev:web
-```
+## O que tem na tela
 
-`npm run dev:web` e `?demo=6` / `?demo=12` mostram demonstrações fictícias com runtimes mistos. **Não disparam CLI**, não escolhem workspace e não persistem missão.
-
-## O que o operador vê
-
-| Tela | Função |
+| Área | Para que serve |
 | --- | --- |
-| ADE (tela inicial) | Três colunas e uma barra. Esquerda: projetos e agentes, quem precisa de você primeiro. Centro: sessão do agente, com o motivo e a ação de "Precisa de você", atividade e mensagens. Direita: tarefas em Ideias / Em curso / Revisão / Entregue, posto de comando e tarefa em foco. Barra: "Uso" por provider |
-| Escritório | "Ver no escritório": cena Lobinhos do Eixo com a mesma seleção. Clicar num agente abre a sessão dele na ADE; "Voltar" ou Esc volta para onde você estava |
-| Atividade | Trilha de eventos persistidos |
-| Configurações | Workspace, providers registrados e disponibilidade, perfis pessoais por provider, governança e auditoria exportável |
+| **Trabalho** | Arquivos alterados e agentes à esquerda; conversa, terminal e código do agente no centro; pedidos, quadro e Maestro à direita |
+| **Escritório** | O mesmo squad em pixel art. A pose de cada bicho mostra o estado do agente; clicar abre a sessão dele |
+| **Dividido** | A sessão do agente com o Escritório ao lado |
+| **Atividade** | Histórico dos eventos registrados |
+| **Configurações** | Ferramentas, perfis, papéis do squad, verificação, regras de autonomia e auditoria |
 
-**Atalhos.** Setas para cima e para baixo trocam de agente na ADE. `F8` ou o botão **Próximo pedido · F8** percorre os pedidos humanos pendentes; só navega e nunca aprova ou executa uma ação pelo operador. As laterais recolhem. Hashes antigos continuam válidos: `#/canvas` abre a ADE e `#/office` abre o escritório.
+`F8` leva ao próximo pedido que espera por você; só navega, nunca aprova. As setas para cima e para baixo trocam de agente na lista, e `Esc` sai do Escritório.
 
-**Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. A lista de agentes da ADE é o equivalente acessível da cena. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
-
-**Revisar tarefa** abre a execução de implementação registrada, com agente/provider, atividade e diff salvo quando disponível, e distingue diff ausente ou parcial. **Aprovar** registra sua decisão sem alterar o Git. **Integrar** é uma ação separada: mostra origem e destino, pede confirmação e aplica o commit na branch local, sem push.
-
-## Arquitetura (resumo)
+## Como funciona
 
 ```text
-ADE / Escritório (projeções)  →  Main (orquestra)  →  Runtime escolhido
-             ↑                         ↓                 ├─ Codex CLI
-             └────── Event Log SQLite ←──────────────────└─ Claude Code
-Event Log = fonte de verdade; o escritório pixel não mantém estado próprio.
+Interface (React)  →  processo principal (Electron)  →  adaptador  →  ferramenta de IA
+        ↑                          ↓
+        └───────────  registro de eventos (SQLite local)
 ```
 
-Runtimes registrados nesta fatia: **Codex CLI** e **Claude Code**. O operador escolhe provider e modelo por agente no Inspector. Cada execução exige perfil pessoal declarado para aquele provider; indisponibilidade ou falta de login bloqueia a execução sem troca silenciosa. A presença do CLI não prova que a conta seja pessoal. Segredos não entram no `RunSpec` nem no Event Log; evidências passam por redação.
+A interface só envia pedidos e mostra o que está no registro de eventos. O processo principal executa os agentes, aplica as regras e grava cada passo.
+
+- Cada ferramenta entra por um adaptador em `src/runtimes`. Hoje existem dois, Codex CLI e Claude Code; novos providers entram pelo mesmo caminho.
+- Provider e modelo são escolhidos por agente. Se a ferramenta faltar ou estiver sem login, a execução para; o app não troca de provider por conta própria.
+- O perfil é uma declaração sua. O app não tem como provar que a conta é pessoal.
+- O registro fica na sua máquina, e o app remove segredos em formatos conhecidos antes de gravar evidências. O conteúdo que os agentes leem é enviado ao provider que você escolheu.
+
+## Desenvolvimento
+
+```bash
+npm test            # testes
+npm run typecheck   # tipos
+npm run test:pty    # terminal real, dentro do Electron
+npm run build       # build do app
+```
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `src/core` | Eventos, projeções e máquinas de estado |
+| `src/main` | Orquestração, Git, políticas e terminal |
+| `src/runtimes` | Adaptadores das ferramentas de IA |
+| `src/renderer` | Interface e arte |
+| `tests` | Testes |
+
+Encontrou um problema ou tem uma ideia? [Abra uma issue](https://github.com/victorlanzaro-product/mirante-sabia/issues). As regras do repositório estão em [AGENTS.md](AGENTS.md).
 
 ## Segurança
 
-Veja em [SECURITY.md](SECURITY.md) como reportar vulnerabilidades e como o terminal é isolado.
+Não abra issue pública para vulnerabilidades. [SECURITY.md](SECURITY.md) explica como reportar e como o terminal é isolado.
 
 ## Licença
 
-O código e a documentação deste repositório usam a licença MIT, disponível em
-[LICENSE](LICENSE).
-
-Os ícones `src/brand/guara-*.png` são de autoria de Victor Lanzaro e seguem a
-mesma licença.
+Código e documentação sob a licença [MIT](LICENSE). Os ícones `src/brand/guara-*.png` são de autoria de Victor Lanzaro e seguem a mesma licença.
