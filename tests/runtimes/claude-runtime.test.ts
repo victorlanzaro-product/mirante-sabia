@@ -26,6 +26,28 @@ describe('ClaudeCodeAdapter', () => {
     expect(activity).toMatchObject([{ kind: 'tool_started', tool: 'read', target: 'src/demo.ts' }, { kind: 'tool_finished', tool: 'read', target: 'src/demo.ts', status: 'ok' }])
   })
 
+  it('records the full Bash command and its result in the same shape as Codex', async () => {
+    const child = new FakeChild(); const activity: any[] = []; const outputs: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item), onOutput: (item) => outputs.push(item) })
+    await adapter.start(spec({ mode: 'workspace-write' }))
+    const lines = [
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fx-1', name: 'Bash', input: { command: 'npm run build' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'fx-1', content: [{ type: 'text', text: 'build ok' }] }] } },
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'fx-2', name: 'Bash', input: { command: 'npm test' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'fx-2', is_error: true, content: 'falhou' }] } }
+    ]
+    child.stdout.emit('data', Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm run build' },
+      { kind: 'tool_finished', tool: 'shell', target: 'npm', command: 'npm run build', status: 'ok' },
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm test' },
+      { kind: 'tool_finished', tool: 'shell', command: 'npm test', status: 'error' }
+    ])
+    const annotated = outputs.map((item) => item.parsed?.mirante_command).filter(Boolean)
+    expect(annotated).toEqual([{ command: 'npm run build', output: 'build ok', isError: false }, { command: 'npm test', output: 'falhou', isError: true }])
+  })
+
   it('uses distinct read-only and workspace-write argv, preserves resume/model as argv values', async () => {
     const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl })

@@ -102,6 +102,9 @@ export type RuntimeActivity = {
   kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'
   tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'
   target: string
+  /** Comando completo (ferramenta shell), ainda sem redação; o Main redige e limita. */
+  command?: string
+  exitCode?: number
   status?: 'ok' | 'error'
   sequence: number
 }

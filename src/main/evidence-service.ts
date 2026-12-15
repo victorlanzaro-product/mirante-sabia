@@ -22,11 +22,10 @@ export interface EvidenceContext {
  * Retorna `undefined` quando o output nao descreve um comando concluido.
  */
 export function commandEvidenceFrom(output: RuntimeOutput, context: EvidenceContext): Evidence | undefined {
-  const parsed = record(output.parsed)
-  const item = record(parsed.item)
-  if (parsed.type !== 'item.completed' || item.type !== 'command_execution') return undefined
+  const run = commandRunFrom(output)
+  if (!run) return undefined
 
-  const command = redact(text(item.command, 'comando não informado'))
+  const command = bounded(redact(run.command), COMMAND_LIMIT)
   return {
     id: `evidence:${output.runId}:command:${output.sequence ?? randomUUID()}`,
     projectId: context.projectId,
@@ -35,7 +34,32 @@ export function commandEvidenceFrom(output: RuntimeOutput, context: EvidenceCont
     kind: TEST_COMMAND.test(command) ? 'test' : 'log',
     label: 'Comando executado',
     command,
-    content: redact(bounded(text(item.aggregated_output, output.text), 32_000)),
+    content: redact(bounded(run.output, 32_000)),
+    status: run.status,
+    ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}),
     createdAt: new Date().toISOString()
   }
+}
+
+export const COMMAND_LIMIT = 2_000
+
+interface CommandRun { command: string; output: string; status: 'ok' | 'error'; exitCode?: number }
+
+/**
+ * Formato unico para os dois providers. Codex traz o comando em `item.completed`;
+ * o adapter Claude anota `mirante_command` ao casar tool_use com tool_result.
+ */
+function commandRunFrom(output: RuntimeOutput): CommandRun | undefined {
+  const parsed = record(output.parsed)
+  const item = record(parsed.item)
+  if (parsed.type === 'item.completed' && item.type === 'command_execution') {
+    const exitCode = typeof item.exit_code === 'number' && Number.isInteger(item.exit_code) ? item.exit_code : undefined
+    const failed = (exitCode !== undefined && exitCode !== 0) || item.status === 'failed'
+    return { command: text(item.command, 'comando não informado'), output: text(item.aggregated_output, output.text), status: failed ? 'error' : 'ok', ...(exitCode !== undefined ? { exitCode } : {}) }
+  }
+  const claude = record(parsed.mirante_command)
+  if (typeof claude.command === 'string' && claude.command) {
+    return { command: claude.command, output: text(claude.output), status: claude.isError === true ? 'error' : 'ok' }
+  }
+  return undefined
 }

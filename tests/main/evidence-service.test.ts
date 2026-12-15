@@ -67,4 +67,39 @@ describe('commandEvidenceFrom', () => {
   ])('ignores output that is not a finished command: %s', (_scenario, parsed) => {
     expect(commandEvidenceFrom(output(parsed), context)).toBeUndefined()
   })
+
+  it('records success and failure status with exit code for Codex commands', () => {
+    expect(commandEvidenceFrom(command({ command: 'npm run build', exit_code: 0 }), context)).toMatchObject({ status: 'ok', exitCode: 0 })
+    expect(commandEvidenceFrom(command({ command: 'npm run build', exit_code: 2 }), context)).toMatchObject({ status: 'error', exitCode: 2 })
+    expect(commandEvidenceFrom(command({ command: 'npm run build', status: 'failed' }), context)).toMatchObject({ status: 'error' })
+    expect(commandEvidenceFrom(command({ command: 'ls' }), context)?.exitCode).toBeUndefined()
+  })
+
+  it('bounds and redacts a huge command with a fictional token', () => {
+    const evidence = commandEvidenceFrom(command({ command: `TOKEN=abc123 npm test ${'z'.repeat(5_000)}`, aggregated_output: '' }), context)
+    expect(evidence!.command!.length).toBeLessThanOrEqual(2_001)
+    expect(evidence!.command).toContain('TOKEN=[REDACTED]')
+    expect(evidence!.command).not.toContain('abc123')
+  })
+
+  describe('Claude Bash annotated by the adapter', () => {
+    const claude = (annotation: Record<string, unknown>) => output({ type: 'user', mirante_command: annotation }, { sequence: 9 })
+
+    it('yields the same evidence shape as Codex', () => {
+      const fromClaude = commandEvidenceFrom(claude({ command: 'npm run build', output: 'build ok', isError: false }), context)
+      const fromCodex = commandEvidenceFrom(command({ command: 'npm run build', aggregated_output: 'build ok', exit_code: 0 }), context)
+      expect(fromClaude).toMatchObject({ id: 'evidence:run-1:command:9', kind: 'log', label: 'Comando executado', command: 'npm run build', content: 'build ok', status: 'ok' })
+      expect(Object.keys(fromClaude!).filter((key) => key !== 'exitCode').sort()).toEqual(Object.keys(fromCodex!).filter((key) => key !== 'exitCode').sort())
+    })
+
+    it('marks tool errors, classifies tests and redacts secrets', () => {
+      const evidence = commandEvidenceFrom(claude({ command: 'API_KEY=zzz npm test sk-abcdefghijklmnopqrstuvwx', output: 'token=abc123', isError: true }), context)
+      expect(evidence).toMatchObject({ status: 'error', kind: 'test' })
+      expect(JSON.stringify(evidence)).not.toMatch(/abc123|zzz|sk-abcdefghijklmnop/)
+    })
+
+    it('ignores tool results without the annotation', () => {
+      expect(commandEvidenceFrom(output({ type: 'user', message: { content: [] } }), context)).toBeUndefined()
+    })
+  })
 })

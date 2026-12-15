@@ -60,6 +60,8 @@ const DEFAULT_KILL_GRACE_MS = 2_000
 const DEFAULT_MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 
 type ProviderUsage = Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
+/** Alvo curto de um comando shell (primeira palavra); igual nos dois providers. */
+export const shellTarget = (command: string): string => command.trim().split(/\s+/)[0] ?? ''
 export const nonNegativeNumber = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 export const usageFromRecord = (value: unknown): ProviderUsage | undefined => {
   if (!value || typeof value !== 'object') return undefined
