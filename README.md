@@ -60,7 +60,7 @@ npm run dev:web
 
 **Precisa de você** conta agentes únicos pela projeção replayável do Event Log e abre a fila da espera mais antiga. Cada mesa mostra um estado legível e o tempo desde a atividade; execução sem atividade ou mensagem por mais de dois minutos aparece como “sem sinal do provider”. A lista de agentes da ADE é o equivalente acessível da cena. `?demo=12` é uma fixture fictícia abrangendo os motivos de atenção; demos não disparam CLI.
 
-**Revisar tarefa** abre um painel somente leitura com a execução de implementação registrada, agente/provider, atividade e diff salvo quando disponível. O painel distingue diff ausente ou parcial; não aprova, edita nem integra mudanças.
+**Revisar tarefa** abre a execução de implementação registrada, com agente/provider, atividade e diff salvo quando disponível, e distingue diff ausente ou parcial. **Aprovar** registra sua decisão sem alterar o Git. **Integrar** é uma ação separada: mostra origem e destino, pede confirmação e aplica o commit na branch local, sem push.
 
 ## Arquitetura (resumo)
 
@@ -78,8 +78,13 @@ Runtimes registrados nesta fatia: **Codex CLI** e **Claude Code**. O operador es
 - [SPEC.md](SPEC.md) — jornada e entidades
 - [ARCHITECTURE.md](ARCHITECTURE.md) — camadas e invariantes
 - [EVENTS.md](EVENTS.md) — catálogo do Event Bus
+- [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) — direção do produto
+- [SECURITY.md](SECURITY.md) — como reportar vulnerabilidades e isolamento do terminal
 
 ## Licença
 
 O código e a documentação deste repositório usam a licença MIT, disponível em
 [LICENSE](LICENSE).
+
+Os ícones `src/brand/guara-*.png` são de autoria de Victor Lanzaro e seguem a
+mesma licença.

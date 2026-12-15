@@ -1,5 +1,9 @@
 # Segurança — Mirante Sabiá
 
+## Como reportar uma vulnerabilidade
+
+Não abra issue pública. Use o [canal privado do GitHub](https://github.com/victorlanzaro-product/mirante-sabia/security/advisories/new) e descreva o problema, como reproduzir e o impacto. Não inclua segredos reais.
+
 ## Terminal por worktree (A1b-1)
 
 Modelo de isolamento do terminal embutido:
