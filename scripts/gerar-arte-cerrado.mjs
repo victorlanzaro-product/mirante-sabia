@@ -155,6 +155,96 @@ function maestro(t) {
   eye(t, 44, 16)
 }
 
+// Metadados de rosto/objeto para variar as 4 poses (trabalhando não altera um pixel do desenho base).
+const POSES = ['trabalhando', 'esperando', 'revisando', 'bloqueado', 'ocioso']
+const rostoBicho = {
+  capivara: { eyes: [{ x: 25, y: 15, w: 3, h: 4, bg: '#b8663a' }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  'arara-azul': { eyes: [{ x: 26, y: 15, w: 2, h: 3, bg: '#fff6c9', closedX: [24, 28], closedY: 16 }], prop: [34, 32], lupa: [38, 35], shiftRev: 1 },
+  'onca-pintada': { eyes: [{ x: 26, y: 16, w: 3, h: 4, bg: '#f5b52e' }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  tucano: { eyes: [{ x: 19, y: 14, w: 3, h: 3, bg: '#4fb7ff', closedX: [18, 22], closedY: 15 }], prop: [34, 32], lupa: [38, 35], shiftRev: 0 },
+  tamandua: { eyes: [{ x: 25, y: 14, w: 3, h: 4, bg: '#e3c8a0' }], prop: [34, 33], lupa: [37, 35], shiftRev: 0 },
+  'tatu-bola': { eyes: [{ x: 32, y: 19, w: 3, h: 4, bg: '#f2a98a' }], prop: [35, 33], lupa: [39, 35], shiftRev: 0 },
+  coruja: { eyes: [{ x: 13, y: 16, w: 7, h: 7, bg: '#ffc928', round: [15, 19, 5], closedX: [11, 19], closedY: 19, brow: 1 }, { x: 27, y: 16, w: 7, h: 7, bg: '#ffc928', round: [29, 19, 5], closedX: [25, 33], closedY: 19, brow: -1 }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  'mico-leao-dourado': { eyes: [{ x: 20, y: 18, w: 3, h: 3, bg: '#c9825c', brow: 1 }, { x: 28, y: 18, w: 3, h: 3, bg: '#c9825c', brow: -1 }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  lontra: { eyes: [{ x: 25, y: 15, w: 3, h: 4, bg: '#8d5a40' }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  papagaio: { eyes: [{ x: 26, y: 15, w: 2, h: 3, bg: '#ffffff', closedX: [24, 28], closedY: 16 }], prop: [34, 32], lupa: [38, 35], shiftRev: 1 },
+  jabuti: { eyes: [{ x: 40, y: 16, w: 3, h: 4, bg: '#7fae3f' }], prop: [35, 32], lupa: [39, 35], shiftRev: 0 },
+  maestro: { eyes: [{ x: 44, y: 16, w: 3, h: 4, bg: '#e8692c' }], prop: [46, 36], lupa: [50, 38], shiftRev: 0, shiftUp: 0, shiftIdle: 0 }
+}
+
+/** Pequeno objeto de cada pose (sempre sem texto). */
+function desenhaObjeto(t, pose, meta) {
+  const [px, py] = meta.prop
+  if (pose === 'esperando') {
+    // Folha/prancheta dourada levantada aguardando retorno.
+    t.rect(px, py, 10, 12, INK)
+    t.rect(px + 1, py + 1, 8, 10, '#fff3da')
+    t.rect(px + 2, py, 6, 2, '#d9a648')
+    t.rect(px + 2, py + 4, 6, 1, '#c89b6e')
+    t.rect(px + 2, py + 7, 4, 1, '#c89b6e')
+  } else if (pose === 'revisando') {
+    // Lupa pequena com lente azulada e cabo de madeira.
+    const [lx, ly] = meta.lupa
+    t.line(lx - 4, ly + 4, lx - 8, ly + 8, INK, 3)
+    t.line(lx - 4, ly + 4, lx - 7, ly + 7, '#c0743c', 1)
+    t.el(lx, ly, 5, 5, INK, false)
+    t.el(lx, ly, 3.5, 3.5, '#8ee0ff', false)
+    t.rect(lx - 2, ly - 2, 2, 1, '#ffffff')
+  } else if (pose === 'bloqueado') {
+    // Disco coral geométrico com barra horizontal (sem texto).
+    const cx = px + 5, cy = py + 5
+    t.el(cx, cy, 5.5, 5.5, INK, false)
+    t.el(cx, cy, 4.2, 4.2, '#e24b3b', false)
+    t.rect(cx - 2, cy - 1, 5, 2, '#ffffff')
+  } else if (pose === 'ocioso') {
+    // Caneca morna com dois fios de vapor.
+    t.rect(px + 1, py + 3, 8, 9, INK)
+    t.rect(px + 2, py + 4, 6, 7, '#f5efe0')
+    t.rect(px + 2, py + 6, 6, 2, '#d88a6a')
+    t.rect(px + 9, py + 5, 2, 4, INK)
+    t.set(px + 9, py + 6, '#f5efe0').set(px + 9, py + 7, '#f5efe0')
+    t.set(px + 3, py + 1, '#ffe9b8').set(px + 4, py, '#ffe9b8')
+    t.set(px + 6, py + 1, '#ffe9b8').set(px + 7, py, '#ffe9b8')
+  }
+}
+
+/** Aplica a variação de expressão/postura e pequeno objeto para a pose escolhida. */
+function aplicaPose(desenha, w, h, id, pose) {
+  const b = new Tela(w, h)
+  desenha(b)
+  if (pose === 'trabalhando') return b
+  const meta = rostoBicho[id]
+  const shift = pose === 'esperando' ? [0, meta.shiftUp ?? -1]
+    : pose === 'revisando' ? [meta.shiftRev, 0]
+    : pose === 'bloqueado' ? [-1, 0]
+    : [0, meta.shiftIdle ?? 2]
+  const out = new Tela(w, h)
+  out.paste(b, shift[0], shift[1])
+  for (const e of meta.eyes) {
+    const ex = e.x + shift[0], ey = e.y + shift[1]
+    if (pose === 'esperando') {
+      // Olhar atento: brilho extra no topo do olho.
+      out.set(ex + Math.floor(e.w / 2), ey, '#ffffff')
+    } else if (pose === 'revisando') {
+      // Sobrancelha concentrada reta sobre o olho.
+      out.line(ex - 1, ey - 1, ex + e.w, ey - 1, INK, 1)
+    } else if (pose === 'bloqueado') {
+      // Sobrancelha inclinada de preocupação (espelhada em rostos frontais).
+      const dir = e.brow ?? 1
+      out.line(ex - 1, dir > 0 ? ey : ey - 2, ex + e.w, dir > 0 ? ey - 2 : ey, INK, 1)
+    } else if (pose === 'ocioso') {
+      // Olhos fechados em repouso, preservando o contorno redondo nos olhos com anel.
+      const cy = (e.closedY ?? (e.y + Math.floor(e.h / 2))) + shift[1]
+      if (e.round) out.el(e.round[0] + shift[0], e.round[1] + shift[1], e.round[2], e.round[2], e.bg, false)
+      else out.rect(ex, ey, e.w, e.h, e.bg)
+      const [x1, x2] = e.closedX ? [e.closedX[0] + shift[0], e.closedX[1] + shift[0]] : [ex, ex + e.w - 1]
+      out.line(x1, cy, x2, cy, INK, 1)
+    }
+  }
+  desenhaObjeto(out, pose, meta)
+  return out
+}
+
 // Mesas 78×52 (o bicho fica entre a cadeira e a mesa).
 function cadeira() { const t = new Tela(26, 50), c = '#4a4458'; t.el(9, 18, 8, 17, c).rect(2, 20, 14, 18, c).rect(4, 38, 18, 4, dark(c)).rect(10, 42, 4, 7, dark(c)); return t.ink() }
 function mesa(v) {
@@ -239,7 +329,17 @@ function cenario() {
 
 mkdirSync(out, { recursive: true })
 const salvar = (nome, t) => writeFileSync(join(out, `${nome}.png`), t.png())
-for (const [id, desenha] of Object.entries(bichos)) { const t = new Tela(50, 48); const b = new Tela(48, 46); desenha(b); t.paste(b, 1, 1); salvar(id, t.ink()) }
-const m = new Tela(62, 86); const mm = new Tela(60, 84); maestro(mm); salvar('maestro', m.paste(mm, 1, 1).ink())
+const nomePose = (id, pose) => pose === 'trabalhando' ? id : `${id}-${pose}`
+for (const [id, desenha] of Object.entries(bichos)) {
+  for (const pose of POSES) {
+    const t = new Tela(50, 48)
+    t.paste(aplicaPose(desenha, 48, 46, id, pose), 1, 1)
+    salvar(nomePose(id, pose), t.ink())
+  }
+}
+for (const pose of POSES) {
+  const m = new Tela(62, 86)
+  salvar(nomePose('maestro', pose), m.paste(aplicaPose(maestro, 60, 84, 'maestro', pose), 1, 1).ink())
+}
 salvar('cadeira', cadeira()); for (let v = 0; v < 6; v++) salvar(`mesa-${v}`, mesa(v))
 salvar('cenario', cenario())
