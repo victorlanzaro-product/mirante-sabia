@@ -1,12 +1,33 @@
-import type { Agent } from '../../../shared/domain'
+import type { Agent, DomainEvent } from '../../../shared/domain'
+import type { UiState } from '../ui/state-meta'
 import { officeRoster } from '../office-roster'
-import type { DomainEvent } from '../../../shared/domain'
 
 const files = import.meta.glob<string>('../../assets/cerrado/*.png', { eager: true, import: 'default', query: '?url' })
 const asset = (name: string) => files[`../../assets/cerrado/${name}.png`] ?? ''
 
 /** Animais das mesas, na ordem do elenco aprovado. O Maestro é sempre o lobo-guará. */
 export const ANIMALS = ['capivara', 'arara-azul', 'onca-pintada', 'tucano', 'tamandua', 'tatu-bola', 'coruja', 'mico-leao-dourado', 'lontra', 'papagaio', 'jabuti'] as const
+
+/** Cinco poses geradas pelo script de arte para os 11 animais e o Maestro. */
+export const POSES = ['trabalhando', 'esperando', 'revisando', 'bloqueado', 'ocioso'] as const
+export type AgentPose = (typeof POSES)[number]
+
+/** Mapa único UiState -> pose da cena, cobrindo todos os estados de ui/state-meta.ts. */
+export const poseForState: Record<UiState, AgentPose> = {
+  running: 'trabalhando',
+  reviewing: 'revisando',
+  needs_you: 'esperando',
+  delivery_ready: 'esperando',
+  plan_pending: 'esperando',
+  blocked: 'bloqueado',
+  failed: 'bloqueado',
+  no_signal: 'ocioso',
+  idle: 'ocioso',
+  unknown: 'ocioso'
+}
+
+export const spriteForPose = (animal: string, pose: AgentPose): string =>
+  asset(pose === 'trabalhando' ? animal : `${animal}-${pose}`)
 
 export interface CastMember { agentId: string; animal: string; sprite: string; maestro: boolean; seat: number }
 
