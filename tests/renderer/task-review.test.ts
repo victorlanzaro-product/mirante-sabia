@@ -196,3 +196,49 @@ describe('G2 · fronteira e acessibilidade', () => {
     expect(block).toContain('.task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text) !important; }')
   })
 })
+
+describe('aprovar exige diff visível em worktree Git', () => {
+  const decision = { busy: false, onDecide: () => {} }
+  const htmlWithDecision = (view: NonNullable<ReturnType<typeof taskReview>>) =>
+    renderToStaticMarkup(createElement(TaskReviewDialog, { review: view, onClose: () => {}, decision }))
+
+  it('git_worktree sem diff registrado desabilita Aprovar entrega, explica o porquê e mantém Pedir ajustes', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree', commitSha: 'a'.repeat(40) })]))!
+    const markup = htmlWithDecision(view)
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Aprovar entrega<\/button>/)
+    expect(markup).toMatch(/<button type="button">Pedir ajustes<\/button>/)
+    expect(markup).toMatch(/Não é possível aprovar/i)
+  })
+
+  it('git_worktree sem commit (terminou sem alterar arquivo) bloqueia Aprovar entrega e orienta Pedir ajustes', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree' })]))!
+    const markup = htmlWithDecision(view)
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Aprovar entrega<\/button>/)
+    expect(markup).toMatch(/<button type="button">Pedir ajustes<\/button>/)
+    expect(markup).toMatch(/nenhum commit/i)
+  })
+
+  it('git_worktree com evidência de diff vazia trata como sem diff utilizável e desabilita Aprovar entrega', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree', commitSha: 'a'.repeat(40) })], [diffEvidence('i1', 't1', '   \n  ')]))!
+    expect(view.state.kind).toBe('no_diff')
+    const markup = htmlWithDecision(view)
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Aprovar entrega<\/button>/)
+    expect(markup).toMatch(/<button type="button">Pedir ajustes<\/button>/)
+    expect(markup).toMatch(/vazio/i)
+  })
+
+  it('git_worktree com diff cortado continua aprovável com o aviso de diff parcial', () => {
+    const patch60k = `${'+'.repeat(60_000)}\n${PATCH_TRUNCATION_MARKER}`
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree', commitSha: 'a'.repeat(40) })], [diffEvidence('i1', 't1', ` 1 file\n\n${patch60k}`)]))!
+    const markup = htmlWithDecision(view)
+    expect(markup).toMatch(/<button type="button">Aprovar entrega<\/button>/)
+    expect(markup).toContain('Diff parcial')
+  })
+
+  it('projeto sem Git (shared) permite Aprovar entrega com aviso de ausência de diff', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'shared' })]))!
+    const markup = htmlWithDecision(view)
+    expect(markup).toMatch(/<button type="button">Aprovar entrega<\/button>/)
+    expect(markup).toMatch(/Projeto sem Git.*não há diff para conferir/i)
+  })
+})

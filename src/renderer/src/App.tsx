@@ -676,7 +676,13 @@ export function App() {
           <ul>{column.tasks.map((item) => <li key={item.id}><button type="button" className={item.id === selectedTaskId ? 'is-selected' : ''} aria-current={item.id === selectedTaskId ? 'true' : undefined} onClick={() => setSelectedTaskId(item.id)}><span>{item.title}</span><small>{taskStatusText[item.status]}</small></button></li>)}</ul></section>)}</div>
         {focusedTask}{commandCenter}</>}
     </Drawer>}
-    {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? { busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined, onDecide: (approved, reason) => void decideApprovalFor(reviewApproval.id, approved, reason) } : undefined} />}
+    {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? {
+      busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined,
+      onDecide: (approved, reason) => {
+        if (approved && !review.approvalDiff.allowed) return
+        void decideApprovalFor(reviewApproval.id, approved, reason)
+      }
+    } : undefined} />}
   </main>
   </OperatorSessionProvider>
 }

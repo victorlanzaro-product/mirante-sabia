@@ -17,7 +17,7 @@ export function reviewAnnouncement(review: TaskReview): string {
     case 'no_implementation': return 'Sem execução de implementação nesta tarefa.'
     case 'running': return 'Execução em andamento. Diff disponível ao concluir.'
     case 'failed': return state.permission ? 'Falha registrada por falta de permissão.' : 'Falha registrada nesta execução.'
-    case 'no_diff': return 'Sem diff registrado nesta execução.'
+    case 'no_diff': return state.empty ? 'Diff registrado está vazio nesta execução.' : 'Sem diff registrado nesta execução.'
     case 'diff': return state.completeness === 'partial' ? 'Diff parcial registrado.' : state.completeness === 'possibly_incomplete' ? 'Diff registrado; prévia possivelmente incompleta.' : 'Diff registrado.'
   }
 }
@@ -36,8 +36,16 @@ function StateBody({ review }: { review: TaskReview }) {
       return <p className="task-review-note">Diff disponível ao concluir.{execution?.commitSha && <> Commit registrado; a comparação ainda não chegou.</>}</p>
     case 'failed':
       return <div className="task-review-note"><p>{state.permission ? 'Sem permissão: a falha registrada cita acesso negado.' : 'Falha registrada ao preparar ou executar a entrega.'}</p>{state.reason && <p>Motivo registrado: {state.reason}</p>}</div>
-    case 'no_diff':
-      return <p className="task-review-note">{state.shared ? 'Cópia compartilhada: esta execução não registra diff.' : 'Sem diff registrado nesta execução.'} Ausência de diff não significa zero mudanças.</p>
+    case 'no_diff': {
+      const lead = state.shared
+        ? 'Cópia compartilhada: esta execução não registra diff.'
+        : state.empty
+          ? 'Diff registrado está vazio nesta execução.'
+          : state.noCommit
+            ? 'Sem commit nem diff registrado nesta execução em worktree Git.'
+            : 'Sem diff registrado nesta execução.'
+      return <p className="task-review-note">{lead} Ausência de diff não significa zero mudanças.</p>
+    }
     case 'diff':
       return <>
         {state.completeness === 'partial' && <p className="task-review-warning" role="note">Diff parcial: o registro foi cortado e não mostra todas as mudanças.</p>}
@@ -54,11 +62,16 @@ function StateBody({ review }: { review: TaskReview }) {
 /** Só existe com uma aprovação pendente da execução exibida; sem ela o painel é somente leitura. */
 export interface ReviewDecision { busy: boolean; adjust?: boolean; error?: string; onDecide: (approved: boolean, reason?: string) => void }
 
-function DecisionForm({ decision }: { decision: ReviewDecision }) {
+function DecisionForm({ decision, review }: { decision: ReviewDecision; review: TaskReview }) {
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const gate = review.approvalDiff
   useEffect(() => { if (decision.adjust) field.current?.focus() }, [decision.adjust])
+  const approve = () => {
+    if (!gate.allowed) return
+    decision.onDecide(true)
+  }
   const adjust = () => {
     if (!reason.trim()) { setMissing(true); field.current?.focus(); return }
     decision.onDecide(false, reason.trim())
@@ -66,10 +79,14 @@ function DecisionForm({ decision }: { decision: ReviewDecision }) {
   return <section className="task-review-decision" aria-label="Sua decisão">
     <label htmlFor="review-reason">O que precisa mudar (obrigatório para pedir ajustes)</label>
     <textarea id="review-reason" ref={field} value={reason} aria-invalid={missing || undefined} onChange={(event) => { setReason(event.target.value); setMissing(false) }} />
+    {!gate.allowed && <p className="task-review-warning" role="alert">{gate.reason}</p>}
+    {gate.allowed && !gate.hasDiff && <p className="task-review-warning" role="note">{gate.warning}</p>}
     {missing && <p role="alert">Escreva o que precisa mudar.</p>}
     {decision.error && <p role="alert">{decision.error}</p>}
-    <div><button type="button" disabled={decision.busy} onClick={() => decision.onDecide(true)}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes</button></div>
-    <small>Aprovar integra o commit no projeto antes de concluir; se a política de integração negar, a aprovação falha.</small>
+    <div><button type="button" disabled={decision.busy || !gate.allowed} onClick={approve}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes</button></div>
+    <small>{review.execution?.isolation === 'shared'
+      ? 'Projeto sem Git: aprovar conclui a tarefa sem integração de commit.'
+      : 'Aprovar integra o commit no projeto antes de concluir; se a política de integração negar, a aprovação falha.'}</small>
   </section>
 }
 
@@ -110,7 +127,7 @@ export function TaskReviewDialog({ review, onClose, decision }: { review: TaskRe
           </>}
         </dl>
         <StateBody review={review} />
-        {decision && <DecisionForm decision={decision} />}
+        {decision && <DecisionForm decision={decision} review={review} />}
       </div>
     </div>
   </div>
