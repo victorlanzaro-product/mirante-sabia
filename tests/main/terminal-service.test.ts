@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
-import { closeInterrupted, listWorktrees, registerTerminalService, worktreeId } from '../../src/main/terminal/terminal-service'
+import { closeInterrupted, listWorktrees, registerTerminalService, sessionMembers, worktreeId } from '../../src/main/terminal/terminal-service'
 import { TerminalSessions, type ShellFactory } from '../../src/main/terminal/terminal-sessions'
 
 /** node-pty é compilado para o Electron; sob Node comum o módulo nativo não carrega. Rode `npm run test:pty`. */
@@ -146,4 +146,12 @@ it('descarta pastas conhecidas do terminal ao trocar o projeto ativo', async () 
   await invoke(TERMINAL_CHANNELS.worktrees)
   active = 'destino'
   expect(await invoke(TERMINAL_CHANNELS.open, { worktreeId: worktreeId(repo) })).toEqual({ error: 'worktree não encontrado' })
+})
+
+describe('sessionMembers', () => {
+  it('rejeita sid inválido sem disparar comando externo', () => {
+    expect(sessionMembers(0)).toEqual([])
+    expect(sessionMembers(-1)).toEqual([])
+    expect(sessionMembers(Number.NaN)).toEqual([])
+  })
 })

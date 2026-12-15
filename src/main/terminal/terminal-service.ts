@@ -20,9 +20,27 @@ export function listWorktrees(workspace: string, gitList: (cwd: string) => strin
 }
 const defaultGitList = (cwd: string) => execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd, encoding: 'utf8', timeout: 5000 })
 
-/** Processos ainda vivos na sessão `sid` (Linux e macOS têm `pgrep -s`). */
-export function sessionMembers(sid: number): number[] {
-  try { return execFileSync('pgrep', ['-s', String(sid)], { encoding: 'utf8', timeout: 2000 }).split('\n').map(Number).filter((pid) => pid > 0 && pid !== sid) } catch { return [] }
+const DARWIN_SESSION_MEMBERS = `
+import os, subprocess, sys
+sid = int(sys.argv[1])
+for raw in subprocess.check_output(['ps', '-u', str(os.getuid()), '-o', 'pid='], text=True).split():
+  try:
+    pid = int(raw)
+    if pid != sid and os.getsid(pid) == sid:
+      print(pid)
+  except OSError:
+    pass
+`
+
+/** Processos ainda vivos na sessão `sid`: `pgrep -s` no Linux; no macOS o `pgrep` BSD não tem `-s`, então consultamos `os.getsid`. */
+export function sessionMembers(sid: number, platform: NodeJS.Platform = process.platform): number[] {
+  if (!Number.isInteger(sid) || sid <= 0) return []
+  try {
+    const out = platform === 'darwin'
+      ? execFileSync('python3', ['-c', DARWIN_SESSION_MEMBERS, String(sid)], { encoding: 'utf8', timeout: 2000 })
+      : execFileSync('pgrep', ['-s', String(sid)], { encoding: 'utf8', timeout: 2000 })
+    return out.split('\n').map(Number).filter((pid) => pid > 0 && pid !== sid)
+  } catch { return [] }
 }
 
 export interface TerminalServiceOptions { bus: EventBus; projectId: string | (() => string); workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike }
