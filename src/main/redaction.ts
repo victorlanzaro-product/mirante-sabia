@@ -5,8 +5,8 @@
  * daqui nao pode mais ser removido. Por isso a redacao acontece antes do Event
  * Bus, nunca na leitura.
  *
- * `audit-service.ts` mantem uma copia equivalente para o bundle exportado;
- * unificar as duas e trabalho do Marco 10 (centralizar redaction).
+ * `audit-service.ts` usa este mesmo `redact()` para o bundle exportado (fonte unica);
+ * a auditoria so acrescenta a redacao por nome de chave de objeto.
  */
 // Nome sensivel: contem token/secret/password/api key/etc. como parte do nome (MY_TOKEN, AWS_SECRET_ACCESS_KEY,
 // OPENAI_API_KEY). `tokenizer`, `tokens` (contagem) e `author` ficam de fora; `auth` so vale como palavra inteira.
