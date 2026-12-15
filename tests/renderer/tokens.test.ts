@@ -45,4 +45,14 @@ describe('main.tsx carrega tokens e fontes locais', () => {
   it('importa tokens.css antes de qualquer outra folha', () => {
     expect(cssImports[0]).toBe('./tokens.css')
   })
+
+  it('importa IBM Plex Sans e Mono (400, 500, 600) e Press Start 2P do pacote, uma vez cada', () => {
+    const fonts = cssImports.filter((path) => path.startsWith('@fontsource/'))
+    expect(fonts).toEqual([
+      '@fontsource/ibm-plex-sans/400.css', '@fontsource/ibm-plex-sans/500.css', '@fontsource/ibm-plex-sans/600.css',
+      '@fontsource/ibm-plex-mono/400.css', '@fontsource/ibm-plex-mono/500.css', '@fontsource/ibm-plex-mono/600.css',
+      '@fontsource/press-start-2p/400.css'
+    ])
+    expect(mainTsx).not.toMatch(/https?:\/\//)
+  })
 })
