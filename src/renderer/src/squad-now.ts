@@ -1,4 +1,5 @@
 import type { DomainEvent, Execution, Task } from '../../shared/domain'
+import { relativeTargetForExecution } from './activity-path'
 import type { OfficeAgent, OfficeSceneModel } from './office-scene-model'
 import type { NeedsYou } from './project-attention'
 
@@ -54,7 +55,7 @@ export function projectSquadNow(scene: OfficeSceneModel, events: DomainEvent[], 
     return {
       agent,
       activity: latest ? activityFor(latest, agent, executionById, taskById)! : 'Sem atividade registrada',
-      ...(agent.currentActivity ? { currentActivity: { tool: agent.currentActivity.tool, target: agent.currentActivity.target } } : {}),
+      ...(agent.currentActivity ? { currentActivity: { tool: agent.currentActivity.tool, target: relativeTargetForExecution(agent.currentActivity.target, executionById.get(agent.currentActivity.executionId)) } } : {}),
       activityCount: agent.activityCount,
       ...(attention[agent.id] ? { needsYou: attention[agent.id] } : {}),
       ...(latest ? { activityAt: latest.occurredAt } : {})

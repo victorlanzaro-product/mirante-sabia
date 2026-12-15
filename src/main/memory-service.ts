@@ -4,7 +4,7 @@ import { projectEvents } from '../core/projector'
 import { projectScope } from './project-context'
 import type { Context, DomainEvent } from '../shared/domain'
 
-const bounded = (value: string, max = 12_000) => value.length > max ? `${value.slice(0, max)}…` : value
+import { redactBounded } from './redaction'
 
 export async function compactTaskMemory(bus: EventBus, taskId: string, requestedProjectId?: string): Promise<Context> {
   if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('taskId is required.')
@@ -38,7 +38,7 @@ export async function compactTaskMemory(bus: EventBus, taskId: string, requested
   const audienceIds = [...new Set([task.assigneeId, route?.targetId].filter((id): id is string => Boolean(id)))]
   const evidenceIds = [...new Set(executions.flatMap((execution) => execution.result?.evidenceIds ?? []))]
   const context: Context = {
-    id: randomUUID(), projectId, taskId, sourceAgentId: 'maestro', kind: 'memory_summary', content: bounded(sections.join('\n\n')),
+    id: randomUUID(), projectId, taskId, sourceAgentId: 'maestro', kind: 'memory_summary', content: redactBounded(sections.join('\n\n'), 12_000),
     audienceIds, evidenceIds, createdAt: new Date().toISOString(), throughEventId
   }
   const event: DomainEvent = {

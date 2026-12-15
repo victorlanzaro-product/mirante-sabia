@@ -58,6 +58,15 @@ describe('commandEvidencesFrom', () => {
     expect(evidence!.content.endsWith('…')).toBe(true)
   })
 
+  it('redacts a secret crossing the 32k output boundary instead of leaking half of it', () => {
+    const secret = 'sk-ficticio1234567890abcdef'
+    const crossing = `${'a'.repeat(31_991)} ${secret}`
+    const evidence = commandEvidenceFrom(command({ command: 'npm test', aggregated_output: crossing }), context)
+
+    expect(evidence!.content).not.toContain('sk-fict')
+    expect(evidence!.content.length).toBeLessThanOrEqual(32_001)
+  })
+
   it('falls back to the raw stream when the provider omits the aggregated output', () => {
     expect(commandEvidenceFrom(command({ command: 'ls' }), context)?.content).toBe('saída bruta')
   })

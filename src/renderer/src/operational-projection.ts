@@ -1,5 +1,6 @@
 import type { Projection } from '../../core/projector'
 import type { Agent, DomainEvent, Execution, ProviderId, Task } from '../../shared/domain'
+import { formatFailureReason } from './failure-message'
 import type { AttentionReason, NeedsYou } from './project-attention'
 import type { OperationalState } from './operational-state-meta'
 
@@ -14,6 +15,7 @@ export type RequestTarget =
   | { type: 'approval'; approvalId: string }
   | { type: 'plan'; planId: string }
   | { type: 'execution'; executionId: string }
+  | { type: 'task'; taskId: string }
   /** Dispatch recusado (`policy.evaluated` negado): a ação é ir a Configurações. */
   | { type: 'policy_decision'; decisionId: string }
   /** Bloqueio declarado em `agent.status.changed`. */
@@ -166,8 +168,22 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
       return laterIndex > created && succeededIndex > laterIndex
     })
     if (recovered) continue
-    out.push(request(execution.agentId, { reason: execution.status, since: execution.finishedAt ?? execution.startedAt ?? '', action: 'view_error', taskId: execution.taskId, executionId: execution.id, detail: execution.error },
+    const detail = formatFailureReason(execution.error)
+    out.push(request(execution.agentId, { reason: execution.status, since: execution.finishedAt ?? execution.startedAt ?? '', action: 'view_error', taskId: execution.taskId, executionId: execution.id, ...(detail ? { detail } : {}) },
       { type: 'execution', executionId: execution.id }, execution.id, execution.status === 'failed' ? 'execução falhou' : 'execução expirou'))
+  }
+  const failedTaskIds = new Set(out.filter((item) => item.kind === 'failure' && item.taskId).map((item) => item.taskId!))
+  for (const task of Object.values(state.tasks).filter((item) => item.status === 'failed' && !failedTaskIds.has(item.id))) {
+    const failedEvent = [...events].reverse().find((event) => event.type === 'task.failed' && payloadOf(event).taskId === task.id)
+    if (!failedEvent) continue
+    const payload = payloadOf(failedEvent)
+    const executionId = typeof payload.executionId === 'string' ? payload.executionId : undefined
+    const agentId = (executionId ? state.executions[executionId]?.agentId : undefined) ?? task.assigneeId
+    const detail = formatFailureReason(typeof payload.reason === 'string' ? payload.reason : undefined)
+    const target: RequestTarget = executionId ? { type: 'execution', executionId } : { type: 'task', taskId: task.id }
+    const targetId = executionId ?? task.id
+    out.push(request(agentId, { reason: 'failed', since: failedEvent.occurredAt, action: 'view_error', taskId: task.id, ...(executionId ? { executionId } : {}), ...(detail ? { detail } : {}) },
+      target, targetId, 'execução falhou'))
   }
   for (const decision of Object.values(state.policyDecisions).filter((item) => !item.allowed)) {
     const text = decision.reason.toLowerCase()

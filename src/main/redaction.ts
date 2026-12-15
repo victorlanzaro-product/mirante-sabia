@@ -30,17 +30,22 @@ const redactColon = (match: string, quote: string, name: string, separator: stri
   const bare = value.replace(/[;,)}\]]+$/, '')
   const always = /^authorization$/i.test(name)
   if (!always && looksLikeCode(bare)) return match
-  const configStyle = quote !== '' || /^[A-Z][A-Z0-9_]*$/.test(name)
+  const configStyle = quote !== '' || /^[A-Z][A-Z0-9_]*$/.test(name) || /-/.test(name)
   return always || configStyle || looksLikeSecretLiteral(value) ? `${quote}${name}${quote}${separator}[REDACTED]` : match
 }
 // --nome valor, --nome=valor
 const FLAG = new RegExp(String.raw`(?<![\w-])(--[\w-]*?${SENSITIVE_WORD}[\w-]*)(=|[ \t]+)(?!-)(?:${VALUE})`, 'gi')
+// Bearer xxx / "xxx" / 'xxx'
+const BEARER = new RegExp(String.raw`\bBearer\s+(?:${VALUE})`, 'gi')
 // Authorization: Basic xxx / Digest xxx / Token xxx (Bearer ja tem regra propria)
-const AUTH_HEADER = /\b(authorization\s*[:=]\s*(?:Basic|Digest|Token|Bearer))\s+[^\s"']+/gi
+const AUTH_HEADER = new RegExp(String.raw`\b(authorization\s*[:=]\s*(?:Basic|Digest|Token|Bearer))\s+(?:${VALUE})`, 'gi')
+// URL com credenciais: scheme://usuario:senha@host ou scheme://:senha@host
+const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)([^:@\s/"']*):([^@\s/"']+)@/gi
 
 export const redact = (value: string): string => value
   .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_API_KEY]')
-  .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
+  .replace(URL_CREDENTIALS, '$1$2:[REDACTED]@')
+  .replace(BEARER, 'Bearer [REDACTED]')
   .replace(AUTH_HEADER, '$1 [REDACTED]')
   .replace(FLAG, '$1$2[REDACTED]')
   .replace(ASSIGNMENT, '$1$2[REDACTED]')
@@ -50,5 +55,8 @@ export const text = (value: unknown, fallback = ''): string => typeof value === 
 
 /** Corta mantendo o inicio: o comeco do output do provider e o que tem contexto. */
 export const bounded = (value: string, max = 8_000): string => value.length > max ? `${value.slice(0, max)}…` : value
+
+/** Sempre redige antes de cortar: cortar antes pode deixar metade de um segredo sem casa. */
+export const redactBounded = (value: string, max = 8_000): string => bounded(redact(value), max)
 
 export const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {}
