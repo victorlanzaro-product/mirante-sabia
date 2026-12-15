@@ -116,6 +116,10 @@ export const taskStatusText: Record<Task['status'], string> = {
   draft: 'rascunho', queued: 'na fila', in_progress: 'em execução', failed: 'falhou', in_review: 'em revisão', awaiting_human: 'aguardando você', completed: 'entregue'
 }
 
+/** `awaitingIntegration`: aprovada em worktree Git, falta integrar; o status gravado continua `completed`. */
+export const taskStatusLabel = (status: Task['status'], awaitingIntegration = false): string =>
+  status === 'completed' && awaitingIntegration ? 'Aprovada · falta integrar' : taskStatusText[status]
+
 export function boardFor(tasks: Task[]): Array<{ id: BoardColumnId; title: string; tasks: Task[] }> {
   const columnOf = new Map<string, BoardColumnId>()
   for (const column of operationalBoard(tasks)) for (const task of column.tasks) columnOf.set(task.id, foldedInto[column.id])

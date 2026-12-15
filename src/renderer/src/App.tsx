@@ -37,7 +37,7 @@ import { projectEvents } from '../../core/projector'
 import { TerminalPanel } from './TerminalPanel'
 import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
-import { adeAgentRows, taskStatusText, usageRows } from './ade-model'
+import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-model'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
@@ -53,7 +53,7 @@ const labels: Record<string, string> = {
   'approval.rejected': 'Aprovação rejeitada', 'execution.created': 'Execução criada', 'execution.started': 'Execução iniciada',
   'execution.succeeded': 'Execução concluída', 'execution.failed': 'Execução falhou', 'execution.cancelled': 'Execução cancelada',
   'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Maestro', 'plan.proposed': 'Plano proposto',
-  'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada'
+  'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada', 'execution.integration.failed': 'Integração abortada'
 }
 export function App() {
   const projectError = useEventStream()
@@ -78,6 +78,10 @@ export function App() {
   const [showTaskForm, setShowTaskForm] = useState(false)
   // G2: a revisão fixa projeto, tarefa, agente selecionado e a implementação no momento em que abre.
   const [reviewTarget, setReviewTarget] = useState<{ projectId: string; taskId: string; agentId: string; executionId?: string; adjust?: boolean } | null>(null)
+  const [integrationPreview, setIntegrationPreview] = useState<import('../../shared/bridge').IntegrationPreview | undefined>(undefined)
+  const [integrationLoading, setIntegrationLoading] = useState(false)
+  const [integrationError, setIntegrationError] = useState<string | undefined>(undefined)
+  const [integrationTick, setIntegrationTick] = useState(0)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
   // G5: o percurso guarda só o pedido visitado e a ordem vista; a fila continua derivada dos eventos.
   const [visit, setVisit] = useState<{ projectId: string; key: string; order: string[]; agentId: string; taskId: string } | null>(null)
@@ -178,8 +182,16 @@ export function App() {
     setSelectedTaskId(approval.taskId)
     setReviewTarget({ projectId: project.id, taskId: approval.taskId, agentId: request.agentId, executionId: approval.executionId, adjust })
   }
+  const openIntegrationReviewFor = (request: OperationalRequest) => {
+    const execution = executions.find((item) => item.id === request.targetId)
+    if (!project || !execution) return
+    setSelectedAgentId(request.agentId)
+    setSelectedTaskId(execution.taskId)
+    setReviewTarget({ projectId: project.id, taskId: execution.taskId, agentId: request.agentId, executionId: execution.id })
+  }
   const openRequest = (request: OperationalRequest, adjust?: boolean) => {
     if (request.kind === 'delivery_approval') { openReviewFor(request, adjust); return }
+    if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
     if (request.kind === 'plan') {
@@ -191,6 +203,42 @@ export function App() {
     else navigate('activity')
   }
   const reviewApproval = reviewTarget ? approvals.find((item) => item.status === 'pending' && item.taskId === reviewTarget.taskId && item.executionId === reviewTarget.executionId) : undefined
+  const reviewIntegrableExecution = useMemo(() => {
+    if (!reviewTarget || !review?.execution) return undefined
+    const exec = review.execution
+    if (exec.isolation !== 'git_worktree' || !exec.commitSha || exec.integratedAt) return undefined
+    if (review.taskStatus !== 'completed') return undefined
+    const granted = approvals.some((item) => item.status === 'granted' && item.taskId === review.taskId && item.executionId === exec.id)
+    return granted ? exec : undefined
+  }, [reviewTarget, review, approvals])
+  useEffect(() => {
+    if (!reviewIntegrableExecution) {
+      setIntegrationPreview(undefined)
+      setIntegrationLoading(false)
+      setIntegrationError(undefined)
+      return
+    }
+    if (!window.mirante?.commands.previewIntegration) {
+      setIntegrationPreview(undefined)
+      setIntegrationLoading(false)
+      setIntegrationError('A prévia e a integração no Git requerem o app Electron.')
+      return
+    }
+    let cancelled = false
+    setIntegrationLoading(true)
+    setIntegrationError(undefined)
+    void window.mirante.commands.previewIntegration({ executionId: reviewIntegrableExecution.id }).then((preview) => {
+      if (cancelled) return
+      setIntegrationPreview(preview)
+      setIntegrationLoading(false)
+    }).catch((error) => {
+      if (cancelled) return
+      setIntegrationPreview(undefined)
+      setIntegrationLoading(false)
+      setIntegrationError(error instanceof Error ? error.message : String(error))
+    })
+    return () => { cancelled = true }
+  }, [reviewIntegrableExecution?.id, integrationTick])
   const closeReview = () => {
     setReviewTarget(null)
     requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('ade-request-title') ?? document.getElementById('ade-session-title'))?.focus())
@@ -575,10 +623,21 @@ export function App() {
       reason: approved ? undefined : reason
     })
   })
+  const integrateExecutionFor = (executionId: string, input: { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }) => execute(async () => {
+    if (!window.mirante) throw new Error('A integração requer o app Electron.')
+    setIntegrationError(undefined)
+    try {
+      await window.mirante.commands.integrateExecution({ executionId, ...input })
+    } catch (error) {
+      setIntegrationError(error instanceof Error ? error.message : String(error))
+      setIntegrationTick((tick) => tick + 1)
+      throw error
+    }
+  })
 
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
-  const taskStatus = task ? taskStatusText[task.status] : 'sincronizando'
+  const taskStatus = task ? taskStatusLabel(task.status, operational.awaitingIntegrationTaskIds.includes(task.id)) : 'sincronizando'
   const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
   const setupAction = nextOperatorAction({
@@ -676,7 +735,7 @@ export function App() {
           <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>
         </>}
         {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
-        {task.status === 'completed' && <div className="complete">Entrega concluída e aprovada</div>}
+        {task.status === 'completed' && <div className="complete">{operational.awaitingIntegrationTaskIds.includes(task.id) ? 'Entrega aprovada · falta integrar' : 'Entrega concluída e aprovada'}</div>}
       </section>}
   </>
   const agentTools = <>
@@ -685,7 +744,7 @@ export function App() {
     {selectedAgent && selectedAgent.runtime !== 'human' && <details className="office-context"><summary>Detalhes do agente</summary><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></details>}
   </>
 
-  const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
+  const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
   const settingsSummary = <>
     <ToolsSettingsPanel
@@ -814,7 +873,7 @@ export function App() {
       {drawer === 'tasks' && <>
         <button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}
         <div className="cz-tasks">{operational.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <section key={column.id} aria-label={column.title}><h3>{column.title} · {column.tasks.length}</h3>
-          <ul>{column.tasks.map((item) => <li key={item.id}><button type="button" className={item.id === selectedTaskId ? 'is-selected' : ''} aria-current={item.id === selectedTaskId ? 'true' : undefined} onClick={() => setSelectedTaskId(item.id)}><span>{item.title}</span><small>{taskStatusText[item.status]}</small></button></li>)}</ul></section>)}</div>
+          <ul>{column.tasks.map((item) => <li key={item.id}><button type="button" className={item.id === selectedTaskId ? 'is-selected' : ''} aria-current={item.id === selectedTaskId ? 'true' : undefined} onClick={() => setSelectedTaskId(item.id)}><span>{item.title}</span><small>{taskStatusLabel(item.status, operational.awaitingIntegrationTaskIds.includes(item.id))}</small></button></li>)}</ul></section>)}</div>
         {focusedTask}{commandCenter}</>}
     </Drawer>}
     {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? {
@@ -823,6 +882,13 @@ export function App() {
         if (approved && !review.approvalDiff.allowed) return
         void decideApprovalFor(reviewApproval.id, approved, reason)
       }
+    } : undefined} integration={reviewIntegrableExecution ? {
+      busy,
+      loading: integrationLoading,
+      preview: integrationPreview,
+      error: integrationError ?? launchError ?? undefined,
+      onIntegrate: (input) => { void integrateExecutionFor(reviewIntegrableExecution.id, input) },
+      onRefresh: () => setIntegrationTick((tick) => tick + 1)
     } : undefined} />}
   </main>
   </OperatorSessionProvider>

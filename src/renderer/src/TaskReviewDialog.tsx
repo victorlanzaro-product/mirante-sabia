@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { taskStatusText } from './ade-model'
-import type { Execution } from '../../shared/domain'
+import { taskStatusLabel } from './ade-model'
+import { renderInlineMarkdown } from './inline-markdown'
+import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
 import { shortSha, type TaskReview } from './task-review-model'
 
@@ -85,12 +86,68 @@ function DecisionForm({ decision, review }: { decision: ReviewDecision; review: 
     {decision.error && <p role="alert">{decision.error}</p>}
     <div><button type="button" disabled={decision.busy || !gate.allowed} onClick={approve}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes</button></div>
     <small>{review.execution?.isolation === 'shared'
-      ? 'Projeto sem Git: aprovar conclui a tarefa sem integração de commit.'
-      : 'Aprovar integra o commit no projeto antes de concluir; se a política de integração negar, a aprovação falha.'}</small>
+      ? 'Projeto sem Git: aprovar conclui a tarefa sem alteração no Git.'
+      : 'Aprovar registra sua decisão sem alterar o Git. Depois você confirma a integração na branch local em uma ação separada.'}</small>
   </section>
 }
 
-export function TaskReviewDialog({ review, onClose, decision }: { review: TaskReview; onClose: () => void; decision?: ReviewDecision }) {
+/** Só existe para entregas aprovadas em worktree Git ainda não integradas. */
+export interface ReviewIntegration {
+  busy: boolean
+  loading?: boolean
+  preview?: IntegrationPreview
+  error?: string
+  onIntegrate: (input: { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }) => void
+  onRefresh?: () => void
+}
+
+function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
+  const preview = integration.preview
+  const [confirmed, setConfirmed] = useState(false)
+  useEffect(() => { setConfirmed(false) }, [preview?.executionId, preview?.targetBranch, preview?.sourceCommitSha, preview?.targetHeadSha])
+  const submit = () => {
+    if (!preview || !preview.canIntegrate || !confirmed || integration.busy) return
+    integration.onIntegrate({
+      targetBranch: preview.targetBranch,
+      sourceCommitSha: preview.sourceCommitSha,
+      targetHeadSha: preview.targetHeadSha,
+      humanConfirmed: true
+    })
+  }
+  return <section className="task-review-decision" aria-label="Integrar entrega aprovada">
+    <h3>Integrar entrega aprovada</h3>
+    {integration.loading && <p className="task-review-note">Verificando branch local e SHAs no Git…</p>}
+    {preview && <>
+      <p className="task-review-path"><span>Origem (worktree)</span><code title={preview.sourceWorktreePath}>{preview.sourceWorktreePath || 'Não informado'}</code></p>
+      <dl className="task-review-facts">
+        <Sha label="SHA de origem" value={preview.sourceCommitSha} missing="Indisponível" />
+        <div><dt>Branch de destino</dt><dd><code>{preview.targetBranch || 'HEAD destacado'}</code></dd></div>
+        <Sha label="HEAD do destino" value={preview.targetHeadSha} missing="Indisponível" />
+      </dl>
+      <p className="task-review-path"><span>Workspace de destino</span><code title={preview.targetWorkspacePath}>{preview.targetWorkspacePath}</code></p>
+      {preview.summary && <details className="task-review-summary"><summary>Resumo da entrega</summary><div>{renderInlineMarkdown(preview.summary)}</div></details>}
+      {preview.blockReason && <p className="task-review-warning" role="alert">{preview.blockReason}</p>}
+      {integration.error && <p className="task-review-warning" role="alert">{integration.error}</p>}
+      <label>
+        <input
+          type="checkbox"
+          checked={confirmed}
+          disabled={integration.busy || !preview.canIntegrate}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />{' '}
+        Confirmo integrar o commit <code>{shortSha(preview.sourceCommitSha)}</code> na branch local <code>{preview.targetBranch || 'escolhida'}</code> (sem push).
+      </label>
+      <div>
+        <button type="button" disabled={integration.busy || !preview.canIntegrate || !confirmed} onClick={submit}>Integrar na branch local</button>
+        {integration.onRefresh && <button type="button" disabled={integration.busy || integration.loading} onClick={integration.onRefresh}>Atualizar estado Git</button>}
+      </div>
+    </>}
+    {!preview && !integration.loading && integration.error && <p className="task-review-warning" role="alert">{integration.error}</p>}
+    <small>A integração aplica o commit apenas na branch local escolhida e nunca faz push. Nunca apaga edições suas. Em conflito, ela tenta desfazer a operação e a mensagem de erro diz se o destino foi restaurado; se não foi, confira o git status do projeto. O worktree de origem não é alterado.</small>
+  </section>
+}
+
+export function TaskReviewDialog({ review, onClose, decision, integration }: { review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (!decision?.adjust) titleRef.current?.focus() }, [])
@@ -100,7 +157,7 @@ export function TaskReviewDialog({ review, onClose, decision }: { review: TaskRe
     event.stopPropagation()
     if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
     if (event.key !== 'Tab') return
-    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]') ?? [])
+    const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, input:not(:disabled), [tabindex="0"]') ?? [])
     if (!focusable.length) return
     const first = focusable[0]; const last = focusable[focusable.length - 1]
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
@@ -116,16 +173,18 @@ export function TaskReviewDialog({ review, onClose, decision }: { review: TaskRe
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
         <dl className="task-review-facts">
-          <div><dt>Tarefa</dt><dd>{taskStatusText[review.taskStatus]}</dd></div>
+          <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
           {execution && <>
             <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
             <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
             <div><dt>Cópia de trabalho</dt><dd>{review.workspaceMode}</dd></div>
             <Sha label="Base" value={execution.isolationBaseSha} missing="Base indisponível" />
             <Sha label="Commit" value={execution.commitSha} missing="Sem commit registrado" />
+            {execution.integratedAt && <div><dt>Integração</dt><dd>Integrada{execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}{execution.integratedHeadSha ? ` (${shortSha(execution.integratedHeadSha)})` : ''}</dd></div>}
             {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
           </>}
         </dl>
+        {integration && <IntegrationForm integration={integration} />}
         <StateBody review={review} />
         {decision && <DecisionForm decision={decision} review={review} />}
       </div>

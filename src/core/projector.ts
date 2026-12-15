@@ -421,8 +421,33 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const execution = executionId ? next.executions[executionId] : undefined
       const commitSha = stringValue(payload.commitSha)
       if (!execution || !commitSha) return next
+      const targetBranch = stringValue(payload.targetBranch)
+      const targetHeadAfter = stringValue(payload.targetHeadAfter)
       return { ...next, executions: { ...next.executions, [execution.id]: {
-        ...execution, commitSha, ...(event.type === 'execution.integrated' ? { integratedAt: stringValue(payload.integratedAt) ?? event.occurredAt } : {})
+        ...execution,
+        commitSha,
+        ...(event.type === 'execution.integrated' ? {
+          integratedAt: stringValue(payload.integratedAt) ?? event.occurredAt,
+          ...(targetBranch ? { integratedBranch: targetBranch } : {}),
+          ...(targetHeadAfter ? { integratedHeadSha: targetHeadAfter } : {}),
+          lastIntegrationError: undefined
+        } : {})
+      } } }
+    }
+    case 'execution.integration.failed': {
+      const executionId = executionIdFrom(event)
+      const execution = executionId ? next.executions[executionId] : undefined
+      const reason = stringValue(payload.reason)
+      if (!execution || !reason) return next
+      return { ...next, executions: { ...next.executions, [execution.id]: {
+        ...execution,
+        lastIntegrationError: {
+          reason,
+          targetBranch: stringValue(payload.targetBranch) ?? '',
+          targetHeadSha: stringValue(payload.targetHeadSha) ?? '',
+          sourceCommitSha: stringValue(payload.sourceCommitSha) ?? execution.commitSha ?? '',
+          occurredAt: stringValue(payload.occurredAt) ?? event.occurredAt
+        }
       } } }
     }
     case 'evidence.recorded': {

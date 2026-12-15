@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { inspectWriterCommit, parseFileChanges, integrateWriterCommit, prepareWriterWorkspace, commitWriterWorkspace, removeWriterWorkspace } from '../../src/main/git-workspace'
+import { inspectWriterCommit, parseFileChanges, integrateWriterCommit, integrateWriterCommitVerified, prepareWriterWorkspace, commitWriterWorkspace, removeWriterWorkspace } from '../../src/main/git-workspace'
 
 const paths: string[] = []
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
@@ -118,5 +119,35 @@ describe('isolated Git writer workspace', () => {
 
   it('omits line counts for binary files', () => {
     expect(parseFileChanges('A\0img.bin\0', '-\t-\timg.bin\0')).toEqual([{ path: 'img.bin', status: 'added' }])
+  })
+})
+
+describe('integração que não consegue desfazer o conflito', () => {
+  it('não apaga edição feita por fora e não afirma que restaurou', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mirante-abort-'))
+    const path = process.env.PATH
+    try {
+      const repository = join(root, 'repo'); const bin = join(root, 'bin')
+      execFileSync('mkdir', ['-p', repository, bin])
+      const git = (...args: string[]) => execFileSync('git', ['-C', repository, '-c', 'user.name=Ficticio', '-c', 'user.email=ficticio@example.invalid', ...args], { encoding: 'utf8', stdio: 'pipe' }).trim()
+      git('init', '-b', 'main')
+      await writeFile(join(repository, 'a.txt'), 'base\n'); await writeFile(join(repository, 'nota.txt'), 'original\n')
+      git('add', '.'); git('commit', '-m', 'base')
+      git('checkout', '-q', '-b', 'entrega'); await writeFile(join(repository, 'a.txt'), 'agente\n'); git('commit', '-qam', 'agente')
+      const source = git('rev-parse', 'HEAD')
+      git('checkout', '-q', 'main'); await writeFile(join(repository, 'a.txt'), 'pessoa\n'); git('commit', '-qam', 'pessoa')
+      const head = git('rev-parse', 'HEAD')
+      // Git fictício: durante o --abort a pessoa salva um arquivo e o comando falha.
+      const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+      await writeFile(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *--abort*) echo 'edição da pessoa' > '${join(repository, 'nota.txt')}'; exit 1;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 })
+      process.env.PATH = `${bin}:${path}`
+      const failure = await integrateWriterCommitVerified({ basePath: repository, expectedTargetBranch: 'main', expectedSourceSha: source, expectedTargetHeadSha: head }).catch((error: Error) => error.message)
+      expect(await readFile(join(repository, 'nota.txt'), 'utf8')).toBe('edição da pessoa\n')
+      expect(failure).toMatch(/não foi possível desfazer/i)
+      expect(failure).not.toMatch(/foi restaurado/i)
+    } finally {
+      process.env.PATH = path
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

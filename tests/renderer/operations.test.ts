@@ -57,3 +57,12 @@ describe('operations projection', () => {
     expect(projectOperations([], [...failures, execution('ok', 'succeeded', '2026-08-27T10:03:00Z')], [], [], [], policy).breakerOpen).toBe(false)
   })
 })
+
+describe('aprovada e ainda não integrada', () => {
+  const task = (id: string) => ({ id, projectId: 'p', title: id, objective: 'o', acceptanceCriteria: [], status: 'completed', assigneeId: 'dev', reviewerId: 'reviewer', createdAt: '2026-01-01T00:00:00.000Z', dependencyIds: [], contextIds: [], executionIds: [] }) as unknown as Parameters<typeof projectOperations>[0][number]
+  it('fica no gate humano; só a integrada conta como concluída', () => {
+    const result = projectOperations([task('falta'), task('integrada')], [], [], [], [], undefined, new Set(['falta']))
+    expect(result.lanes.gate.map((item) => item.task.id)).toEqual(['falta'])
+    expect(result.lanes.done.map((item) => item.task.id)).toEqual(['integrada'])
+  })
+})

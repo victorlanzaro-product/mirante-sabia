@@ -22,16 +22,16 @@ export interface OperationsProjection {
   breakerOpen: boolean
 }
 
-const laneFor = (task: Task): OperationsLane => task.status === 'completed' ? 'done'
+const laneFor = (task: Task, awaitingIntegration: boolean): OperationsLane => task.status === 'completed' ? (awaitingIntegration ? 'gate' : 'done')
   : task.status === 'failed' ? 'attention'
     : task.status === 'awaiting_human' ? 'gate'
       : task.status === 'in_progress' || task.status === 'in_review' ? 'active'
         : 'backlog'
 
-export function projectOperations(tasks: Task[], executions: Execution[], approvals: Approval[], contexts: Context[], messages: Message[], policy?: PolicyConfig): OperationsProjection {
+export function projectOperations(tasks: Task[], executions: Execution[], approvals: Approval[], contexts: Context[], messages: Message[], policy?: PolicyConfig, awaitingIntegration: ReadonlySet<string> = new Set()): OperationsProjection {
   const activeStatuses = new Set(['queued', 'starting', 'running'])
   const operationalTasks = tasks.map((task): OperationsTask => ({
-    task, lane: laneFor(task),
+    task, lane: laneFor(task, awaitingIntegration.has(task.id)),
     activeExecutions: executions.filter((execution) => execution.taskId === task.id && activeStatuses.has(execution.status)).length,
     contextCount: contexts.filter((context) => context.taskId === task.id).length,
     handoffCount: messages.filter((message) => message.taskId === task.id && ['request', 'query', 'propose', 'done'].includes(message.act)).length,

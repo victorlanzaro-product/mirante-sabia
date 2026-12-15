@@ -3,6 +3,7 @@ import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import type { Message } from '../../../shared/domain'
+import { renderInlineMarkdown } from '../inline-markdown'
 import { maestroSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneSeat } from './OfficeScene'
@@ -55,8 +56,8 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
   return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
-const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
-const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
+const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
+const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'delivery_integration' ? 'Pronta para integrar' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {
   const kind = name.split('.').pop()?.toLowerCase() ?? ''
@@ -99,7 +100,7 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
     {props.timeline.map((item) => {
       if (item.kind === 'message' && item.from === 'human') return <p key={item.id} className="cz-bubble"><span className="sr-only">Você: </span>{item.body}</p>
       const author = item.kind === 'message' ? byId.get(item.from) ?? agent : agent
-      if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><p><span className="sr-only">{author.name}: </span>{item.body}</p></div>
+      if (item.kind === 'message') return <div key={item.id} className="cz-turn"><Avatar src={author.member.sprite} size="sm" /><div className="cz-md"><span className="sr-only">{author.name}: </span>{renderInlineMarkdown(item.body)}</div></div>
       if (item.kind === 'review_returned') return <details key={item.id} className="cz-work is-review-returned" open>
         <summary><Icon name="down" size={16} /><span>Revisão devolvida{item.reviewerName ? ` por ${item.reviewerName}` : ''}{item.taskTitle ? ` · ${item.taskTitle}` : ''}</span></summary>
         <div className="cz-review-body">
@@ -121,9 +122,9 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
     {agent.requests.map((request, index) => <section key={request.id} className="cz-turn" aria-labelledby={index ? undefined : 'ade-request-title'}>
       <Avatar src={agent.member.sprite} size="sm" />
       <div>
-        <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
+        <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'delivery_integration' ? 'A entrega foi aprovada e aguarda sua confirmação para integrar.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
         <div className="cz-actions">
-          <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{request.kind === 'delivery_approval' && <Icon name="check" />}{requestAction[request.kind]}</button>
+          <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
           {request.kind === 'delivery_approval' && <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request, true)}><Icon name="pencil" />Pedir ajustes</button>}
         </div>
       </div>
@@ -229,7 +230,7 @@ export function Workspace(props: WorkspaceProps) {
     {maestroOpen && <>
       {maestro && <div className="cz-maestro-head"><Avatar src={maestro.member.sprite} size="lg" /><div><strong>{maestro.name}</strong><StateText state={maestro.state} /></div></div>}
       <div ref={maestroLog} className="cz-scroll cz-maestro-log" aria-live="polite">{lastMaestro.length ? lastMaestro.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
-        : <div key={message.id} className="cz-turn">{maestro && <Avatar src={maestro.member.sprite} size="sm" />}<div><strong>Maestro</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><p>{message.body}</p></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Maestro monta o plano.</p>}</div>
+        : <div key={message.id} className="cz-turn">{maestro && <Avatar src={maestro.member.sprite} size="sm" />}<div><strong>Maestro</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><div className="cz-md">{renderInlineMarkdown(message.body)}</div></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Maestro monta o plano.</p>}</div>
       <Composer id="maestro-message" label="Mensagem para o Maestro" value={maestroDraft} onChange={setMaestroDraft} disabled={props.busy} onSend={() => { props.onMaestroSend(maestroDraft.trim()); setMaestroDraft('') }} />
     </>}
   </section>

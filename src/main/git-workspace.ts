@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -106,6 +107,99 @@ export async function integrateWriterCommit(basePath: string, commitSha: string)
     try { await git(basePath, ['cherry-pick', '--abort']) } catch { /* no cherry-pick state to abort */ }
     throw new Error(`A integração encontrou conflitos e foi revertida com segurança: ${error instanceof Error ? error.message : String(error)}`)
   }
+}
+
+export interface IntegrationTargetInspection {
+  targetBranch: string
+  targetHeadSha: string
+  targetDirty: boolean
+  targetDetached: boolean
+  sourceCommitExists: boolean
+  sourceWorktreeHeadSha?: string
+  commitSummary: string
+}
+
+export interface VerifiedIntegrationInput {
+  basePath: string
+  worktreePath?: string
+  expectedTargetBranch: string
+  expectedSourceSha: string
+  expectedTargetHeadSha: string
+}
+
+export interface VerifiedIntegrationResult {
+  targetBranch: string
+  targetHeadBefore: string
+  targetHeadAfter: string
+  sourceCommitSha: string
+}
+
+export async function inspectIntegrationTarget(basePath: string, sourceCommitSha: string, worktreePath?: string): Promise<IntegrationTargetInspection> {
+  const rawBranch = await git(basePath, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  const targetDetached = rawBranch === 'HEAD'
+  const targetBranch = targetDetached ? '' : rawBranch
+  const targetHeadSha = await git(basePath, ['rev-parse', 'HEAD'])
+  const targetDirty = Boolean(await git(basePath, ['status', '--porcelain']))
+  let sourceCommitExists = false
+  let commitSummary = ''
+  try {
+    await git(basePath, ['rev-parse', '--verify', `${sourceCommitSha}^{commit}`])
+    sourceCommitExists = true
+    commitSummary = await git(basePath, ['show', '--stat', '--format=%s', '-n', '1', sourceCommitSha])
+  } catch {
+    sourceCommitExists = false
+  }
+  let sourceWorktreeHeadSha: string | undefined
+  if (worktreePath && existsSync(worktreePath)) {
+    try {
+      sourceWorktreeHeadSha = await git(worktreePath, ['rev-parse', 'HEAD'])
+    } catch { /* ignore unreadable worktree */ }
+  }
+  return { targetBranch, targetHeadSha, targetDirty, targetDetached, sourceCommitExists, sourceWorktreeHeadSha, commitSummary }
+}
+
+export async function integrateWriterCommitVerified(input: VerifiedIntegrationInput): Promise<VerifiedIntegrationResult> {
+  const { basePath, worktreePath, expectedTargetBranch, expectedSourceSha, expectedTargetHeadSha } = input
+  const rawBranch = await git(basePath, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  if (rawBranch === 'HEAD') {
+    throw new Error('O repositório de destino está em HEAD destacado (detached). Faça checkout da branch local desejada antes de integrar.')
+  }
+  if (rawBranch !== expectedTargetBranch) {
+    throw new Error(`A branch local atual (${rawBranch}) não corresponde à branch de destino confirmada (${expectedTargetBranch}). Nenhuma alteração foi aplicada.`)
+  }
+  if (await git(basePath, ['status', '--porcelain'])) {
+    throw new Error('O workspace de destino possui alterações não commitadas; preserve ou confirme essas alterações antes de integrar.')
+  }
+  const currentHead = await git(basePath, ['rev-parse', 'HEAD'])
+  if (currentHead !== expectedTargetHeadSha) {
+    throw new Error(`O HEAD da branch ${expectedTargetBranch} mudou (${currentHead.slice(0, 8)} ≠ ${expectedTargetHeadSha.slice(0, 8)}). Recarregue a revisão e confirme novamente antes de integrar.`)
+  }
+  try {
+    await git(basePath, ['rev-parse', '--verify', `${expectedSourceSha}^{commit}`])
+  } catch {
+    throw new Error(`O SHA de origem (${expectedSourceSha.slice(0, 8)}) não foi encontrado no repositório local.`)
+  }
+  if (worktreePath && existsSync(worktreePath)) {
+    const worktreeHead = await git(worktreePath, ['rev-parse', 'HEAD'])
+    if (worktreeHead !== expectedSourceSha) {
+      throw new Error(`O SHA de origem do worktree mudou (${worktreeHead.slice(0, 8)} ≠ ${expectedSourceSha.slice(0, 8)}). Recarregue a revisão antes de integrar.`)
+    }
+  }
+  try {
+    await git(basePath, ['-c', 'user.name=Mirante Sabiá', '-c', 'user.email=sabia@local', 'cherry-pick', expectedSourceSha])
+  } catch {
+    // Nunca usa reset --hard: apagaria uma edição feita pela pessoa entre a checagem e o conflito.
+    let restored = false
+    try {
+      await git(basePath, ['cherry-pick', '--abort'])
+      restored = await git(basePath, ['rev-parse', 'HEAD']) === currentHead && !await git(basePath, ['status', '--porcelain'])
+    } catch { /* relatado abaixo */ }
+    throw new Error(restored
+      ? `A integração encontrou conflitos na branch ${expectedTargetBranch}. O destino foi restaurado ao estado anterior (${currentHead.slice(0, 8)}) e o worktree de origem foi preservado.`
+      : `A integração falhou na branch ${expectedTargetBranch} e não foi possível desfazer tudo automaticamente. Nada foi apagado: confira git status no projeto; o estado anterior era ${currentHead.slice(0, 8)} e o worktree de origem foi preservado.`)
+  }
+  const targetHeadAfter = await git(basePath, ['rev-parse', 'HEAD'])
+  return { targetBranch: rawBranch, targetHeadBefore: currentHead, targetHeadAfter, sourceCommitSha: expectedSourceSha }
 }
 
 export async function removeWriterWorkspace(workspace: PreparedWorkspace): Promise<void> {

@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDia
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, selectRuntimePersonalProfile, setAgentRuntime, setVerificationCommand } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectRuntimePersonalProfile, setAgentRuntime, setVerificationCommand } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import { buildTaskPrompt } from '../../src/renderer/src/actions'
 
@@ -66,6 +66,12 @@ describe.skipIf(!enabled)('Claude real: do pedido à entrega', () => {
       expect(git('status', '--porcelain')).toBe('')
 
       await decideHumanApproval(bus, { approvalId: approval!.id, approved: true })
+      // Aprovar não toca no Git; integrar é outra ação, com os SHAs confirmados.
+      expect(git('rev-parse', 'HEAD')).toBe(head)
+      const preview = await previewIntegration(bus, { executionId: approval!.executionId })
+      expect(preview).toMatchObject({ canIntegrate: true, targetBranch: 'main', targetHeadSha: head })
+      await integrateExecution(bus, { executionId: preview.executionId, targetBranch: preview.targetBranch, sourceCommitSha: preview.sourceCommitSha, targetHeadSha: preview.targetHeadSha, humanConfirmed: true })
+      expect(git('rev-parse', 'HEAD')).not.toBe(head)
       expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('completed')
       expect(readFileSync(join(workspace, 'soma.js'), 'utf8')).not.toContain('Math.abs(a) + Math.abs(b)')
       execFileSync('npm', ['test'], { cwd: workspace, stdio: 'pipe' })

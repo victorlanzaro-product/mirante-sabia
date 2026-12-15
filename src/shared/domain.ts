@@ -81,6 +81,23 @@ export interface ExecutionUsage {
   estimatedCostUsd?: number
 }
 export interface ExecutionResult { summary: string; evidenceIds: Id[] }
+export interface IntegrationPreview {
+  executionId: Id
+  taskId: Id
+  taskTitle: string
+  sourceWorktreePath: string
+  sourceCommitSha: string
+  sourceBaseSha?: string
+  targetWorkspacePath: string
+  targetBranch: string
+  targetHeadSha: string
+  targetDirty: boolean
+  targetDetached: boolean
+  summary: string
+  alreadyIntegrated: boolean
+  canIntegrate: boolean
+  blockReason?: string
+}
 export interface Execution {
   id: Id
   projectId: Id
@@ -101,6 +118,15 @@ export interface Execution {
   isolationBaseSha?: string
   commitSha?: string
   integratedAt?: string
+  integratedBranch?: string
+  integratedHeadSha?: string
+  lastIntegrationError?: {
+    reason: string
+    targetBranch: string
+    targetHeadSha: string
+    sourceCommitSha: string
+    occurredAt: string
+  }
   startedAt?: string
   finishedAt?: string
   providerThreadId?: string
@@ -196,7 +222,7 @@ export type EventType =
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
-  | 'execution.commit.created' | 'execution.integrated'
+  | 'execution.commit.created' | 'execution.integrated' | 'execution.integration.failed'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
   | 'human.approval.requested' | 'human.approval.granted' | 'agent.status.changed'
@@ -243,7 +269,8 @@ export interface EventPayloadMap {
   'execution.succeeded': { executionId: Id; taskId: Id; summary?: string; evidenceIds?: Id[]; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string; exitCode?: number; actionCount: number; status?: 'ok' | 'error' }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
-  'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string }
+  'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string; targetBranch?: string; targetHeadBefore?: string; targetHeadAfter?: string }
+  'execution.integration.failed': { executionId: Id; taskId: Id; sourceCommitSha: string; targetBranch: string; targetHeadSha: string; reason: string; occurredAt: string }
   'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'execution.cancelled': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'execution.timed_out': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }

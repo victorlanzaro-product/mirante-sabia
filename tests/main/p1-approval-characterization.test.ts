@@ -83,11 +83,11 @@ beforeEach(async () => {
 afterEach(() => resetActiveProjectForTests())
 
 describe('P1 · decideHumanApproval com approvalId explícito', () => {
-  it('ID válido aprovado (sem worktree): grava política, approval.granted e humano ocioso; tarefa entregue, nada integrado', async () => {
+  it('ID válido aprovado (sem worktree): grava approval.granted e humano ocioso sem avaliar política de integração; tarefa entregue, nada integrado', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' })
     const before = (await bus.list(CERRADO)).length
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })
-    expect((await types(bus, CERRADO)).slice(before)).toEqual(['policy.evaluated', 'approval.granted', 'agent.status.changed'])
+    expect((await types(bus, CERRADO)).slice(before)).toEqual(['approval.granted', 'agent.status.changed'])
     const s = await state(bus, CERRADO)
     expect(s.approvals['ap-lia']).toMatchObject({ status: 'granted', decidedBy: 'human' })
     expect(s.tasks['t-lia'].status).toBe('completed')
@@ -153,10 +153,10 @@ describe('P1 · decideHumanApproval com approvalId explícito', () => {
     await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })).rejects.toThrow('Approval is not pending.')
     await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: false })).rejects.toThrow('Approval is not pending.')
     expect(await bus.list(CERRADO)).toEqual(after)
-    expect(git.log.filter((line) => line.startsWith('integrate'))).toEqual(['integrate:/ficticio/cerrado:ccc333'])
+    expect(git.log).toEqual([])
   })
 
-  it('aprovação de execução antiga (reprovada antes do retrabalho) é recusada; a nova integra só o commit novo', async () => {
+  it('aprovação de execução antiga (reprovada antes do retrabalho) é recusada; a nova aprova sem tocar no Git', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-1', approval: 'ap-1' }, worktreeRun('old1111'))
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-1', approved: false, reason: 'Refazer.' })
     // Retrabalho fictício: tarefa volta à revisão e a nova execução pede nova aprovação.
@@ -169,19 +169,20 @@ describe('P1 · decideHumanApproval com approvalId explícito', () => {
 
     await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-1', approved: true })).rejects.toThrow('Approval is not pending.')
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-2', approved: true })
-    expect(git.log.filter((line) => line.startsWith('integrate'))).toEqual(['integrate:/ficticio/cerrado:new2222'])
+    expect(git.log).toEqual([])
     const s = await state(bus, CERRADO)
     expect(s.approvals['ap-1'].status).toBe('rejected')
     expect(s.approvals['ap-2'].status).toBe('granted')
-    expect(s.executions['run-2'].integratedAt).toBeDefined()
+    expect(s.executions['run-2'].integratedAt).toBeUndefined()
     expect(s.executions['run-1'].integratedAt).toBeUndefined()
   })
 
-  it('ATUAL: aprovação pendente integra o commit da execução registrada nela, mesmo com execução mais nova da mesma tarefa no log', async () => {
+  it('aprovação pendente aprova a execução registrada nela sem tocar no Git, mesmo com execução mais nova no log', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-1', approval: 'ap-1' }, worktreeRun('old1111'))
     await bus.publish(ev(CERRADO, 'execution.created', { execution: { id: 'run-2', projectId: CERRADO, taskId: 't-lia', kind: 'implementation', agentId: 'lia', provider: 'codex-cli', status: 'succeeded', attempt: 2, ...worktreeRun('new2222') } }))
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-1', approved: true })
-    expect(git.log.filter((line) => line.startsWith('integrate'))).toEqual(['integrate:/ficticio/cerrado:old1111'])
+    expect(git.log).toEqual([])
+    expect((await state(bus, CERRADO)).approvals['ap-1'].status).toBe('granted')
   })
 
   it('tarefa que não está aguardando você: aprovação pendente é recusada sem evento', async () => {
@@ -224,50 +225,36 @@ describe('P1 · decideHumanApproval com approvalId explícito', () => {
     const s = await state(bus, CERRADO)
     expect(s.approvals['ap-cortado'].status).toBe('granted')
     expect(s.approvals['ap-shared'].status).toBe('granted')
-    expect(git.log).toEqual(['integrate:/ficticio/cerrado:cut00001', 'remove:/ficticio/worktrees/cut00001'])
+    expect(git.log).toEqual([])
   })
 })
 
-describe('P1 · ordem integrar → decidir (muda no G4a)', () => {
-  it('ATUAL (muda no G4a): aprovar integra o commit antes de registrar a decisão', async () => {
+describe('G4a · aprovar não altera Git nem depende da política de integração', () => {
+  it('aprovar registra apenas a decisão e deixa worktree e Git intactos', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('abc12345ff'))
     const before = (await bus.list(CERRADO)).length
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })
-    expect(git.seenAtIntegration).toHaveLength(1)
-    expect(git.seenAtIntegration[0].slice(before)).toEqual(['policy.evaluated'])
-    expect(git.seenAtIntegration[0]).not.toContain('approval.granted')
-    expect((await types(bus, CERRADO)).slice(before)).toEqual(['policy.evaluated', 'approval.granted', 'execution.integrated', 'message.sent', 'agent.status.changed'])
-    expect(git.log).toEqual(['integrate:/ficticio/cerrado:abc12345ff', 'remove:/ficticio/worktrees/abc12345ff'])
+    expect((await types(bus, CERRADO)).slice(before)).toEqual(['approval.granted', 'agent.status.changed'])
+    expect(git.log).toEqual([])
     const s = await state(bus, CERRADO)
-    expect(s.executions['run-lia'].integratedAt).toBeDefined()
-    expect(Object.values(s.messages).at(-1)).toMatchObject({ from: 'system', to: 'lia', body: 'Entrega integrada ao workspace principal no commit abc12345.' })
+    expect(s.approvals['ap-lia'].status).toBe('granted')
+    expect(s.executions['run-lia'].integratedAt).toBeUndefined()
   })
 
-  it('ATUAL (muda no G4a): integração que falha não registra decisão; aprovação segue pendente, mas o policy.evaluated já ficou no log', async () => {
-    await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('conf1ict'))
-    git.fail = 'A integração encontrou conflitos (fictício).'
-    const before = (await bus.list(CERRADO)).length
-    await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })).rejects.toThrow('conflitos')
-    expect((await types(bus, CERRADO)).slice(before)).toEqual(['policy.evaluated'])
-    const s = await state(bus, CERRADO)
-    expect(s.approvals['ap-lia'].status).toBe('pending')
-    expect(s.tasks['t-lia'].status).toBe('awaiting_human')
-  })
-
-  it('política de integração negada barra antes de integrar ou decidir', async () => {
+  it('política de integração negada não barra a aprovação (é avaliada só ao integrar)', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('deny0001'))
     await configurePolicy(bus, { integration: 'deny' }, undefined, CERRADO)
-    await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })).rejects.toThrow('Negado')
+    await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })
     expect(git.log).toEqual([])
-    expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('pending')
+    expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('granted')
   })
 
-  it('ATUAL: execução já integrada não é integrada de novo, mas execution.integrated e a mensagem são emitidos outra vez', async () => {
+  it('execução já integrada aprovada não emite execution.integrated duplicado nem toca no Git', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, { ...worktreeRun('dup00001'), integratedAt: at })
     const before = (await bus.list(CERRADO)).length
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })
-    expect(git.log).toEqual(['remove:/ficticio/worktrees/dup00001'])
-    expect((await types(bus, CERRADO)).slice(before)).toEqual(['policy.evaluated', 'approval.granted', 'execution.integrated', 'message.sent', 'agent.status.changed'])
+    expect(git.log).toEqual([])
+    expect((await types(bus, CERRADO)).slice(before)).toEqual(['approval.granted', 'agent.status.changed'])
   })
 })
 
