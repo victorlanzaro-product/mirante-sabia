@@ -8,7 +8,7 @@ import { useAppStore } from './store'
 import { isDemoSearch, useEventStream } from './events'
 import { Inspector } from './Inspector'
 import { formatFailureReason } from './failure-message'
-import { getRecoverySummary } from './recovery'
+import { getRecoverySummary, RecoveryPanel } from './recovery'
 import { Operations } from './Operations'
 import { projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
@@ -61,6 +61,7 @@ export function App() {
   const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
   const [launchError, setLaunchError] = useState<string | null>(null)
+  const [resumeRefusal, setResumeRefusal] = useState<{ taskId: string; executionId?: string; reason: string } | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -463,7 +464,7 @@ export function App() {
     await window.mirante.commands.configureProject({ name: projectNameDraft, goal: projectGoalDraft })
     setShowProjectForm(false)
   })
-  const startDev = () => task && execute(() => runWithCodex(task))
+  const startDev = () => task && execute(() => { setResumeRefusal(null); return runWithCodex(task) })
   const startCommandCenterDev = () => {
     const target = (task?.status === 'queued' || task?.status === 'failed' ? task : undefined) ?? readyTasks[0]
     if (!target) return
@@ -472,7 +473,14 @@ export function App() {
   }
   const resumeTask = () => task && execute(async () => {
     if (!window.mirante) throw new Error('A retomada requer o app Electron.')
-    await window.mirante.codex.resume(task.id)
+    setResumeRefusal(null)
+    try {
+      await window.mirante.codex.resume(task.id)
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error)
+      setResumeRefusal({ taskId: task.id, executionId: recovery?.execution?.id, reason: formatFailureReason(raw) ?? raw })
+      throw error
+    }
   })
   const startReadyBatch = () => execute(async () => {
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
@@ -650,7 +658,11 @@ export function App() {
     taskCount: tasks.length,
     focusedTaskStatus: task?.status
   })
-  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
+  const baseRecovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
+  const activeResumeRefusal = task && baseRecovery && resumeRefusal?.taskId === task.id && resumeRefusal.executionId === baseRecovery.execution?.id
+    ? resumeRefusal.reason
+    : undefined
+  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events, activeResumeRefusal) : undefined
   const taskForm = showTaskForm && <section className="task-create panel" aria-label="Nova missão">
     <div className="panel-title"><span>Nova missão</span><small>hot desk criada quando a execução começar</small></div>
     <div className="task-form-grid">
@@ -691,7 +703,17 @@ export function App() {
     <div className="plan-actions"><button className="secondary" onClick={() => setShowPolicy(false)}>Fechar</button><button disabled={busy} onClick={() => void savePolicy()}>Salvar política</button></div>
   </section>
 
-  const recoveryPanel = recovery && <section className="recovery-center panel" aria-label="Retomada operacional"><div className="recovery-signal"><span>Retomada operacional</span><strong>{recovery.title}</strong><small>{task?.title}</small></div><div className="recovery-explanation"><p>{recovery.reason}</p><small>{recovery.detail}</small><ul>{recovery.preserved.map((item) => <li key={item}>{item}</li>)}</ul></div><div className="recovery-actions"><button className="secondary" disabled={busy} onClick={() => { setShowTaskForm(true); setTaskTitle((task?.title ?? 'Missão') + ' — alternativa'); setTaskObjective(task?.objective ?? ''); setTaskCriteria(task?.acceptanceCriteria.join('\n') ?? '') }}>Abrir nova missão</button><button disabled={busy || Boolean(activeConsultations.length)} onClick={() => void (workspacePath ? (recovery.canResume ? resumeTask() : startDev()) : chooseWorkspace())}>{recovery.actionLabel}</button></div></section>
+  const recoveryPanel = recovery && <RecoveryPanel
+    taskTitle={task?.title}
+    recovery={recovery}
+    busy={busy}
+    hasWorkspace={Boolean(workspacePath)}
+    consultationsRunning={Boolean(activeConsultations.length)}
+    onOpenNewTask={() => { setShowTaskForm(true); setTaskTitle((task?.title ?? 'Missão') + ' — alternativa'); setTaskObjective(task?.objective ?? ''); setTaskCriteria(task?.acceptanceCriteria.join('\n') ?? '') }}
+    onResume={() => void resumeTask()}
+    onStartNewAttempt={() => void startDev()}
+    onChooseWorkspace={() => void chooseWorkspace()}
+  />
 
   const commandCenter = <div className="ade-command">
       <MaestroCommandCenter
