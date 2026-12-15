@@ -124,7 +124,7 @@ export function App() {
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
       { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
     ])
-    setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0, hasLocalChanges: false })
+    setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
     if (demoValue !== 'ipe') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const task = tasks.find((item) => item.id === selectedTaskId)

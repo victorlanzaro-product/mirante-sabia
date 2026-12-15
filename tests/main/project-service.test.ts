@@ -169,15 +169,22 @@ describe('GP-a-UI · recentes e retomada', () => {
       workspacePath: gitDir,
       hasGit: true,
       branch: 'main',
-      hasLocalChanges: true,
       localChangesCount: 1,
       suggestedVerificationCommand: 'npm test'
     })
 
+    // Índice corrompido: não dá para afirmar que não há alterações.
+    const broken = await repo(root, 'indice-corrompido')
+    await writeFile(join(broken, '.git', 'index'), 'invalido')
+    const unknown = await inspectProjectFolder(broken)
+    expect(unknown.hasGit).toBe(true)
+    expect(unknown.localChangesCount).toBeUndefined()
+
     const plainDir = join(root, 'sem-git-inspecao')
     await mkdir(plainDir)
     const nonGit = await inspectProjectFolder(plainDir)
-    expect(nonGit).toMatchObject({ workspacePath: plainDir, hasGit: false, hasLocalChanges: false, localChangesCount: 0 })
+    expect(nonGit).toMatchObject({ workspacePath: plainDir, hasGit: false })
+    expect(nonGit.localChangesCount).toBeUndefined()
     expect(existsSync(join(plainDir, '.git'))).toBe(false)
 
     const service = setup()

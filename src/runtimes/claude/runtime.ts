@@ -34,7 +34,7 @@ const ISOLATED_CONFIG = ['--setting-sources', 'project,local', '--strict-mcp-con
 export const CLAUDE_COMMAND = 'claude'
 export const CLAUDE_AUTH_ARGS: readonly string[] = ['auth', 'status']
 /** Flags que `argsFor` realmente passa ao `claude`; sua ausência em `claude --help` indica CLI incompatível. */
-export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--permission-mode', '--resume']
+export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume']
 export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
 
 export class ClaudeCodeAdapter extends CommonCliRuntime {

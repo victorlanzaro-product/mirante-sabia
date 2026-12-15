@@ -96,8 +96,8 @@ export interface ProjectInspection {
   workspacePath?: string
   hasGit: boolean
   branch?: string
-  localChangesCount: number
-  hasLocalChanges: boolean
+  /** Ausente quando não há Git ou quando a leitura falhou: nunca vira zero. */
+  localChangesCount?: number
   suggestedVerificationCommand?: string
 }
 export interface CreateProjectInput { name: string; workspacePath: string }

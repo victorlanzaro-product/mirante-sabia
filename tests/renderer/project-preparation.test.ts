@@ -15,7 +15,6 @@ describe('ProjectPreparationPanel (Item 3 + Item 6)', () => {
         hasGit: true,
         branch: 'feat/exemplo',
         localChangesCount: 2,
-        hasLocalChanges: true,
         suggestedVerificationCommand: 'npm test'
       },
       profiles: { 'claude-code': 'claude-personal' },
@@ -42,8 +41,7 @@ describe('ProjectPreparationPanel (Item 3 + Item 6)', () => {
       inspection: {
         workspacePath: '/tmp/sem-git',
         hasGit: false,
-        localChangesCount: 0,
-        hasLocalChanges: false
+        localChangesCount: 0
       },
       profiles: {},
       verificationCommand: undefined,

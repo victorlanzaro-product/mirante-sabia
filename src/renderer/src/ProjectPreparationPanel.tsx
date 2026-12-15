@@ -19,7 +19,8 @@ export interface ProjectPreparationPanelProps {
 
 function localChangesText(inspection: ProjectInspection | null): string {
   if (!inspection || !inspection.hasGit) return '—'
-  if (!inspection.hasLocalChanges) return 'Nenhuma alteração local'
+  if (inspection.localChangesCount === undefined) return 'Não foi possível verificar'
+  if (inspection.localChangesCount === 0) return 'Nenhuma alteração local'
   return inspection.localChangesCount === 1 ? '1 alteração local' : `${inspection.localChangesCount} alterações locais`
 }
 
@@ -42,11 +43,11 @@ export function ProjectPreparationPanel({
     <PanelHeader
       id="project-prep-title"
       title="Preparação do projeto"
-      meta={hasGit ? 'Pronto para worktree' : 'Sem Git'}
+      meta={!inspection ? 'Ainda não verificado' : hasGit ? 'Pronto para worktree' : 'Sem Git'}
     />
     <dl className="project-prep-facts">
       <div><dt>Caminho</dt><dd>{pathDisplay ?? 'Nenhuma pasta vinculada'}</dd></div>
-      <div><dt>Git</dt><dd>{hasGit ? 'Repositório Git' : 'Sem Git'}</dd></div>
+      <div><dt>Git</dt><dd>{!inspection ? 'Ainda não verificado' : hasGit ? 'Repositório Git' : 'Sem Git'}</dd></div>
       <div><dt>Branch</dt><dd>{hasGit ? (inspection?.branch ?? '—') : '—'}</dd></div>
       <div><dt>Alterações locais</dt><dd>{localChangesText(inspection)}</dd></div>
       <div>
@@ -60,7 +61,7 @@ export function ProjectPreparationPanel({
     </dl>
     <small className="project-prep-profile-note">{PROFILE_DECLARATION_NOTICE}</small>
 
-    {!hasGit && <Notice
+    {inspection && !hasGit && <Notice
       tone="warning"
       title="Pasta sem Git"
       actions={hasProjectsBridge

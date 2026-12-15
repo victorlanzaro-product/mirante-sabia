@@ -59,7 +59,7 @@ const DEFAULT_NPM_TEST_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
 
 /** Inspeciona somente leitura: Git, branch, alterações locais e sugestão de teste. Nunca executa git init. */
 export async function inspectProjectFolder(workspacePath?: string): Promise<ProjectInspection> {
-  if (!workspacePath) return { hasGit: false, localChangesCount: 0, hasLocalChanges: false }
+  if (!workspacePath) return { hasGit: false }
   let hasGit = false
   try {
     const out = (await runFile('git', ['-C', workspacePath, 'rev-parse', '--is-inside-work-tree'], { timeout: 5_000 })).stdout.trim()
@@ -74,7 +74,7 @@ export async function inspectProjectFolder(workspacePath?: string): Promise<Proj
     if (testScript && testScript !== DEFAULT_NPM_TEST_PLACEHOLDER) suggestedVerificationCommand = 'npm test'
   } catch { /* sem package.json ou inválido */ }
 
-  if (!hasGit) return { workspacePath, hasGit: false, localChangesCount: 0, hasLocalChanges: false, ...(suggestedVerificationCommand ? { suggestedVerificationCommand } : {}) }
+  if (!hasGit) return { workspacePath, hasGit: false, ...(suggestedVerificationCommand ? { suggestedVerificationCommand } : {}) }
 
   let branch: string | undefined
   try {
@@ -82,7 +82,7 @@ export async function inspectProjectFolder(workspacePath?: string): Promise<Proj
     branch = rawBranch === 'HEAD' ? 'HEAD desanexado' : rawBranch || undefined
   } catch { /* repositório sem HEAD */ }
 
-  let localChangesCount = 0
+  let localChangesCount: number | undefined
   try {
     const status = (await runFile('git', ['-C', workspacePath, 'status', '--porcelain'], { timeout: 5_000 })).stdout
     localChangesCount = status.split('\n').map((line) => line.trim()).filter(Boolean).length
@@ -92,8 +92,7 @@ export async function inspectProjectFolder(workspacePath?: string): Promise<Proj
     workspacePath,
     hasGit: true,
     ...(branch ? { branch } : {}),
-    localChangesCount,
-    hasLocalChanges: localChangesCount > 0,
+    ...(localChangesCount === undefined ? {} : { localChangesCount }),
     ...(suggestedVerificationCommand ? { suggestedVerificationCommand } : {})
   }
 }
