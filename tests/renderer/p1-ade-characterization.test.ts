@@ -1,12 +1,20 @@
 // P1 · Caracterização da ADE antes da extração do App.tsx: seleção de agente, F8 e ciclo do terminal.
 // Só comportamento observável (funções puras, HTML renderizado, handlers reais, Main falso).
 // Fixtures fictícias: projeto "Cerrado", agentes "Lia" e "Caio", caminhos /ficticio/*.
+import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Agent, DomainEvent, Message } from '../../src/shared/domain'
 import { adeAgentRows, adeSession } from '../../src/renderer/src/ade-model'
 import { projectAttention, type NeedsYou } from '../../src/renderer/src/project-attention'
 import { nextRequest, requestQueue, revalidatePending } from '../../src/renderer/src/next-request'
 import { TerminalController, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
+import { projectEvents } from '../../src/core/projector'
+import { projectOperational } from '../../src/renderer/src/operational-projection'
+import { castFor } from '../../src/renderer/src/cerrado/cast'
+import { timelineFor } from '../../src/renderer/src/cerrado/session-model'
+import { Workspace, type WorkAgent, type WorkspaceProps } from '../../src/renderer/src/cerrado/Workspace'
+import type { UiState } from '../../src/renderer/src/ui'
 
 const CERRADO = 'projeto-cerrado-ficticio'
 const at = (s: number) => `2026-12-14T09:00:${String(s).padStart(2, '0')}.000Z`
@@ -17,12 +25,81 @@ const message = (id: string, from: string, to: string, body: string): Message =>
   ({ id, projectId: CERRADO, taskId: 't', threadId: 't', from, to, act: 'inform', body, occurredAt: at(0) })
 const gate = (since: string): NeedsYou => ({ reason: 'gate', since, action: 'decide', approvalId: `ap-${since}` })
 
+/** Expande Workspace com um dispatcher mínimo de leitura para inspecionar e acionar handlers reais dos botões. */
+function expandWorkspace(props: WorkspaceProps): ReactElement<Record<string, unknown>>[] {
+  const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
+  const previous = internals.H
+  internals.H = {
+    useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, () => {}],
+    useEffect: () => {},
+    useRef: (init: unknown) => ({ current: init }),
+    useMemo: (fn: () => unknown) => fn()
+  }
+  const collect = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
+    if (Array.isArray(node)) return node.flatMap(collect)
+    if (!isValidElement(node)) return []
+    const element = node as ReactElement<Record<string, unknown>>
+    if (typeof element.type === 'function') return collect((element.type as (p: unknown) => ReactNode)(element.props))
+    const children = collect(element.props.children as ReactNode)
+    return typeof element.type === 'string' ? [element, ...children] : children
+  }
+  try {
+    return collect(createElement(Workspace, props))
+  } finally {
+    internals.H = previous
+  }
+}
+
+function buildWorkspaceProps(agents: Agent[], selectedAgentId: string, events: DomainEvent[], messages: Message[], onSelectAgent: (id: string) => void = () => {}): WorkspaceProps {
+  const allEvents: DomainEvent[] = [
+    { id: 'p', type: 'project.created', projectId: CERRADO, actorId: 'h', correlationId: 'c', occurredAt: at(0), payload: { project: { id: CERRADO, name: 'Cerrado (fictício)', goal: 'Fixture', status: 'active', createdAt: at(0) } } },
+    ...agents.map((item, i): DomainEvent => ({ id: `ac-${i}`, type: 'agent.created', projectId: CERRADO, actorId: 'h', correlationId: 'c', occurredAt: at(0), payload: { agent: item } })),
+    ...events
+  ]
+  const state = projectEvents(allEvents)
+  const projection = projectOperational(state, { now: Date.parse(at(10)), projectId: CERRADO })
+  const byId = new Map(projection.agents.map((item) => [item.id, item]))
+  const cast = castFor(allEvents, agents, CERRADO)
+  const workAgents: WorkAgent[] = agents.flatMap((raw) => {
+    const member = cast.find((item) => item.agentId === raw.id)
+    const item = byId.get(raw.id)
+    return member && item ? [{ id: item.id, name: item.name, state: item.state as UiState, reason: item.reason, member, requests: projection.requests.filter((r) => r.agentId === item.id) }] : []
+  })
+  return {
+    mode: 'ade', demo: false, agents: workAgents, selectedAgentId, onSelectAgent, onOpenSession: () => {}, onOpenOffice: () => {},
+    requests: projection.requests, onOpenRequest: () => {}, nextRequestControl: null,
+    timeline: timelineFor(selectedAgentId, { messages, executions: Object.values(state.executions), events: allEvents, evidence: [], tasks: Object.values(state.tasks), agents, now: Date.parse(at(10)) }),
+    files: [], terminal: null, projection, maestroMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+  }
+}
+
+const agentButtons = (props: WorkspaceProps) => expandWorkspace(props).filter((el) => el.type === 'button' && String(el.props.className ?? '').split(' ').includes('cz-agent'))
+
 describe('P1 · seleção de agente', () => {
   const agents = [agent('lia', 'Lia'), agent('caio', 'Caio')]
   const events = [activity('e1', 'lia', 'npm test', 1), activity('e2', 'caio', 'git status', 2)]
   const messages = [message('m1', 'lia', 'human', 'pronta para revisão'), message('m2', 'human', 'caio', 'veja o log')]
 
-  it('a seleção sobrevive a novo evento que reordena a lista: Lia continua marcada e com a mesma sessão', () => {
+  it('clicar num agente seleciona; ArrowUp e ArrowDown dão a volta na lista e movem foco', () => {
+    const picked: string[] = []
+    const focusSpies = [vi.fn(), vi.fn()]
+    const props = buildWorkspaceProps(agents, 'lia', events, messages, (id) => picked.push(id))
+    const buttons = agentButtons(props)
+    expect(buttons).toHaveLength(2)
+    ;(buttons[1].props.onClick as () => void)()
+    const keyEvent = (key: string) => ({
+      key,
+      preventDefault: vi.fn(),
+      currentTarget: { closest: () => ({ querySelectorAll: () => focusSpies.map((focus) => ({ focus })) }) }
+    })
+    ;(buttons[0].props.onKeyDown as (e: unknown) => void)(keyEvent('ArrowUp'))
+    ;(buttons[1].props.onKeyDown as (e: unknown) => void)(keyEvent('ArrowDown'))
+    expect(picked).toEqual(['caio', 'caio', 'lia'])
+    expect(focusSpies[1]).toHaveBeenCalledTimes(1)
+    expect(focusSpies[0]).toHaveBeenCalledTimes(1)
+  })
+
+  it('a seleção sobrevive a novo evento que reordena a lista: aria-current e .is-selected acompanham Lia', () => {
     const before = adeAgentRows(agents, {}, CERRADO)
     expect(before.map((row) => row.id)).toEqual(['lia', 'caio'])
     const sessionBefore = adeSession(before.find((row) => row.id === 'lia'), events, messages)
@@ -31,13 +108,27 @@ describe('P1 · seleção de agente', () => {
     const moreEvents = [...events, activity('e3', 'caio', 'npm run build', 6)]
     expect(after.map((row) => row.id)).toEqual(['caio', 'lia'])
     expect(adeSession(after.find((row) => row.id === 'lia'), moreEvents, messages)).toEqual(sessionBefore)
+
+    const reorderedAgents = after.map((row) => agents.find((item) => item.id === row.id)!)
+    const props = buildWorkspaceProps(reorderedAgents, 'lia', moreEvents, messages)
+    const buttons = agentButtons(props)
+    expect(buttons.map((b) => b.props['aria-current'])).toEqual([undefined, 'true'])
+    expect(buttons.map((b) => String(b.props.className).includes('is-selected'))).toEqual([false, true])
+    const html = renderToStaticMarkup(createElement(Workspace, props))
+    expect(html).toContain('class="cz-agent is-selected" aria-current="true"')
+    expect(html.match(/class="cz-agent is-selected"/g)).toHaveLength(1)
   })
 
-  it('agente selecionado inexistente (removido ou de outro projeto): sem sessão', () => {
+  it('agente selecionado inexistente (removido ou de outro projeto): sem sessão, "Selecione um agente." e ninguém marcado', () => {
     const rows = adeAgentRows([...agents, agent('intruso', 'Intruso', 'projeto-outro-ficticio')], {}, CERRADO)
     expect(rows.map((row) => row.id)).toEqual(['lia', 'caio'])
     for (const missing of ['intruso', 'fantasma']) {
       expect(adeSession(rows.find((row) => row.id === missing), events, messages)).toBeUndefined()
+      const props = buildWorkspaceProps(agents, missing, events, messages)
+      const html = renderToStaticMarkup(createElement(Workspace, props))
+      expect(html).toContain('<p class="cz-empty">Selecione um agente.</p>')
+      expect(html).not.toContain('id="ade-session-title"')
+      expect(agentButtons(props).every((b) => b.props['aria-current'] === undefined && !String(b.props.className).includes('is-selected'))).toBe(true)
     }
   })
 

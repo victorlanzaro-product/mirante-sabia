@@ -1,15 +1,109 @@
+import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
-import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
+import { createDemoOfficeEvents, DEMO_NOW } from '../../src/renderer/src/demo-office'
+import { adeAgentRows, adeSession, adeStates, adeUiState, usageRows, type AdeState } from '../../src/renderer/src/ade-model'
 import { projectAttention } from '../../src/renderer/src/project-attention'
-import { adeAgentRows, adeSession, adeStates, adeUiState, type AdeState } from '../../src/renderer/src/ade-model'
-import { stateMeta } from '../../src/renderer/src/ui/state-meta'
+import { projectOperational } from '../../src/renderer/src/operational-projection'
+import { castFor } from '../../src/renderer/src/cerrado/cast'
+import { Workspace, type WorkAgent, type WorkspaceProps } from '../../src/renderer/src/cerrado/Workspace'
+import { stateMeta, type UiState } from '../../src/renderer/src/ui/state-meta'
 import { readFileSync } from 'node:fs'
 
 // Demo fictícia de 12 agentes, a mesma de `?demo=12`.
 const events = createDemoOfficeEvents(12)
 const state = projectEvents(events)
-const rows = adeAgentRows(Object.values(state.agents), projectAttention(events))
+const projectId = state.project?.id ?? Object.values(state.projects)[0]?.id
+const operational = projectOperational(state, { now: Date.parse(DEMO_NOW), projectId })
+const byId = new Map(operational.agents.map((item) => [item.id, item]))
+const workAgents: WorkAgent[] = castFor(events, Object.values(state.agents), projectId).flatMap((member) => {
+  const item = byId.get(member.agentId)
+  return item ? [{ id: item.id, name: item.name, state: item.state as UiState, reason: item.reason, member, requests: operational.requests.filter((r) => r.agentId === item.id) }] : []
+})
+const noop = () => {}
+
+const workspaceProps = (overrides: Partial<WorkspaceProps> = {}): WorkspaceProps => ({
+  mode: 'ade', demo: true, agents: workAgents, selectedAgentId: workAgents[0].id,
+  onSelectAgent: noop, onOpenSession: noop, onOpenOffice: noop,
+  requests: operational.requests, onOpenRequest: noop, nextRequestControl: null,
+  timeline: [], files: [], terminal: null, projection: operational, maestroMessages: [],
+  draft: '', onDraft: noop, onSend: noop, canSend: false, busy: false, onMaestroSend: noop, onDrawer: noop,
+  usage: usageRows([]), ...overrides
+})
+
+/** Expande o Workspace com dispatcher mínimo e devolve elementos intrínsecos junto da tag do ancestral imediato. */
+function expandWithParent(props: WorkspaceProps): Array<{ el: ReactElement<Record<string, unknown>>; insideFormWithSubmit: boolean }> {
+  const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
+  const previous = internals.H
+  internals.H = {
+    useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, () => {}],
+    useEffect: () => {},
+    useRef: (init: unknown) => ({ current: init }),
+    useMemo: (fn: () => unknown) => fn()
+  }
+  const walk = (node: ReactNode, inSubmitForm: boolean): Array<{ el: ReactElement<Record<string, unknown>>; insideFormWithSubmit: boolean }> => {
+    if (Array.isArray(node)) return node.flatMap((child) => walk(child, inSubmitForm))
+    if (!isValidElement(node)) return []
+    const element = node as ReactElement<Record<string, unknown>>
+    if (typeof element.type === 'function') return walk((element.type as (p: unknown) => ReactNode)(element.props), inSubmitForm)
+    const nextInSubmitForm = element.type === 'form' ? typeof element.props.onSubmit === 'function' : inSubmitForm
+    const children = walk(element.props.children as ReactNode, nextInSubmitForm)
+    return typeof element.type === 'string' ? [{ el: element, insideFormWithSubmit: nextInSubmitForm }, ...children] : children
+  }
+  try {
+    return walk(createElement(Workspace, props), false)
+  } finally {
+    internals.H = previous
+  }
+}
+
+describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => {
+  const markup = renderToStaticMarkup(createElement(Workspace, workspaceProps()))
+
+  it('tem os marcos de região principais na ordem esquerda → centro → direita → rodapé', () => {
+    const landmarks = [...markup.matchAll(/<(nav|section|aside|footer)[^>]*aria-label="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`)
+    const main = landmarks.filter((item) => ['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Maestro', 'footer:Resumo do squad'].includes(item))
+    expect(main).toEqual(['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Maestro', 'footer:Resumo do squad'])
+  })
+
+  it('não muda a ordem natural de foco com tabindex positivo', () => {
+    expect(markup).not.toMatch(/tabindex="[1-9]/i)
+  })
+
+  it('todo botão tem ação (onClick ou submit dentro de form com onSubmit) e nenhum modal abre por padrão', () => {
+    for (const mode of ['ade', 'split', 'office'] as const) {
+      const elements = expandWithParent(workspaceProps({ mode }))
+      const buttons = elements.filter((item) => item.el.type === 'button')
+      expect(buttons.length).toBeGreaterThan(3)
+      const deadButtons = buttons.filter(({ el, insideFormWithSubmit }) => {
+        const hasClick = typeof el.props.onClick === 'function'
+        const isFormSubmit = el.props.type === 'submit' && insideFormWithSubmit
+        return !hasClick && !isFormSubmit
+      })
+      expect(deadButtons).toEqual([])
+      const html = renderToStaticMarkup(createElement(Workspace, workspaceProps({ mode })))
+      expect(html).not.toMatch(/role="dialog"|aria-modal|<dialog/)
+    }
+  })
+
+  it('cada agente na lista, o cabeçalho da sessão e o painel do Maestro mostram o estado em texto, não só cor', () => {
+    const states = [...markup.matchAll(/<span class="cz-state ui-state--([a-z-]+)"><svg[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/span>/g)]
+    // Um selo por agente na lista, um no cabeçalho da sessão e um no cabeçalho da sessão do Maestro.
+    expect(states).toHaveLength(workAgents.length + 2)
+    const validLabels = new Set(Object.values(stateMeta).map((meta) => `${meta.tone}:${meta.label}`))
+    for (const [, tone, label] of states) expect(validLabels.has(`${tone}:${label}`)).toBe(true)
+    const listPart = markup.slice(markup.indexOf('class="cz-agents"'), markup.indexOf('<section class="cz-center"'))
+    const listLabels = [...listPart.matchAll(/<span class="cz-state ui-state--[a-z-]+"><svg[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/span>/g)].map((m) => m[1])
+    expect(listLabels).toEqual(workAgents.map((item) => stateMeta[item.state].label))
+    expect(markup).not.toMatch(/style="color:/)
+  })
+
+  it('a barra "Uso" mostra "sem dado" por provider quando não há uso registrado', () => {
+    expect(markup).toContain('<b>Codex</b> entrada sem dado · saída sem dado · custo sem dado')
+    expect(markup).toContain('<b>Claude</b> entrada sem dado · saída sem dado · custo sem dado')
+  })
+})
 
 describe('cores da ADE vêm dos tokens medidos (item 13)', () => {
   const css = readFileSync('src/renderer/src/ade.css', 'utf8')
@@ -22,8 +116,9 @@ describe('cores da ADE vêm dos tokens medidos (item 13)', () => {
 })
 
 it('mantém a atividade Claude ao receber um evento atrasado do agente Codex', () => {
-  const a = rows.find(row => row.runtime === 'codex-cli')!
-  const b = rows.find(row => row.runtime === 'claude-code')!
+  const adeRows = adeAgentRows(Object.values(state.agents), projectAttention(events))
+  const a = adeRows.find(row => row.runtime === 'codex-cli')!
+  const b = adeRows.find(row => row.runtime === 'claude-code')!
   const activity = (id: string, agentId: string, at: string) => ({
     ...events[0], id, type: 'execution.activity' as const, occurredAt: at,
     payload: { agentId, kind: 'tool_started', tool: 'read', target: id }
