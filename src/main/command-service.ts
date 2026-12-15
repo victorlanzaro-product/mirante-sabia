@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
+import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
@@ -340,6 +341,15 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
   const reason = typeof raw.reason === 'string' ? raw.reason.trim() : ''
   if (!raw.approved && !reason) throw new Error('Informe o motivo para pedir ajustes.')
   const implementation = state.executions[approval.executionId]
+  if (raw.approved) {
+    const diffGate = evaluateApprovalDiff({
+      projectId,
+      taskId: task.id,
+      execution: implementation,
+      evidence: Object.values(state.evidence)
+    })
+    if (!diffGate.allowed) throw new Error(diffGate.reason)
+  }
   if (raw.approved) await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: task.id, humanConfirmed: true }, projectId)
   if (raw.approved && implementation?.isolation === 'git_worktree' && implementation.commitSha && !implementation.integratedAt) {
     await integrateWriterCommit(implementation.baseWorkspacePath ?? '', implementation.commitSha)

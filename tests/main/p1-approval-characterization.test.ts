@@ -46,11 +46,22 @@ async function seedProject(bus: EventBus, projectId: string) {
 }
 
 /** Tarefa em revisão + execução de implementação + aprovação pendente apontando para ela. */
-async function seedPendingApproval(bus: EventBus, projectId: string, ids: { task: string; execution: string; approval: string }, execution: Partial<Execution> = {}) {
+async function seedPendingApproval(
+  bus: EventBus,
+  projectId: string,
+  ids: { task: string; execution: string; approval: string },
+  execution: Partial<Execution> = {},
+  options: { skipDiff?: boolean } = {}
+) {
   const task: Task = { id: ids.task, projectId, title: `Tarefa ${ids.task}`, objective: 'Fixture', acceptanceCriteria: ['ok'], dependencyIds: [], assigneeId: 'lia', status: 'in_review', artifactIds: [], executionIds: [], createdAt: at, updatedAt: at }
   await bus.publish(ev(projectId, 'task.created', { task }))
   const run: Execution = { id: ids.execution, projectId, taskId: ids.task, kind: 'implementation', agentId: 'lia', provider: 'codex-cli', status: 'succeeded', attempt: 1, ...execution }
   await bus.publish(ev(projectId, 'execution.created', { execution: run }))
+  if (run.isolation === 'git_worktree' && run.commitSha && !options.skipDiff) {
+    await bus.publish(ev(projectId, 'evidence.recorded', {
+      evidence: { id: `evidence:${ids.execution}:git-diff`, projectId, taskId: ids.task, executionId: ids.execution, kind: 'file', label: 'Diff Git · 1 arquivo(s) (fictício)', content: ' src/ficticio.ts | 1 +\n\n+export const ok = true', createdAt: at }
+    }))
+  }
   const approval: Approval = { id: ids.approval, projectId, taskId: ids.task, executionId: ids.execution, status: 'pending', requestedBy: 'maestro', requestedAt: at }
   await bus.publish(ev(projectId, 'approval.requested', { approval, summary: 'Critérios atendidos (fictício).' }))
 }
@@ -152,6 +163,7 @@ describe('P1 · decideHumanApproval com approvalId explícito', () => {
     await bus.publish(ev(CERRADO, 'task.started', { taskId: 't-lia' }))
     await bus.publish(ev(CERRADO, 'task.completed', { taskId: 't-lia', artifactIds: [] }))
     await bus.publish(ev(CERRADO, 'execution.created', { execution: { id: 'run-2', projectId: CERRADO, taskId: 't-lia', kind: 'implementation', agentId: 'lia', provider: 'codex-cli', status: 'succeeded', attempt: 2, ...worktreeRun('new2222') } }))
+    await bus.publish(ev(CERRADO, 'evidence.recorded', { evidence: { id: 'evidence:run-2:git-diff', projectId: CERRADO, taskId: 't-lia', executionId: 'run-2', kind: 'file', label: 'Diff Git · 1 arquivo(s) (fictício)', content: ' src/ficticio.ts | 1 +\n\n+export const ok = 2', createdAt: at } }))
     await bus.publish(ev(CERRADO, 'approval.requested', { approval: { id: 'ap-2', projectId: CERRADO, taskId: 't-lia', executionId: 'run-2', status: 'pending', requestedBy: 'maestro', requestedAt: at } }))
     expect((await state(bus, CERRADO)).tasks['t-lia'].status).toBe('awaiting_human')
 
@@ -178,6 +190,41 @@ describe('P1 · decideHumanApproval com approvalId explícito', () => {
     const before = await bus.list(CERRADO)
     await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: true })).rejects.toThrow('Task is not awaiting human approval.')
     expect(await bus.list(CERRADO)).toEqual(before)
+  })
+
+  it('worktree Git sem diff (com commit, sem commit ou com diff vazio) recusa aprovar sem publicar evento nem tocar no Git; pedir ajustes segue permitido', async () => {
+    await seedPendingApproval(bus, CERRADO, { task: 't-sem-diff', execution: 'run-sem-diff', approval: 'ap-sem-diff' }, worktreeRun('nodiff01'), { skipDiff: true })
+    await seedPendingApproval(bus, CERRADO, { task: 't-sem-commit', execution: 'run-sem-commit', approval: 'ap-sem-commit' }, { isolation: 'git_worktree', workspacePath: '/ficticio/worktrees/empty', baseWorkspacePath: '/ficticio/cerrado' }, { skipDiff: true })
+    await seedPendingApproval(bus, CERRADO, { task: 't-vazio', execution: 'run-vazio', approval: 'ap-vazio' }, worktreeRun('empty001'), { skipDiff: true })
+    await bus.publish(ev(CERRADO, 'evidence.recorded', {
+      evidence: { id: 'evidence:run-vazio:git-diff', projectId: CERRADO, taskId: 't-vazio', executionId: 'run-vazio', kind: 'file', label: 'Diff Git · 0 arquivo(s)', content: '   \n ', createdAt: at }
+    }))
+
+    const before = await bus.list(CERRADO)
+    await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-sem-diff', approved: true })).rejects.toThrow(/Não é possível aprovar/i)
+    await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-sem-commit', approved: true })).rejects.toThrow(/nenhum commit/i)
+    await expect(decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-vazio', approved: true })).rejects.toThrow(/vazio/i)
+    expect(await bus.list(CERRADO)).toEqual(before)
+    expect(git.log).toEqual([])
+
+    await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-sem-commit', approved: false, reason: 'Nenhuma alteração encontrada.' })
+    expect((await state(bus, CERRADO)).approvals['ap-sem-commit'].status).toBe('rejected')
+    expect(git.log).toEqual([])
+  })
+
+  it('worktree Git com diff cortado e projeto sem Git (shared) continuam aprovando normalmente', async () => {
+    await seedPendingApproval(bus, CERRADO, { task: 't-cortado', execution: 'run-cortado', approval: 'ap-cortado' }, worktreeRun('cut00001'), { skipDiff: true })
+    await bus.publish(ev(CERRADO, 'evidence.recorded', {
+      evidence: { id: 'evidence:run-cortado:git-diff', projectId: CERRADO, taskId: 't-cortado', executionId: 'run-cortado', kind: 'file', label: 'Diff Git · 1 arquivo(s)', content: '+linha\n… diff truncado', createdAt: at }
+    }))
+    await seedPendingApproval(bus, CERRADO, { task: 't-shared', execution: 'run-shared', approval: 'ap-shared' }, { isolation: 'shared', workspacePath: '/ficticio/sem-git', baseWorkspacePath: '/ficticio/sem-git' })
+
+    await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-cortado', approved: true })
+    await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-shared', approved: true })
+    const s = await state(bus, CERRADO)
+    expect(s.approvals['ap-cortado'].status).toBe('granted')
+    expect(s.approvals['ap-shared'].status).toBe('granted')
+    expect(git.log).toEqual(['integrate:/ficticio/cerrado:cut00001', 'remove:/ficticio/worktrees/cut00001'])
   })
 })
 
