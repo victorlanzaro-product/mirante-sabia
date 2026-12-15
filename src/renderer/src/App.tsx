@@ -381,6 +381,8 @@ export function App() {
   const decidePlan = (approved: boolean, reason?: string) => pendingPlan && execute(async () => {
     if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
     await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : reason?.trim() })
+    // Fecha após decidir: senão o próximo plano pendente apareceria sob o mesmo botão.
+    setDrawer(null); setSelectedPlanId(null)
     if (!approved) setMaestroGoal(pendingPlan.goal)
   })
   const editPlan = (draft: PlanProposal) => execute(async () => {
