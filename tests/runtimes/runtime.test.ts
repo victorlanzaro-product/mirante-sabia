@@ -24,8 +24,20 @@ describe('CodexCliAdapter', () => {
     await runtime.start(spec())
     child.stdout.emit('data', Buffer.from('{"type":"item.started","item":{"type":"command_execution","command":"npm test -- --run secret=never-log"}}\n{"type":"item.completed","item":{"type":"command_execution","command":"npm test -- --run secret=never-log","exit_code":0}}\n'))
     child.emit('close', 0, null)
-    expect(activity).toMatchObject([{ kind: 'tool_started', tool: 'shell', target: 'npm' }, { kind: 'tool_finished', tool: 'shell', target: 'npm', status: 'ok' }])
-    expect(JSON.stringify(activity)).not.toContain('never-log')
+    // O adapter entrega o comando completo; a redacao e o limite acontecem no Main (ver orchestration-service.test).
+    expect(activity).toMatchObject([
+      { kind: 'tool_started', tool: 'shell', target: 'npm', command: 'npm test -- --run secret=never-log' },
+      { kind: 'tool_finished', tool: 'shell', target: 'npm', command: 'npm test -- --run secret=never-log', exitCode: 0, status: 'ok' }
+    ])
+  })
+
+  it('marks a failed Codex command with exit code and error status', async () => {
+    const child = new FakeChild(); const activity: any[] = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', idFactory: () => 'fail-run', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item) })
+    await runtime.start(spec())
+    child.stdout.emit('data', Buffer.from('{"type":"item.completed","item":{"type":"command_execution","command":"npm run build","exit_code":2}}\n'))
+    child.emit('close', 0, null)
+    expect(activity).toMatchObject([{ kind: 'tool_finished', command: 'npm run build', exitCode: 2, status: 'error' }])
   })
 
   it('maps unknown Codex item types to other without failing the run', async () => {

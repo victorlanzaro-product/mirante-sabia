@@ -19,3 +19,34 @@ header { display:flex; justify-content:space-between; align-items:end; border-bo
 .agent-node .agent-model { color:var(--color-text-muted); font-size:var(--text-xs); text-transform:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .agent-runtime { color:var(--color-text-muted); font-size:var(--text-xs); margin-top:-8px !important; margin-bottom:12px !important; }.agent-runtime strong { color:var(--color-state-needs-you); font-weight:500; }.field-hint { color:var(--color-text-muted); font-size:var(--text-xs); text-transform:none; }
 .connection-config { margin-top:12px; }.connection-form { display:grid; grid-template-columns:1.3fr 1fr 1fr auto; gap:10px; align-items:end; padding:14px 16px; }.connection-form label { display:grid; gap:6px; color:var(--color-state-needs-you); font-size:var(--text-xs); text-transform:uppercase; }.connection-form button { padding:12px; font-size:var(--text-xs); }
+.tools-settings-panel, .role-presets-panel, .verification-settings-panel, .project-prep-panel { display:grid; gap:12px; }
+.tools-settings-panel > :not(.ui-panel-header), .role-presets-panel > :not(.ui-panel-header), .verification-settings-panel > :not(.ui-panel-header), .project-prep-panel > :not(.ui-panel-header), .task-start-preview > :not(.ui-panel-header) { margin-inline:14px; }
+.tools-settings-panel > :last-child, .role-presets-panel > :last-child, .verification-settings-panel > :last-child, .project-prep-panel > :last-child, .task-start-preview > :last-child { margin-bottom:14px; }
+.tools-status-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; }
+.tool-status-card { display:grid; gap:8px; padding:12px; border:1px solid var(--color-border); border-radius:var(--radius-md); background:var(--color-surface-raised); }
+.tool-status-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.tool-state-pill { font-size:var(--text-xs); font-weight:600; padding:2px 8px; border-radius:var(--radius-sm); border:1px solid var(--color-border); color:var(--color-text); }
+.tool-state-pill.tone-ok { color:var(--color-state-running); border-color:var(--color-state-running); }
+.tool-state-pill.tone-attention { color:var(--color-state-needs-you); border-color:var(--color-state-needs-you); }
+.tool-state-pill.tone-danger { color:var(--color-state-blocked); border-color:var(--color-state-blocked); }
+.tool-status-meta { display:flex; flex-wrap:wrap; gap:6px 12px; color:var(--color-text-muted); font-size:var(--text-xs); }
+.tool-status-detail, .tool-status-next { font-size:var(--text-sm); color:var(--color-text); }
+.tool-login-hint { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:var(--color-bg); }
+.tool-login-hint code { font-family:var(--font-mono); font-size:var(--text-xs); color:var(--color-text); }
+.verification-command-field { display:grid; gap:10px; }
+.verification-command-actions, .verification-suggestion, .role-preset-buttons, .role-preset-confirm-buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.project-prep-facts { display:grid; gap:6px; margin:0; }
+.project-prep-facts > div { display:grid; grid-template-columns:130px 1fr; gap:8px; align-items:baseline; font-size:var(--text-sm); }
+.project-prep-facts dt { color:var(--color-text-muted); }
+.project-prep-facts dd { margin:0; color:var(--color-text); overflow-wrap:anywhere; }
+.project-prep-profile-note { color:var(--color-text-muted); font-size:var(--text-xs); }
+.task-start-preview { display:grid; gap:10px; margin:10px 0; }
+.task-preview-roles { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.task-preview-roles li { display:grid; gap:4px; padding:8px 10px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:var(--color-surface); }
+.task-preview-roles li.is-unready { border-color:var(--color-state-needs-you-border); }
+.task-preview-role-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:var(--text-sm); }
+.task-preview-unready { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:4px; color:var(--color-state-needs-you); }
+.role-preset-actions { display:grid; gap:10px; }
+.role-preset-confirm { display:grid; gap:8px; padding:10px 12px; border:1px solid var(--color-border-strong); border-radius:var(--radius-md); background:var(--color-bg); }
+.role-preset-confirm ul { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.role-preset-confirm li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:var(--text-sm); }

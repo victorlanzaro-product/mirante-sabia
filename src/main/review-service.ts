@@ -1,4 +1,4 @@
-import { bounded } from './redaction'
+import { redactBounded } from './redaction'
 
 export interface ReviewDecision {
   approved: boolean
@@ -18,7 +18,7 @@ export function parseReviewDecision(message: string, fallback: string): ReviewDe
     const match = message.match(/\{[\s\S]*\}/)
     const parsed = match ? JSON.parse(match[0]) as Record<string, unknown> : undefined
     if (parsed && typeof parsed.approved === 'boolean' && typeof parsed.notes === 'string' && parsed.notes.trim()) {
-      return { approved: parsed.approved, notes: bounded(parsed.notes.trim()) }
+      return { approved: parsed.approved, notes: redactBounded(parsed.notes.trim()) }
     }
   } catch { /* saida malformada do revisor e reprovacao, nunca aprovacao */ }
   return { approved: false, notes: `Revisão sem decisão estruturada: ${fallback}` }

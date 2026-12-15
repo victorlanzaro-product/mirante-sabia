@@ -94,7 +94,8 @@ describe('Dev -> Reviewer orchestration', () => {
     await selectCodexPersonalProfile(bus)
     const run = await service.start(taskId, 'implement calculator')
     expect(projectEvents(await bus.list(projectId)).executions[run.executionId].runtimeProfile).toBe('codex-personal')
-    runtimeInstances[0].options.onOutput?.({ runId: run.executionId, stream: 'stdout', text: 'token=abc123 sk-abcdefghijklmnop', parsed: { rawSecret: 'sk-abcdefghijklmnop' } })
+    runtimeInstances[0].options.onOutput?.({ runId: run.executionId, stream: 'stdout', text: '{"type":"system","hook":"fixture"}', parsed: { type: 'system', hook: 'fixture' } })
+    runtimeInstances[0].options.onOutput?.({ runId: run.executionId, stream: 'stdout', text: 'token=abc123 sk-abcdefghijklmnop' })
     await eventually(hasEvent(bus, (event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId))
     runtimeInstances[0].options.onActivity?.({ runId: run.executionId, kind: 'tool_started', tool: 'read', target: `token=demo sk-abcdefghijklmnop ${'x'.repeat(150)}`, sequence: 1 })
     await eventually(hasEvent(bus, (event) => event.type === 'execution.activity'))
@@ -102,9 +103,20 @@ describe('Dev -> Reviewer orchestration', () => {
     expect((activityEvent?.payload as { target: string }).target).toMatch(/^token=\[REDACTED\] \[REDACTED_API_KEY\] x+…$/)
     expect((activityEvent?.payload as { target: string }).target.length).toBeLessThanOrEqual(120)
     expect((activityEvent?.payload as { actionCount: number }).actionCount).toBe(1)
+    runtimeInstances[0].options.onActivity?.({ runId: run.executionId, kind: 'tool_finished', tool: 'shell', target: 'npm', command: `TOKEN=abc123 npm run build --key sk-abcdefghijklmnop ${'y'.repeat(900)}`, exitCode: 1, status: 'error', sequence: 2 })
+    await eventually(hasEvent(bus, (event) => event.type === 'execution.activity' && (event.payload as { tool?: string }).tool === 'shell'))
+    const shellEvent = (await bus.list(projectId)).filter((event) => event.type === 'execution.activity').at(-1)
+    const shell = shellEvent?.payload as { command: string; exitCode: number; status: string }
+    expect(shell).toMatchObject({ exitCode: 1, status: 'error' })
+    expect(shell.command).toContain('TOKEN=[REDACTED] npm run build')
+    expect(shell.command).not.toContain('abc123')
+    expect(shell.command).not.toContain('sk-abcdefghijklmnop')
+    expect(shell.command.length).toBeLessThanOrEqual(501)
     const outputEvent = (await bus.list(projectId)).find((event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId)
     expect(outputEvent?.payload).toMatchObject({ body: 'token=[REDACTED] [REDACTED_API_KEY]' })
     expect(outputEvent?.payload).not.toHaveProperty('parsed')
+    // Linha de protocolo da CLI (JSON) não é fala do agente e não entra no histórico.
+    expect((await bus.list(projectId)).filter((event) => event.type === 'message.sent' && (event.payload as { runId?: string }).runId === run.executionId)).toHaveLength(1)
 
     await recordWorkspaceSelection(bus, '/another-workspace')
     expect(projectEvents(await bus.list(projectId)).projects[projectId].runtimeProfile).toBeUndefined()
@@ -123,6 +135,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const service = registerOrchestrationService(bus, '/workspace')
     const implementation = await service.start(taskId, 'implement calculator')
     const runtime = runtimeInstances[0]
+    runtime.options.onOutput?.({ runId: implementation.executionId, stream: 'stdout', text: '{}', sequence: 1, parsed: { type: 'item.completed', item: { type: 'command_execution', command: 'npm test', aggregated_output: 'pass 2 · fail 0', exit_code: 0 } } })
 
     runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', providerThreadId: 'thread-dev', outputBytes: 2048, outputLines: 12, usage: { inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 }, finalMessage: 'Implementação concluída.' })
     await eventually(() => expect(runtime.starts).toHaveLength(2))
@@ -131,6 +144,8 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(runtime.starts[0].prompt).toContain('Use componentes acessíveis.')
     expect(runtime.starts[0].prompt).toContain('[request] de human: Inclua navegação por teclado.')
     expect(runtime.starts[1].prompt).toContain('[implementation_summary] Implementação concluída.')
+    // O Reviewer não roda comandos: recebe a saída capturada, não só a palavra do Dev.
+    expect(runtime.starts[1].prompt).toContain('Comando: npm test\nResultado: terminou sem erro (código 0)\nSaída:\npass 2 · fail 0')
 
     const afterDev = projectEvents(await bus.list(projectId))
     expect(Object.values(afterDev.messages)).toContainEqual(expect.objectContaining({ from: 'dev', to: 'reviewer', act: 'done' }))
@@ -141,12 +156,39 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(afterDev.executions[implementation.executionId]).toMatchObject({ providerThreadId: 'thread-dev', usage: { outputBytes: 2048, outputLines: 12, inputTokens: 80, cachedInputTokens: 10, outputTokens: 24, estimatedCostUsd: 0.004 } })
 
     runtime.options.onExit?.({ runId: review!.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Critérios atendidos."}' })
-    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).evidence)).toHaveLength(2))
+    await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).evidence)).toHaveLength(3))
     const final = projectEvents(await bus.list(projectId))
-    expect(Object.values(final.evidence)).toHaveLength(2)
+    expect(Object.values(final.evidence)).toHaveLength(3)
     expect(final.tasks[taskId].status).toBe('awaiting_human')
     expect(Object.values(final.approvals)).toHaveLength(1)
     expect(final.executions[review!.id].result?.evidenceIds).toHaveLength(1)
+    await service.shutdown()
+  })
+
+  it('shows a visible failure when the review result cannot be recorded', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    // Histórico antigo: Reviewer ligado ao Dev, sem rota de aprovação até a pessoa.
+    const occurredAt = new Date().toISOString()
+    await bus.publish({ id: 'legacy-reviewer', type: 'agent.created', projectId, actorId: 'human', correlationId: 'legacy', occurredAt, payload: { agent: { id: 'legacy-reviewer', projectId, name: 'Revisor antigo', role: 'reviewer', runtime: 'codex-cli', status: 'idle' } } })
+    await bus.publish({ id: 'legacy-route', type: 'connection.created', projectId, actorId: 'human', correlationId: 'legacy', occurredAt, payload: { connection: { id: 'legacy-route', projectId, sourceId: 'dev', targetId: 'legacy-reviewer', kind: 'reviews' } } })
+    const service = registerOrchestrationService(bus, '/workspace')
+    const implementation = await service.start(taskId, 'implement calculator')
+    const runtime = runtimeInstances[0]
+    runtime.options.onExit?.({ runId: implementation.executionId, taskId, code: 0, status: 'succeeded', finalMessage: 'Implementação.' })
+    await eventually(() => expect(runtime.starts).toHaveLength(2))
+    const review = Object.values(projectEvents(await bus.list(projectId)).executions).find((item) => item.kind === 'review')!
+    expect(review.agentId).toBe('legacy-reviewer')
+    runtime.options.onExit?.({ runId: review.id, taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Critérios atendidos."}' })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('failed'))
+    const events = await bus.list(projectId)
+    expect(events.find((event) => event.type === 'task.failed')?.payload).toMatchObject({ reason: expect.stringContaining('Reviewer has no approval route') })
+    expect(projectEvents(events).approvals).toEqual({})
+    expect(projectEvents(events).agents['legacy-reviewer'].status).toBe('blocked')
+    expect(service.activeRunCount()).toBe(0)
     await service.shutdown()
   })
 

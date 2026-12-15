@@ -187,7 +187,8 @@ describe('command service', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     const reviewer = await createAgent(bus, { name: 'Unrouted Reviewer', role: 'reviewer', mission: 'Revisar sem rota de aprovação.' })
-    await createConnection(bus, { sourceId: 'dev', targetId: reviewer.agentId, kind: 'reviews' })
+    // Histórico antigo: hoje createConnection já cria a rota de aprovação junto.
+    await emit(bus, { id: 'legacy-route', type: 'connection.created', projectId, actorId: 'human', correlationId: 'unrouted', occurredAt: new Date().toISOString(), payload: { connection: { id: 'review-route:dev', projectId, sourceId: 'dev', targetId: reviewer.agentId, kind: 'reviews' } } })
     const created = await createTask(bus, { title: 'Entrega sem gate', objective: 'Validar uma rota incompleta', acceptanceCriteria: ['Erro explícito'] })
     const occurredAt = new Date().toISOString()
     const state = projectEvents(await bus.list(projectId))

@@ -5,9 +5,9 @@ import { MaestroCommandCenter } from './MaestroCommandCenter'
 import { PlanEditor } from './PlanEditor'
 import { PlanProposalPanel, selectPendingPlan } from './PlanProposalPanel'
 import { useAppStore } from './store'
-import { ProjectPicker } from './ProjectPicker'
 import { isDemoSearch, useEventStream } from './events'
 import { Inspector } from './Inspector'
+import { formatFailureReason } from './failure-message'
 import { getRecoverySummary } from './recovery'
 import { Operations } from './Operations'
 import { projectOfficeScene } from './office-scene-model'
@@ -16,7 +16,10 @@ import { onboardingPending, onboardingStorageKey, WelcomeOnboarding, type Autono
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMaestroIntent, type MaestroIntentKind } from '../../shared/maestro-intent'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
-import { runtimeProviderRows } from './runtime-provider-view'
+import { ToolsSettingsPanel } from './ToolsSettingsPanel'
+import { VerificationCommandField } from './VerificationCommandField'
+import { ProjectPreparationPanel } from './ProjectPreparationPanel'
+import { RolePresetActions, TaskStartPreview } from './TaskStartPreview'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
@@ -35,8 +38,10 @@ import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, taskStatusText, usageRows } from './ade-model'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
-import type { UiState } from './ui'
+import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
+import type { ProjectInspection } from '../../shared/bridge'
+import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const labels: Record<string, string> = {
   'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
@@ -49,7 +54,7 @@ const labels: Record<string, string> = {
 }
 export function App() {
   const projectError = useEventStream()
-  const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
+  const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
   const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
   const [launchError, setLaunchError] = useState<string | null>(null)
@@ -109,6 +114,9 @@ export function App() {
   const [exportStatus, setExportStatus] = useState<string | null>(null)
   const [codexAvailability, setCodexAvailability] = useState<{ available: boolean; version?: string; error?: string } | null>(null)
   const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
+  const [toolDetections, setToolDetections] = useState<ToolDetection[] | null>(null)
+  const [checkingTools, setCheckingTools] = useState(false)
+  const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
   const [sceneNow, setSceneNow] = useState(() => Date.now())
   useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
 
@@ -117,6 +125,11 @@ export function App() {
     if (!isDemoSearch(window.location.search)) return
     hydrate(demoValue === 'ipe' ? createIpeEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
+    setToolDetections([
+      { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
+      { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
+    ])
+    setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
     if (demoValue !== 'ipe') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const task = tasks.find((item) => item.id === selectedTaskId)
@@ -149,7 +162,7 @@ export function App() {
     })
   }, [events, agents, project, operational])
   const files = useMemo(() => changedFiles(executions, evidence), [executions, evidence])
-  const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, operationalNow])
+  const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, contexts, tasks, agents, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, contexts, tasks, agents, operationalNow])
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
     ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents }, reviewTarget.executionId)
     : undefined, [reviewTarget, project?.id, tasks, executions, evidence, agents])
@@ -256,7 +269,23 @@ export function App() {
     void window.mirante.codex.providers().then((items) => { setRuntimeProviders(items); setCodexAvailability(items.find((item) => item.provider === 'codex-cli') ?? null) }).catch((error) => {
       const value = error instanceof Error ? error.message : String(error); setCodexAvailability({ available: false, error: value })
     })
+    if (window.mirante.tools) {
+      setCheckingTools(true)
+      void window.mirante.tools.detect()
+        .then((items) => setToolDetections(items))
+        .catch(() => setToolDetections(null))
+        .finally(() => setCheckingTools(false))
+    }
   }, [isDemo])
+
+  useEffect(() => {
+    if (isDemo || !window.mirante?.projects?.inspect) return
+    let mounted = true
+    void window.mirante.projects.inspect()
+      .then((info) => { if (mounted) setProjectInspection(info) })
+      .catch(() => { if (mounted) setProjectInspection(null) })
+    return () => { mounted = false }
+  }, [isDemo, project?.id, project?.workspacePath, workspace])
 
   const selectAgent = (agentId: string) => {
     const row = adeRows.find((item) => item.id === agentId)
@@ -378,7 +407,7 @@ export function App() {
   const execute = async (action: () => Promise<unknown>) => {
     setBusy(true)
     setLaunchError(null)
-    try { await action() } catch (error) { setLaunchError(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+    try { await action() } catch (error) { const raw = error instanceof Error ? error.message : String(error); setLaunchError(formatFailureReason(raw) ?? raw) } finally { setBusy(false) }
   }
   const chooseWorkspace = () => execute(async () => {
     const path = await window.mirante?.workspace.choose()
@@ -387,6 +416,29 @@ export function App() {
   const setAgentRuntime = (input: { agentId: string; provider: import('../../shared/domain').ProviderId; model?: string }) => void execute(async () => {
     if (!window.mirante) throw new Error('A seleção de runtime requer o app Electron.')
     await window.mirante.commands.setAgentRuntime(input)
+  })
+  const recheckTools = () => {
+    if (isDemo || !window.mirante?.tools) return
+    setCheckingTools(true)
+    void window.mirante.tools.recheck()
+      .then((items) => setToolDetections(items))
+      .catch(() => undefined)
+      .finally(() => setCheckingTools(false))
+    void window.mirante.codex.providers()
+      .then((items) => { setRuntimeProviders(items); setCodexAvailability(items.find((item) => item.provider === 'codex-cli') ?? null) })
+      .catch(() => undefined)
+  }
+  const declarePersonalProfile = (provider: ToolProvider) => void execute(async () => {
+    if (!window.mirante) throw new Error('Declarar perfil requer o app Electron.')
+    await window.mirante.commands.selectRuntimePersonalProfile(provider)
+  })
+  const saveVerificationCommand = (command: string) => void execute(async () => {
+    if (!window.mirante) throw new Error('Salvar comando de verificação requer o app Electron.')
+    await window.mirante.commands.setVerificationCommand(command)
+  })
+  const applyRolePreset = (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void execute(async () => {
+    if (!window.mirante) throw new Error('A troca de ferramenta requer o app Electron.')
+    for (const change of changes) await window.mirante.commands.setAgentRuntime(change)
   })
   const createTask = () => execute(async () => {
     if (!window.mirante) throw new Error('A criação da tarefa requer o app Electron.')
@@ -589,7 +641,7 @@ export function App() {
     taskCount: tasks.length,
     focusedTaskStatus: task?.status
   })
-  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath)) : undefined
+  const recovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
   const taskForm = showTaskForm && <section className="task-create panel" aria-label="Nova missão">
     <div className="panel-title"><span>Nova missão</span><small>hot desk criada quando a execução começar</small></div>
     <div className="task-form-grid">
@@ -650,12 +702,29 @@ export function App() {
         onDecideApproval={() => setDrawer(null)}
       />
   </div>
+  const declaredToolProfiles: Partial<Record<ToolProvider, string>> = {
+    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
+    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
+    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {})
+  }
   const focusedTask = <>
       {!task && <p className="task-review-empty">Escolha uma tarefa para revisar</p>}
       {task && <section className="focused-task">
         <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
         <button type="button" ref={reviewButtonRef} className="secondary full-action" aria-haspopup="dialog" onClick={openReview}>Revisar tarefa</button>
-        {(task.status === 'queued' || task.status === 'failed') && <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>}
+        {(task.status === 'queued' || task.status === 'failed') && <>
+          <TaskStartPreview
+            agents={agents}
+            taskAssigneeId={task.assigneeId}
+            detections={toolDetections}
+            verificationCommand={project?.verificationCommand}
+            busy={busy}
+            onSwapAgentProvider={setAgentRuntime}
+            onApplyPreset={applyRolePreset}
+            onOpenSettings={() => { setDrawer(null); session.openSettings() }}
+          />
+          <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>
+        </>}
         {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
         {task.status === 'completed' && <div className="complete">Entrega concluída e aprovada</div>}
       </section>}
@@ -668,7 +737,42 @@ export function App() {
 
   const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
-  const settingsSummary = <section className="settings-summary panel"><div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button><span>Runtimes registrados</span>{runtimeProviderRows(runtimeProviders, { ...project?.runtimeProfiles, ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}) }).map((item) => { const profile = item.profile; const status = item.status; return <article key={item.provider}><strong>{item.label} · {status}</strong>{item.version && <small>Versão {item.version}</small>}<small>{item.error ?? 'CLI disponível e autenticado.'}</small><small>Perfil pessoal: {profile ?? 'não declarado'}</small><button className="text-action" disabled={busy || !workspacePath || !item.canDeclare} onClick={() => void execute(async () => { if (!window.mirante) throw new Error('Requer o app Electron.'); await window.mirante.commands.selectRuntimePersonalProfile(item.provider) })}>Declarar perfil pessoal</button></article>})}<small>A presença do CLI e o status de login não provam que a conta é pessoal. Declare somente perfis pessoais ou de teste.</small></div><div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div><div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div></section>
+  const settingsSummary = <>
+    <ToolsSettingsPanel
+      detections={toolDetections}
+      profiles={declaredToolProfiles}
+      workspaceReady={Boolean(workspacePath)}
+      busy={busy}
+      checking={checkingTools}
+      onRecheck={recheckTools}
+      onDeclareProfile={declarePersonalProfile}
+    />
+    <Panel labelledBy="role-presets-title" className="role-presets-panel">
+      <PanelHeader id="role-presets-title" title="Papéis do squad" meta="Maestro, Dev e Reviewer" />
+      <RolePresetActions
+        agents={agents}
+        detections={toolDetections}
+        busy={busy}
+        onApplyPreset={applyRolePreset}
+      />
+    </Panel>
+    <Panel labelledBy="settings-verification-title" className="verification-settings-panel">
+      <PanelHeader id="settings-verification-title" title="Verificação do projeto" />
+      <VerificationCommandField
+        id="settings-verification-command"
+        savedCommand={project?.verificationCommand}
+        suggestedCommand={projectInspection?.suggestedVerificationCommand}
+        busy={busy}
+        disabled={!workspacePath}
+        onSave={saveVerificationCommand}
+      />
+    </Panel>
+    <section className="settings-summary panel">
+      <div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action" onClick={() => void chooseWorkspace()}>Selecionar workspace</button></div>
+      <div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div>
+      <div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div>
+    </section>
+  </>
 
   const session: OperatorSessionValue = {
     busy, launchError, clearLaunchError: () => setLaunchError(null),
@@ -682,6 +786,12 @@ export function App() {
 
   const modal = Boolean(review) || Boolean(drawer)
   const workMode = activeView === 'ade' || activeView === 'office' || activeView === 'split' ? activeView : undefined
+  const lastWorkMode = useRef<'ade' | 'office' | 'split'>('ade')
+  if (workMode) lastWorkMode.current = workMode
+  useEffect(() => {
+    if (workMode || typeof document === 'undefined') return
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.cz-terminal')) document.activeElement.blur()
+  }, [workMode])
   const pendingCount = operational.requests.length
   const agentRunning = executions.some((execution) => execution.agentId === selectedAgentId && ['queued', 'starting', 'running'].includes(execution.status))
   const isMaestro = selectedAgent?.role === 'maestro'
@@ -708,8 +818,17 @@ export function App() {
 
     {projectError && <div className="global-error" role="alert">{projectError}</div>}
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
-    {workMode && <div inert={modal || undefined} role="tabpanel" id={tabPanelId} aria-labelledby={tabId(selectedTab(activeView)!)} className="cz-panel-host">
-      <Workspace mode={workMode} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onOpenOffice={() => openOffice()}
+    <div
+      hidden={!workMode}
+      inert={modal || !workMode || undefined}
+      aria-hidden={!workMode || undefined}
+      style={!workMode ? { display: 'none' } : undefined}
+      role={workMode ? 'tabpanel' : undefined}
+      id={workMode ? tabPanelId : undefined}
+      aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
+      className="cz-panel-host"
+    >
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>}
@@ -720,15 +839,27 @@ export function App() {
         canSend={isMaestro || Boolean(window.mirante && selectedAgent && task)}
         onSend={() => { if (isMaestro) { sendToMaestro(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}
         onMaestroSend={sendToMaestro} onDrawer={openDrawer} usage={usage} />
-    </div>}
+    </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
     {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
       {(drawer === 'plan' || drawer === 'maestro') && (maestroPanel || <p className="cz-empty">Nenhum plano aguardando decisão.</p>)}
       {drawer === 'agent' && <>{recoveryPanel}{agentTools}</>}
-      {drawer === 'project' && <>{project?.workspacePath && <p>{project.workspacePath}</p>}<p>{projectGoal}</p>
-        {project && window.mirante?.projects && !isDemo && <ProjectPicker activeId={project.id} busy={busy} />}
-        <button type="button" onClick={openProjectForm}>Editar projeto</button>{projectConfiguration}</>}
+      {drawer === 'project' && <>
+        <ProjectPreparationPanel
+          projectId={project?.id}
+          workspacePath={workspacePath ?? undefined}
+          inspection={projectInspection}
+          profiles={declaredToolProfiles}
+          verificationCommand={project?.verificationCommand}
+          busy={busy}
+          isDemo={isDemo}
+          onChooseOtherFolder={() => void chooseWorkspace()}
+          onSaveVerificationCommand={saveVerificationCommand}
+        />
+        <p>{projectGoal}</p>
+        <button type="button" onClick={openProjectForm}>Editar projeto</button>{projectConfiguration}
+      </>}
       {drawer === 'tasks' && <>
         <button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}
         <div className="cz-tasks">{operational.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <section key={column.id} aria-label={column.title}><h3>{column.title} · {column.tasks.length}</h3>

@@ -155,6 +155,96 @@ function maestro(t) {
   eye(t, 44, 16)
 }
 
+// Metadados de rosto/objeto para variar as 4 poses (trabalhando não altera um pixel do desenho base).
+const POSES = ['trabalhando', 'esperando', 'revisando', 'bloqueado', 'ocioso']
+const rostoBicho = {
+  capivara: { eyes: [{ x: 25, y: 15, w: 3, h: 4, bg: '#b8663a' }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  'arara-azul': { eyes: [{ x: 26, y: 15, w: 2, h: 3, bg: '#fff6c9', closedX: [24, 28], closedY: 16 }], prop: [34, 32], lupa: [38, 35], shiftRev: 1 },
+  'onca-pintada': { eyes: [{ x: 26, y: 16, w: 3, h: 4, bg: '#f5b52e' }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  tucano: { eyes: [{ x: 19, y: 14, w: 3, h: 3, bg: '#4fb7ff', closedX: [18, 22], closedY: 15 }], prop: [34, 32], lupa: [38, 35], shiftRev: 0 },
+  tamandua: { eyes: [{ x: 25, y: 14, w: 3, h: 4, bg: '#e3c8a0' }], prop: [34, 33], lupa: [37, 35], shiftRev: 0 },
+  'tatu-bola': { eyes: [{ x: 32, y: 19, w: 3, h: 4, bg: '#f2a98a' }], prop: [35, 33], lupa: [39, 35], shiftRev: 0 },
+  coruja: { eyes: [{ x: 13, y: 16, w: 7, h: 7, bg: '#ffc928', round: [15, 19, 5], closedX: [11, 19], closedY: 19, brow: 1 }, { x: 27, y: 16, w: 7, h: 7, bg: '#ffc928', round: [29, 19, 5], closedX: [25, 33], closedY: 19, brow: -1 }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  'mico-leao-dourado': { eyes: [{ x: 20, y: 18, w: 3, h: 3, bg: '#c9825c', brow: 1 }, { x: 28, y: 18, w: 3, h: 3, bg: '#c9825c', brow: -1 }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  lontra: { eyes: [{ x: 25, y: 15, w: 3, h: 4, bg: '#8d5a40' }], prop: [35, 32], lupa: [39, 34], shiftRev: 1 },
+  papagaio: { eyes: [{ x: 26, y: 15, w: 2, h: 3, bg: '#ffffff', closedX: [24, 28], closedY: 16 }], prop: [34, 32], lupa: [38, 35], shiftRev: 1 },
+  jabuti: { eyes: [{ x: 40, y: 16, w: 3, h: 4, bg: '#7fae3f' }], prop: [35, 32], lupa: [39, 35], shiftRev: 0 },
+  maestro: { eyes: [{ x: 44, y: 16, w: 3, h: 4, bg: '#e8692c' }], prop: [46, 36], lupa: [50, 38], shiftRev: 0, shiftUp: 0, shiftIdle: 0 }
+}
+
+/** Pequeno objeto de cada pose (sempre sem texto). */
+function desenhaObjeto(t, pose, meta) {
+  const [px, py] = meta.prop
+  if (pose === 'esperando') {
+    // Folha/prancheta dourada levantada aguardando retorno.
+    t.rect(px, py, 10, 12, INK)
+    t.rect(px + 1, py + 1, 8, 10, '#fff3da')
+    t.rect(px + 2, py, 6, 2, '#d9a648')
+    t.rect(px + 2, py + 4, 6, 1, '#c89b6e')
+    t.rect(px + 2, py + 7, 4, 1, '#c89b6e')
+  } else if (pose === 'revisando') {
+    // Lupa pequena com lente azulada e cabo de madeira.
+    const [lx, ly] = meta.lupa
+    t.line(lx - 4, ly + 4, lx - 8, ly + 8, INK, 3)
+    t.line(lx - 4, ly + 4, lx - 7, ly + 7, '#c0743c', 1)
+    t.el(lx, ly, 5, 5, INK, false)
+    t.el(lx, ly, 3.5, 3.5, '#8ee0ff', false)
+    t.rect(lx - 2, ly - 2, 2, 1, '#ffffff')
+  } else if (pose === 'bloqueado') {
+    // Disco coral geométrico com barra horizontal (sem texto).
+    const cx = px + 5, cy = py + 5
+    t.el(cx, cy, 5.5, 5.5, INK, false)
+    t.el(cx, cy, 4.2, 4.2, '#e24b3b', false)
+    t.rect(cx - 2, cy - 1, 5, 2, '#ffffff')
+  } else if (pose === 'ocioso') {
+    // Caneca morna com dois fios de vapor.
+    t.rect(px + 1, py + 3, 8, 9, INK)
+    t.rect(px + 2, py + 4, 6, 7, '#f5efe0')
+    t.rect(px + 2, py + 6, 6, 2, '#d88a6a')
+    t.rect(px + 9, py + 5, 2, 4, INK)
+    t.set(px + 9, py + 6, '#f5efe0').set(px + 9, py + 7, '#f5efe0')
+    t.set(px + 3, py + 1, '#ffe9b8').set(px + 4, py, '#ffe9b8')
+    t.set(px + 6, py + 1, '#ffe9b8').set(px + 7, py, '#ffe9b8')
+  }
+}
+
+/** Aplica a variação de expressão/postura e pequeno objeto para a pose escolhida. */
+function aplicaPose(desenha, w, h, id, pose) {
+  const b = new Tela(w, h)
+  desenha(b)
+  if (pose === 'trabalhando') return b
+  const meta = rostoBicho[id]
+  const shift = pose === 'esperando' ? [0, meta.shiftUp ?? -1]
+    : pose === 'revisando' ? [meta.shiftRev, 0]
+    : pose === 'bloqueado' ? [-1, 0]
+    : [0, meta.shiftIdle ?? 2]
+  const out = new Tela(w, h)
+  out.paste(b, shift[0], shift[1])
+  for (const e of meta.eyes) {
+    const ex = e.x + shift[0], ey = e.y + shift[1]
+    if (pose === 'esperando') {
+      // Olhar atento: brilho extra no topo do olho.
+      out.set(ex + Math.floor(e.w / 2), ey, '#ffffff')
+    } else if (pose === 'revisando') {
+      // Sobrancelha concentrada reta sobre o olho.
+      out.line(ex - 1, ey - 1, ex + e.w, ey - 1, INK, 1)
+    } else if (pose === 'bloqueado') {
+      // Sobrancelha inclinada de preocupação (espelhada em rostos frontais).
+      const dir = e.brow ?? 1
+      out.line(ex - 1, dir > 0 ? ey : ey - 2, ex + e.w, dir > 0 ? ey - 2 : ey, INK, 1)
+    } else if (pose === 'ocioso') {
+      // Olhos fechados em repouso, preservando o contorno redondo nos olhos com anel.
+      const cy = (e.closedY ?? (e.y + Math.floor(e.h / 2))) + shift[1]
+      if (e.round) out.el(e.round[0] + shift[0], e.round[1] + shift[1], e.round[2], e.round[2], e.bg, false)
+      else out.rect(ex, ey, e.w, e.h, e.bg)
+      const [x1, x2] = e.closedX ? [e.closedX[0] + shift[0], e.closedX[1] + shift[0]] : [ex, ex + e.w - 1]
+      out.line(x1, cy, x2, cy, INK, 1)
+    }
+  }
+  desenhaObjeto(out, pose, meta)
+  return out
+}
+
 // Mesas 78×52 (o bicho fica entre a cadeira e a mesa).
 function cadeira() { const t = new Tela(26, 50), c = '#4a4458'; t.el(9, 18, 8, 17, c).rect(2, 20, 14, 18, c).rect(4, 38, 18, 4, dark(c)).rect(10, 42, 4, 7, dark(c)); return t.ink() }
 function mesa(v) {
@@ -186,8 +276,8 @@ function planta(t, x, y, n, c = '#4f9a3a', pot = '#c9826a') {
   t.paste(p.ink(), x, y)
 }
 
-/** Cenário 528×296 desenhado a 3x em 1584×888. O miolo 390×296 (x 69) basta para o Dividido. */
-function cenario() {
+/** Miolo 528×296 original desenhado a 3x em 1584×888. O miolo 390×296 (x 69) basta para o Dividido. */
+function cenarioCore() {
   const t = new Tela(528, 296)
   const wall = '#6d4a66'
   t.rect(0, 0, 528, 296, wall)
@@ -237,9 +327,114 @@ function cenario() {
   return t
 }
 
+/** Cenário estendido (888×620): continua piso, paredes e céu em torno do miolo 528×296 sem alterar nenhum pixel interno. */
+function cenario() {
+  const core = cenarioCore()
+  const PAD_X = 180, PAD_TOP = 64, PAD_BOTTOM = 260
+  const W = PAD_X + 528 + PAD_X, H = PAD_TOP + 296 + PAD_BOTTOM
+  const big = new Tela(W, H)
+  let extSeed = 1337
+  const rndExt = () => ((extSeed = (extSeed * 16807) % 2147483647) / 2147483647)
+  const ceu = ['#5b3a8e', '#7d3f97', '#a5459a', '#cf4f8f', '#ee6480', '#ff8468', '#ffa65c']
+  const ceuTopo = ['#3c2769', '#4a307c', '#5b3a8e']
+
+  // Parede base em toda a área estendida.
+  big.rect(0, 0, W, H, '#6d4a66')
+
+  // Bandeira superior de céu acima da janela central (y < 0).
+  for (let y = 0; y < PAD_TOP; y++) {
+    const f = (y / PAD_TOP) * 3, i = Math.min(2, Math.floor(f))
+    for (let x = PAD_X + 74; x < PAD_X + 462; x++) {
+      big.set(x, y, ceuTopo[Math.min(2, i + (f - i > .6 && (x + y) % 2 ? 1 : 0))])
+    }
+  }
+  for (const x of [72, 152, 228, 298, 374, 460]) big.rect(PAD_X + x, 0, 3, PAD_TOP, '#2c2438')
+
+  // Janelas laterais com céu do Cerrado, morros, mata e caixilho (esquerda e direita).
+  const janelaLateral = (x1, x2, mullions) => {
+    for (let y = 0; y < PAD_TOP + 4; y++) {
+      const f = (y / (PAD_TOP + 4)) * 3, i = Math.min(2, Math.floor(f))
+      for (let x = x1; x < x2; x++) big.set(x, y, ceuTopo[Math.min(2, i + (f - i > .6 && (x + y) % 2 ? 1 : 0))])
+    }
+    for (let y = 4; y < 62; y++) {
+      const f = (y - 4) / 58 * 7, i = Math.min(6, Math.floor(f))
+      for (let x = x1; x < x2; x++) big.set(x, PAD_TOP + y, ceu[Math.min(6, i + (f - i > .6 && (x + y) % 2 ? 1 : 0))])
+    }
+    for (let i = 0; i < 8; i++) {
+      const cx = x1 + 6 + rndExt() * Math.max(10, x2 - x1 - 28), cy = PAD_TOP + 8 + rndExt() * 34, cw = 10 + rndExt() * 20
+      big.rect(Math.round(cx), Math.round(cy), Math.round(cw), 2, i % 2 ? '#ff9a78' : '#e8688e')
+    }
+    for (let x = x1; x < x2; x++) big.rect(x, PAD_TOP + Math.round(46 - 4 * Math.sin((x - PAD_X) / 31) - 3 * Math.sin((x - PAD_X) / 13)), 1, 20, '#5a3f7c')
+    for (let x = x1 + 2; x < x2 - 2; x += 7) big.el(x, PAD_TOP + 56 + (x % 4), 5, 4, x % 3 ? '#3f4a4a' : '#566a3c')
+    big.rect(x1, PAD_TOP + 60, x2 - x1, 8, '#63813c').rect(x1, PAD_TOP + 60, x2 - x1, 1, '#88a648')
+    big.rect(x1 - 2, PAD_TOP, x2 - x1 + 4, 4, '#2c2438').rect(x1 - 2, PAD_TOP + 64, x2 - x1 + 4, 4, '#2c2438')
+    for (const mx of mullions) big.rect(mx, 0, 3, PAD_TOP + 68, '#2c2438')
+  }
+  janelaLateral(12, PAD_X - 38, [10, 76, PAD_X - 40])
+  janelaLateral(PAD_X + 580, W - 12, [PAD_X + 578, PAD_X + 644, W - 14])
+
+  // Faixa de parede/rodapé (y 68..87) em toda a largura.
+  big.rect(0, PAD_TOP + 68, W, 20, '#70506f').rect(0, PAD_TOP + 68, W, 1, '#8b6888').rect(0, PAD_TOP + 86, W, 2, '#4a3048')
+
+  // Piso de tábuas terracota em toda a largura e até o fundo estendido, alinhado às juntas do miolo.
+  const floorEndY = 296 + PAD_BOTTOM
+  for (let y = 88; y < floorEndY; y++) {
+    const r = Math.floor((y - 88) / 7)
+    big.rect(0, PAD_TOP + y, W, 1, (y - 88) % 7 === 6 ? '#7e3c30' : ['#a9553d', '#b25c41', '#a3503a'][r % 3])
+  }
+  const totalRows = Math.ceil((floorEndY - 88) / 7)
+  for (let r = 0; r < totalRows; r++) {
+    const phase = (r * 53) % 80
+    for (let x = phase - 240; x < 528 + PAD_X; x += 80) {
+      if (x >= -PAD_X) big.rect(PAD_X + x, PAD_TOP + 88 + r * 7, 1, 6, '#7e3c30')
+    }
+  }
+  for (let i = 0; i < 240; i++) {
+    const rx = Math.floor(rndExt() * (W - 18))
+    const ry = PAD_TOP + 90 + Math.floor(rndExt() * (totalRows - 1)) * 7
+    big.rect(rx, ry, 6 + Math.floor(rndExt() * 14), 1, '#c06a4a')
+  }
+
+  // Continuação suave da estante à esquerda (x -28..0) e do cobogó à direita (x 528..568).
+  big.poly([[PAD_X - 28, PAD_TOP - 4], [PAD_X, PAD_TOP], [PAD_X, PAD_TOP + 100], [PAD_X - 28, PAD_TOP + 104]], '#e0a878')
+  for (let x = PAD_X - 28; x <= PAD_X; x += 14) big.line(x, PAD_TOP - 3, x, PAD_TOP + 102, '#f3cb9c', 3).line(x + 3, PAD_TOP - 3, x + 3, PAD_TOP + 102, '#a86c54')
+  for (const y of [24, 50, 76]) big.line(PAD_X - 28, PAD_TOP + y - 3, PAD_X, PAD_TOP + y - 2, '#f3cb9c', 3).line(PAD_X - 28, PAD_TOP + y, PAD_X, PAD_TOP + y + 1, '#a86c54')
+
+  big.poly([[PAD_X + 528, PAD_TOP], [PAD_X + 568, PAD_TOP - 5], [PAD_X + 568, PAD_TOP + 116], [PAD_X + 528, PAD_TOP + 112]], '#e2683c')
+  for (let y = 4; y < 110; y += 12) for (let x = 527; x < 564; x += 12) {
+    const b = '#7c2e2c'
+    big.poly([[PAD_X + x + 1, PAD_TOP + y + 1], [PAD_X + x + 8, PAD_TOP + y + 1], [PAD_X + x + 1, PAD_TOP + y + 8]], b)
+    big.poly([[PAD_X + x + 10, PAD_TOP + y + 3], [PAD_X + x + 10, PAD_TOP + y + 10], [PAD_X + x + 3, PAD_TOP + y + 10]], b)
+  }
+
+  // Fechamento limpo das pontas que encostam nas bordas do miolo (tapete, sofá, plantas dos cantos).
+  big.poly([[PAD_X + 528, PAD_TOP + 196], [PAD_X + 558, PAD_TOP + 204], [PAD_X + 552, PAD_TOP + 244], [PAD_X + 528, PAD_TOP + 238]], '#f0c9a0')
+    .poly([[PAD_X + 528, PAD_TOP + 199], [PAD_X + 551, PAD_TOP + 206], [PAD_X + 547, PAD_TOP + 236], [PAD_X + 528, PAD_TOP + 231]], '#c9452f')
+  const arm = new Tela(22, 74), v = '#b8432f'
+  arm.poly([[0, 0], [16, 2], [18, 34], [0, 34]], v).poly([[0, 30], [18, 30], [18, 50], [0, 50]], light(v, .12)).poly([[0, 48], [18, 48], [18, 54], [0, 54]], dark(v)).rect(10, 54, 4, 14, INK)
+  big.paste(arm.ink(), PAD_X + 527, PAD_TOP + 118)
+  planta(big, PAD_X - 14, PAD_TOP + 68, 11, '#3f8a45', '#d79a80')
+  planta(big, PAD_X - 16, PAD_TOP + 236, 11, '#4f9a3a')
+  planta(big, PAD_X + 482, PAD_TOP + 232, 11, '#4f9a3a')
+
+  // Cola o miolo 528×296 por último: garante 100% de identidade pixel a pixel na área existente.
+  big.paste(core, PAD_X, PAD_TOP)
+  return big
+}
+
 mkdirSync(out, { recursive: true })
 const salvar = (nome, t) => writeFileSync(join(out, `${nome}.png`), t.png())
-for (const [id, desenha] of Object.entries(bichos)) { const t = new Tela(50, 48); const b = new Tela(48, 46); desenha(b); t.paste(b, 1, 1); salvar(id, t.ink()) }
-const m = new Tela(62, 86); const mm = new Tela(60, 84); maestro(mm); salvar('maestro', m.paste(mm, 1, 1).ink())
+const nomePose = (id, pose) => pose === 'trabalhando' ? id : `${id}-${pose}`
+for (const [id, desenha] of Object.entries(bichos)) {
+  for (const pose of POSES) {
+    const t = new Tela(50, 48)
+    t.paste(aplicaPose(desenha, 48, 46, id, pose), 1, 1)
+    salvar(nomePose(id, pose), t.ink())
+  }
+}
+for (const pose of POSES) {
+  const m = new Tela(62, 86)
+  salvar(nomePose('maestro', pose), m.paste(aplicaPose(maestro, 60, 84, 'maestro', pose), 1, 1).ink())
+}
 salvar('cadeira', cadeira()); for (let v = 0; v < 6; v++) salvar(`mesa-${v}`, mesa(v))
 salvar('cenario', cenario())

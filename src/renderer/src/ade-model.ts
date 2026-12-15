@@ -1,4 +1,5 @@
 import type { Agent, DomainEvent, Execution, Message, ProviderId, Task } from '../../shared/domain'
+import { relativeTargetForExecution } from './activity-path'
 import type { PaletteToken } from './palette'
 import { attentionQueue, attentionReasonLabel, type NeedsYou } from './project-attention'
 import { stateMeta, type UiState } from './ui/state-meta'
@@ -77,15 +78,17 @@ export interface AdeSession { agent: AdeAgentRow; activity: AdeSessionItem[]; me
 const toolLabel: Record<string, string> = { shell: 'Comando', edit: 'Edição', read: 'Leitura', search: 'Busca', web: 'Web', other: 'Ferramenta' }
 
 /** Sessão do agente selecionado: só eventos dele. Trocar de A para B não carrega nada de A. */
-export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], messages: Message[], limit = 12): AdeSession | undefined {
+export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], messages: Message[], limit = 12, executions: Execution[] = []): AdeSession | undefined {
   if (!row) return undefined
+  const executionById = new Map(executions.map((item) => [item.id, item]))
   const activity = events
     .filter((event) => event.type === 'execution.activity' && (event.payload as { agentId?: string }).agentId === row.id)
     .slice(-limit)
     .map((event) => {
-      const payload = event.payload as { kind?: string; tool?: string; target?: string }
+      const payload = event.payload as { executionId?: string; kind?: string; tool?: string; target?: string }
       const verb = payload.kind === 'tool_finished' ? 'terminou' : payload.kind === 'tool_started' ? 'começou' : payload.kind === 'thinking' ? 'pensando' : 'mensagem'
-      return { id: event.id, at: event.occurredAt, text: `${toolLabel[payload.tool ?? 'other'] ?? 'Ferramenta'} ${verb}: ${payload.target ?? ''}`.trim() }
+      const target = payload.target ? relativeTargetForExecution(payload.target, payload.executionId ? executionById.get(payload.executionId) : undefined) : ''
+      return { id: event.id, at: event.occurredAt, text: `${toolLabel[payload.tool ?? 'other'] ?? 'Ferramenta'} ${verb}: ${target}`.trim() }
     })
   const agentMessages = messages
     .filter((message) => message.from === row.id || message.to === row.id)

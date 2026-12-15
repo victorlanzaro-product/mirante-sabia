@@ -20,6 +20,17 @@ export interface TerminalPanelProps {
 export const WEB_ONLY_MESSAGE = 'Terminal só no app desktop.'
 export const DEMO_MESSAGE = 'Terminal desligado na demonstração.'
 
+/** Terminal fora do fluxo visível (hidden/inert/aria-hidden) não recebe foco nem atalhos. */
+export function isTerminalInteractive(host: Element | null): boolean {
+  if (!host || !host.isConnected) return false
+  return !host.closest('[hidden], [inert], [aria-hidden="true"]')
+}
+
+/** Só redimensiona o xterm quando o contêiner está visível e com dimensões válidas. */
+export function canFitTerminal(host: HTMLElement | null): boolean {
+  return isTerminalInteractive(host) && Boolean(host && host.clientWidth > 0 && host.clientHeight > 0)
+}
+
 export function TerminalPanel(props: TerminalPanelProps) {
   if (!props.bridge) return <section className="ade-terminal" aria-label="Terminal"><h3>Terminal</h3><p className="ade-empty">{WEB_ONLY_MESSAGE}</p></section>
   if (props.demo) return <section className="ade-terminal" aria-label="Terminal"><h3>Terminal</h3><p className="ade-empty">{DEMO_MESSAGE}</p></section>
@@ -87,7 +98,10 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
       return true
     })
 
-    const doFit = () => { try { fit.fit(); ctl.resize(xterm.cols, xterm.rows) } catch { /* sem tamanho ainda */ } }
+    const doFit = () => {
+      if (!canFitTerminal(host.current)) return
+      try { fit.fit(); ctl.resize(xterm.cols, xterm.rows) } catch { /* sem tamanho ainda */ }
+    }
     const observer = new ResizeObserver(doFit)
     observer.observe(host.current!)
     doFit()
@@ -98,15 +112,15 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
     }
   }, [bridge, worktree.id])
 
-  useEffect(() => { if (phase.phase === 'open') term.current?.focus() }, [phase])
+  useEffect(() => { if (phase.phase === 'open' && isTerminalInteractive(host.current)) term.current?.focus() }, [phase])
 
   const open = () => { void controller.current?.open() }
   // Ctrl+` de qualquer lugar da ADE: abre o terminal do agente selecionado ou foca a sessão aberta (1 tecla).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (terminalShortcut(event) !== 'open') return
-      // Um diálogo modal (ex.: Revisar tarefa) deixa a ADE inerte, inclusive este atalho.
-      if (document.querySelector('[aria-modal="true"]')) return
+      // Um diálogo modal (ex.: Revisar tarefa) ou o terminal oculto/inerte deixam este atalho inativo.
+      if (document.querySelector('[aria-modal="true"]') || !isTerminalInteractive(host.current)) return
       event.preventDefault()
       if (controller.current?.current.phase === 'open') term.current?.focus()
       else void controller.current?.open()

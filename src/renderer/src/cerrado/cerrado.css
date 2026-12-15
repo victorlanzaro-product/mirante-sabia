@@ -40,7 +40,7 @@
 /* Grade das três telas */
 .cz-panel-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cz-work-area { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) 52px / 292px minmax(0, 1fr) clamp(340px, 29.6vw, 560px); }
-.cz-work-area.is-split { grid-template-columns: 276px minmax(340px, 1fr) minmax(480px, 49.5vw); }
+.cz-work-area.is-split { grid-template-columns: 276px minmax(340px, 1fr) minmax(480px, 50.4vw); }
 .cz-work-area.is-office { grid-template-columns: minmax(0, 1fr); }
 .cz-scroll { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .cz-work-area ul { list-style: none; margin: 0; padding: 0; }
@@ -100,6 +100,12 @@
 .cz-work code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 15px var(--font-mono); color: var(--color-text); background: none; }
 .cz-added { color: var(--color-state-running); font-family: var(--font-mono); } .cz-removed { color: var(--color-state-blocked); font-family: var(--font-mono); }
 .cz-work .is-ok svg { color: var(--color-state-running); } .cz-work .is-failed { color: var(--color-state-blocked); }
+.cz-review-body { padding: 0 18px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cz-review-body h4 { margin: 4px 0 0; font-size: 14px; color: var(--color-text-muted); }
+.cz-review-body ul { margin: 0; }
+.cz-review-notes { margin: 0; white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: var(--color-text); }
+.cz-last-action { margin: 0 18px 10px; font-size: 14px; color: var(--color-text-muted); }
+.cz-last-action span { color: var(--color-text); }
 .cz-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
 .cz.cz :is(.cz-primary, .cz-outline) { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 18px; border: 1px solid var(--color-state-running); border-radius: var(--radius-sm); background: var(--color-state-running); color: var(--color-bg); font-size: 16px; font-weight: 600; white-space: nowrap; box-shadow: none; }
 .cz.cz .cz-outline { border-color: var(--color-border-strong); background: none; color: var(--color-text); font-weight: 400; }
@@ -148,9 +154,10 @@
 .cz-stage { position: absolute; left: 50%; top: 0; transform: translateX(-50%); background-size: 100% 100%; image-rendering: pixelated; }
 .cz-stage img { position: absolute; max-width: none; image-rendering: pixelated; pointer-events: none; }
 .cz.cz button.cz-seat { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text); font-size: inherit; box-shadow: none; filter: none; transform: translate(0); }
-.cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .6em; max-width: 112%; padding: .22em .7em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
-.cz-scene:not(.is-compact) .cz-plate { min-width: 86%; } .cz-plate > svg { width: 1.5em; height: 1.5em; } .cz-plate strong { display: block; font-size: 1.08em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; font-size: max(12px, .92em); font-weight: 400; line-height: 1.25; }
-.is-compact .cz-plate { padding: .1em .6em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
+.cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .6em; max-width: 96%; box-sizing: border-box; overflow: hidden; padding: .22em .7em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
+.cz-plate > span { min-width: 0; overflow: hidden; }
+.cz-scene:not(.is-compact) .cz-plate { min-width: 86%; } .cz-plate > svg { width: 1.5em; height: 1.5em; } .cz-plate strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(12px, .92em); font-weight: 400; line-height: 1.25; }
+.is-compact .cz-plate { gap: .35em; padding: .1em .45em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-size: 1em; font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
 .cz-seat:is(.ui-state--needs-you, .ui-state--blocked) .cz-plate { border-color: var(--cz-tone); }
 .cz-seat:hover .cz-plate { background: var(--color-surface-raised); } .cz-seat.is-selected .cz-plate { background: var(--color-state-running-bg); }
 .cz-pager { position: absolute; right: 16px; bottom: 12px; }
