@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { contrastRatio, palette, primitives, semanticColors } from '../../src/renderer/src/palette'
+import { contrastRatio, palette, primitives, semanticColors, usedPairs } from '../../src/renderer/src/palette'
+
+const ade = readFileSync('src/renderer/src/ade.css', 'utf8')
 
 const round = (value: number) => Math.round(value * 100) / 100
 const backgrounds = { bg: palette.bg, surface: palette.surface, surfaceRaised: palette.surfaceRaised }
@@ -24,10 +27,14 @@ describe('contraste AA sobre os tokens da paleta (item 13/14)', () => {
     expect(round(contrastRatio(palette.onPrimary, palette.primary))).toBe(4.65)
   })
 
-  it('botão primário #00846C contra cada fundo passa 3:1 (elemento gráfico)', () => {
+  // 5b: com o elevado Cerrado (#293750) o teal fica em 2,57:1 sobre ele. Onde o botão primário aparece no elevado
+  // (cartão "Precisa de você"), ele leva borda verde-menta (ade.css), e é essa borda que precisa de 3:1.
+  it('botão primário #00846C passa 3:1 sobre bg e surface; no elevado, a borda menta passa 3:1', () => {
     expect(palette.primary).toBe('#00846c')
     expect(round(contrastRatio(palette.primary, palette.bg))).toBe(3.8)
-    for (const surface of Object.values(backgrounds)) expect(contrastRatio(palette.primary, surface)).toBeGreaterThanOrEqual(3)
+    for (const surface of [palette.bg, palette.surface]) expect(contrastRatio(palette.primary, surface)).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(palette.stateWorking, palette.surfaceRaised)).toBeGreaterThanOrEqual(3)
+    expect(ade).toMatch(/\.ade \.ade-needs-you \.ade-primary \{ border-color: var\(--ade-state-working\); \}/)
   })
 
   it('anel de foco passa 3:1 contra todos os fundos e contra o botão primário', () => {
@@ -83,5 +90,25 @@ describe('contraste AA dos tokens semânticos Cerrado (5a)', () => {
 
   it('texto do botão primário passa 4,5:1 sobre a ação primária', () => {
     expect(contrastRatio(c.onActionPrimary, c.actionPrimary)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('contraste AA dos pares usados pelas folhas (5b · usedPairs)', () => {
+  const minimum = { text: 4.5, ui: 3 } as const
+
+  it.each(usedPairs.map((pair) => [`${pair.fg} sobre ${pair.bg} (${pair.kind})`, pair] as const))('%s', (_, pair) => {
+    const ratio = contrastRatio(semanticColors[pair.fg], semanticColors[pair.bg])
+    expect(ratio, pair.where).toBeGreaterThanOrEqual(minimum[pair.kind])
+  })
+
+  it('cobre texto, texto secundário, foco e borda de controle nos três fundos', () => {
+    for (const [fg, kind] of [['text', 'text'], ['textMuted', 'text'], ['focus', 'ui'], ['borderStrong', 'ui']] as const)
+      for (const bg of ['bg', 'surface', 'surfaceRaised'] as const)
+        expect(usedPairs.some((pair) => pair.fg === fg && pair.bg === bg && pair.kind === kind), `${fg}/${bg}`).toBe(true)
+  })
+
+  it('a divisória decorativa não é borda de controle (fica fora dos pares de 3:1)', () => {
+    expect(contrastRatio(semanticColors.border, semanticColors.surfaceRaised)).toBeLessThan(3)
+    expect(usedPairs.some((pair) => pair.fg === 'border')).toBe(false)
   })
 })

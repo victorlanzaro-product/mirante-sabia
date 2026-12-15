@@ -4,15 +4,18 @@
  * Três camadas:
  * 1. `primitives`: as cores cruas, com nome de matiz e degrau. Ninguém fora deste arquivo deve usá-las direto.
  * 2. `semanticColors`, `typography`, `radii`: o papel de cada valor (fundo, texto, estado...). É isto que o CSS consome.
- * 3. `palette`: os tokens legados da ADE (`--ade-*`), mantidos com os mesmos valores até a migração por área.
+ * 3. `palette`: os tokens da ADE (`--ade-*`), derivados dos semânticos. Somem quando a ADE consumir `--color-*` direto.
+ *
+ * `usedPairs` lista os pares (frente, fundo) que as folhas realmente usam; `palette-contrast.test.ts` cobra AA de cada um.
  */
 export const primitives = {
   night900: '#10182b',
   night800: '#19233a',
-  /** Elevado da paleta Cerrado. A ADE ainda usa `night750` como elevado (legado). */
+  /** Elevado da paleta Cerrado. Vale também para a ADE (o antigo `#202b40` saiu no 5b). */
   night700: '#293750',
-  night750: '#202b40',
   night600: '#344058',
+  /** Borda de controle: 3,64:1 sobre night700 e 4,76:1 sobre night800 (WCAG 1.4.11). */
+  slate500: '#7f8fa8',
   mint300: '#86e5cc',
   amber200: '#ffd181',
   rose300: '#ff9db4',
@@ -40,12 +43,17 @@ export const semanticColors = {
   bg: primitives.night900,
   surface: primitives.night800,
   surfaceRaised: primitives.night700,
+  /** Divisória decorativa (1,15–1,70:1): separa regiões, não identifica controle. */
   border: primitives.night600,
+  /** Borda de controle (input, botão secundário, item selecionado): ≥ 3:1 sobre surface e surface-raised. */
+  borderStrong: primitives.slate500,
   text: primitives.snow50,
   textMuted: primitives.slate200,
   focus: primitives.amber200,
   actionPrimary: primitives.teal700,
   onActionPrimary: primitives.white,
+  /** Ação em forma de texto (link, botão de texto, contador de raia): o verde da ação, legível no escuro. */
+  actionText: primitives.mint300,
   stateRunning: primitives.mint300,
   stateRunningBg: stateTints.running,
   stateRunningBorder: primitives.mint300,
@@ -81,22 +89,22 @@ export const radii = {
   radiusLg: '10px'
 } as const
 
-/** Tokens de cor da casca (ADE e escritório "Lobinhos do Eixo"), viram `--ade-*`. Valores congelados até a migração. */
+/** Tokens de cor da casca (ADE e escritório "Lobinhos do Eixo"), viram `--ade-*`. Cada um aponta para um semântico Cerrado. */
 export const palette = {
-  bg: primitives.night900,
-  surface: primitives.night800,
-  surfaceRaised: primitives.night750,
-  line: primitives.night600,
-  text: primitives.snow50,
-  textMuted: primitives.slate200,
-  focus: primitives.amber200,
-  primary: primitives.teal700,
-  onPrimary: primitives.white,
-  demo: primitives.amber200,
-  stateWorking: primitives.mint300,
-  stateNeedsYou: primitives.amber200,
-  stateBlocked: primitives.rose300,
-  stateIdle: primitives.slate200
+  bg: semanticColors.bg,
+  surface: semanticColors.surface,
+  surfaceRaised: semanticColors.surfaceRaised,
+  line: semanticColors.border,
+  text: semanticColors.text,
+  textMuted: semanticColors.textMuted,
+  focus: semanticColors.focus,
+  primary: semanticColors.actionPrimary,
+  onPrimary: semanticColors.onActionPrimary,
+  demo: semanticColors.stateNeedsYou,
+  stateWorking: semanticColors.stateRunning,
+  stateNeedsYou: semanticColors.stateNeedsYou,
+  stateBlocked: semanticColors.stateBlocked,
+  stateIdle: semanticColors.stateIdle
 } as const
 
 export type PaletteToken = keyof typeof palette
@@ -135,3 +143,45 @@ export const tokenCssVariables = Object.fromEntries([
   ...prefixed('', typography),
   ...prefixed('', radii)
 ]) as Record<string, string>
+
+/** Tipo do par: texto normal pede 4,5:1; borda de controle, anel de foco e preenchimento de botão pedem 3:1 (WCAG 1.4.11). */
+export type ContrastKind = 'text' | 'ui'
+
+export interface UsedPair {
+  fg: SemanticColorToken
+  bg: SemanticColorToken
+  kind: ContrastKind
+  /** Onde o par aparece nas folhas (para quem for mexer saber o que quebra). */
+  where: string
+}
+
+const grounds = ['bg', 'surface', 'surfaceRaised'] as const satisfies readonly SemanticColorToken[]
+const onEveryGround = (fg: SemanticColorToken, kind: ContrastKind, where: string): UsedPair[] =>
+  grounds.map((bg) => ({ fg, bg, kind, where }))
+
+/**
+ * Pares (frente, fundo) que as folhas usam de fato depois do 5b. Os `--natural-*` e `--ade-*` são aliases destes
+ * semânticos, então cada `color`/`border`/`outline` das folhas cai num destes pares.
+ */
+export const usedPairs: readonly UsedPair[] = [
+  ...onEveryGround('text', 'text', 'títulos, corpo, inputs (--natural-ink, --ade-text)'),
+  ...onEveryGround('textMuted', 'text', 'rótulos, horários, dicas (--natural-muted, --ade-text-muted)'),
+  ...onEveryGround('actionText', 'text', 'botão de texto, links, contadores de raia (--natural-blue)'),
+  ...onEveryGround('stateRunning', 'text', 'em fluxo, trabalhando, diff +, números verdes (--natural-sage-deep)'),
+  ...onEveryGround('stateNeedsYou', 'text', 'aguardando você, decisão (--natural-amber)'),
+  ...onEveryGround('stateBlocked', 'text', 'bloqueio, erro, diff − (--natural-brick)'),
+  ...onEveryGround('stateReview', 'text', 'em revisão'),
+  ...onEveryGround('stateIdle', 'text', 'ocioso'),
+  { fg: 'text', bg: 'stateBlockedBg', kind: 'text', where: '.global-error' },
+  { fg: 'text', bg: 'stateNeedsYouBg', kind: 'text', where: 'cartão "Próxima ação" com decisão, aviso de impacto do plano' },
+  { fg: 'textMuted', bg: 'stateNeedsYouBg', kind: 'text', where: 'lista do aviso de impacto do plano' },
+  { fg: 'text', bg: 'stateRunningBg', kind: 'text', where: 'opção selecionada (dependência, consultor)' },
+  { fg: 'onActionPrimary', bg: 'actionPrimary', kind: 'text', where: 'botão primário' },
+  ...onEveryGround('focus', 'ui', 'anel de foco (--color-focus, --ade-focus)'),
+  { fg: 'focus', bg: 'actionPrimary', kind: 'ui', where: 'anel de foco em volta do botão primário' },
+  ...onEveryGround('borderStrong', 'ui', 'borda de input, select, botão secundário, item selecionado'),
+  { fg: 'actionPrimary', bg: 'bg', kind: 'ui', where: 'botão primário sobre o fundo' },
+  { fg: 'actionPrimary', bg: 'surface', kind: 'ui', where: 'botão primário sobre painel' },
+  { fg: 'stateRunningBorder', bg: 'surfaceRaised', kind: 'ui', where: 'borda do botão primário dentro do cartão elevado "Precisa de você"' },
+  { fg: 'stateNeedsYouBorder', bg: 'surfaceRaised', kind: 'ui', where: 'faixa lateral do cartão "Precisa de você"' }
+]
