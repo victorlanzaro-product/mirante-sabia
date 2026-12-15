@@ -94,4 +94,8 @@ describe('barra "Uso" (item 7)', () => {
       { provider: 'claude-code', label: 'Claude', inputTokens: 'sem dado', outputTokens: '50 tokens', cost: 'US$ 0.13' }
     ])
   })
+  it('zero reportado continua 0; métrica ausente continua "sem dado"', () => {
+    const rows = usageRows([execution('claude-code', { outputBytes: 1, outputLines: 1, inputTokens: 0, estimatedCostUsd: 0 })])
+    expect(rows[1]).toEqual({ provider: 'claude-code', label: 'Claude', inputTokens: '0 tokens', outputTokens: 'sem dado', cost: 'US$ 0.00' })
+  })
 })

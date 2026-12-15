@@ -1,19 +1,16 @@
 import { dialog } from 'electron'
 import { writeFile } from 'node:fs/promises'
+import { redact } from './redaction'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
 import { LEGACY_PROJECT_ID, type DomainEvent } from '../shared/domain'
 
-function sanitizeString(value: string): string {
-  return value
-    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_API_KEY]')
-    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
-    .replace(/\b(password|token|secret|api[_-]?key)=([^\s&]+)/gi, '$1=[REDACTED]')
-}
-
+// Unica fonte de redacao de texto: `redact()` de redaction.ts. A auditoria acrescenta so uma etapa propria,
+// por NOME DE CHAVE do objeto: qualquer string sob password/token/secret/apiKey vira [REDACTED], mesmo sem
+// forma reconhecivel no texto (ex.: { apiKey: 'raw-secret' }). Isso nao existe em redact(), que ve so texto.
 function sanitize(value: unknown, key = ''): unknown {
   if (/password|token|secret|api[_-]?key/i.test(key) && typeof value === 'string') return '[REDACTED]'
-  if (typeof value === 'string') return sanitizeString(value)
+  if (typeof value === 'string') return redact(value)
   if (Array.isArray(value)) return value.map((item) => sanitize(item))
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([childKey, child]) => [childKey, sanitize(child, childKey)]))
   return value
