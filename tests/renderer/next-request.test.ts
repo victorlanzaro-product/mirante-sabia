@@ -3,11 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { Agent } from '../../src/shared/domain'
-import { adeAgentRows, adeSession } from '../../src/renderer/src/ade-model'
+import { adeAgentRows } from '../../src/renderer/src/ade-model'
 import { projectAttention, type NeedsYou } from '../../src/renderer/src/project-attention'
 import { projectEvents } from '../../src/core/projector'
-import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
-import { AdeShell } from '../../src/renderer/src/AdeShell'
+import { createDemoOfficeEvents, DEMO_NOW } from '../../src/renderer/src/demo-office'
+import { castFor } from '../../src/renderer/src/cerrado/cast'
+import { Workspace, type WorkAgent } from '../../src/renderer/src/cerrado/Workspace'
+import { projectOperational } from '../../src/renderer/src/operational-projection'
+import type { UiState } from '../../src/renderer/src/ui'
 import { contrastRatio, palette } from '../../src/renderer/src/palette'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, LOADING_TEXT, nextRequest, requestQueue, revalidatePending, type RequestItem } from '../../src/renderer/src/next-request'
 
@@ -192,23 +195,49 @@ describe('G5 · sem efeitos fora da navegação', () => {
   })
 })
 
-describe('G5 · cartão e botão', () => {
+describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
   const events = createDemoOfficeEvents(12)
-  const agents = Object.values(projectEvents(events).agents)
-  const rows = adeAgentRows(agents, projectAttention(events))
-  const row = rows[0]
-  const render = (requestPosition?: string) => renderToStaticMarkup(createElement(AdeShell, {
-    projects: [], rows, selectedAgentId: row.id, onSelectAgent: () => {}, session: adeSession(row, events, []), requestPosition,
-    board: [], onSelectTask: () => {}, usage: [], leftCollapsed: false, rightCollapsed: false, onToggleLeft: () => {}, onToggleRight: () => {}, onOpenOffice: () => {}
+  const state = projectEvents(events)
+  const projectId = state.project?.id ?? Object.values(state.projects)[0]?.id
+  const operational = projectOperational(state, { now: Date.parse(DEMO_NOW), projectId })
+  const byId = new Map(operational.agents.map((item) => [item.id, item]))
+  const workAgents: WorkAgent[] = castFor(events, Object.values(state.agents), projectId).flatMap((member) => {
+    const item = byId.get(member.agentId)
+    return item ? [{ id: item.id, name: item.name, state: item.state as UiState, reason: item.reason, member, requests: operational.requests.filter((request) => request.agentId === item.id) }] : []
+  })
+  const agentWithRequest = workAgents.find((item) => item.requests.length > 0)!
+  const renderWorkspace = (requestPosition?: string) => renderToStaticMarkup(createElement(Workspace, {
+    mode: 'ade', demo: true, agents: workAgents, selectedAgentId: agentWithRequest.id,
+    onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
+    requests: operational.requests, requestPosition, onOpenRequest: () => {},
+    nextRequestControl: null, timeline: [], files: [], terminal: null, projection: operational,
+    maestroMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false,
+    onMaestroSend: () => {}, onDrawer: () => {}, usage: []
   }))
-  it('pedido visitado: título focável com posição e contorno', () => {
-    const html = render('1 de 7')
-    expect(html).toContain('<section class="ade-needs-you is-visited" aria-labelledby="ade-request-title"><h3 id="ade-request-title" class="ade-request-title" tabindex="-1">Precisa de você · 1 de 7</h3>')
-    expect(html).toContain('<h2 id="ade-session-title" class="ade-session-title" tabindex="-1">')
+
+  it('Workspace expõe #ade-request-title e #ade-session-title com tabindex="-1", e mostra "Pedido {pos}" só quando requestPosition existe', () => {
+    const visited = renderWorkspace('1 de 7')
+    expect(visited).toMatch(/<h2 id="ade-session-title" tabindex="-1">/)
+    expect(visited).toMatch(/<h3 id="ade-request-title" tabindex="-1">[^<]*<small> Pedido 1 de 7<\/small><\/h3>/)
+
+    const unvisited = renderWorkspace()
+    expect(unvisited).toMatch(/<h2 id="ade-session-title" tabindex="-1">/)
+    expect(unvisited).toMatch(/<h3 id="ade-request-title" tabindex="-1">/)
+    expect(unvisited).not.toContain('Pedido ')
   })
-  it('sem visita, o cartão não mostra posição', () => {
-    expect(render()).toContain('tabindex="-1">Precisa de você</h3>')
+
+  it('App.tsx foca #ade-request-title e #ade-session-title na navegação F8 e ao fechar a revisão', () => {
+    const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+    const closeReview = app.slice(app.indexOf('const closeReview ='), app.indexOf('useEffect(() => {\n    if (reviewTarget'))
+    const f8Focus = app.slice(app.indexOf('if (!requestFocus) return'), app.indexOf('const redirectPending ='))
+    expect(closeReview).toContain("document.getElementById('ade-request-title')")
+    expect(closeReview).toContain("document.getElementById('ade-session-title')")
+    expect(closeReview).toContain('?.focus()')
+    expect(f8Focus).toContain("document.getElementById('ade-request-title')")
+    expect(f8Focus).toContain("document.getElementById('ade-session-title')")
+    expect(f8Focus).toContain('?.focus()')
   })
+
   it('botão acessível com F8 e aviso em região de status', () => {
     const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
     expect(app).toContain('aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>')
