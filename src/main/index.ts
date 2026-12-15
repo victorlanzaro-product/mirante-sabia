@@ -10,6 +10,7 @@ import { closeInterrupted, registerTerminalService } from './terminal/terminal-s
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry } from './active-project'
+import { registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, registerProjectIpc } from './project-service'
 import { ptyShellFactory } from './terminal/pty-shell'
 import type { TerminalSessions } from './terminal/terminal-sessions'
@@ -38,6 +39,7 @@ app.whenReady().then(async () => {
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
   registerCommandService(eventBus)
+  registerToolDetectionIpc(ipcMain)
   orchestrationService = registerOrchestrationService(eventBus, process.cwd(), undefined, getActiveProjectId(), true)
   bindMaestroRuntime({
     proposePlan: (goal) => orchestrationService!.proposePlan(goal),
