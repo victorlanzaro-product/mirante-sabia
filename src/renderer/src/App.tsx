@@ -623,6 +623,12 @@ export function App() {
 
   const modal = Boolean(review) || Boolean(drawer)
   const workMode = activeView === 'ade' || activeView === 'office' || activeView === 'split' ? activeView : undefined
+  const lastWorkMode = useRef<'ade' | 'office' | 'split'>('ade')
+  if (workMode) lastWorkMode.current = workMode
+  useEffect(() => {
+    if (workMode || typeof document === 'undefined') return
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.cz-terminal')) document.activeElement.blur()
+  }, [workMode])
   const pendingCount = operational.requests.length
   const agentRunning = executions.some((execution) => execution.agentId === selectedAgentId && ['queued', 'starting', 'running'].includes(execution.status))
   const isMaestro = selectedAgent?.role === 'maestro'
@@ -649,8 +655,17 @@ export function App() {
 
     {projectError && <div className="global-error" role="alert">{projectError}</div>}
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}
-    {workMode && <div inert={modal || undefined} role="tabpanel" id={tabPanelId} aria-labelledby={tabId(selectedTab(activeView)!)} className="cz-panel-host">
-      <Workspace mode={workMode} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onOpenOffice={() => openOffice()}
+    <div
+      hidden={!workMode}
+      inert={modal || !workMode || undefined}
+      aria-hidden={!workMode || undefined}
+      style={!workMode ? { display: 'none' } : undefined}
+      role={workMode ? 'tabpanel' : undefined}
+      id={workMode ? tabPanelId : undefined}
+      aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
+      className="cz-panel-host"
+    >
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>}
@@ -661,7 +676,7 @@ export function App() {
         canSend={isMaestro || Boolean(window.mirante && selectedAgent && task)}
         onSend={() => { if (isMaestro) { sendToMaestro(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}
         onMaestroSend={sendToMaestro} onDrawer={openDrawer} usage={usage} />
-    </div>}
+    </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
     {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
