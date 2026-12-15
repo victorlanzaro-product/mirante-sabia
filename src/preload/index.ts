@@ -35,7 +35,8 @@ const bridge: MiranteBridge = {
   projects: {
     list: () => ipcRenderer.invoke('mirante:projects:list'),
     choose: () => ipcRenderer.invoke('mirante:projects:choose'),
-    resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id)
+    resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id),
+    inspect: () => ipcRenderer.invoke('mirante:projects:inspect')
   },
   workspace: {
     choose: (projectId) => ipcRenderer.invoke('mirante:workspace:choose', projectId),

@@ -38,6 +38,8 @@ export interface MiranteBridge {
     choose(): Promise<Project | null>
     /** Só projeto recente conhecido (inclui o legado). Erros: `project rejected: ...`, `project path rejected: ...`, `project switch blocked: ...`. */
     resume(id: string): Promise<Project>
+    /** Inspeciona a pasta do projeto ativo (Git, branch, alterações locais e sugestão de verificação). Sem caminho cru. */
+    inspect(): Promise<ProjectInspection>
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
   /** Terminal por worktree (A1b-1). O renderer só escolhe o worktree; comando, pasta e ambiente ficam no Main. */
@@ -90,6 +92,14 @@ export interface ShareContextInput { taskId: string; content: string; audienceId
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
 export interface ProjectList { active: Project; recent: Project[] }
+export interface ProjectInspection {
+  workspacePath?: string
+  hasGit: boolean
+  branch?: string
+  localChangesCount: number
+  hasLocalChanges: boolean
+  suggestedVerificationCommand?: string
+}
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
 export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }

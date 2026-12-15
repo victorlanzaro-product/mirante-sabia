@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process'
-import { realpath, stat } from 'node:fs/promises'
-import { basename, isAbsolute } from 'node:path'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { basename, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 import { projectEvents } from '../core/projector'
 import { LEGACY_PROJECT_ID, type Project } from '../shared/domain'
 import type { EventBus } from '../core/event-bus'
-import type { ProjectList } from '../shared/bridge'
+import type { ProjectInspection, ProjectList } from '../shared/bridge'
 import { activateProject, getActiveProjectId, isKnownProject, knownProjectIds } from './active-project'
 import { createProject } from './command-service'
 
@@ -53,6 +53,49 @@ export async function validateProjectFolder(candidate: string): Promise<string> 
     throw rejectPath('repositório Git sem commits')
   }
   return canonical
+}
+
+const DEFAULT_NPM_TEST_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
+
+/** Inspeciona somente leitura: Git, branch, alterações locais e sugestão de teste. Nunca executa git init. */
+export async function inspectProjectFolder(workspacePath?: string): Promise<ProjectInspection> {
+  if (!workspacePath) return { hasGit: false, localChangesCount: 0, hasLocalChanges: false }
+  let hasGit = false
+  try {
+    const out = (await runFile('git', ['-C', workspacePath, 'rev-parse', '--is-inside-work-tree'], { timeout: 5_000 })).stdout.trim()
+    hasGit = out === 'true'
+  } catch {
+    hasGit = false
+  }
+  let suggestedVerificationCommand: string | undefined
+  try {
+    const pkg = JSON.parse(await readFile(join(workspacePath, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }
+    const testScript = typeof pkg?.scripts?.test === 'string' ? pkg.scripts.test.trim() : ''
+    if (testScript && testScript !== DEFAULT_NPM_TEST_PLACEHOLDER) suggestedVerificationCommand = 'npm test'
+  } catch { /* sem package.json ou inválido */ }
+
+  if (!hasGit) return { workspacePath, hasGit: false, localChangesCount: 0, hasLocalChanges: false, ...(suggestedVerificationCommand ? { suggestedVerificationCommand } : {}) }
+
+  let branch: string | undefined
+  try {
+    const rawBranch = (await runFile('git', ['-C', workspacePath, 'rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 5_000 })).stdout.trim()
+    branch = rawBranch === 'HEAD' ? 'HEAD desanexado' : rawBranch || undefined
+  } catch { /* repositório sem HEAD */ }
+
+  let localChangesCount = 0
+  try {
+    const status = (await runFile('git', ['-C', workspacePath, 'status', '--porcelain'], { timeout: 5_000 })).stdout
+    localChangesCount = status.split('\n').map((line) => line.trim()).filter(Boolean).length
+  } catch { /* falha de leitura de status */ }
+
+  return {
+    workspacePath,
+    hasGit: true,
+    ...(branch ? { branch } : {}),
+    localChangesCount,
+    hasLocalChanges: localChangesCount > 0,
+    ...(suggestedVerificationCommand ? { suggestedVerificationCommand } : {})
+  }
 }
 
 async function projectOf(bus: EventBus, projectId: string): Promise<Project | undefined> {
@@ -135,13 +178,17 @@ export function createProjectService({ bus, pickFolder, switchBlocked, onSwitche
         return project
       })
     },
+    async inspect(): Promise<ProjectInspection> {
+      const active = await projectOf(bus, getActiveProjectId())
+      return inspectProjectFolder(active?.workspacePath)
+    },
     openFolder
   }
 }
 
 export type ProjectService = ReturnType<typeof createProjectService>
 
-/** IPC: o renderer só chama list/choose/resume; nenhum caminho cru entra pelo IPC. */
+/** IPC: o renderer só chama list/choose/resume/inspect; nenhum caminho cru entra pelo IPC. */
 export function registerProjectIpc(ipc: { handle: (channel: string, listener: (event: unknown, ...args: any[]) => unknown) => void }, service: ProjectService) {
   ipc.handle('mirante:projects:list', () => service.list())
   ipc.handle('mirante:projects:choose', async (_event, ...args) => {
@@ -149,4 +196,8 @@ export function registerProjectIpc(ipc: { handle: (channel: string, listener: (e
     return service.choose()
   })
   ipc.handle('mirante:projects:resume', (_event, id: unknown) => service.resume(id))
+  ipc.handle('mirante:projects:inspect', async (_event, ...args) => {
+    if (args.length) throw rejectPath('caminho inválido')
+    return service.inspect()
+  })
 }
