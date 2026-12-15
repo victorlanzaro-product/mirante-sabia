@@ -73,13 +73,9 @@ Event Log = fonte de verdade; o escritório pixel não mantém estado próprio.
 
 Runtimes registrados nesta fatia: **Codex CLI** e **Claude Code**. O operador escolhe provider e modelo por agente no Inspector. Cada execução exige perfil pessoal declarado para aquele provider; indisponibilidade ou falta de login bloqueia a execução sem troca silenciosa. A presença do CLI não prova que a conta seja pessoal. Segredos não entram no `RunSpec` nem no Event Log; evidências passam por redação.
 
-## Documentação
+## Segurança
 
-- [SPEC.md](SPEC.md) — jornada e entidades
-- [ARCHITECTURE.md](ARCHITECTURE.md) — camadas e invariantes
-- [EVENTS.md](EVENTS.md) — catálogo do Event Bus
-- [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) — direção do produto
-- [SECURITY.md](SECURITY.md) — como reportar vulnerabilidades e isolamento do terminal
+Veja em [SECURITY.md](SECURITY.md) como reportar vulnerabilidades e como o terminal é isolado.
 
 ## Licença
 

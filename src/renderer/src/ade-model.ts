@@ -127,7 +127,7 @@ export function boardFor(tasks: Task[]): Array<{ id: BoardColumnId; title: strin
 }
 
 /**
- * Sinais que cada provider envia hoje, lidos no código dos adapters (ver ARCHITECTURE.md).
+ * Sinais que cada provider envia hoje, lidos no código dos adapters.
  * A barra "Uso" só mostra o que está aqui como `true`; o resto aparece como "sem dado".
  */
 export const providerSignals: Record<'codex-cli' | 'claude-code', { messages: boolean; tools: boolean; state: boolean; model: boolean; tokens: boolean; cost: boolean; diff: boolean }> = {
