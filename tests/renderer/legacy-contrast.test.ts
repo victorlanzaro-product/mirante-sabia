@@ -121,3 +121,18 @@ describe('5b · tipografia do chrome', () => {
     for (const [name, css] of Object.entries(sheets)) expect(css, name).not.toMatch(/Press Start 2P|--font-pixel/)
   })
 })
+
+describe('5c · forma do chrome', () => {
+  it('todo canto do chrome vem da escala 6/8/10 (--radius-sm/md/lg); fora dela, só círculo ou detalhe de até 4px', () => {
+    const offenders = declarations.filter((d) => d.property === 'border-radius')
+      .filter((d) => !d.value.split(/\s+/).every((part) => /^var\(--radius-(sm|md|lg)\)$|^50%$|^0$/.test(part) || (/^\d+px$/.test(part) && parseInt(part) <= 4)))
+      .map((d) => `${d.sheet} ${d.selector} { border-radius: ${d.value} }`)
+    expect(offenders).toEqual([])
+  })
+
+  it('o cabeçalho deixou de ser cartão: sem cantos e no fundo da página', () => {
+    const header = declarations.filter((d) => d.sheet === 'natural-theme.css' && d.selector === '.app-shell-header')
+    expect(header.find((d) => d.property === 'border-radius')?.value).toBe('0')
+    expect(resolveColor(header.find((d) => d.property === 'background')?.value ?? '')).toBe('bg')
+  })
+})

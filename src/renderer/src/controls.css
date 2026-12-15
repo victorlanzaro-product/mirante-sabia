@@ -16,7 +16,7 @@ button:disabled { opacity: .45; cursor: wait; transform: none; box-shadow: none;
 .error { color: var(--color-state-blocked) !important; font-size: var(--text-xs) !important; }
 .context-composer { display: grid; gap: 8px; margin: 16px 0; }
 .context-composer label { color: var(--color-text); font-size: var(--text-xs); font-weight: 700; text-transform: uppercase; }
-.context-composer textarea { resize: vertical; min-height: 72px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-bg); color: var(--color-text); padding: 10px 12px; font: inherit; }
+.context-composer textarea { resize: vertical; min-height: 72px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); padding: 10px 12px; font: inherit; }
 .task-switcher { display:grid; grid-template-columns:auto auto; gap:6px 10px; align-items:center; min-width:330px; }
 .task-switcher label { grid-column:1 / -1; color:var(--color-state-needs-you); font-size:var(--text-xs); letter-spacing:.12em; text-transform:uppercase; }
 .task-switcher select,.task-form-grid input,.task-form-grid textarea,.task-form-grid select { min-width:0; border:1px solid var(--color-border-strong); background:var(--color-bg); color:var(--color-text); padding:10px; font:var(--text-xs) var(--font-mono); }
