@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DomainEvent, Execution, Project, Task } from '../../src/shared/domain'
-import { emptyProjection, projectEvents } from '../../src/core/projector'
+import { emptyProjection, findHumanStop, isTaskStoppedByHuman, projectEvents } from '../../src/core/projector'
 
 const base = { projectId: 'project-a', actorId: 'maestro', correlationId: 'run-a', occurredAt: '2026-08-23T12:00:00.000Z' }
 const event = (id: string, type: DomainEvent['type'], payload: Record<string, unknown>, actorId = base.actorId): DomainEvent => ({
@@ -232,5 +232,43 @@ describe('projectEvents', () => {
     expect(projection.tasks[task.id].status).toBe('failed')
     expect(Object.values(projection.messages)[0].body).toBe('still replayed')
     expect(projection.events).toHaveLength(3)
+  })
+
+  it('derives human stop from the event log across implementation, review, consultations, restarts and legacy logs', () => {
+    const humanCancelled = projectEvents([
+      event('task', 'task.created', { task }),
+      event('queued', 'task.queued', { taskId: task.id }),
+      event('exec', 'execution.created', { execution }),
+      event('starting', 'execution.starting', { executionId: execution.id, taskId: task.id }),
+      event('started', 'execution.started', { executionId: execution.id, taskId: task.id }),
+      event('cancelled', 'execution.cancelled', { executionId: execution.id, taskId: task.id, reason: 'Execução cancelada.' }, 'human'),
+      event('failed', 'task.failed', { executionId: execution.id, taskId: task.id, reason: 'Execução cancelada.' }, 'human'),
+      event('consult', 'execution.created', { execution: { ...execution, id: 'consult-1', kind: 'consultation', agentId: 'reviewer' } }),
+      event('consult-done', 'execution.succeeded', { executionId: 'consult-1', taskId: task.id }),
+    ])
+    expect(isTaskStoppedByHuman(humanCancelled, task.id)).toBe(true)
+    expect(findHumanStop(humanCancelled, task.id)?.execution?.id).toBe(execution.id)
+
+    const shutdownCancelled = projectEvents([
+      event('task', 'task.created', { task }),
+      event('queued', 'task.queued', { taskId: task.id }),
+      event('exec', 'execution.created', { execution }),
+      event('starting', 'execution.starting', { executionId: execution.id, taskId: task.id }),
+      event('started', 'execution.started', { executionId: execution.id, taskId: task.id }),
+      event('cancelled', 'execution.cancelled', { executionId: execution.id, taskId: task.id, reason: 'Execução cancelada.' }, 'dev'),
+      event('failed', 'task.failed', { executionId: execution.id, taskId: task.id, reason: 'Execução cancelada.' }, 'dev'),
+    ])
+    expect(isTaskStoppedByHuman(shutdownCancelled, task.id)).toBe(false)
+
+    const restartedAfterStop = projectEvents([
+      ...humanCancelled.events,
+      event('requeue', 'task.queued', { taskId: task.id, reason: 'rework' }),
+      event('exec2', 'execution.created', { execution: { ...execution, id: 'exec-2', attempt: 2 } }),
+      event('starting2', 'execution.starting', { executionId: 'exec-2', taskId: task.id }),
+      event('started2', 'execution.started', { executionId: 'exec-2', taskId: task.id }),
+      event('failed2', 'execution.failed', { executionId: 'exec-2', taskId: task.id, reason: 'erro comum' }, 'dev'),
+      event('task-failed2', 'task.failed', { executionId: 'exec-2', taskId: task.id, reason: 'erro comum' }, 'dev'),
+    ])
+    expect(isTaskStoppedByHuman(restartedAfterStop, task.id)).toBe(false)
   })
 })
