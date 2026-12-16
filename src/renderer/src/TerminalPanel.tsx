@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { Execution } from '../../shared/domain'
 import { palette } from './palette'
-import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
+import { handleTerminalKey, loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
 
 export interface TerminalPanelProps {
   /** `window.mirante?.terminal`; ausente na versão web. */
@@ -85,18 +85,12 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
     host.current!.addEventListener('paste', onPaste, true)
     const data = xterm.onData((chunk) => ctl.send(chunk, pasting ? 'paste' : 'key'))
 
-    xterm.attachCustomKeyEventHandler((event) => {
-      const shortcut = terminalShortcut(event)
-      if (shortcut === 'copy') {
-        if (event.type === 'keydown' && xterm.hasSelection()) void navigator.clipboard.writeText(xterm.getSelection())
-        return false
-      }
-      if (shortcut === 'paste') {
-        if (event.type === 'keydown') void navigator.clipboard.readText().then((text) => ctl.send(text, 'paste')).catch(() => {})
-        return false
-      }
-      return true
-    })
+    xterm.attachCustomKeyEventHandler((event) => handleTerminalKey(event, {
+      hasSelection: () => xterm.hasSelection(),
+      getSelection: () => xterm.getSelection(),
+      clipboard: navigator.clipboard,
+      paste: (text) => ctl.send(text, 'paste')
+    }))
 
     const doFit = () => {
       if (!canFitTerminal(host.current)) return

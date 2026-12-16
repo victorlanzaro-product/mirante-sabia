@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Execution } from '../../src/shared/domain'
-import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
+import { handleTerminalKey, loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
 import { canFitTerminal, DEMO_MESSAGE, isTerminalInteractive, TerminalPanel, WEB_ONLY_MESSAGE } from '../../src/renderer/src/TerminalPanel'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
 import { castFor } from '../../src/renderer/src/cerrado/cast'
@@ -310,5 +310,47 @@ describe('Escopo C · trocar de modo não perde o terminal nem expõe terminal o
     const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
     expect(source).toContain('isTerminalInteractive(host.current)')
     expect(source).toContain('canFitTerminal(host.current)')
+  })
+})
+
+describe('handleTerminalKey · copiar e colar sem colar duas vezes', () => {
+  const base = { ctrlKey: false, shiftKey: false, metaKey: false, altKey: false, type: 'keydown' }
+  const setup = (selection = 'texto selecionado', clipboardText = 'texto colado') => {
+    const calls = { write: [] as string[], paste: [] as string[], prevented: 0 }
+    const deps = {
+      hasSelection: () => selection !== '', getSelection: () => selection,
+      clipboard: { writeText: async (text: string) => { calls.write.push(text) }, readText: async () => clipboardText },
+      paste: (text: string) => { calls.paste.push(text) }
+    }
+    const event = (key: string, mods: Partial<typeof base> = {}) => ({ ...base, key, ...mods, preventDefault: () => { calls.prevented += 1 } })
+    return { calls, deps, event }
+  }
+
+  it('Cmd+V cancela o paste nativo (preventDefault), lê o clipboard uma vez e envia como paste', async () => {
+    const { calls, deps, event } = setup()
+    expect(handleTerminalKey(event('v', { metaKey: true }), deps)).toBe(false)
+    await Promise.resolve(); await Promise.resolve()
+    expect(calls.prevented).toBe(1)
+    expect(calls.paste).toEqual(['texto colado'])
+  })
+
+  it('Cmd+C copia só com seleção e sempre cancela o padrão do navegador', async () => {
+    const withSelection = setup()
+    expect(handleTerminalKey(withSelection.event('c', { metaKey: true }), withSelection.deps)).toBe(false)
+    expect(withSelection.calls.write).toEqual(['texto selecionado'])
+    const empty = setup('')
+    expect(handleTerminalKey(empty.event('c', { metaKey: true }), empty.deps)).toBe(false)
+    expect(empty.calls.write).toEqual([])
+    expect(empty.calls.prevented).toBe(1)
+  })
+
+  it('keyup não repete a ação; Ctrl+C e teclas comuns seguem ao shell', async () => {
+    const { calls, deps, event } = setup()
+    expect(handleTerminalKey(event('v', { metaKey: true, type: 'keyup' }), deps)).toBe(true)
+    await Promise.resolve()
+    expect(calls.paste).toEqual([])
+    expect(handleTerminalKey(event('c', { ctrlKey: true }), deps)).toBe(true)
+    expect(handleTerminalKey(event('a'), deps)).toBe(true)
+    expect(calls.prevented).toBe(0)
   })
 })

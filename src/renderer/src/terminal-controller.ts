@@ -156,3 +156,29 @@ export function terminalShortcut(event: { key: string; ctrlKey: boolean; shiftKe
 export async function loadTerminalTarget(bridge: Pick<TerminalBridge, 'worktrees'>, agentId: string | undefined, executions: Execution[], projectPath: string | undefined): Promise<TerminalTarget> {
   return terminalTargetFor(agentId, executions, projectPath, await bridge.worktrees())
 }
+
+export interface TerminalKeyDeps {
+  hasSelection(): boolean
+  getSelection(): string
+  clipboard: { writeText(text: string): Promise<void>; readText(): Promise<string> }
+  paste(text: string): void
+}
+export interface TerminalKeyEvent { type?: string; key: string; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; altKey?: boolean; preventDefault?(): void }
+
+/**
+ * Handler de teclado do xterm. Devolve `true` quando o xterm deve processar a tecla.
+ * Copiar/colar são tratados aqui, então o `preventDefault` impede que o navegador/Electron
+ * dispare também o evento nativo `paste` (o que colaria o texto duas vezes).
+ */
+export function handleTerminalKey(event: TerminalKeyEvent, deps: TerminalKeyDeps): boolean {
+  const shortcut = terminalShortcut({ ...event, altKey: event.altKey })
+  if (shortcut !== 'copy' && shortcut !== 'paste') return true
+  event.preventDefault?.()
+  if (event.type && event.type !== 'keydown') return false
+  if (shortcut === 'copy') {
+    if (deps.hasSelection()) void deps.clipboard.writeText(deps.getSelection()).catch(() => {})
+  } else {
+    void deps.clipboard.readText().then(deps.paste).catch(() => {})
+  }
+  return false
+}
