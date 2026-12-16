@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { accessSync, constants } from 'node:fs'
+import { accessSync, constants, existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { ToolDetection, ToolProvider, ToolState } from '../shared/tool-detection'
 import { CLAUDE_AUTH_ARGS, CLAUDE_COMMAND, CLAUDE_HELP_ARGS, CLAUDE_REQUIRED_FLAGS } from '../runtimes/claude/runtime'
@@ -115,6 +116,42 @@ export const defaultExec: ToolExec = (file, args, { timeoutMs }) => new Promise(
     finish({ kind: 'error', message: signal ? `Processo encerrado por sinal ${signal}.` : 'Processo encerrado sem código.' })
   })
 })
+
+/**
+ * Apps GUI no macOS/Linux costumam iniciar com PATH mínimo (/usr/bin:/bin:/usr/sbin:/sbin),
+ * escondendo CLIs instaladas via Homebrew ou em ~/.local/bin. Acrescenta diretórios padrão
+ * existentes sem duplicar entradas nem invocar shell.
+ */
+export function hydrateUserPath(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+  exists: (candidate: string) => boolean = existsSync
+): string {
+  const current = (env.PATH ?? '').split(delimiter).filter(Boolean)
+  if (platform === 'win32') return current.join(delimiter)
+  const extras = [
+    '/opt/homebrew/bin',
+    '/opt/homebrew/sbin',
+    '/usr/local/bin',
+    join(home, '.local', 'bin'),
+    join(home, '.npm-global', 'bin'),
+    join(home, '.volta', 'bin'),
+    join(home, '.asdf', 'shims'),
+    join(home, '.bun', 'bin'),
+    join(home, '.cargo', 'bin')
+  ]
+  const seen = new Set(current)
+  for (const dir of extras) {
+    if (!seen.has(dir) && exists(dir)) {
+      current.push(dir)
+      seen.add(dir)
+    }
+  }
+  const merged = current.join(delimiter)
+  env.PATH = merged
+  return merged
+}
 
 /** Procura o executável no PATH sem shell. */
 export const defaultResolveExecutable: ResolveExecutable = (command) => {

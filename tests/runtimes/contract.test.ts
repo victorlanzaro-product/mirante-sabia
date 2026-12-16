@@ -43,6 +43,16 @@ describe('runtime contract', () => {
     expect(new ClaudeCodeAdapter({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
   })
 
+  it.each(runtimeCases)('$provider limits availability probes with a 5s timeout', async ({ make }) => {
+    const spawnSyncImpl = vi.fn(() => ({ status: 0, stdout: 'cli 1.0.0', stderr: '', pid: 1, output: [], signal: null })) as never
+    const adapter = make({ cwd: '/workspace', spawnSyncImpl })
+    expect(adapter.isAvailable()).toBe(true)
+    await adapter.checkAvailability()
+    const calls = (spawnSyncImpl as unknown as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls.length).toBeGreaterThanOrEqual(4)
+    for (const call of calls) expect(call[2]).toMatchObject({ timeout: 5_000 })
+  })
+
   it.each(runtimeCases)('$provider reports an absent CLI with an explicit unavailable reason', async ({ provider, make }) => {
     const adapter = make({ cwd: '/workspace', spawnSyncImpl: fakeCli('missing') })
     const availability = await adapter.checkAvailability()
