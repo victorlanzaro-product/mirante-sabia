@@ -140,7 +140,7 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
     </div>
     {phase.phase === 'closed' && <p className="ade-terminal-note" role="status">{phase.message}</p>}
     {phase.phase === 'error' && <p className="ade-terminal-note" role="alert">{phase.message}</p>}
-    {running && <p className="ade-terminal-help"><small>Copiar: Ctrl+Shift+C · Colar: Ctrl+Shift+V · Rolagem: roda do mouse ou Shift+PageUp</small></p>}
+    {running && <p className="ade-terminal-help"><small>Copiar: Cmd+C / Ctrl+Shift+C · Colar: Cmd+V / Ctrl+Shift+V · Rolagem: roda do mouse ou Shift+PageUp</small></p>}
     <div ref={host} className={'ade-terminal-screen' + (running ? '' : ' is-idle')} aria-label={label} />
   </div>
 }

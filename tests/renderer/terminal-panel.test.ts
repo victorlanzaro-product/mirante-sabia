@@ -139,15 +139,28 @@ describe('A1b-2 · fechar e reabrir (itens 4 e 8)', () => {
 })
 
 describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () => {
-  const exec = (agentId: string, workspacePath: string, startedAt: string) => ({ id: `${agentId}-${startedAt}`, agentId, workspacePath, startedAt } as Execution)
+  const exec = (agentId: string, workspacePath: string, startedAt: string, extra: Partial<Execution> = {}) =>
+    ({ id: `${agentId}-${startedAt}`, agentId, workspacePath, startedAt, ...extra } as Execution)
   it('pasta da execução mais recente do agente; sem execução, a pasta do projeto', () => {
     const list = wts()
     const executions = [exec('ag-1', '/ficticio/a', '2026-12-13T10:00:00Z'), exec('ag-1', '/ficticio/b', '2026-12-13T11:00:00Z')]
     expect(terminalTargetFor('ag-1', executions, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[1] })
     expect(terminalTargetFor('ag-2', executions, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
   })
-  it('valor antigo: worktree apagado ou movido vira "missing", sem abrir', () => {
-    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/a', wts())).toEqual({ kind: 'missing', path: '/ficticio/apagado' })
+  it('execução já integrada faz fallback para a raiz do projeto em vez de abrir worktree encerrado', () => {
+    const list = wts()
+    const integrated = [exec('ag-1', '/ficticio/b', '2026-12-13T11:00:00Z', { integratedAt: '2026-12-13T12:00:00Z' })]
+    expect(terminalPathFor('ag-1', integrated, '/ficticio/a')).toBe('/ficticio/a')
+    expect(terminalTargetFor('ag-1', integrated, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
+  })
+  it('worktree da execução removido da lista conhecida faz fallback para a raiz do projeto', () => {
+    const list = wts()
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
+    const withProjectKind: KnownWorktree[] = [{ id: 'wt-proj', path: '/ficticio/raiz', sessionId: null, kind: 'project' }]
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/outro', withProjectKind)).toEqual({ kind: 'ok', worktree: withProjectKind[0] })
+  })
+  it('quando nem o worktree da execução nem a raiz do projeto existem na lista, retorna "missing"', () => {
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/raiz-apagada', wts())).toEqual({ kind: 'missing', path: '/ficticio/apagado' })
   })
   it('execução nova cria worktree depois da primeira leitura: relê a lista e abre o terminal nele', async () => {
     const list = wts()
@@ -174,11 +187,17 @@ describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () =>
 })
 
 describe('A1b-2 · atalhos de teclado (itens 6 e 8)', () => {
-  const key = (k: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({ key: k, ctrlKey: false, shiftKey: false, metaKey: false, type: 'keydown', ...mods })
-  it('Ctrl+` abre; Ctrl+Shift+C copia; Ctrl+Shift+V cola; Ctrl+C continua indo ao shell', () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ key: k, ctrlKey: false, shiftKey: false, metaKey: false, altKey: false, type: 'keydown', ...mods })
+  it('Ctrl+` abre; Ctrl+Shift+C e Cmd+C copiam; Ctrl+Shift+V e Cmd+V colam; Ctrl+C continua indo ao shell', () => {
     expect(terminalShortcut(key('`', { ctrlKey: true }))).toBe('open')
     expect(terminalShortcut(key('C', { ctrlKey: true, shiftKey: true }))).toBe('copy')
     expect(terminalShortcut(key('V', { ctrlKey: true, shiftKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('c', { metaKey: true }))).toBe('copy')
+    expect(terminalShortcut(key('C', { metaKey: true }))).toBe('copy')
+    expect(terminalShortcut(key('v', { metaKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('V', { metaKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('c', { metaKey: true, altKey: true }))).toBeUndefined()
+    expect(terminalShortcut(key('c', { metaKey: true, ctrlKey: true }))).toBeUndefined()
     expect(terminalShortcut(key('c', { ctrlKey: true }))).toBeUndefined()
     expect(terminalShortcut(key('`'))).toBeUndefined()
   })

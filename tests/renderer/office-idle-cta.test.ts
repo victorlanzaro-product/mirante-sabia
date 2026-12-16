@@ -27,7 +27,7 @@ describe('office-idle-cta', () => {
   })
 
   it('cobre todos os UiState em isOfficeIdle', () => {
-    const expectedIdle = new Set<UiState>(['idle', 'no_signal', 'unknown'])
+    const expectedIdle = new Set<UiState>(['idle', 'unknown'])
     for (const state of uiStates) {
       const onlyMaestro = [makeSeat({ agentId: 'm1', maestro: true, seat: 0, state })]
       expect(isOfficeIdle(onlyMaestro)).toBe(expectedIdle.has(state))
@@ -51,7 +51,7 @@ describe('office-idle-cta', () => {
   it('OfficeScene renderiza CTA do Maestro quando ocioso e não compacto', () => {
     const seats = [
       makeSeat({ agentId: 'm1', maestro: true, seat: 0, state: 'idle' }),
-      makeSeat({ agentId: 'a1', maestro: false, seat: 1, state: 'no_signal' }),
+      makeSeat({ agentId: 'a1', maestro: false, seat: 1, state: 'idle' }),
       makeSeat({ agentId: 'a2', maestro: false, seat: 2, state: 'unknown' })
     ]
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
@@ -68,8 +68,8 @@ describe('office-idle-cta', () => {
     expect(html).not.toContain(OFFICE_IDLE_CTA_TEXT)
   })
 
-  it('OfficeScene não renderiza CTA quando algum agente está ativo, revisando, aguardando ou bloqueado', () => {
-    const activeStates: UiState[] = ['running', 'reviewing', 'needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed']
+  it('OfficeScene não renderiza CTA quando algum agente está ativo, revisando, aguardando, bloqueado ou sem sinal', () => {
+    const activeStates: UiState[] = ['running', 'reviewing', 'needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed', 'no_signal']
     for (const state of activeStates) {
       const seats = [
         makeSeat({ agentId: 'm1', maestro: true, seat: 0, state: 'idle' }),
