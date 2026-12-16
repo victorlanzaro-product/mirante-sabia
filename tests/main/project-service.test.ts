@@ -29,8 +29,8 @@ let root: string
 let bus: EventBus
 let events: DomainEvent[]
 let picked: Array<string | null>
-let blocked: string | undefined
-const setup = () => createProjectService({ bus, pickFolder: async () => picked.shift() ?? null, switchBlocked: () => blocked })
+let running: Record<string, number>
+const setup = () => createProjectService({ bus, pickFolder: async () => picked.shift() ?? null, runningIn: (id) => running[id] ?? 0 })
 const created = () => events.filter((event) => event.type === 'project.created')
 
 beforeEach(async () => {
@@ -41,7 +41,7 @@ beforeEach(async () => {
   events = []
   bus.subscribe((event) => { events.push(event) })
   picked = []
-  blocked = undefined
+  running = {}
 })
 afterEach(async () => { resetActiveProjectForTests(); await rm(root, { recursive: true, force: true }) })
 
@@ -92,13 +92,15 @@ describe('GP-a-UI · seletor nativo e validação Git no Main', () => {
     expect(created()).toHaveLength(1)
   })
 
-  it('troca bloqueada mantém o ativo e não cria projeto', async () => {
-    const path = await repo(root, 'app')
-    blocked = 'há execuções em andamento'
-    picked = [path]
-    await expect(setup().choose()).rejects.toThrow('project switch blocked: há execuções em andamento')
-    expect(created()).toEqual([])
-    expect(getActiveProjectId()).toBe(LEGACY_PROJECT_ID)
+  it('trocar de projeto nunca é bloqueado, mesmo com execução em andamento no projeto de origem', async () => {
+    const service = setup()
+    const app = await service.openFolder(await repo(root, 'app'))
+    running = { [app.id]: 2 }
+    picked = [await repo(root, 'outro')]
+    const outro = await service.choose()
+    expect(getActiveProjectId()).toBe(outro!.id)
+    await service.resume(app.id)
+    expect(getActiveProjectId()).toBe(app.id)
   })
 })
 
@@ -150,10 +152,10 @@ describe('GP-a-UI · recentes e retomada', () => {
     expect(getActiveProjectId()).toBe(LEGACY_PROJECT_ID)
   })
 
-  it('IPC expõe só list/choose/resume/inspect, sem caminho cru', async () => {
+  it('IPC expõe só list/choose/resume/close/inspect, sem caminho cru', async () => {
     const handlers = new Map<string, (...args: unknown[]) => unknown>()
     registerProjectIpc({ handle: (channel, listener) => { handlers.set(channel, listener as never) } }, setup())
-    expect([...handlers.keys()]).toEqual(['mirante:projects:list', 'mirante:projects:choose', 'mirante:projects:resume', 'mirante:projects:inspect'])
+    expect([...handlers.keys()]).toEqual(['mirante:projects:list', 'mirante:projects:choose', 'mirante:projects:resume', 'mirante:projects:close', 'mirante:projects:inspect'])
     picked = [null]
     await expect(handlers.get('mirante:projects:choose')!({}, '/caminho/injetado')).rejects.toThrow('project path rejected')
     await expect(handlers.get('mirante:projects:inspect')!({}, '/caminho/injetado')).rejects.toThrow('project path rejected')
@@ -219,5 +221,51 @@ describe('GP-a-UI · escopo ativo em todos os serviços', () => {
     await bus.publish({ ...base, id: 'e2', projectId: LEGACY_PROJECT_ID })
     await bus.publish({ ...base, id: 'e3', projectId: 'project-b' })
     expect(sent.map((event) => event.id)).toEqual(['e1', 'e3'])
+  })
+})
+
+describe('Projetos em paralelo · faixa de projetos', () => {
+  it('ordem estável: trocar de foco não reordena, projeto novo entra no fim e o inicial fica por último', async () => {
+    const service = setup()
+    const a = await service.openFolder(await repo(root, 'a'))
+    const b = await service.openFolder(await repo(root, 'b'))
+    await service.resume(a.id)
+    await service.resume(LEGACY_PROJECT_ID)
+    const c = await service.openFolder(await repo(root, 'c'))
+    expect(knownProjectIds()).toEqual([a.id, b.id, c.id])
+    expect((await service.list()).open.map((item) => item.project.id)).toEqual([a.id, b.id, c.id, LEGACY_PROJECT_ID])
+  })
+
+  it('list traz o resumo de cada projeto, inclusive dos que estão fora de foco', async () => {
+    const service = setup()
+    const a = await service.openFolder(await repo(root, 'a'))
+    await service.openFolder(await repo(root, 'b'))
+    const listed = await service.list()
+    const summary = listed.open.find((item) => item.project.id === a.id)!
+    expect(summary).toMatchObject({ working: 0, needsYou: 0 })
+    expect(listed.recent).toEqual(listed.open.map((item) => item.project))
+  })
+
+  it('close tira da faixa sem apagar histórico; fechar o projeto em foco leva ao próximo aberto', async () => {
+    const service = setup()
+    const a = await service.openFolder(await repo(root, 'a'))
+    const b = await service.openFolder(await repo(root, 'b'))
+    await service.close(b.id)
+    expect(knownProjectIds()).toEqual([a.id])
+    expect(getActiveProjectId()).toBe(a.id)
+    expect(events.filter((event) => event.projectId === b.id).length).toBeGreaterThan(0)
+    const reopened = await service.openFolder(b.workspacePath!)
+    expect(reopened.id).toBe(b.id)
+    expect(created()).toHaveLength(2)
+  })
+
+  it('close recusa o projeto inicial, projeto desconhecido e projeto com execução em andamento', async () => {
+    const service = setup()
+    const a = await service.openFolder(await repo(root, 'a'))
+    await expect(service.close(LEGACY_PROJECT_ID)).rejects.toThrow('o projeto inicial não sai da lista')
+    await expect(service.close('fantasma')).rejects.toThrow('projeto recente desconhecido')
+    running = { [a.id]: 1 }
+    await expect(service.close(a.id)).rejects.toThrow('há execuções em andamento neste projeto')
+    expect(knownProjectIds()).toEqual([a.id])
   })
 })

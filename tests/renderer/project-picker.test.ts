@@ -5,7 +5,8 @@ import { LEGACY_PROJECT_ID, type DomainEvent } from '../../src/shared/domain'
 
 describe('Projetos locais fictícios', () => {
   it.each([
-    ['project switch blocked', 'execução'],
+    ['project rejected: há execuções em andamento neste projeto', 'execução'],
+    ['project rejected: o projeto inicial não sai da lista', 'inicial'],
     ['EACCES', 'Sem acesso'],
     ['git repository', 'raiz'],
     ['missing HEAD', 'commit'],

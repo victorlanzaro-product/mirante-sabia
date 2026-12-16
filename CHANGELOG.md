@@ -1,0 +1,28 @@
+# Changelog
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto ainda está na v0.x: a interface e os dados gravados podem mudar entre versões.
+
+## [Não lançado]
+
+### Adicionado
+
+- Squad de agentes coordenado por um Maestro, com papéis de Dev e Reviewer, e decisões de aprovar entrega, pedir ajustes e integrar sempre do usuário.
+- Integração na branch local por `cherry-pick`, com confirmação, sem push, recusando alterações locais sem commit e desfazendo em caso de conflito.
+- Adaptadores para Codex CLI e Claude Code em `src/runtimes`, com provider e modelo escolhidos por agente.
+- Cada Dev trabalha em um Git worktree separado, com terminal embutido isolado por worktree (`node-pty`).
+- Registro de eventos em SQLite local, com remoção de segredos em formatos conhecidos antes de gravar evidências.
+- Telas Trabalho, Escritório (pixel art do Cerrado, com ordenação por profundidade e Maestro circulando), Dividido, Atividade e Configurações.
+- Atalho `F8` para o próximo pedido que espera pelo usuário.
+- Modo demonstração sem login e sem executar agentes (`npm run dev:web`, `?demo=ipe|6|12`).
+- Vários projetos, criação de projeto e retomada da execução.
+- CI no GitHub Actions: typecheck, testes e `git diff --check`.
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, modelos de issue e de PR, e Dependabot.
+
+### Corrigido
+
+- Redação de variáveis sensíveis e auditoria única de redação.
+- Histórico mais fiel ao que de fato aconteceu.
+- Teste de orquestração instável.
+- Execução de `npm run dev` em Linux e Windows.
+
+[Não lançado]: https://github.com/victorlanzaro-product/mirante-sabia/commits/main

@@ -1,4 +1,4 @@
-import { ipcProjectId, onActiveProjectChange } from './active-project'
+import { getActiveProjectId, ipcProjectId } from './active-project'
 import { dialog, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -67,8 +67,10 @@ export interface OrchestrationService {
   shutdown(): Promise<void>
   /** Pasta do projeto em uso (a mesma de `mirante:workspace:current`). */
   currentWorkspace(): Promise<string>
-  /** Execuções em andamento: com alguma, o Main não troca de projeto. */
+  /** Execuções em andamento deste projeto. */
   activeRunCount(): number
+  /** Grava a pasta escolhida para este projeto e passa a usá-la. */
+  selectWorkspace(path: string): Promise<void>
 }
 
 
@@ -87,10 +89,8 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
  * Resolve o adapter pelo registry e coordena execucoes sem conhecer qual CLI
  * roda por baixo: argv, streaming e sessao sao problema do adapter.
  */
-export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), initialProjectId = LEGACY_PROJECT_ID, followActiveProject = false): OrchestrationService {
-  // Escopo do orquestrador = projeto ativo do Main. A troca só acontece sem execução ativa (ProjectService bloqueia).
-  let projectId = initialProjectId
-  const stopFollowing = followActiveProject ? onActiveProjectChange((next) => { projectId = next; workspace = defaultWorkspace }) : () => undefined
+export function createOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID): OrchestrationService {
+  // Escopo fixo: um orquestrador por projeto. Trocar de projeto não interrompe as execuções dos outros.
   let workspace = defaultWorkspace
   let closed = false
   const activeRuns = new Map<string, ActiveRun>()
@@ -920,7 +920,6 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
       closed = true
       unsubscribeCoordination()
       unsubscribeInstruction()
-      stopFollowing()
       await Promise.all([...adapters.values()].map((adapter) => adapter.shutdown().catch(() => undefined)))
       if (pendingExitEffects.size > 0) {
         let timer: NodeJS.Timeout | undefined
@@ -934,31 +933,80 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         if (timer) clearTimeout(timer)
       }
       activeRuns.clear()
+    },
+    selectWorkspace: async (path: string) => {
+      if (closed) throw new Error('O orquestrador está sendo encerrado.')
+      // Valida e grava antes de trocar a pasta em memória: projeto recusado não deixa efeito colateral.
+      await recordWorkspaceSelection(bus, path, projectId)
+      workspace = path
     }
   }
-
-  ipcMain.handle('mirante:workspace:choose', async (_event, rawProjectId?: unknown) => {
-    const requestedProjectId = ipcProjectId(rawProjectId)
-    if (closed) throw new Error('O orquestrador está sendo encerrado.')
-    const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
-    if (!result.canceled && result.filePaths[0]) {
-      // Valida e grava antes de trocar a pasta em memória: projeto recusado não deixa efeito colateral.
-      await recordWorkspaceSelection(bus, result.filePaths[0], requestedProjectId ?? projectId)
-      workspace = result.filePaths[0]
-    }
-    return result.canceled ? null : workspace
-  })
-  ipcMain.handle('mirante:workspace:current', () => restoreWorkspace())
-  ipcMain.handle('mirante:runtime:available', () => service.available())
-  ipcMain.handle('mirante:runtime:availability', () => service.availability())
-  ipcMain.handle('mirante:runtime:providers', () => service.providers())
-  ipcMain.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
-  ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => service.resume(taskId))
-  ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => service.consult(taskId, agentIds))
-  ipcMain.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => service.startBatch(items))
-  ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => service.proposePlan(goal))
-  ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => service.start(taskId, prompt))
-  ipcMain.handle('mirante:runtime:cancel', (_event, runId: string) => service.cancel(runId))
-  ipcMain.handle('mirante:execution:cancel', (_event, runId: string) => service.cancel(runId))
   return service
+}
+
+/** Um orquestrador com IPC próprio, preso a um projeto. Usado nos testes e por quem tem um projeto só. */
+export function registerOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID): OrchestrationService {
+  const service = createOrchestrationService(bus, defaultWorkspace, runtimeRegistry, projectId)
+  registerOrchestrationIpc(() => service)
+  return service
+}
+
+export interface ProjectOrchestrators {
+  /** Orquestrador do projeto; criado na primeira vez que é pedido. */
+  forProject(projectId: string): OrchestrationService
+  /** Orquestrador do projeto em foco na interface. */
+  focused(): OrchestrationService
+  /** Execuções em andamento somando todos os projetos. */
+  activeRunCount(): number
+  shutdown(): Promise<void>
+}
+
+/**
+ * Um orquestrador por projeto, todos vivos ao mesmo tempo: o Dev de um projeto segue
+ * trabalhando enquanto você conversa em outro. O IPC sempre fala com o projeto em foco.
+ */
+export function createProjectOrchestrators(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry()): ProjectOrchestrators {
+  const services = new Map<string, OrchestrationService>()
+  let closed = false
+  const forProject = (projectId: string) => {
+    const existing = services.get(projectId)
+    if (existing) return existing
+    if (closed) throw new Error('O orquestrador está sendo encerrado.')
+    const service = createOrchestrationService(bus, defaultWorkspace, runtimeRegistry, projectId)
+    services.set(projectId, service)
+    return service
+  }
+  return {
+    forProject,
+    focused: () => forProject(getActiveProjectId()),
+    activeRunCount: () => [...services.values()].reduce((total, service) => total + service.activeRunCount(), 0),
+    shutdown: async () => {
+      closed = true
+      await Promise.all([...services.values()].map((service) => service.shutdown().catch(() => undefined)))
+    }
+  }
+}
+
+/** Canais de execução. `resolve` decide qual orquestrador atende: o renderer só age no projeto em foco. */
+export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
+  ipcMain.handle('mirante:workspace:choose', async (_event, rawProjectId?: unknown) => {
+    ipcProjectId(rawProjectId)
+    const service = resolve()
+    const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+    if (result.canceled || !result.filePaths[0]) return null
+    await service.selectWorkspace(result.filePaths[0])
+    return service.currentWorkspace()
+  })
+  ipcMain.handle('mirante:workspace:current', () => resolve().currentWorkspace())
+  ipcMain.handle('mirante:runtime:available', () => resolve().available())
+  ipcMain.handle('mirante:runtime:availability', () => resolve().availability())
+  ipcMain.handle('mirante:runtime:providers', () => resolve().providers())
+  ipcMain.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
+  ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => resolve().resume(taskId))
+  ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => resolve().consult(taskId, agentIds))
+  ipcMain.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => resolve().startBatch(items))
+  ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => resolve().proposePlan(goal))
+  ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
+  ipcMain.handle('mirante:runtime:cancel', (_event, runId: string) => resolve().cancel(runId))
+  ipcMain.handle('mirante:execution:cancel', (_event, runId: string) => resolve().cancel(runId))
 }

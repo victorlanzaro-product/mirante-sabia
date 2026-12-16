@@ -4,12 +4,12 @@ import iconPath from '../brand/guara-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
-import { registerOrchestrationService, type OrchestrationService } from './orchestration-service'
+import { createProjectOrchestrators, registerOrchestrationIpc, type ProjectOrchestrators } from './orchestration-service'
 import { bindMaestroRuntime, registerCommandService } from './command-service'
 import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
-import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry } from './active-project'
+import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
 import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { ptyShellFactory } from './terminal/pty-shell'
@@ -17,9 +17,21 @@ import { configureWorktreeRoot } from './git-workspace'
 import { cleanupWriterWorkspaces } from './worktree-cleanup'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
-let orchestrationService: OrchestrationService | undefined
+let orchestrators: ProjectOrchestrators | undefined
 let shuttingDown = false
 let terminalSessions: TerminalSessions | undefined
+
+/** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
+function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
+  let timer: NodeJS.Timeout | undefined
+  bus.subscribe(() => {
+    if (timer) return
+    timer = setTimeout(() => {
+      timer = undefined
+      BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:projects:changed'))
+    }, 400)
+  })
+}
 
 const createWindow = () => {
   const icon = nativeImage.createFromPath(iconPath)
@@ -47,12 +59,19 @@ app.whenReady().then(async () => {
   await ensureDefaultSquad(eventBus, getActiveProjectId())
   registerCommandService(eventBus)
   registerToolDetectionIpc(ipcMain)
-  orchestrationService = registerOrchestrationService(eventBus, process.cwd(), undefined, getActiveProjectId(), true)
+  // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
+  const pool = createProjectOrchestrators(eventBus, process.cwd())
+  orchestrators = pool
+  const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
+  for (const id of openProjects) pool.forProject(id)
+  onActiveProjectChange((id) => { pool.forProject(id) })
+  registerOrchestrationIpc(() => pool.focused())
   bindMaestroRuntime({
-    proposePlan: (goal) => orchestrationService!.proposePlan(goal),
-    cancel: (executionId) => orchestrationService!.cancel(executionId)
+    proposePlan: (goal) => pool.focused().proposePlan(goal),
+    cancel: (executionId) => pool.focused().cancel(executionId)
   })
-  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => orchestrationService!.currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  notifyProjectChanges(eventBus)
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
@@ -62,23 +81,24 @@ app.whenReady().then(async () => {
       const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
       return result.canceled ? null : result.filePaths[0] ?? null
     },
-    switchBlocked: () => (orchestrationService!.activeRunCount() > 0 ? 'há execuções em andamento' : terminalSessions?.hasRunning() ? 'feche os terminais abertos' : undefined)
+    runningIn: (projectId) => pool.forProject(projectId).activeRunCount()
   }))
-  for (const id of new Set([getActiveProjectId(), LEGACY_PROJECT_ID, ...knownProjectIds()])) {
-    await orchestrationService.reconcile(id)
+  for (const id of openProjects) {
+    await pool.forProject(id).reconcile()
+    void pool.forProject(id).coordinate()
   }
-  void orchestrationService.coordinate()
-  for (const id of new Set([LEGACY_PROJECT_ID, ...knownProjectIds()])) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
+  // Depois do reconcile: execução interrompida já não conta como viva e sua área pode sair, se for antiga.
+  for (const id of openProjects) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
 })
 
 app.on('before-quit', (event) => {
   terminalSessions?.closeAll()
-  if (shuttingDown || !orchestrationService) return
+  if (shuttingDown || !orchestrators) return
   event.preventDefault()
   shuttingDown = true
-  void orchestrationService.shutdown().catch(() => undefined).finally(() => app.quit())
+  void orchestrators.shutdown().catch(() => undefined).finally(() => app.quit())
 })
 app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

@@ -38,7 +38,13 @@ const bridge: MiranteBridge = {
     list: () => ipcRenderer.invoke('mirante:projects:list'),
     choose: () => ipcRenderer.invoke('mirante:projects:choose'),
     resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id),
-    inspect: () => ipcRenderer.invoke('mirante:projects:inspect')
+    close: (id) => ipcRenderer.invoke('mirante:projects:close', id),
+    inspect: () => ipcRenderer.invoke('mirante:projects:inspect'),
+    onChanged: (listener) => {
+      const handler = () => listener()
+      ipcRenderer.on('mirante:projects:changed', handler)
+      return () => ipcRenderer.removeListener('mirante:projects:changed', handler)
+    }
   },
   workspace: {
     choose: (projectId) => ipcRenderer.invoke('mirante:workspace:choose', projectId),
