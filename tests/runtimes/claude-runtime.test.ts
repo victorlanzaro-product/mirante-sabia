@@ -141,6 +141,22 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[0]).not.toHaveProperty('usage')
   })
 
+  it('marks is_error with exit 0 as failed, extracts nested error.message, and falls back to stderr', async () => {
+    const child = new FakeChild(); const exits: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
+    await adapter.start(spec({ runId: 'err-exit0' }))
+    child.stdout.emit('data', Buffer.from('{"type":"result","is_error":true,"error":{"message":"fixture credit exhausted"}}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'fixture credit exhausted' })
+
+    const child2 = new FakeChild()
+    const adapter2 = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child2 as never), onExit: (e) => exits.push(e) })
+    await adapter2.start(spec({ runId: 'err-stderr' }))
+    child2.stderr.emit('data', Buffer.from('Error: invalid model fixture-99\n'))
+    child2.emit('close', 1, null)
+    expect(exits[1]).toMatchObject({ status: 'failed', error: 'Error: invalid model fixture-99' })
+  })
+
   it('cancels and times out without duplicate terminal callbacks', async () => {
     const child = new FakeChild(); const exits: any[] = []
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', killGraceMs: 0, spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
@@ -148,7 +164,7 @@ describe('ClaudeCodeAdapter', () => {
     await adapter.cancel('cancel'); expect(exits).toHaveLength(1); expect(exits[0].status).toBe('cancelled')
     const child2 = new FakeChild(); const adapter2 = new ClaudeCodeAdapter({ cwd: '/workspace', timeoutMs: 5, killGraceMs: 0, spawnImpl: vi.fn(() => child2 as never), onExit: (e) => exits.push(e) })
     await adapter2.start(spec({ runId: 'timeout', timeoutMs: 5 }))
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await new Promise((resolve) => setTimeout(resolve, 120))
     expect(exits.some((e) => e.runId === 'timeout' && e.status === 'timed_out')).toBe(true)
   })
 })

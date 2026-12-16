@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
-import { CommonCliRuntime, nonNegativeNumber, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { CommonCliRuntime, extractErrorMessage, nonNegativeNumber, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
@@ -39,8 +39,8 @@ export class CodexCliAdapter extends CommonCliRuntime {
     const record = line.value as Record<string, unknown>
     if (record.type === 'thread.started' && typeof record.thread_id === 'string') state.providerThreadId = record.thread_id
     if (record.type === 'error' || record.type === 'turn.failed') {
-      const error = record.message ?? record.error
-      if (typeof error === 'string') state.providerError = error
+      const error = extractErrorMessage(record.message) ?? extractErrorMessage(record.error)
+      if (error) state.providerError = error
     }
     if (record.type === 'item.started' || record.type === 'item.completed') {
       const item = record.item && typeof record.item === 'object' ? record.item as Record<string, unknown> : {}
