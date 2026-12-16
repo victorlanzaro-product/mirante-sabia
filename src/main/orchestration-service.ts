@@ -58,7 +58,7 @@ export interface OrchestrationService {
   startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<BatchItemResult[]>
   coordinate(): Promise<RunHandle[]>
   proposePlan(goal: string): Promise<RunHandle>
-  reconcile(): Promise<number>
+  reconcile(targetProjectId?: string): Promise<number>
   cancel(runId: string): Promise<void>
   available(): boolean
   availability(): Promise<RuntimeAvailability>
@@ -874,8 +874,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     await (owner ? adapterFor(owner).cancel(runId) : Promise.all([...adapters.values()].map((adapter) => adapter.cancel(runId).catch(() => undefined))))
     if (persistError) throw persistError
   }
-  const reconcile = async (): Promise<number> => {
-    const state = projectEvents(await bus.list(projectId))
+  const reconcile = async (targetProjectId = projectId): Promise<number> => {
+    const state = projectEvents(await bus.list(targetProjectId))
     const interrupted = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
     for (const execution of interrupted) {
       const correlationId = `recovery:${execution.id}`
@@ -884,24 +884,24 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         const reason = 'Execução cancelada.'
         const finishedAt = new Date().toISOString()
         if (execution.status === 'queued') {
-          await emit('execution.starting', 'system', { executionId: execution.id, taskId: execution.taskId }, correlationId)
+          await emit('execution.starting', 'system', { executionId: execution.id, taskId: execution.taskId }, correlationId, targetProjectId)
         }
-        await emit('execution.cancelled', 'human', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt }, correlationId)
+        await emit('execution.cancelled', 'human', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt }, correlationId, targetProjectId)
         if (task && (execution.kind === 'implementation' || execution.kind === 'review')) {
-          await emit('task.failed', 'human', { executionId: execution.id, taskId: task.id, reason }, correlationId)
+          await emit('task.failed', 'human', { executionId: execution.id, taskId: task.id, reason }, correlationId, targetProjectId)
         }
-        await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId)
+        await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId, targetProjectId)
       } else {
         const reason = 'Execução interrompida por encerramento ou reinício do aplicativo. O histórico e o workspace recuperável foram preservados.'
-        await emit('execution.failed', 'system', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt: new Date().toISOString() }, correlationId)
+        await emit('execution.failed', 'system', { executionId: execution.id, taskId: execution.taskId, reason, finishedAt: new Date().toISOString() }, correlationId, targetProjectId)
         if (task && (execution.kind === 'implementation' || execution.kind === 'review')) {
-          await emit('task.failed', 'system', { taskId: task.id, reason }, correlationId)
-          await emit('agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, correlationId)
+          await emit('task.failed', 'system', { taskId: task.id, reason }, correlationId, targetProjectId)
+          await emit('agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, correlationId, targetProjectId)
         } else {
-          await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId)
+          await emit('agent.status.changed', 'system', { agentId: execution.agentId, status: 'idle' }, correlationId, targetProjectId)
         }
       }
-      if (task) await compactTaskMemory(bus, task.id, projectId)
+      if (task) await compactTaskMemory(bus, task.id, targetProjectId)
     }
     return interrupted.length
   }

@@ -11,7 +11,7 @@ import { EventBus } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, createTask, decideHumanApproval, decidePlanProposal, sendOperatorMessage, submitReviewDecision } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
-import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
+import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import { SqliteEventRepository } from '../../src/infrastructure/sqlite/event-repository'
 import type { DomainEvent, Evidence, Execution } from '../../src/shared/domain'
 
@@ -240,5 +240,33 @@ describe('vertical slice persistence and recovery', () => {
     const final = projectEvents(await new EventBus(await SqliteEventRepository.open(file)).list(projectId))
     expect(final.plans[plan.id].status).toBe('applied')
     expect(final.tasks['plan-task:recovered-plan:task']).toMatchObject({ status: 'queued' })
+  })
+
+  it('reconciles orphaned running executions in a non-active project when given targetProjectId', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-multi-recovery-'))
+    paths.push(directory)
+    const file = join(directory, 'events.db')
+    const bus = new EventBus(await SqliteEventRepository.open(file))
+    const otherProjectId = 'project-secondary-ficticio'
+    await bootstrapProject(bus)
+    await publish(bus, {
+      id: 'sec-proj', type: 'project.created', projectId: otherProjectId, actorId: 'human',
+      correlationId: 'sec', occurredAt: '2026-12-16T10:00:00.000Z',
+      payload: { project: { id: otherProjectId, name: 'Projeto Secundário', goal: 'Teste', status: 'active', createdAt: '2026-12-16T10:00:00.000Z' } }
+    })
+    await publish(bus, {
+      id: 'sec-exec', type: 'execution.created', projectId: otherProjectId, actorId: 'dev',
+      correlationId: 'sec-run', occurredAt: '2026-12-16T10:01:00.000Z',
+      payload: { execution: { id: 'orphan-sec-1', projectId: otherProjectId, taskId: 't-sec', kind: 'implementation', agentId: 'dev', provider: 'claude-code', status: 'running', attempt: 1 } }
+    })
+
+    const service = registerOrchestrationService(bus, directory)
+    try {
+      expect(await service.reconcile(otherProjectId)).toBe(1)
+      const reconciled = projectEvents(await bus.list(otherProjectId))
+      expect(reconciled.executions['orphan-sec-1'].status).toBe('failed')
+    } finally {
+      await service.shutdown()
+    }
   })
 })

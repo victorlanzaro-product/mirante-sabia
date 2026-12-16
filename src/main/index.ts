@@ -60,7 +60,9 @@ app.whenReady().then(async () => {
     },
     switchBlocked: () => (orchestrationService!.activeRunCount() > 0 ? 'há execuções em andamento' : terminalSessions?.hasRunning() ? 'feche os terminais abertos' : undefined)
   }))
-  await orchestrationService.reconcile()
+  for (const id of new Set([getActiveProjectId(), LEGACY_PROJECT_ID, ...knownProjectIds()])) {
+    await orchestrationService.reconcile(id)
+  }
   void orchestrationService.coordinate()
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
