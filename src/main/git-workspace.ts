@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { existsSync, lstatSync, readlinkSync } from 'node:fs'
+import { mkdir, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -37,6 +37,39 @@ export async function readBaseSha(workspace: string): Promise<string | undefined
   return root ? git(root, ['rev-parse', 'HEAD']) : undefined
 }
 
+async function isGitIgnored(cwd: string, relativePath: string): Promise<boolean> {
+  try {
+    await runFile('git', ['-C', cwd, 'check-ignore', '-q', relativePath], { encoding: 'utf8' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Compartilha `node_modules` da raiz na worktree isolada apenas quando o próprio Git
+ * ignora o diretório na raiz, garantindo que `verificationCommand` funcione sem sujar commits.
+ */
+async function linkIgnoredDependencies(root: string, worktreePath: string): Promise<void> {
+  const source = join(root, 'node_modules')
+  const target = join(worktreePath, 'node_modules')
+  if (!existsSync(source) || existsSync(target)) return
+  if (!(await isGitIgnored(root, 'node_modules/'))) return
+  try {
+    await symlink(source, target, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch { /* fallback seguro quando o sistema de arquivos não permite symlink */ }
+}
+
+function isLinkedRootNodeModules(workspace: PreparedWorkspace): boolean {
+  const target = join(workspace.path, 'node_modules')
+  const expected = join(workspace.basePath, 'node_modules')
+  try {
+    return lstatSync(target).isSymbolicLink() && readlinkSync(target) === expected
+  } catch {
+    return false
+  }
+}
+
 /** `baseSha` fixa a base: duas cópias de um lote partem do mesmo commit mesmo se o HEAD andar no meio. */
 export async function prepareWriterWorkspace(workspace: string, executionId: string, baseSha?: string): Promise<PreparedWorkspace> {
   const root = await detectGitRoot(workspace)
@@ -46,13 +79,15 @@ export async function prepareWriterWorkspace(workspace: string, executionId: str
   const path = join(parent, executionId)
   await mkdir(parent, { recursive: true })
   await git(root, ['worktree', 'add', '--detach', path, initialHead])
+  await linkIgnoredDependencies(root, path)
   return { path, basePath: root, isolation: 'git_worktree', initialHead }
 }
 
 export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string): Promise<string | undefined> {
   if (workspace.isolation !== 'git_worktree') return undefined
-  if (!(await git(workspace.path, ['status', '--porcelain']))) return undefined
-  await git(workspace.path, ['add', '-A'])
+  const excludeArgs = isLinkedRootNodeModules(workspace) ? ['--', ':!node_modules'] : []
+  if (!(await git(workspace.path, ['status', '--porcelain', ...excludeArgs]))) return undefined
+  await git(workspace.path, ['add', '-A', ...excludeArgs])
   const workspaceHead = await git(workspace.path, ['rev-parse', 'HEAD'])
   const commitArgs = workspace.initialHead && workspaceHead !== workspace.initialHead
     ? ['commit', '--amend', '-m', `mirante: ${taskTitle}`]
