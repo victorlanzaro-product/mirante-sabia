@@ -66,4 +66,25 @@ describe('SqliteEventRepository', () => {
     await expect(repository.append(event('new'))).resolves.toBe(true)
     await expect(repository.list('project-a')).resolves.toEqual([original, event('new')])
   })
+
+  it('flushes atomically with backup and recovers from .bak if the primary database is corrupted', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-bak-'))
+    paths.push(directory)
+    const file = join(directory, 'events.db')
+    const first = await SqliteEventRepository.open(file)
+    const saved = event('saved-before-crash')
+    await first.append(saved)
+    await first.append(event('second-write'))
+
+    const { existsSync, writeFileSync } = await import('node:fs')
+    expect(existsSync(`${file}.bak`)).toBe(true)
+    expect(existsSync(`${file}.${process.pid}.tmp`)).toBe(false)
+
+    // Simula arquivo principal corrompido/truncado após queda brusca.
+    writeFileSync(file, Buffer.from('corrupted-sqlite-bytes'))
+
+    const recovered = await SqliteEventRepository.open(file)
+    const items = await recovered.list('project-a')
+    expect(items).toContainEqual(saved)
+  })
 })
