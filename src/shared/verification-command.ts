@@ -23,3 +23,12 @@ export const parseVerificationCommands = (value: unknown): string[] => {
 
 export const isVerificationCommand = (value: unknown): value is string =>
   parseVerificationCommands(value).length > 0
+
+/**
+ * O comando registrado como evidência pode vir embrulhado (ex.: `/bin/zsh -lc 'npm test'`), então a
+ * comparação é por fronteira de token: `npm test` casa com `zsh -lc "npm test"`, mas não com `npm test:e2e`.
+ */
+export const commandMatchesVerification = (evidenceCommand: string, verificationCommand: string): boolean => {
+  const escaped = verificationCommand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[\\s'"\`;&|(])${escaped}($|[\\s'"\`;&|)])`).test(evidenceCommand)
+}

@@ -19,7 +19,7 @@ import { parseReviewDecision } from './review-service'
 import { assembleAgentPrompt } from './prompt-assembler'
 import { ActivityCoalescer } from './activity-coalescer'
 import { profileFor as selectedProfileFor } from './runtime-profile'
-import { parseVerificationCommands } from '../shared/verification-command'
+import { commandMatchesVerification, parseVerificationCommands } from '../shared/verification-command'
 
 export interface RunHandle {
   id: string
@@ -335,7 +335,7 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
     const verificationCommands = parseVerificationCommands(state.projects[projectId]?.verificationCommand)
     const checks = Object.values(state.evidence)
       .filter((item) => item.executionId === subjectExecutionId && item.command && (
-        item.kind === 'test' || verificationCommands.some((cmd) => item.command!.includes(cmd))
+        item.kind === 'test' || verificationCommands.some((cmd) => commandMatchesVerification(item.command!, cmd))
       ))
       .slice(-5)
       .map((item) => `Comando: ${item.command}\nResultado: ${item.status === 'ok' ? 'terminou sem erro' : item.status === 'error' ? 'terminou com erro' : 'não informado'}${item.exitCode === undefined ? '' : ` (código ${item.exitCode})`}\nSaída:\n${(item.content ?? '').slice(-3_000)}`)

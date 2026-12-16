@@ -1,6 +1,6 @@
 import type { Agent, DomainEvent, Evidence, Execution, Task } from '../../shared/domain'
 import { evaluateApprovalDiff, findGitDiffEvidence, hasUsableDiffContent, type ApprovalDiffDecision } from '../../shared/approval-diff'
-import { parseVerificationCommands } from '../../shared/verification-command'
+import { commandMatchesVerification, parseVerificationCommands } from '../../shared/verification-command'
 import { relativeTargetForExecution } from './activity-path'
 import { formatFailureReason } from './failure-message'
 
@@ -116,7 +116,7 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
   const configuredChecks = parseVerificationCommands(input.verificationCommand)
   const verifications: ReviewVerification[] = input.evidence
     .filter((item) => item.projectId === projectId && item.executionId === execution.id && item.id !== `evidence:${execution.id}:git-diff` && Boolean(item.command) && (
-      item.kind === 'test' || configuredChecks.some((cmd) => item.command!.includes(cmd))
+      item.kind === 'test' || configuredChecks.some((cmd) => commandMatchesVerification(item.command!, cmd))
     ))
     .map((item) => ({
       id: item.id,

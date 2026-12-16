@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { CLAUDE_REQUIRED_FLAGS, ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { CLAUDE_REQUIRED_FLAGS, ClaudeCodeAdapter, allowedBashPatterns } from '../../src/runtimes/claude/runtime'
 import { commandEvidencesFrom } from '../../src/main/evidence-service'
 import type { RunSpec } from '../../src/runtimes/domain'
 
@@ -182,5 +182,16 @@ describe('ClaudeCodeAdapter', () => {
     await adapter2.start(spec({ runId: 'timeout', timeoutMs: 5 }))
     await new Promise((resolve) => setTimeout(resolve, 120))
     expect(exits.some((e) => e.runId === 'timeout' && e.status === 'timed_out')).toBe(true)
+  })
+})
+
+describe('allowedBashPatterns', () => {
+  it.each(['node --test', 'Node --test', 'python3.12 -m pytest', '/usr/bin/python3 -m pytest', 'PYTHON -m pytest', 'pnpx vitest', 'bunx vitest', 'uv run pytest', 'bash'])(
+    'liberates only the exact command for "%s"', (cmd) => {
+      expect(allowedBashPatterns(cmd)).toEqual([`Bash(${cmd})`])
+    })
+  it('keeps free arguments for regular test runners', () => {
+    expect(allowedBashPatterns('npm test')).toEqual(['Bash(npm test)', 'Bash(npm test:*)'])
+    expect(allowedBashPatterns('pytest')).toEqual(['Bash(pytest)', 'Bash(pytest:*)'])
   })
 })

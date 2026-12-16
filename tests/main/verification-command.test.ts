@@ -6,7 +6,7 @@ import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, createAgent, createConnection, setVerificationCommand } from '../../src/main/command-service'
 import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
-import { isVerificationCommand, parseVerificationCommands } from '../../src/shared/verification-command'
+import { commandMatchesVerification, isVerificationCommand, parseVerificationCommands } from '../../src/shared/verification-command'
 
 const projectId = 'project-calculator'
 
@@ -95,5 +95,16 @@ describe('rota de revisão', () => {
     const routes = (await bus.list(projectId)).filter((event) => event.type === 'connection.created' && (event.payload as { connection: { sourceId: string } }).connection.sourceId === reviewer.agentId)
     expect(routes).toHaveLength(1)
     expect(routes[0].payload).toMatchObject({ connection: { targetId: 'human', kind: 'approves' } })
+  })
+})
+
+describe('commandMatchesVerification', () => {
+  it('matches by token boundary, including shell-wrapped commands, and rejects look-alikes', () => {
+    expect(commandMatchesVerification('npm test', 'npm test')).toBe(true)
+    expect(commandMatchesVerification("/bin/zsh -lc 'npm test'", 'npm test')).toBe(true)
+    expect(commandMatchesVerification('cd app && npm test --silent', 'npm test')).toBe(true)
+    expect(commandMatchesVerification('npm test:e2e', 'npm test')).toBe(false)
+    expect(commandMatchesVerification('npm testing', 'npm test')).toBe(false)
+    expect(commandMatchesVerification('npm run typecheck', 'npm test')).toBe(false)
   })
 })

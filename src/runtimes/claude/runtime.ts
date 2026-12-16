@@ -41,11 +41,21 @@ export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
  * Interpretadores e wrappers: `Bash(<bin>:*)` equivaleria a liberar execução arbitrária,
  * então para eles só o comando exato é liberado (sem argumentos extras).
  */
-const ARBITRARY_EXEC_BINARIES = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'node', 'deno', 'bun', 'python', 'python3', 'ruby', 'perl', 'php', 'env', 'eval', 'exec', 'sudo', 'xargs', 'npx'])
+const ARBITRARY_EXEC_BINARIES = new Set([
+  'sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'csh', 'tcsh',
+  'node', 'nodejs', 'deno', 'bun', 'python', 'ruby', 'perl', 'php', 'lua', 'rscript', 'osascript', 'pwsh', 'powershell', 'cmd',
+  'env', 'eval', 'exec', 'sudo', 'doas', 'xargs', 'nohup', 'time', 'timeout', 'command', 'builtin', 'find',
+  'npx', 'pnpx', 'bunx', 'uvx', 'uv', 'pipx'
+])
+
+/** Normaliza maiúsculas, caminho, extensão do Windows e sufixo de versão (`python3.12` → `python`). */
+function binaryName(command: string): string {
+  const base = (command.split(' ')[0] ?? '').split(/[\\/]/).pop() ?? ''
+  return base.toLowerCase().replace(/\.(exe|cmd|bat)$/, '').replace(/[\d.]+$/, '')
+}
 
 export function allowedBashPatterns(command: string): string[] {
-  const binary = command.split(' ')[0]?.split('/').pop() ?? ''
-  return ARBITRARY_EXEC_BINARIES.has(binary) ? [`Bash(${command})`] : [`Bash(${command})`, `Bash(${command}:*)`]
+  return ARBITRARY_EXEC_BINARIES.has(binaryName(command)) ? [`Bash(${command})`] : [`Bash(${command})`, `Bash(${command}:*)`]
 }
 
 export class ClaudeCodeAdapter extends CommonCliRuntime {
