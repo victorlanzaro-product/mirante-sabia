@@ -16,6 +16,8 @@ import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './
 import { createAttentionNotifier } from './attention-notifier'
 import { pendingRequests } from './project-summary'
 import { ptyShellFactory } from './terminal/pty-shell'
+import { configureWorktreeRoot } from './git-workspace'
+import { cleanupWriterWorkspaces } from './worktree-cleanup'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
 let orchestrators: ProjectOrchestrators | undefined
@@ -81,6 +83,8 @@ const createWindow = () => {
 app.whenReady().then(async () => {
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
+  // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
+  configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const eventBus = await registerEventService(app.getPath('userData'))
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
@@ -118,6 +122,8 @@ app.whenReady().then(async () => {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
   }
+  // Depois do reconcile: execução interrompida já não conta como viva e sua área pode sair, se for antiga.
+  for (const id of openProjects) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
 })

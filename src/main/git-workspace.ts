@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
-import { mkdir, symlink } from 'node:fs/promises'
+import { cp, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join, normalize, sep } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { EvidenceFile } from '../shared/domain'
@@ -37,9 +38,18 @@ export async function readBaseSha(workspace: string): Promise<string | undefined
   return root ? git(root, ['rev-parse', 'HEAD']) : undefined
 }
 
+/** Pasta onde nascem as áreas isoladas das tarefas. O Main aponta para dentro do userData; testes usam o tmpdir. */
+export const LEGACY_WORKTREE_ROOT = join(tmpdir(), 'mirante-sabia-worktrees')
+let worktreeRoot = LEGACY_WORKTREE_ROOT
+export function configureWorktreeRoot(path: string) { worktreeRoot = path }
+export const worktreeRootPath = () => worktreeRoot
+
+/** Pasta do repositório dentro da raiz: nome legível + hash do caminho, para dois repos com o mesmo nome não colidirem. */
+export const repositoryFolder = (root: string) => `${basename(root)}-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`
+
 async function isGitIgnored(cwd: string, relativePath: string): Promise<boolean> {
   try {
-    await runFile('git', ['-C', cwd, 'check-ignore', '-q', '--no-index', relativePath], { encoding: 'utf8' })
+    await runFile('git', ['-C', cwd, 'check-ignore', '-q', '--no-index', '--', relativePath], { encoding: 'utf8' })
     return true
   } catch {
     return false
@@ -71,16 +81,76 @@ function isLinkedRootNodeModules(workspace: PreparedWorkspace): boolean {
   }
 }
 
+const MAX_INCLUDE_ENTRIES = 50
+const INCLUDED_RECORD = 'mirante-materialized'
+
+/** Entrada do `.worktreeinclude` (mesmo formato do Orca): caminho relativo, sem `..`, sem curinga. */
+export function parseWorktreeInclude(text: string): string[] {
+  const entries: string[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const entry = normalize(line.replace(/\/+$/, ''))
+    if (isAbsolute(entry) || entry === '.' || entry.split(sep).includes('..') || /[*?[\]]/.test(entry)) continue
+    if (!entries.includes(entry)) entries.push(entry)
+    if (entries.length >= MAX_INCLUDE_ENTRIES) break
+  }
+  return entries
+}
+
+const gitDir = (path: string) => git(path, ['rev-parse', '--absolute-git-dir'])
+
+/**
+ * Copia para a área isolada o que o `.worktreeinclude` da raiz listar (ex.: `.env`). Só entra o que o Git
+ * ignora na origem, e o que entrou fica anotado no gitdir do worktree para o commit da entrega nunca levar
+ * nada disso. Falha aqui não impede a execução: a área só fica menos pronta.
+ */
+async function copyWorktreeIncludes(root: string, path: string): Promise<string[]> {
+  const exists = async (target: string) => { try { await lstat(target); return true } catch { return false } }
+  let include: string[] = []
+  try { include = parseWorktreeInclude(await readFile(join(root, '.worktreeinclude'), 'utf8')) } catch { return [] }
+  const copied: string[] = []
+  for (const entry of include) {
+    try {
+      const source = join(root, entry)
+      const target = join(path, entry)
+      if (!(await exists(source)) || await exists(target)) continue
+      if (!(await isGitIgnored(root, (await lstat(source)).isDirectory() ? `${entry}/` : entry))) continue
+      await mkdir(join(target, '..'), { recursive: true })
+      await cp(source, target, { recursive: true, verbatimSymlinks: true, errorOnExist: false, force: false })
+      copied.push(entry)
+    } catch (error) { console.warn(`Não foi possível copiar ${entry} para a área isolada.`, error) }
+  }
+  if (copied.length) {
+    try { await writeFile(join(await gitDir(path), INCLUDED_RECORD), copied.join('\n') + '\n', 'utf8') } catch { /* sem registro: o .gitignore ainda protege */ }
+  }
+  return copied
+}
+
+/**
+ * Pathspecs que o commit da entrega exclui: o link de `node_modules` (que `node_modules/` com barra não
+ * ignora, por ser link e não pasta) e o que o `.worktreeinclude` trouxe e o Git não ignoraria sozinho.
+ * Citar caminho já ignorado é desnecessário, e só o que não é ignorado entra na lista.
+ */
+async function deliveryExcludes(workspace: PreparedWorkspace): Promise<string[]> {
+  const excludes = isLinkedRootNodeModules(workspace) ? [':(exclude,top)node_modules'] : []
+  let recorded: string[] = []
+  try { recorded = (await readFile(join(await gitDir(workspace.path), INCLUDED_RECORD), 'utf8')).split('\n').filter(Boolean) } catch { /* sem registro */ }
+  for (const entry of recorded) if (!(await isGitIgnored(workspace.path, entry))) excludes.push(`:(exclude,top)${entry}`)
+  return excludes
+}
+
 /** `baseSha` fixa a base: duas cópias de um lote partem do mesmo commit mesmo se o HEAD andar no meio. */
 export async function prepareWriterWorkspace(workspace: string, executionId: string, baseSha?: string): Promise<PreparedWorkspace> {
   const root = await detectGitRoot(workspace)
   if (!root) return { path: workspace, basePath: workspace, isolation: 'shared' }
   const initialHead = baseSha ?? await git(root, ['rev-parse', 'HEAD'])
-  const parent = join(tmpdir(), 'mirante-sabia-worktrees', basename(root))
+  const parent = join(worktreeRoot, repositoryFolder(root))
   const path = join(parent, executionId)
   await mkdir(parent, { recursive: true })
   await git(root, ['worktree', 'add', '--detach', path, initialHead])
   await linkIgnoredDependencies(root, path)
+  await copyWorktreeIncludes(root, path)
   return { path, basePath: root, isolation: 'git_worktree', initialHead }
 }
 
@@ -97,7 +167,8 @@ async function gitIdentityArgs(cwd: string): Promise<string[]> {
 
 export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string): Promise<string | undefined> {
   if (workspace.isolation !== 'git_worktree') return undefined
-  const excludeArgs = isLinkedRootNodeModules(workspace) ? ['--', ':!node_modules'] : []
+  const excludes = await deliveryExcludes(workspace)
+  const excludeArgs = excludes.length ? ['--', '.', ...excludes] : []
   const hasDirty = Boolean(await git(workspace.path, ['status', '--porcelain', ...excludeArgs]))
   const workspaceHead = await git(workspace.path, ['rev-parse', 'HEAD'])
   const hasAheadCommits = Boolean(workspace.initialHead && workspaceHead !== workspace.initialHead)
@@ -266,4 +337,9 @@ export async function integrateWriterCommitVerified(input: VerifiedIntegrationIn
 export async function removeWriterWorkspace(workspace: PreparedWorkspace): Promise<void> {
   if (workspace.isolation !== 'git_worktree') return
   await git(workspace.basePath, ['worktree', 'remove', '--force', workspace.path])
+}
+
+/** Remove do Git os registros de worktrees cuja pasta sumiu (ex.: o sistema limpou a pasta temporária). */
+export async function pruneWorktreeRegistrations(basePath: string): Promise<void> {
+  await git(basePath, ['worktree', 'prune'])
 }
