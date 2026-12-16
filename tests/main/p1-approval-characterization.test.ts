@@ -94,14 +94,25 @@ describe('P1 · decideHumanApproval com approvalId explícito', () => {
     expect(git.log).toEqual([])
   })
 
-  it('ID válido reprovado com motivo: sem política nem integração; tarefa volta à fila e a dev fica aguardando', async () => {
+  it('ID válido reprovado com motivo: sem política nem integração; tarefa volta à fila, feedback chega à dev e ela fica aguardando', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('aaa111'))
     const before = (await bus.list(CERRADO)).length
     await decideHumanApproval(bus, { projectId: CERRADO, approvalId: 'ap-lia', approved: false, reason: '  Falta teste de teclado.  ' })
     const added = (await bus.list(CERRADO)).slice(before)
-    expect(added.map((event) => event.type)).toEqual(['approval.rejected', 'agent.status.changed', 'agent.status.changed'])
+    expect(added.map((event) => event.type)).toEqual(['approval.rejected', 'agent.status.changed', 'context.shared', 'agent.status.changed'])
     expect(added[0].payload).toEqual({ approvalId: 'ap-lia', taskId: 't-lia', executionId: 'run-lia', reason: 'Falta teste de teclado.' })
-    expect(added.slice(1).map((event) => event.payload)).toEqual([{ agentId: 'human', status: 'idle' }, { agentId: 'lia', status: 'waiting' }])
+    expect(added[1].payload).toEqual({ agentId: 'human', status: 'idle' })
+    expect(added[2].payload).toMatchObject({
+      context: {
+        taskId: 't-lia',
+        sourceAgentId: 'human',
+        kind: 'operator_instruction',
+        audienceIds: ['lia'],
+        executionId: 'run-lia',
+        content: expect.stringContaining('Falta teste de teclado.')
+      }
+    })
+    expect(added[3].payload).toEqual({ agentId: 'lia', status: 'waiting' })
     const s = await state(bus, CERRADO)
     expect(s.approvals['ap-lia']).toMatchObject({ status: 'rejected', reason: 'Falta teste de teclado.' })
     expect(s.tasks['t-lia'].status).toBe('queued')
