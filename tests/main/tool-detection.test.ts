@@ -193,4 +193,10 @@ exit 2`)
     expect(env.PATH).toBe(merged)
     expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))).toBe(merged)
   })
+
+  it('includes common version-manager bin directories only when they exist', () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' }
+    const existing = new Set(['/Users/ficticio/.volta/bin', '/Users/ficticio/.asdf/shims'])
+    expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))).toBe('/usr/bin:/Users/ficticio/.volta/bin:/Users/ficticio/.asdf/shims')
+  })
 })

@@ -135,7 +135,11 @@ export function hydrateUserPath(
     '/opt/homebrew/sbin',
     '/usr/local/bin',
     join(home, '.local', 'bin'),
-    join(home, '.npm-global', 'bin')
+    join(home, '.npm-global', 'bin'),
+    join(home, '.volta', 'bin'),
+    join(home, '.asdf', 'shims'),
+    join(home, '.bun', 'bin'),
+    join(home, '.cargo', 'bin')
   ]
   const seen = new Set(current)
   for (const dir of extras) {
