@@ -31,7 +31,7 @@ import { castFor, maestroSprite } from './cerrado/cast'
 import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Avatar, Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
-import { createIpeEvents, IPE_NOW } from './demo-ipe'
+import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { projectOperational, type OperationalRequest } from './operational-projection'
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel } from './TerminalPanel'
@@ -128,14 +128,14 @@ export function App() {
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (!isDemoSearch(window.location.search)) return
-    hydrate(demoValue === 'ipe' ? createIpeEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    hydrate(demoValue === 'ipe' ? createIpeEvents() : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
       { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
     ])
     setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
-    if (demoValue !== 'ipe') setSelectedTaskId('demo-task-1')
+    if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const task = tasks.find((item) => item.id === selectedTaskId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
