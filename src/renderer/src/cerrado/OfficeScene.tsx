@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type CastMember } from './cast'
+import { findMaestroSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
+import './office-cta.css'
 
 /** Cena em pixels nativos 528×296 (miolo com mesas em 390 de largura). O fundo estendido (888×620) continua piso, parede e céu sem mostrar faixa lisa. */
 export const SCENE = {
@@ -24,7 +26,7 @@ export function isCompactPlate(scale: number, compact?: boolean): boolean {
 }
 
 export interface SceneSeat { member: CastMember; name: string; state: UiState; reason?: string }
-export interface OfficeSceneProps { seats: SceneSeat[]; selectedAgentId?: string; compact?: boolean; onSelect: (agentId: string) => void }
+export interface OfficeSceneProps { seats: SceneSeat[]; selectedAgentId?: string; compact?: boolean; onSelect: (agentId: string) => void; onStartConversation?: (agentId: string) => void }
 
 /**
  * Escala sempre múltipla inteira do pixel físico (devicePixelRatio), sem fração.
@@ -44,7 +46,7 @@ export function seatPosition(seat: number) {
   return { page: Math.floor(seat / SEATS_PER_PAGE), x: SCENE.columns[slot % 4], y: SCENE.labelTops[Math.floor(slot / 4)] }
 }
 
-export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation }: OfficeSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [view, setView] = useState({ scale: compact ? 2 : 3, top: 0 })
   useEffect(() => {
@@ -69,6 +71,9 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: Offic
   useEffect(() => setPage(seatPosition(selectedSeat).page), [selectedSeat])
   const px = (value: number) => `${value * scale}px`
   const image = (src: string, x: number, y: number, w: number, h: number) => <img src={src} alt="" draggable={false} style={{ left: px(x), top: px(y), width: px(w), height: px(h) }} />
+  const idleMaestro = !compact && isOfficeIdle(seats) ? findMaestroSeat(seats) : undefined
+  const idleMaestroPos = idleMaestro ? seatPosition(idleMaestro.member.seat) : undefined
+  const showIdleCta = Boolean(idleMaestro && idleMaestroPos && idleMaestroPos.page === page)
   // Fileira de cima por cima: a placa nunca fica encoberta pela cabeça de quem senta abaixo.
   return <div ref={host} className={'cz-scene' + (compactPlates ? ' is-compact' : '')}>
     <div className="cz-stage" role="group" aria-label="Escritório do squad" style={{ width: px(SCENE.w), height: px(SCENE.h), top: `${top}px`, fontSize: `${Math.max(12, (compactPlates ? 5.8 : 6.1) * scale)}px` }}>
@@ -90,6 +95,18 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect }: Offic
           </span>
         </button>
       })}
+      {showIdleCta && idleMaestro && idleMaestroPos && (
+        <button
+          type="button"
+          className="cz-maestro-cta"
+          aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Maestro`}
+          onClick={() => (onStartConversation ?? onSelect)(idleMaestro.member.agentId)}
+          style={{ left: px(idleMaestroPos.x + 16), top: px(idleMaestroPos.y - 88) }}
+        >
+          <span className="cz-maestro-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
+          <span className="cz-maestro-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
+        </button>
+      )}
     </div>
     {pages > 1 && <div className="cz-pager"><button type="button" onClick={() => setPage((page + 1) % pages)}>Sala {page + 1} de {pages}</button></div>}
   </div>
