@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, lstatSync, readlinkSync } from 'node:fs'
+import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { mkdir, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -64,7 +64,8 @@ function isLinkedRootNodeModules(workspace: PreparedWorkspace): boolean {
   const target = join(workspace.path, 'node_modules')
   const expected = join(workspace.basePath, 'node_modules')
   try {
-    return lstatSync(target).isSymbolicLink() && readlinkSync(target) === expected
+    // realpath resolve symlink (macOS/Linux) e junction (Windows), cujo readlink pode vir com prefixo `\\?\\` ou barra final.
+    return lstatSync(target).isSymbolicLink() && realpathSync(target) === realpathSync(expected)
   } catch {
     return false
   }
