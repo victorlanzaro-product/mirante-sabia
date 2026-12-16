@@ -9,3 +9,8 @@ export function summarizeProject(projectId: string, events: DomainEvent[], now: 
   const { counters } = projectOperational(projectEvents(events), { now, projectId })
   return { working: counters.running + counters.reviewing, needsYou: counters.awaitingYou }
 }
+
+/** Pedidos abertos do projeto (id estável + texto curto), na ordem em que chegaram. */
+export function pendingRequests(projectId: string, events: DomainEvent[], now: number): Array<{ id: string; label: string }> {
+  return projectOperational(projectEvents(events), { now, projectId }).requests.map((request) => ({ id: request.id, label: request.label }))
+}
