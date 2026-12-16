@@ -169,8 +169,8 @@ export function App() {
   const files = useMemo(() => changedFiles(executions, evidence), [executions, evidence])
   const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, contexts, tasks, agents, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, contexts, tasks, agents, operationalNow])
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
-    ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents }, reviewTarget.executionId)
-    : undefined, [reviewTarget, project?.id, tasks, executions, evidence, agents])
+    ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents, events, verificationCommand: project.verificationCommand }, reviewTarget.executionId)
+    : undefined, [reviewTarget, project?.id, project?.verificationCommand, tasks, executions, evidence, agents, events])
   const openReview = () => {
     if (!project || !task) return
     setReviewTarget({ projectId: project.id, taskId: task.id, agentId: selectedAgentId, executionId: latestImplementationId(task, executions, project.id) })
