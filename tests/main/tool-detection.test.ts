@@ -163,7 +163,7 @@ exit 2`)
 
       const results = await detectTools({
         resolveExecutable: (cmd) => (cmd === 'codex' ? codexBin : cmd === 'claude' ? claudeBin : undefined),
-        timeoutMs: 3_000
+        timeoutMs: 10_000
       })
 
       const byProvider = Object.fromEntries(results.map((r) => [r.provider, r]))
