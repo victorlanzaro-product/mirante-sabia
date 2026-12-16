@@ -48,7 +48,7 @@ describe('elenco e mesas', () => {
   it('a 13ª mesa abre outra sala e a cena cabe no painel', () => {
     expect(seatPosition(0)).toEqual({ page: 0, x: SCENE.columns[0], y: SCENE.labelTops[0] })
     expect(seatPosition(12)).toEqual({ ...seatPosition(0), page: 1 })
-    for (const [width, height] of [[1586, 886], [768, 576], [570, 384]]) {
+    for (const [width, height] of [[1586, 886], [1280, 694], [768, 576]]) {
       const scale = sceneScale(width, height)
       expect(Number.isInteger(scale)).toBe(true)
       expect(scale * SCENE.core).toBeLessThanOrEqual(width + 0.001)

@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { inflateSync } from 'node:zlib'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ANIMALS, POSES, maestroSprite, poseForState, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { isCompactPlate, OfficeScene, SCENE, sceneScale, TWO_LINE_MIN_SCALE, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { ANIMALS, POSES, maestroSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
+import { isCompactPlate, MAESTRO_HOME, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -17,31 +15,6 @@ const pngDimensions = (file: string) => {
   expect(buf.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }
 }
-
-/** Decodifica PNG RGBA sem filtro (gerado por gerar-arte-cerrado.mjs) e recorta uma região. */
-const decodePngCrop = (file: string, x0: number, y0: number, cw: number, ch: number) => {
-  const buf = readFileSync(file)
-  const w = buf.readUInt32BE(16)
-  const h = buf.readUInt32BE(20)
-  const idat: Buffer[] = []
-  let off = 8
-  while (off < buf.length) {
-    const len = buf.readUInt32BE(off)
-    const type = buf.subarray(off + 4, off + 8).toString('ascii')
-    if (type === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len))
-    off += 12 + len
-  }
-  const raw = inflateSync(Buffer.concat(idat))
-  const out = Buffer.alloc(cw * ch * 4)
-  for (let y = 0; y < ch; y++) {
-    const srcStart = (y0 + y) * (1 + w * 4) + 1 + x0 * 4
-    raw.copy(out, y * cw * 4, srcStart, srcStart + cw * 4)
-  }
-  return { w, h, rgba: out }
-}
-
-/** SHA-256 dos pixels RGBA do cenario.png 528x296 original, antes da extensão de margens. */
-const ORIGINAL_CORE_SCENARIO_SHA256 = '70802feb985264e75fb5ab7be4c90ba417818713a3f2cd956d73cfb2767da221'
 
 describe('poses do Escritório', () => {
   it('cobre todos os estados de ui/state-meta.ts em um mapa único', () => {
@@ -70,9 +43,11 @@ describe('poses do Escritório', () => {
       expect(new Set(urls).size).toBe(5)
     }
     expect(spriteForPose('maestro', 'trabalhando')).toBe(maestroSprite)
+    expect(sceneArt.maestroBody).toBeTruthy()
+    expect(sceneArt.maestroWalk).toBeTruthy()
   })
 
-  it('OfficeScene aplica a pose correspondente ao UiState de cada mesa', () => {
+  it('OfficeScene aplica a pose correspondente ao UiState de cada mesa e usa Y-sorting (Z = Y)', () => {
     const states: UiState[] = ['running', 'needs_you', 'reviewing', 'blocked', 'idle', 'delivery_ready', 'plan_pending', 'failed', 'no_signal', 'unknown', 'running', 'reviewing']
     const characters = ['maestro', ...ANIMALS]
     const seats: SceneSeat[] = characters.map((animal, seat) => {
@@ -89,11 +64,24 @@ describe('poses do Escritório', () => {
     for (let i = 0; i < seats.length; i++) {
       const expectedPose = poseForState[states[i]]
       expect(html).toContain(`data-pose="${expectedPose}"`)
-      expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
+      if (characters[i] === 'maestro') {
+        expect(html).toContain(`src="${sceneArt.maestroBody}"`)
+        expect(html).toContain(`z-index:${MAESTRO_HOME.y}`)
+      } else {
+        expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
+        expect(html).toContain(`z-index:${seatPosition(i).y}`)
+      }
     }
+    // Placas em camada separada acima do mundo para nunca inverter o Y-sort.
+    expect(html).toContain('class="cz-plates-layer"')
+    // Colunas da esquerda olham para direita (+1) e colunas da direita olham para esquerda (-1).
+    expect(seatFacing(0)).toBe(1)
+    expect(seatFacing(1)).toBe(1)
+    expect(seatFacing(2)).toBe(-1)
+    expect(seatFacing(3)).toBe(-1)
   })
 
-  it('gera todas as poses de forma determinística e no tamanho original (50x48 e 62x86)', () => {
+  it('gera todas as poses de forma determinística no grid travado (64x64, Maestro corpo 64x80 e andando 256x80)', () => {
     const dirA = mkdtempSync(join(tmpdir(), 'cerrado-art-a-'))
     const dirB = mkdtempSync(join(tmpdir(), 'cerrado-art-b-'))
     try {
@@ -106,31 +94,28 @@ describe('poses do Escritório', () => {
         expect(readFileSync(join(dirA, file))).toEqual(readFileSync(join(dirB, file)))
       }
       const poseFile = (animal: string, pose: AgentPose) => join(dirA, pose === 'trabalhando' ? `${animal}.png` : `${animal}-${pose}.png`)
-      for (const animal of ANIMALS) {
+      for (const animal of ['maestro', ...ANIMALS]) {
         const bytes = new Set<string>()
         for (const pose of POSES) {
           const file = poseFile(animal, pose)
-          expect(pngDimensions(file)).toEqual({ w: 50, h: 48 })
+          expect(pngDimensions(file)).toEqual({ w: 64, h: 64 })
           bytes.add(readFileSync(file).toString('base64'))
         }
         expect(bytes.size).toBe(5)
       }
-      const maestroBytes = new Set<string>()
-      for (const pose of POSES) {
-        const file = poseFile('maestro', pose)
-        expect(pngDimensions(file)).toEqual({ w: 62, h: 86 })
-        maestroBytes.add(readFileSync(file).toString('base64'))
-      }
-      expect(maestroBytes.size).toBe(5)
+      expect(pngDimensions(join(dirA, 'maestro-corpo.png'))).toEqual({ w: 64, h: 80 })
+      expect(pngDimensions(join(dirA, 'maestro-andando.png'))).toEqual({ w: 256, h: 80 })
+      expect(pngDimensions(join(dirA, 'mesa-0.png'))).toEqual({ w: 102, h: 48 })
+      expect(pngDimensions(join(dirA, 'cadeira.png'))).toEqual({ w: 32, h: 48 })
     } finally {
       rmSync(dirA, { recursive: true, force: true })
       rmSync(dirB, { recursive: true, force: true })
     }
-  }, 30_000) // Abre dois processos Node; sob carga passa dos 5 s padrão.
+  }, 30_000)
 })
 
 describe('escala inteira do pixel físico no Escritório', () => {
-  const sizes: Array<[number, number]> = [[1586, 886], [768, 576], [572, 384], [1200, 606]]
+  const sizes: Array<[number, number]> = [[1586, 886], [1280, 694], [781, 576], [768, 576]]
 
   it('devolve sempre múltiplo inteiro do devicePixelRatio sem cortar miolo nem mais de 10% do cenário', () => {
     for (const ratio of [1, 2]) {
@@ -146,47 +131,31 @@ describe('escala inteira do pixel físico no Escritório', () => {
     }
   })
 
-  it('mantém escala 3x em 1586x886 (corte mínimo de 2px no topo, sem encolher a cena)', () => {
-    expect(sceneScale(1586, 886, 1)).toBe(3)
-    expect(sceneScale(1586, 886, 2)).toBe(3)
-  })
-
-  it('no Dividido a 1586x992 a coluna direita garante escala 2 com ratio 1 e 2 sem quebrar a coluna central', () => {
-    const css = readFileSync('src/renderer/src/cerrado/cerrado.css', 'utf8')
-    const match = css.match(/\.cz-work-area\.is-split\s*\{\s*grid-template-columns:\s*(\d+)px\s+minmax\((\d+)px,\s*1fr\)\s+minmax\(\d+px,\s*([\d.]+)vw\)/)
-    expect(match).not.toBeNull()
-    const leftW = Number(match![1])
-    const centerMinW = Number(match![2])
-    const rightVw = Number(match![3])
-    const rightW = 1586 * (rightVw / 100)
-    const centerW = 1586 - leftW - rightW
-    // .is-split .cz-right tem padding: 8px (16px) e .cz-live tem border: 1px (2px).
-    const sceneW = Math.floor(rightW - 18)
-    expect(centerW).toBeGreaterThanOrEqual(centerMinW)
-    expect(sceneScale(sceneW, 576, 1)).toBe(2)
-    expect(sceneScale(sceneW, 576, 2)).toBe(2)
+  it('mantém escala 2x em 1586x886 e 1x em 781x576 (resolução nativa 768x452)', () => {
+    expect(sceneScale(1586, 886, 1)).toBe(2)
+    expect(sceneScale(1586, 886, 2)).toBe(2)
+    expect(sceneScale(781, 576, 1)).toBe(1)
+    expect(sceneScale(781, 576, 2)).toBe(1)
   })
 })
 
 describe('cenário estendido sem faixa lisa', () => {
-  it('cenario.png estende piso, paredes e céu mantendo o recorte central 528x296 idêntico pixel a pixel', () => {
+  it('cenario.png tem resolução nativa 768x452 com margens estendidas (1448x876)', () => {
     const pad = SCENE.pad
+    expect(SCENE.w).toBe(768)
+    expect(SCENE.h).toBe(452)
     expect(pad.x).toBeGreaterThan(0)
     expect(pad.top).toBeGreaterThan(0)
     expect(pad.bottom).toBeGreaterThan(0)
     expect(SCENE.bgW).toBe(SCENE.w + pad.x * 2)
     expect(SCENE.bgH).toBe(SCENE.h + pad.top + pad.bottom)
-
-    const { w, h, rgba } = decodePngCrop('src/renderer/assets/cerrado/cenario.png', pad.x, pad.top, SCENE.w, SCENE.h)
-    expect({ w, h }).toEqual({ w: SCENE.bgW, h: SCENE.bgH })
-    const sha = createHash('sha256').update(rgba).digest('hex')
-    expect(sha).toBe(ORIGINAL_CORE_SCENARIO_SHA256)
+    expect(pngDimensions('src/renderer/assets/cerrado/cenario.png')).toEqual({ w: SCENE.bgW, h: SCENE.bgH })
   })
 
   it('o fundo estendido cobre todo o quadro em todos os tamanhos testados (sem faixa lisa)', () => {
     const viewports: Array<[number, number]> = [
-      [1586, 886], [1440, 794], [1280, 694], // #/office em 1586x992, 1440x900, 1280x800
-      [781, 576], [708, 484], [570, 384] // #/dividido em 1586x992, 1440x900, 1280x800
+      [1586, 886], [1440, 794], [1280, 694],
+      [781, 576], [768, 484], [570, 384]
     ]
     for (const ratio of [1, 2]) {
       for (const [width, height] of viewports) {
@@ -202,24 +171,22 @@ describe('cenário estendido sem faixa lisa', () => {
     }
   })
 
-  it('OfficeScene posiciona a imagem de fundo estendida preservando as posições relativas das mesas', () => {
+  it('OfficeScene posiciona o Maestro no corredor central com Y-sort real', () => {
     const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'running' }], onSelect: () => {} }))
     expect(html).toContain('class="cz-bg"')
-    // A mesa 0 continua ancorada nas coordenadas do miolo 528x296 (x=121, y=134 -> left=(121-48)*3=219px, top=(134-84)*3=150px).
-    expect(html).toContain('left:219px;top:150px')
+    // Escala inicial 2x: Maestro em MAESTRO_HOME=(384, 276) -> left=(384-32)*2=704px, top=(276-76)*2=400px, z-index=276.
+    expect(html).toContain('left:704px;top:400px;width:128px;height:160px;z-index:276')
   })
 })
 
 describe('etiquetas sem sobreposição', () => {
-  it('ativa modo compacto automaticamente quando a escala é pequena demais para duas linhas', () => {
-    expect(TWO_LINE_MIN_SCALE).toBe(2)
-    expect(isCompactPlate(1, false)).toBe(true)
-    expect(isCompactPlate(1.5, false)).toBe(true)
+  it('ativa modo compacto automaticamente quando a escala é menor que 1x ou compact=true', () => {
+    expect(TWO_LINE_MIN_SCALE).toBe(1)
+    expect(isCompactPlate(0.5, false)).toBe(true)
+    expect(isCompactPlate(1, false)).toBe(false)
     expect(isCompactPlate(2, false)).toBe(false)
-    expect(isCompactPlate(2.5, false)).toBe(false)
-    expect(isCompactPlate(3, false)).toBe(false)
-    expect(isCompactPlate(3, true)).toBe(true)
+    expect(isCompactPlate(2, true)).toBe(true)
   })
 
   it('CSS limita largura da placa dentro da coluna (sem sobreposição horizontal) e trunca com reticências', () => {

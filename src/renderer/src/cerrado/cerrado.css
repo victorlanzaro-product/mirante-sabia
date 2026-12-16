@@ -27,15 +27,11 @@
 .cz.cz :is(.cz-icon-button, .cz-project, .cz-bell):hover { background: var(--color-surface-raised); }
 .cz.cz .cz-icon-button[aria-current] { color: var(--color-action-text); background: var(--color-state-running-bg); }
 
-/* Avatares: mesmo sprite da cena. O Maestro mostra cabeça e crina. */
-.cz-avatar { flex: none; display: grid; place-items: center; overflow: hidden; width: 52px; height: 50px; }
-.cz-avatar img { width: 50px; height: 48px; image-rendering: pixelated; }
-.cz-avatar.is-sm { width: 44px; height: 42px; } .cz-avatar.is-sm img { width: 44px; height: 42px; }
-.cz-avatar.is-lg { width: 78px; height: 74px; } .cz-avatar.is-lg img { width: 75px; height: 72px; }
-.cz-avatar.is-maestro { place-items: start; }
-.cz-avatar.is-maestro img { width: 62px; height: 86px; margin-left: -8px; }
-.cz-avatar.is-maestro.is-sm img { width: 52px; height: 72px; }
-.cz-avatar.is-maestro.is-lg img { width: 93px; height: 129px; margin-left: -12px; }
+/* Avatares: retrato 64×64 pixel art (sem mixels). */
+.cz-avatar { flex: none; display: grid; place-items: center; overflow: hidden; width: 48px; height: 48px; }
+.cz-avatar img { width: 48px; height: 48px; image-rendering: pixelated; }
+.cz-avatar.is-sm { width: 40px; height: 40px; } .cz-avatar.is-sm img { width: 40px; height: 40px; }
+.cz-avatar.is-lg { width: 64px; height: 64px; } .cz-avatar.is-lg img { width: 64px; height: 64px; }
 
 /* Grade das três telas */
 .cz-panel-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -151,17 +147,21 @@
 .is-split .cz-left { margin: 8px 0 8px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .is-split .cz-center { margin: 8px 0 8px 8px; padding: 0 10px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .is-split .cz-work { width: calc(100% - 50px); margin-left: 46px; }
 
 /* Cena */
-.cz-scene { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: #a9553d; }
+.cz-scene { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: #4a354c; }
 .cz-stage { position: absolute; left: 50%; top: 0; transform: translateX(-50%); background-size: 100% 100%; image-rendering: pixelated; }
 .cz-stage img { position: absolute; max-width: none; image-rendering: pixelated; pointer-events: none; }
 .cz.cz button.cz-seat { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text); font-size: inherit; box-shadow: none; filter: none; transform: translate(0); }
-.cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .6em; max-width: 96%; box-sizing: border-box; overflow: hidden; padding: .22em .7em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
+.cz-shadow { position: absolute; border-radius: 50%; background: rgba(18, 13, 22, 0.42); pointer-events: none; }
+@keyframes cz-maestro-walk-4 { from { background-position-x: 0; } to { background-position-x: 100%; } }
+.cz-maestro-walk { position: absolute; background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; animation: cz-maestro-walk-4 620ms steps(3, end) infinite; }
+.cz-plates-layer { position: absolute; inset: 0; z-index: 500; pointer-events: none; }
+.cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .5em; max-width: 96%; box-sizing: border-box; overflow: hidden; padding: .18em .55em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
 .cz-plate > span { min-width: 0; overflow: hidden; }
-.cz-scene:not(.is-compact) .cz-plate { min-width: 86%; } .cz-plate > svg { width: 1.5em; height: 1.5em; } .cz-plate strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(12px, .92em); font-weight: 400; line-height: 1.25; }
-.is-compact .cz-plate { gap: .35em; padding: .1em .45em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-size: 1em; font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
-.cz-seat:is(.ui-state--needs-you, .ui-state--blocked) .cz-plate { border-color: var(--cz-tone); }
-.cz-seat:hover .cz-plate { background: var(--color-surface-raised); } .cz-seat.is-selected .cz-plate { background: var(--color-state-running-bg); }
-.cz-pager { position: absolute; right: 16px; bottom: 12px; }
+.cz-plate > svg { width: 1.3em; height: 1.3em; } .cz-plate strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(11px, .86em); font-weight: 400; line-height: 1.2; }
+.is-compact .cz-plate { gap: .35em; padding: .1em .45em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-size: .95em; font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
+.cz-plate:is(.ui-state--needs-you, .ui-state--blocked) { border-color: var(--cz-tone); }
+.cz-plate.is-selected { background: var(--color-state-running-bg); border-color: var(--color-state-running); }
+.cz-pager { position: absolute; right: 16px; bottom: 12px; z-index: 620; }
 
 /* Rodapé */
 .cz-footer { grid-column: 1 / -1; display: flex; align-items: center; padding: 0 18px 0 22px; border-top: 1px solid var(--color-border); background: var(--color-bg); font-size: 16px; }
