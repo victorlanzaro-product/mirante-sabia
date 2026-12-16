@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs'
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { LEGACY_PROJECT_ID, normalizeEventProjectId, type DomainEvent } from '../../shared/domain'
 import type { EventRepository } from '../../core/event-bus'
@@ -27,17 +27,33 @@ export class SqliteEventRepository implements EventRepository {
   static async open(filePath: string) {
     const SQL = await initSqlJs()
     const backupPath = `${filePath}.bak`
-    const db = openDatabaseIfValid(SQL, filePath) ?? openDatabaseIfValid(SQL, backupPath) ?? new SQL.Database()
+    const main = openDatabaseIfValid(SQL, filePath)
+    if (main) return new SqliteEventRepository(main, filePath)
+    // Banco principal ausente ou ilegível: preserva o arquivo suspeito antes que o próximo flush o sobrescreva.
+    if (existsSync(filePath)) {
+      const quarantine = `${filePath}.corrupt-${Date.now()}`
+      try { renameSync(filePath, quarantine); console.warn(`[event-log] banco ilegível movido para ${quarantine}`) } catch { /* segue para a recuperação */ }
+    }
+    const recovered = openDatabaseIfValid(SQL, backupPath)
+    if (recovered) console.warn('[event-log] recuperado a partir do backup .bak; eventos recentes podem ter se perdido')
+    else if (existsSync(backupPath)) console.error('[event-log] banco e backup ilegíveis; iniciando com log vazio')
+    const db = recovered ?? new SQL.Database()
     return new SqliteEventRepository(db, filePath)
   }
   private flush() {
     const data = this.db.export()
     const tmpPath = `${this.filePath}.${process.pid}.tmp`
-    writeFileSync(tmpPath, data)
-    if (existsSync(this.filePath)) {
-      try { copyFileSync(this.filePath, `${this.filePath}.bak`) } catch { /* best-effort backup */ }
+    try {
+      const fd = openSync(tmpPath, 'w')
+      try { writeSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) }
+      if (existsSync(this.filePath)) {
+        try { copyFileSync(this.filePath, `${this.filePath}.bak`) } catch { /* best-effort backup */ }
+      }
+      renameSync(tmpPath, this.filePath)
+    } catch (error) {
+      try { unlinkSync(tmpPath) } catch { /* já removido */ }
+      throw error
     }
-    renameSync(tmpPath, this.filePath)
   }
 
   /**

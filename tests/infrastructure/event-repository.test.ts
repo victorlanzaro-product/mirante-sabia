@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DomainEvent } from '../../src/shared/domain'
 import { SqliteEventRepository } from '../../src/infrastructure/sqlite/event-repository'
 
@@ -86,5 +86,23 @@ describe('SqliteEventRepository', () => {
     const recovered = await SqliteEventRepository.open(file)
     const items = await recovered.list('project-a')
     expect(items).toContainEqual(saved)
+  })
+  it('quarantines the corrupt file and starts empty (with a warning) when database and backup are both unreadable', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-'))
+    paths.push(directory)
+    const file = join(directory, 'events.db')
+    const { readdirSync, writeFileSync } = await import('node:fs')
+    writeFileSync(file, Buffer.from('corrupted-main'))
+    writeFileSync(`${file}.bak`, Buffer.from('corrupted-backup'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const repository = await SqliteEventRepository.open(file)
+      await expect(repository.list('project-a')).resolves.toEqual([])
+      expect(readdirSync(directory).some((name) => name.startsWith('events.db.corrupt-'))).toBe(true)
+      expect(error).toHaveBeenCalled()
+    } finally {
+      error.mockRestore(); warn.mockRestore()
+    }
   })
 })
