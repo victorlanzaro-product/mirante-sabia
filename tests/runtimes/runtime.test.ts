@@ -18,6 +18,40 @@ class FakeChild extends EventEmitter {
 const now = () => new Date('2026-08-23T12:00:00.000Z')
 
 describe('CodexCliAdapter', () => {
+  it('does not fail a successful run because of transient error events (e.g. reconnecting)', async () => {
+    const child = new FakeChild(); const exits: RuntimeExit[] = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (item) => exits.push(item) })
+    await runtime.start(spec({ runId: 'transient' }))
+    child.stdout.emit('data', Buffer.from('{"type":"error","message":"Reconnecting... 1/5"}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'succeeded' })
+  })
+
+  it('fails an exit-0 run when turn.failed carries no extractable message', async () => {
+    const child = new FakeChild(); const exits: RuntimeExit[] = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (item) => exits.push(item) })
+    await runtime.start(spec({ runId: 'turn-failed-empty' }))
+    child.stdout.emit('data', Buffer.from('{"type":"turn.failed"}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'Codex reportou turn.failed sem mensagem.' })
+  })
+
+  it('fails on turn.failed even with exit 0, and keeps a soft error as the message on a non-zero exit', async () => {
+    const child = new FakeChild(); const exits: RuntimeExit[] = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (item) => exits.push(item) })
+    await runtime.start(spec({ runId: 'turn-failed' }))
+    child.stdout.emit('data', Buffer.from('{"type":"turn.failed","error":{"message":"fixture quota exceeded"}}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'fixture quota exceeded' })
+
+    const child2 = new FakeChild()
+    const runtime2 = new CodexCliAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child2 as never), onExit: (item) => exits.push(item) })
+    await runtime2.start(spec({ runId: 'soft-then-exit1' }))
+    child2.stdout.emit('data', Buffer.from('{"type":"error","message":"fixture stream dropped"}\n'))
+    child2.emit('close', 1, null)
+    expect(exits[1]).toMatchObject({ status: 'failed', error: 'fixture stream dropped' })
+  })
+
   it('normalizes Codex command start and completion without retaining command arguments', async () => {
     const child = new FakeChild(); const activity: any[] = []
     const runtime = new CodexCliAdapter({ cwd: '/workspace', idFactory: () => 'activity-run', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item) })

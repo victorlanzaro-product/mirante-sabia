@@ -318,6 +318,34 @@ describe('command service', () => {
     ]))
   })
 
+  it('inherits the active squad provider and model per role when applying a Maestro plan', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    await setAgentRuntime(bus, { agentId: 'maestro', provider: 'claude-code', model: 'claude-haiku-5-5' })
+    await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code', model: 'claude-sonnet-4-5' })
+    await setAgentRuntime(bus, { agentId: 'reviewer', provider: 'codex-cli', model: 'gpt-5-codex' })
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Plano fictício para herança de provider.',
+      specialists: [
+        { key: 'dev', name: 'Planned Claude Dev', role: 'developer', mission: 'Implementar.' },
+        { key: 'review', name: 'Planned Codex Reviewer', role: 'reviewer', mission: 'Revisar.' }
+      ],
+      tasks: [
+        { key: 't1', title: 'Tarefa fictícia', objective: 'Validar herança', acceptanceCriteria: ['Provider herdado'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }
+      ]
+    }), { id: 'plan-inherit', projectId, goal: 'Testar herança', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'plan-inherit-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: 'plan-inherit', occurredAt: plan.createdAt, payload: { plan } })
+
+    await decidePlanProposal(bus, { planId: plan.id, approved: true })
+    const state = projectEvents(await bus.list(projectId))
+    const plannedDev = Object.values(state.agents).find((agent) => agent.name === 'Planned Claude Dev')!
+    const plannedReviewer = Object.values(state.agents).find((agent) => agent.name === 'Planned Codex Reviewer')!
+    expect(plannedDev).toMatchObject({ runtime: 'claude-code', model: 'claude-sonnet-4-5' })
+    expect(plannedReviewer).toMatchObject({ runtime: 'codex-cli', model: 'gpt-5-codex' })
+    expect(state.specialists[plannedDev.specialistId!]).toMatchObject({ provider: 'claude-code', model: 'claude-sonnet-4-5' })
+    expect(state.specialists[plannedReviewer.specialistId!]).toMatchObject({ provider: 'codex-cli', model: 'gpt-5-codex' })
+  })
+
   it('edits a proposed plan and records dependency impacts before application', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
