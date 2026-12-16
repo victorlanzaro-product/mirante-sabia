@@ -113,4 +113,11 @@ describe('commandEvidencesFrom', () => {
       expect(commandEvidenceFrom(output({ type: 'user', message: { content: [] } }), context)).toBeUndefined()
     })
   })
+  it.each([
+    ['npm run typecheck', 'test'], ['npm run lint', 'test'], ['tsc --noEmit', 'test'], ['git diff --check', 'test'],
+    ['npm test', 'test'], ['vitest run', 'test'], ['pnpm test', 'test'],
+    ['npm run build', 'log'], ['npm run typecheck-all-the-things', 'log'], ['ls -la', 'log'], ['echo tscx', 'log']
+  ])('classifies "%s" as %s evidence', (cmd, kind) => {
+    expect(commandEvidenceFrom(command({ command: cmd, aggregated_output: 'ok', exit_code: 0 }), context)?.kind).toBe(kind)
+  })
 })

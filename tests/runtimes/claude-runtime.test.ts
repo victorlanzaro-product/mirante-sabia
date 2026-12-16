@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { CLAUDE_REQUIRED_FLAGS, ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { CLAUDE_REQUIRED_FLAGS, ClaudeCodeAdapter, allowedBashPatterns } from '../../src/runtimes/claude/runtime'
 import { commandEvidencesFrom } from '../../src/main/evidence-service'
 import type { RunSpec } from '../../src/runtimes/domain'
 
@@ -117,10 +117,26 @@ describe('ClaudeCodeAdapter', () => {
     }
     const writer = await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test' })
     expect(writer[writer.indexOf('--allowedTools') + 1]).toBe('Bash(npm test)')
+    expect(writer[writer.indexOf('--allowedTools') + 2]).toBe('Bash(npm test:*)')
     expect(writer.slice(-2)).toEqual(['--', 'inspect'])
+    const multiWriter = await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test\nnpm run typecheck' })
+    const allowedIndex = multiWriter.indexOf('--allowedTools')
+    expect(multiWriter.slice(allowedIndex + 1, allowedIndex + 5)).toEqual([
+      'Bash(npm test)',
+      'Bash(npm test:*)',
+      'Bash(npm run typecheck)',
+      'Bash(npm run typecheck:*)'
+    ])
+    expect(multiWriter.slice(-2)).toEqual(['--', 'inspect'])
+    // Interpretadores só liberam o comando exato, nunca `:*`.
+    const interpreter = await argvFor({ mode: 'workspace-write', verificationCommand: 'node --test\nnpm test' })
+    const interpreterIndex = interpreter.indexOf('--allowedTools')
+    expect(interpreter.slice(interpreterIndex + 1, interpreterIndex + 4)).toEqual(['Bash(node --test)', 'Bash(npm test)', 'Bash(npm test:*)'])
     expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test\nnpm run typecheck' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test) Bash(*' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test\nnpm run typecheck; ls' })).not.toContain('--allowedTools')
   })
 
   it('declares every long flag it passes, so detection can tell an outdated CLI', async () => {
@@ -141,6 +157,31 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[0]).not.toHaveProperty('usage')
   })
 
+  it('marks is_error with exit 0 as failed, extracts nested error.message, and falls back to stderr', async () => {
+    const child = new FakeChild(); const exits: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
+    await adapter.start(spec({ runId: 'err-exit0' }))
+    child.stdout.emit('data', Buffer.from('{"type":"result","is_error":true,"error":{"message":"fixture credit exhausted"}}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'fixture credit exhausted' })
+
+    const child2 = new FakeChild()
+    const adapter2 = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child2 as never), onExit: (e) => exits.push(e) })
+    await adapter2.start(spec({ runId: 'err-stderr' }))
+    child2.stderr.emit('data', Buffer.from('Error: invalid model fixture-99\n'))
+    child2.emit('close', 1, null)
+    expect(exits[1]).toMatchObject({ status: 'failed', error: 'Error: invalid model fixture-99' })
+  })
+
+  it('fails an exit-0 run when is_error carries no extractable message', async () => {
+    const child = new FakeChild(); const exits: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
+    await adapter.start(spec({ runId: 'err-empty' }))
+    child.stdout.emit('data', Buffer.from('{"type":"result","is_error":true}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'Claude Code reportou erro sem mensagem.' })
+  })
+
   it('cancels and times out without duplicate terminal callbacks', async () => {
     const child = new FakeChild(); const exits: any[] = []
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', killGraceMs: 0, spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
@@ -148,7 +189,18 @@ describe('ClaudeCodeAdapter', () => {
     await adapter.cancel('cancel'); expect(exits).toHaveLength(1); expect(exits[0].status).toBe('cancelled')
     const child2 = new FakeChild(); const adapter2 = new ClaudeCodeAdapter({ cwd: '/workspace', timeoutMs: 5, killGraceMs: 0, spawnImpl: vi.fn(() => child2 as never), onExit: (e) => exits.push(e) })
     await adapter2.start(spec({ runId: 'timeout', timeoutMs: 5 }))
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await new Promise((resolve) => setTimeout(resolve, 120))
     expect(exits.some((e) => e.runId === 'timeout' && e.status === 'timed_out')).toBe(true)
+  })
+})
+
+describe('allowedBashPatterns', () => {
+  it.each(['node --test', 'Node --test', 'python3.12 -m pytest', '/usr/bin/python3 -m pytest', 'PYTHON -m pytest', 'pnpx vitest', 'bunx vitest', 'uv run pytest', 'bash'])(
+    'liberates only the exact command for "%s"', (cmd) => {
+      expect(allowedBashPatterns(cmd)).toEqual([`Bash(${cmd})`])
+    })
+  it('keeps free arguments for regular test runners', () => {
+    expect(allowedBashPatterns('npm test')).toEqual(['Bash(npm test)', 'Bash(npm test:*)'])
+    expect(allowedBashPatterns('pytest')).toEqual(['Bash(pytest)', 'Bash(pytest:*)'])
   })
 })

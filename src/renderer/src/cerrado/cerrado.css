@@ -152,8 +152,6 @@
 .cz-stage img { position: absolute; max-width: none; image-rendering: pixelated; pointer-events: none; }
 .cz.cz button.cz-seat { position: absolute; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text); font-size: inherit; box-shadow: none; filter: none; transform: translate(0); }
 .cz-shadow { position: absolute; border-radius: 50%; background: rgba(18, 13, 22, 0.42); pointer-events: none; }
-@keyframes cz-maestro-walk-4 { from { background-position-x: 0; } to { background-position-x: 100%; } }
-.cz-maestro-walk { position: absolute; background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; animation: cz-maestro-walk-4 620ms steps(3, end) infinite; }
 .cz-plates-layer { position: absolute; inset: 0; z-index: 500; pointer-events: none; }
 .cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .5em; max-width: 96%; box-sizing: border-box; overflow: hidden; padding: .18em .55em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
 .cz-plate > span { min-width: 0; overflow: hidden; }

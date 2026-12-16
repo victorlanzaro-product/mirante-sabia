@@ -10,7 +10,7 @@ import { closeInterrupted, registerTerminalService } from './terminal/terminal-s
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry } from './active-project'
-import { registerToolDetectionIpc } from './tool-detection'
+import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { ptyShellFactory } from './terminal/pty-shell'
 import { configureWorktreeRoot } from './git-workspace'
@@ -36,6 +36,7 @@ const createWindow = () => {
 }
 
 app.whenReady().then(async () => {
+  hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
@@ -63,7 +64,9 @@ app.whenReady().then(async () => {
     },
     switchBlocked: () => (orchestrationService!.activeRunCount() > 0 ? 'há execuções em andamento' : terminalSessions?.hasRunning() ? 'feche os terminais abertos' : undefined)
   }))
-  await orchestrationService.reconcile()
+  for (const id of new Set([getActiveProjectId(), LEGACY_PROJECT_ID, ...knownProjectIds()])) {
+    await orchestrationService.reconcile(id)
+  }
   void orchestrationService.coordinate()
   for (const id of new Set([LEGACY_PROJECT_ID, ...knownProjectIds()])) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
   createWindow()

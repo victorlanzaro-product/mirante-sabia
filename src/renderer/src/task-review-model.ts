@@ -1,5 +1,6 @@
-import type { Agent, Evidence, Execution, Task } from '../../shared/domain'
+import type { Agent, DomainEvent, Evidence, Execution, Task } from '../../shared/domain'
 import { evaluateApprovalDiff, findGitDiffEvidence, hasUsableDiffContent, type ApprovalDiffDecision } from '../../shared/approval-diff'
+import { commandMatchesVerification, parseVerificationCommands } from '../../shared/verification-command'
 import { relativeTargetForExecution } from './activity-path'
 import { formatFailureReason } from './failure-message'
 
@@ -20,6 +21,20 @@ export type ReviewState =
   | { kind: 'no_diff'; shared: boolean; empty?: boolean; noCommit?: boolean }
   | { kind: 'diff'; evidence: Evidence; completeness: DiffCompleteness; lines: DiffLine[] }
 
+export interface ReviewVerification {
+  id: string
+  command: string
+  status?: 'ok' | 'error'
+  exitCode?: number
+  content?: string
+}
+
+export interface ReviewerVerdict {
+  approved: boolean
+  notes: string
+  occurredAt: string
+}
+
 export interface TaskReview {
   projectId: string
   taskId: string
@@ -33,6 +48,8 @@ export interface TaskReview {
   newerAttempt: boolean
   state: ReviewState
   approvalDiff: ApprovalDiffDecision
+  verifications: ReviewVerification[]
+  reviewerVerdict?: ReviewerVerdict
 }
 
 export interface ReviewInput {
@@ -41,6 +58,8 @@ export interface ReviewInput {
   executions: Execution[]
   evidence: Evidence[]
   agents: Agent[]
+  events?: DomainEvent[]
+  verificationCommand?: string
 }
 
 /** Implementação mais recente pela ordem de criação registrada na tarefa (task.executionIds). */
@@ -89,12 +108,36 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
   const approvalDiff = evaluateApprovalDiff({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (!execution) {
     const otherKinds = [...new Set(input.executions.filter((item) => item.taskId === task.id && item.projectId === projectId).map((item) => item.kind))]
-    return { ...base, state: { kind: 'no_implementation', otherKinds }, approvalDiff }
+    return { ...base, state: { kind: 'no_implementation', otherKinds }, approvalDiff, verifications: [] }
   }
   const agent = input.agents.find((item) => item.id === execution.agentId)
   const rawActivity = agent?.currentActivity?.executionId === execution.id ? agent.currentActivity : undefined
   const activity = rawActivity ? { ...rawActivity, target: relativeTargetForExecution(rawActivity.target, execution) } : undefined
-  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff }
+  const configuredChecks = parseVerificationCommands(input.verificationCommand)
+  const verifications: ReviewVerification[] = input.evidence
+    .filter((item) => item.projectId === projectId && item.executionId === execution.id && item.id !== `evidence:${execution.id}:git-diff` && Boolean(item.command) && (
+      item.kind === 'test' || configuredChecks.some((cmd) => commandMatchesVerification(item.command!, cmd))
+    ))
+    .map((item) => ({
+      id: item.id,
+      command: item.command!,
+      ...(item.status ? { status: item.status } : {}),
+      ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}),
+      ...(item.content ? { content: item.content } : {})
+    }))
+  const latestReviewEvent = [...(input.events ?? [])]
+    .reverse()
+    .find((event) => event.type === 'review.completed' && event.projectId === projectId && (
+      event.payload.subjectExecutionId === execution.id || (!event.payload.subjectExecutionId && event.payload.taskId === task.id)
+    ))
+  const reviewerVerdict: ReviewerVerdict | undefined = latestReviewEvent && typeof latestReviewEvent.payload.approved === 'boolean'
+    ? {
+        approved: latestReviewEvent.payload.approved,
+        notes: typeof latestReviewEvent.payload.notes === 'string' ? latestReviewEvent.payload.notes : '',
+        occurredAt: latestReviewEvent.occurredAt
+      }
+    : undefined
+  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(reviewerVerdict ? { reviewerVerdict } : {}) }
   const evidence = findGitDiffEvidence({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (evidence && hasUsableDiffContent(evidence)) {
     const content = evidence.content!

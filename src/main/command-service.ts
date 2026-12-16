@@ -434,6 +434,12 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
   }, approval.executionId)
   await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'idle' }, approval.executionId)
   if (!raw.approved) {
+    const context: Context = {
+      id: randomUUID(), projectId, taskId: task.id, sourceAgentId: 'human', kind: 'operator_instruction',
+      content: `Ajustes pedidos na revisão humana: ${reason}`, audienceIds: [task.assigneeId],
+      executionId: approval.executionId, evidenceIds: [], createdAt: now()
+    }
+    await emit(bus, 'context.shared', 'human', { context }, approval.executionId)
     await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, approval.executionId)
     return
   }
@@ -575,6 +581,27 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
   }
 }
 
+function resolvePlanSpecialistRuntime(
+  specialist: PlanProposal['specialists'][number],
+  state: { agents: Record<string, Agent> }
+): { provider: ProviderId; model?: string } {
+  const explicitModel = typeof specialist.model === 'string' && specialist.model.trim() ? specialist.model.trim() : undefined
+  if (isProviderId(specialist.provider)) return { provider: specialist.provider, ...(explicitModel ? { model: explicitModel } : {}) }
+  const preferredId = specialist.role === 'developer' ? 'dev' : 'reviewer'
+  const candidates = [
+    state.agents[preferredId],
+    ...Object.values(state.agents).filter((agent) => agent.role === specialist.role),
+    state.agents.maestro
+  ]
+  for (const candidate of candidates) {
+    if (candidate && isProviderId(candidate.runtime)) {
+      const model = explicitModel ?? candidate.model
+      return { provider: candidate.runtime, ...(model ? { model } : {}) }
+    }
+  }
+  return { provider: 'codex-cli', ...(explicitModel ? { model: explicitModel } : {}) }
+}
+
 export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const planId = requireText(raw?.planId, 'planId')
@@ -595,9 +622,10 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
     const agentId = `plan-agent:${plan.id}:${specialist.key}`
     agentIdsByKey.set(specialist.key, agentId)
     const specialistId = `plan-specialist:${plan.id}:${specialist.key}`
-    const definition: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name: specialist.name, role: specialist.role, mission: specialist.mission, provider: 'codex-cli', createdAt: now() }
+    const { provider, model } = resolvePlanSpecialistRuntime(specialist, state)
+    const definition: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name: specialist.name, role: specialist.role, mission: specialist.mission, provider, ...(model ? { model } : {}), createdAt: now() }
     await emit(bus, 'specialist.registered', 'maestro', { specialist: definition }, `plan:${plan.id}`)
-    const agent: Agent = { id: agentId, projectId, name: specialist.name, role: specialist.role, runtime: 'codex-cli', status: 'idle', mission: specialist.mission, specialistId, specialistVersion: definition.version }
+    const agent: Agent = { id: agentId, projectId, name: specialist.name, role: specialist.role, runtime: provider, ...(model ? { model } : {}), status: 'idle', mission: specialist.mission, specialistId, specialistVersion: definition.version }
     await emit(bus, 'agent.created', 'maestro', { agent }, `plan:${plan.id}`)
   }
   const delegationKeys = new Set<string>()

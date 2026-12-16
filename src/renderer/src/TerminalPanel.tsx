@@ -5,7 +5,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { Execution } from '../../shared/domain'
 import { palette } from './palette'
-import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
+import { handleTerminalKey, loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
 
 export interface TerminalPanelProps {
   /** `window.mirante?.terminal`; ausente na versão web. */
@@ -85,18 +85,12 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
     host.current!.addEventListener('paste', onPaste, true)
     const data = xterm.onData((chunk) => ctl.send(chunk, pasting ? 'paste' : 'key'))
 
-    xterm.attachCustomKeyEventHandler((event) => {
-      const shortcut = terminalShortcut(event)
-      if (shortcut === 'copy') {
-        if (event.type === 'keydown' && xterm.hasSelection()) void navigator.clipboard.writeText(xterm.getSelection())
-        return false
-      }
-      if (shortcut === 'paste') {
-        if (event.type === 'keydown') void navigator.clipboard.readText().then((text) => ctl.send(text, 'paste')).catch(() => {})
-        return false
-      }
-      return true
-    })
+    xterm.attachCustomKeyEventHandler((event) => handleTerminalKey(event, {
+      hasSelection: () => xterm.hasSelection(),
+      getSelection: () => xterm.getSelection(),
+      clipboard: navigator.clipboard,
+      paste: (text) => ctl.send(text, 'paste')
+    }))
 
     const doFit = () => {
       if (!canFitTerminal(host.current)) return
@@ -140,7 +134,7 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
     </div>
     {phase.phase === 'closed' && <p className="ade-terminal-note" role="status">{phase.message}</p>}
     {phase.phase === 'error' && <p className="ade-terminal-note" role="alert">{phase.message}</p>}
-    {running && <p className="ade-terminal-help"><small>Copiar: Ctrl+Shift+C · Colar: Ctrl+Shift+V · Rolagem: roda do mouse ou Shift+PageUp</small></p>}
+    {running && <p className="ade-terminal-help"><small>Copiar: Cmd+C / Ctrl+Shift+C · Colar: Cmd+V / Ctrl+Shift+V · Rolagem: roda do mouse ou Shift+PageUp</small></p>}
     <div ref={host} className={'ade-terminal-screen' + (running ? '' : ' is-idle')} aria-label={label} />
   </div>
 }

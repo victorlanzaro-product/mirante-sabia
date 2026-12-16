@@ -89,6 +89,30 @@ describe('G2 · estados e evidência da mesma execução', () => {
     expect(html(view)).toContain('a comparação ainda não chegou')
   })
 
+  it('exibe evidências de verificação e parecer do Reviewer no diálogo de revisão', () => {
+    const t = task('t1', ['i1'])
+    const testEv: Evidence = {
+      id: 'evidence:i1:command:1', projectId: P, taskId: 't1', executionId: 'i1', kind: 'test',
+      label: 'Comando executado', command: 'npm test', content: '12 passed', status: 'ok', exitCode: 0, createdAt: at(4)
+    }
+    const diffEv = diffEvidence('i1', 't1', 'diff --git a/a.ts b/a.ts\n+ok')
+    const view = taskReview({
+      ...input(t, [exec('i1', 't1', { isolation: 'git_worktree', commitSha: 'c'.repeat(40) })], [testEv, diffEv]),
+      events: [{
+        id: 'ev-rev-1', type: 'review.completed', projectId: P, actorId: 'rev', correlationId: 'r1', occurredAt: at(6),
+        payload: { taskId: 't1', subjectExecutionId: 'i1', approved: true, notes: 'Critérios verificados com testes verdes.' }
+      }]
+    })!
+    expect(view.verifications).toHaveLength(1)
+    expect(view.reviewerVerdict).toMatchObject({ approved: true, notes: 'Critérios verificados com testes verdes.' })
+    const markup = html(view)
+    expect(markup).toContain('Parecer do Reviewer: Aprovado')
+    expect(markup).toContain('Critérios verificados com testes verdes.')
+    expect(markup).toContain('Verificações registradas (1)')
+    expect(markup).toContain('npm test')
+    expect(markup).toContain('12 passed')
+  })
+
   it('evidência de outra execução, tarefa ou projeto é ignorada; a tardia da execução fixada é aceita', () => {
     const t = task('t1', ['i1'])
     const executions = [exec('i1', 't1')]

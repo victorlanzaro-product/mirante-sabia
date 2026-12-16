@@ -52,12 +52,26 @@ export interface RunState {
   finalMessage?: string
   usage: Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
   providerError?: string
+  /** Erro não fatal (ex.: reconexão do provider); só vira mensagem se a execução falhar por outro motivo. */
+  softError?: string
+  stderrTail: string
   sequence: number
 }
 
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 const DEFAULT_KILL_GRACE_MS = 2_000
 const DEFAULT_MAX_OUTPUT_BYTES = 2 * 1024 * 1024
+const STDERR_TAIL_LIMIT = 2_000
+const AVAILABILITY_TIMEOUT_MS = 5_000
+
+export function extractErrorMessage(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim()
+  if (value && typeof value === 'object') {
+    const message = (value as Record<string, unknown>).message
+    if (typeof message === 'string' && message.trim()) return message.trim()
+  }
+  return undefined
+}
 
 type ProviderUsage = Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
 /** Alvo curto de um comando shell (primeira palavra); igual nos dois providers. */
@@ -123,8 +137,8 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   /** Kept synchronous for compatibility with the existing IPC handler. */
   isAvailable(cwd = this.cwd): boolean {
     try {
-      return this.spawnSyncImpl(this.command, ['--version'], { cwd, shell: false, windowsHide: true }).status === 0
-        && this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true }).status === 0
+      return this.spawnSyncImpl(this.command, ['--version'], { cwd, shell: false, windowsHide: true, timeout: AVAILABILITY_TIMEOUT_MS }).status === 0
+        && this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true, timeout: AVAILABILITY_TIMEOUT_MS }).status === 0
     } catch {
       return false
     }
@@ -137,10 +151,11 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
         shell: false,
         windowsHide: true,
         encoding: 'utf8',
+        timeout: AVAILABILITY_TIMEOUT_MS,
       })
       if (result.status === 0) {
         const output = `${result.stdout ?? ''}`.trim()
-        const auth = this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true, encoding: 'utf8' })
+        const auth = this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: AVAILABILITY_TIMEOUT_MS })
         if (auth.status !== 0) return { available: false, version: output || undefined, error: this.unavailableMessage }
         return { available: true, version: output || undefined }
       }
@@ -178,6 +193,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
       outputBytes: 0,
       outputLines: 0,
       truncationEmitted: false,
+      stderrTail: '',
       sequence: 0,
       usage: {},
     }
@@ -251,6 +267,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     child.stderr?.on('data', (chunk: Buffer | string) => {
       if (state.finalized) return
       const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+      state.stderrTail = `${state.stderrTail}${text}`.slice(-STDERR_TAIL_LIMIT)
       if (!this.reserveOutput(state, text)) return
       this.emitOutput(state, { stream: 'stderr', text })
     })
@@ -269,10 +286,11 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
         ? 'timed_out'
         : state.cancelRequested
           ? 'cancelled'
-          : code === 0
+          : code === 0 && !state.providerError
             ? 'succeeded'
             : 'failed'
-      this.finalize(state, code, signal, state.providerError, status)
+      const errorMessage = state.providerError || (status === 'failed' ? state.softError || state.stderrTail.trim() || undefined : undefined)
+      this.finalize(state, code, signal, errorMessage, status)
     })
   }
 
