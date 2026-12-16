@@ -4,7 +4,7 @@ import type { MiranteBridge } from '../../shared/bridge'
 import type { Execution } from '../../shared/domain'
 
 export type TerminalBridge = MiranteBridge['terminal']
-export interface KnownWorktree { id: string; path: string; sessionId: string | null }
+export interface KnownWorktree { id: string; path: string; sessionId: string | null; kind?: 'project' | 'worktree' }
 
 export type TerminalTarget =
   | { kind: 'ok'; worktree: KnownWorktree }
@@ -12,21 +12,29 @@ export type TerminalTarget =
   | { kind: 'none' }
 
 /**
- * Worktree do agente selecionado: a pasta da execução mais recente dele; sem execução, a pasta do projeto.
- * Caminho que o Main não conhece (apagado ou movido) vira "worktree não encontrado", sem tentar abrir.
+ * Pasta que o terminal do agente deve usar: a da execução mais recente ainda não integrada,
+ * ou a pasta do projeto quando não há execução ativa ou quando a mais recente já foi integrada.
  */
-/** Pasta que o terminal do agente deve usar: a da execução mais recente, senão a do projeto. */
 export function terminalPathFor(agentId: string | undefined, executions: Execution[], projectPath: string | undefined): string | undefined {
   const latest = executions
     .filter((execution) => execution.agentId === agentId && execution.workspacePath)
     .sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''))[0]
+  if (latest?.integratedAt) return projectPath
   return latest?.workspacePath ?? projectPath
+}
+
+function projectWorktreeOf(worktrees: KnownWorktree[], projectPath: string | undefined): KnownWorktree | undefined {
+  return worktrees.find((item) => item.kind === 'project') ?? (projectPath ? worktrees.find((item) => item.path === projectPath) : undefined)
 }
 
 export function terminalTargetFor(agentId: string | undefined, executions: Execution[], projectPath: string | undefined, worktrees: KnownWorktree[]): TerminalTarget {
   const path = terminalPathFor(agentId, executions, projectPath)
-  if (!path) return worktrees[0] ? { kind: 'ok', worktree: worktrees[0] } : { kind: 'none' }
-  const worktree = worktrees.find((item) => item.path === path)
+  const fallback = projectWorktreeOf(worktrees, projectPath)
+  if (!path) {
+    const chosen = fallback ?? worktrees[0]
+    return chosen ? { kind: 'ok', worktree: chosen } : { kind: 'none' }
+  }
+  const worktree = worktrees.find((item) => item.path === path) ?? fallback
   return worktree ? { kind: 'ok', worktree } : { kind: 'missing', path }
 }
 
@@ -127,19 +135,50 @@ export class TerminalController {
   private set(state: TerminalPhase) { this.state = state; this.onChange(state) }
 }
 
-/** Atalhos do terminal. Ctrl+` abre; Ctrl+Shift+C copia a seleção; Ctrl+Shift+V cola. */
+/** Atalhos do terminal. Ctrl+` abre; Cmd+C / Ctrl+Shift+C copia a seleção; Cmd+V / Ctrl+Shift+V cola. */
 export type TerminalShortcut = 'open' | 'copy' | 'paste'
-export function terminalShortcut(event: { key: string; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; type?: string }): TerminalShortcut | undefined {
+export function terminalShortcut(event: { key: string; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; altKey?: boolean; type?: string }): TerminalShortcut | undefined {
   if (event.type && event.type !== 'keydown') return undefined
+  const lower = event.key.toLowerCase()
+  if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    if (lower === 'c') return 'copy'
+    if (lower === 'v') return 'paste'
+  }
   const mod = event.ctrlKey || event.metaKey
   if (!mod) return undefined
-  if (event.key === '`' && !event.shiftKey) return 'open'
-  if (event.shiftKey && (event.key === 'C' || event.key === 'c')) return 'copy'
-  if (event.shiftKey && (event.key === 'V' || event.key === 'v')) return 'paste'
+  if (event.key === '`' && !event.shiftKey && !event.altKey) return 'open'
+  if (event.shiftKey && !event.altKey && lower === 'c') return 'copy'
+  if (event.shiftKey && !event.altKey && lower === 'v') return 'paste'
   return undefined
 }
 
 /** Relê a lista do Main a cada chamada: uma execução pode ter criado um worktree depois da última leitura. */
 export async function loadTerminalTarget(bridge: Pick<TerminalBridge, 'worktrees'>, agentId: string | undefined, executions: Execution[], projectPath: string | undefined): Promise<TerminalTarget> {
   return terminalTargetFor(agentId, executions, projectPath, await bridge.worktrees())
+}
+
+export interface TerminalKeyDeps {
+  hasSelection(): boolean
+  getSelection(): string
+  clipboard: { writeText(text: string): Promise<void>; readText(): Promise<string> }
+  paste(text: string): void
+}
+export interface TerminalKeyEvent { type?: string; key: string; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; altKey?: boolean; preventDefault?(): void }
+
+/**
+ * Handler de teclado do xterm. Devolve `true` quando o xterm deve processar a tecla.
+ * Copiar/colar são tratados aqui, então o `preventDefault` impede que o navegador/Electron
+ * dispare também o evento nativo `paste` (o que colaria o texto duas vezes).
+ */
+export function handleTerminalKey(event: TerminalKeyEvent, deps: TerminalKeyDeps): boolean {
+  const shortcut = terminalShortcut({ ...event, altKey: event.altKey })
+  if (shortcut !== 'copy' && shortcut !== 'paste') return true
+  event.preventDefault?.()
+  if (event.type && event.type !== 'keydown') return false
+  if (shortcut === 'copy') {
+    if (deps.hasSelection()) void deps.clipboard.writeText(deps.getSelection()).catch(() => {})
+  } else {
+    void deps.clipboard.readText().then(deps.paste).catch(() => {})
+  }
+  return false
 }

@@ -65,7 +65,7 @@ describe('poses do Escritório', () => {
       const expectedPose = poseForState[states[i]]
       expect(html).toContain(`data-pose="${expectedPose}"`)
       if (characters[i] === 'maestro') {
-        expect(html).toContain(`src="${sceneArt.maestroBody}"`)
+        expect(html).toContain(`src="${spriteForPose('maestro', expectedPose)}"`)
         expect(html).toContain(`z-index:${MAESTRO_HOME.y}`)
       } else {
         expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
@@ -171,12 +171,18 @@ describe('cenário estendido sem faixa lisa', () => {
     }
   })
 
-  it('OfficeScene posiciona o Maestro no corredor central com Y-sort real', () => {
+  it('OfficeScene posiciona o Maestro no corredor central com Y-sort real e pose conforme o estado (sem patrulha sintética)', () => {
     const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }
-    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'running' }], onSelect: () => {} }))
-    expect(html).toContain('class="cz-bg"')
+    const runningHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'running' }], onSelect: () => {} }))
+    expect(runningHtml).toContain('class="cz-bg"')
     // Escala inicial 2x: Maestro em MAESTRO_HOME=(384, 276) -> left=(384-32)*2=704px, top=(276-76)*2=400px, z-index=276.
-    expect(html).toContain('left:704px;top:400px;width:128px;height:160px;z-index:276')
+    expect(runningHtml).toContain('left:704px;top:400px;width:128px;height:160px;z-index:276')
+    expect(runningHtml).toContain(`src="${spriteForPose('maestro', 'trabalhando')}"`)
+    expect(runningHtml).not.toContain('cz-maestro-walk')
+
+    const idleHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'idle' }], onSelect: () => {} }))
+    expect(idleHtml).toContain('data-pose="ocioso"')
+    expect(idleHtml).toContain(`src="${spriteForPose('maestro', 'ocioso')}"`)
   })
 })
 
