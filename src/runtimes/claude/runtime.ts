@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
 import { CommonCliRuntime, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
-import { isVerificationCommand } from '../../shared/verification-command'
+import { parseVerificationCommands } from '../../shared/verification-command'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
@@ -50,9 +50,12 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const model = spec.model?.trim()
     const modelArgs = model ? ['--model', model] : []
     const session = spec.resumeSessionId?.trim()
+    const verificationTools = spec.mode === 'read-only'
+      ? []
+      : parseVerificationCommands(spec.verificationCommand).flatMap((cmd) => [`Bash(${cmd})`, `Bash(${cmd}:*)`])
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
-      : [...(isVerificationCommand(spec.verificationCommand) ? ['--allowedTools', `Bash(${spec.verificationCommand})`, `Bash(${spec.verificationCommand}:*)`] : []), '--permission-mode', 'acceptEdits']
+      : [...(verificationTools.length ? ['--allowedTools', ...verificationTools] : []), '--permission-mode', 'acceptEdits']
     // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
       ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]
