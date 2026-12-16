@@ -135,8 +135,8 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   /** Kept synchronous for compatibility with the existing IPC handler. */
   isAvailable(cwd = this.cwd): boolean {
     try {
-      return this.spawnSyncImpl(this.command, ['--version'], { cwd, shell: false, windowsHide: true }).status === 0
-        && this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true }).status === 0
+      return this.spawnSyncImpl(this.command, ['--version'], { cwd, shell: false, windowsHide: true, timeout: AVAILABILITY_TIMEOUT_MS }).status === 0
+        && this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true, timeout: AVAILABILITY_TIMEOUT_MS }).status === 0
     } catch {
       return false
     }
@@ -149,10 +149,11 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
         shell: false,
         windowsHide: true,
         encoding: 'utf8',
+        timeout: AVAILABILITY_TIMEOUT_MS,
       })
       if (result.status === 0) {
         const output = `${result.stdout ?? ''}`.trim()
-        const auth = this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true, encoding: 'utf8' })
+        const auth = this.spawnSyncImpl(this.command, this.authArgs, { cwd, shell: false, windowsHide: true, encoding: 'utf8', timeout: AVAILABILITY_TIMEOUT_MS })
         if (auth.status !== 0) return { available: false, version: output || undefined, error: this.unavailableMessage }
         return { available: true, version: output || undefined }
       }
