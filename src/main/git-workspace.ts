@@ -39,7 +39,7 @@ export async function readBaseSha(workspace: string): Promise<string | undefined
 
 async function isGitIgnored(cwd: string, relativePath: string): Promise<boolean> {
   try {
-    await runFile('git', ['-C', cwd, 'check-ignore', '-q', relativePath], { encoding: 'utf8' })
+    await runFile('git', ['-C', cwd, 'check-ignore', '-q', '--no-index', relativePath], { encoding: 'utf8' })
     return true
   } catch {
     return false
@@ -54,7 +54,7 @@ async function linkIgnoredDependencies(root: string, worktreePath: string): Prom
   const source = join(root, 'node_modules')
   const target = join(worktreePath, 'node_modules')
   if (!existsSync(source) || existsSync(target)) return
-  if (!(await isGitIgnored(root, 'node_modules/'))) return
+  if (!(await isGitIgnored(root, 'node_modules/package.json'))) return
   try {
     await symlink(source, target, process.platform === 'win32' ? 'junction' : 'dir')
   } catch { /* fallback seguro quando o sistema de arquivos não permite symlink */ }
@@ -83,16 +83,35 @@ export async function prepareWriterWorkspace(workspace: string, executionId: str
   return { path, basePath: root, isolation: 'git_worktree', initialHead }
 }
 
+async function gitIdentityArgs(cwd: string): Promise<string[]> {
+  const args: string[] = []
+  let name = ''
+  let email = ''
+  try { name = await git(cwd, ['config', 'user.name']) } catch { /* fallback below */ }
+  try { email = await git(cwd, ['config', 'user.email']) } catch { /* fallback below */ }
+  if (!name) args.push('-c', 'user.name=Mirante Sabiá')
+  if (!email) args.push('-c', 'user.email=sabia@local')
+  return args
+}
+
 export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string): Promise<string | undefined> {
   if (workspace.isolation !== 'git_worktree') return undefined
   const excludeArgs = isLinkedRootNodeModules(workspace) ? ['--', ':!node_modules'] : []
-  if (!(await git(workspace.path, ['status', '--porcelain', ...excludeArgs]))) return undefined
-  await git(workspace.path, ['add', '-A', ...excludeArgs])
+  const hasDirty = Boolean(await git(workspace.path, ['status', '--porcelain', ...excludeArgs]))
   const workspaceHead = await git(workspace.path, ['rev-parse', 'HEAD'])
-  const commitArgs = workspace.initialHead && workspaceHead !== workspace.initialHead
+  const hasAheadCommits = Boolean(workspace.initialHead && workspaceHead !== workspace.initialHead)
+  if (!hasDirty && !hasAheadCommits) return undefined
+  const aheadCount = hasAheadCommits ? Number(await git(workspace.path, ['rev-list', '--count', `${workspace.initialHead}..HEAD`])) : 0
+  if (!hasDirty && aheadCount === 1) return workspaceHead
+  if (aheadCount > 1 && workspace.initialHead) {
+    await git(workspace.path, ['reset', '--soft', workspace.initialHead])
+  }
+  if (hasDirty) await git(workspace.path, ['add', '-A', ...excludeArgs])
+  const commitArgs = aheadCount === 1
     ? ['commit', '--amend', '-m', `mirante: ${taskTitle}`]
     : ['commit', '-m', `mirante: ${taskTitle}`]
-  await git(workspace.path, ['-c', 'user.name=Mirante Sabiá', '-c', 'user.email=sabia@local', ...commitArgs])
+  const identityArgs = await gitIdentityArgs(workspace.basePath)
+  await git(workspace.path, [...identityArgs, ...commitArgs])
   return git(workspace.path, ['rev-parse', 'HEAD'])
 }
 
@@ -136,8 +155,9 @@ export async function inspectWriterCommit(workspace: PreparedWorkspace, commitSh
 
 export async function integrateWriterCommit(basePath: string, commitSha: string): Promise<void> {
   if (await git(basePath, ['status', '--porcelain'])) throw new Error('O workspace principal possui alterações não commitadas; preserve ou confirme essas alterações antes de integrar.')
+  const identityArgs = await gitIdentityArgs(basePath)
   try {
-    await git(basePath, ['-c', 'user.name=Mirante Sabiá', '-c', 'user.email=sabia@local', 'cherry-pick', commitSha])
+    await git(basePath, [...identityArgs, 'cherry-pick', commitSha])
   } catch (error) {
     try { await git(basePath, ['cherry-pick', '--abort']) } catch { /* no cherry-pick state to abort */ }
     throw new Error(`A integração encontrou conflitos e foi revertida com segurança: ${error instanceof Error ? error.message : String(error)}`)
@@ -220,8 +240,9 @@ export async function integrateWriterCommitVerified(input: VerifiedIntegrationIn
       throw new Error(`O SHA de origem do worktree mudou (${worktreeHead.slice(0, 8)} ≠ ${expectedSourceSha.slice(0, 8)}). Recarregue a revisão antes de integrar.`)
     }
   }
+  const identityArgs = await gitIdentityArgs(basePath)
   try {
-    await git(basePath, ['-c', 'user.name=Mirante Sabiá', '-c', 'user.email=sabia@local', 'cherry-pick', expectedSourceSha])
+    await git(basePath, [...identityArgs, 'cherry-pick', expectedSourceSha])
   } catch {
     // Nunca usa reset --hard: apagaria uma edição feita pela pessoa entre a checagem e o conflito.
     let restored = false
