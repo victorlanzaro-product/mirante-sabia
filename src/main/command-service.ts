@@ -434,6 +434,12 @@ export async function decideHumanApproval(bus: EventBus, raw: ApprovalDecisionIn
   }, approval.executionId)
   await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'idle' }, approval.executionId)
   if (!raw.approved) {
+    const context: Context = {
+      id: randomUUID(), projectId, taskId: task.id, sourceAgentId: 'human', kind: 'operator_instruction',
+      content: `Ajustes pedidos na revisão humana: ${reason}`, audienceIds: [task.assigneeId],
+      executionId: approval.executionId, evidenceIds: [], createdAt: now()
+    }
+    await emit(bus, 'context.shared', 'human', { context }, approval.executionId)
     await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, approval.executionId)
     return
   }
