@@ -26,6 +26,28 @@
 .cz.cz .cz-icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text); box-shadow: none; }
 .cz.cz :is(.cz-icon-button, .cz-project, .cz-bell):hover { background: var(--color-surface-raised); }
 .cz.cz .cz-icon-button[aria-current] { color: var(--color-action-text); background: var(--color-state-running-bg); }
+/* Faixa de projetos abertos: abas de projeto logo abaixo do cabeçalho. */
+.cz-projects-host { flex: none; }
+.cz-projects { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); overflow-x: auto; scrollbar-width: none; }
+.cz-projects ul { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cz-project-chip { position: relative; display: flex; align-items: center; border-radius: var(--radius-sm); }
+.cz-project-chip:hover, .cz-project-chip:focus-within { background: var(--color-surface-raised); }
+.cz-project-chip.is-active { background: var(--color-state-running-bg); box-shadow: inset 0 -2px var(--color-state-running); }
+.cz.cz button.cz-project-switch { display: flex; align-items: center; gap: 8px; height: 30px; min-height: 0; max-width: 240px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text-muted); font: 500 14px/1 var(--font-ui); box-shadow: none; cursor: pointer; }
+.cz-project-chip.is-active button.cz-project-switch { color: var(--color-text); }
+.cz-project-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 4px; color: var(--cerrado-night-900); font: 600 12px/1 var(--font-ui); }
+.cz-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-project-working { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-state-running); animation: cz-project-pulse 1.6s ease-in-out infinite; }
+.cz-project-badge { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--color-state-needs-you); color: var(--cerrado-night-900); font: 600 12px/18px var(--font-ui); text-align: center; }
+.cz.cz button.cz-project-close { width: 22px; height: 22px; min-height: 0; margin-right: 4px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--color-text-muted); font-size: 16px; line-height: 1; box-shadow: none; opacity: 0; cursor: pointer; }
+.cz-project-chip:hover button.cz-project-close, .cz.cz button.cz-project-close:focus-visible { opacity: 1; }
+.cz.cz button.cz-project-close:hover { color: var(--color-text); background: var(--color-surface); }
+.cz.cz button.cz-project-close:disabled { opacity: 0; pointer-events: none; }
+.cz.cz button.cz-project-add { flex: none; height: 30px; min-height: 0; padding: 0 10px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-sm); background: none; color: var(--color-action-text); font: 500 14px/1 var(--font-ui); box-shadow: none; cursor: pointer; white-space: nowrap; }
+.cz.cz button.cz-project-add:hover { background: var(--color-surface-raised); }
+.cz-projects small[role="alert"] { margin-left: 8px; color: var(--color-state-blocked); font-size: 13px; white-space: nowrap; }
+@keyframes cz-project-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cz-project-working { animation: none; } }
 
 /* Avatares: retrato 64×64 pixel art (sem mixels). */
 .cz-avatar { flex: none; display: grid; place-items: center; overflow: hidden; width: 48px; height: 48px; }
