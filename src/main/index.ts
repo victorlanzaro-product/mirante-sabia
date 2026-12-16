@@ -13,6 +13,8 @@ import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegis
 import { registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { ptyShellFactory } from './terminal/pty-shell'
+import { configureWorktreeRoot } from './git-workspace'
+import { cleanupWriterWorkspaces } from './worktree-cleanup'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
 let orchestrationService: OrchestrationService | undefined
@@ -35,6 +37,8 @@ const createWindow = () => {
 
 app.whenReady().then(async () => {
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
+  // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
+  configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const eventBus = await registerEventService(app.getPath('userData'))
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
@@ -61,6 +65,7 @@ app.whenReady().then(async () => {
   }))
   await orchestrationService.reconcile()
   void orchestrationService.coordinate()
+  for (const id of new Set([LEGACY_PROJECT_ID, ...knownProjectIds()])) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
 })

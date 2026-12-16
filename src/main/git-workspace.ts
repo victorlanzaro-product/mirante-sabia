@@ -287,3 +287,8 @@ export async function removeWriterWorkspace(workspace: PreparedWorkspace): Promi
   if (workspace.isolation !== 'git_worktree') return
   await git(workspace.basePath, ['worktree', 'remove', '--force', workspace.path])
 }
+
+/** Remove do Git os registros de worktrees cuja pasta sumiu (ex.: o sistema limpou a pasta temporária). */
+export async function pruneWorktreeRegistrations(basePath: string): Promise<void> {
+  await git(basePath, ['worktree', 'prune'])
+}
