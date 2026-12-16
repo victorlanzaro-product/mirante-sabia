@@ -1,5 +1,5 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
 import iconPath from '../brand/guara-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
@@ -9,9 +9,12 @@ import { bindMaestroRuntime, registerCommandService } from './command-service'
 import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
+import type { EventBus } from '../core/event-bus'
 import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
 import { registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
+import { createAttentionNotifier } from './attention-notifier'
+import { pendingRequests } from './project-summary'
 import { ptyShellFactory } from './terminal/pty-shell'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
@@ -28,6 +31,36 @@ function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown })
       timer = undefined
       BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:projects:changed'))
     }, 400)
+  })
+}
+
+/**
+ * Aviso do sistema quando surge pedido novo em qualquer projeto aberto e você não está olhando para ele.
+ * Clicar traz a janela e abre o projeto. O ícone do Dock mostra o total de pedidos.
+ */
+function startAttentionNotifications(bus: EventBus, focusProject: (projectId: string) => Promise<unknown>) {
+  const openIds = () => [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds()])]
+  createAttentionNotifier({
+    subscribe: (listener) => bus.subscribe(listener),
+    projectIds: openIds,
+    projectName: async (id) => projectEvents(await bus.list(id)).projects[id]?.name,
+    requests: async (id) => pendingRequests(id, await bus.list(id), Date.now()),
+    isWatching: (id) => id === getActiveProjectId() && Boolean(BrowserWindow.getFocusedWindow()),
+    setBadge: (count) => { app.setBadgeCount(count) },
+    notify: ({ projectId, title, body }) => {
+      if (!Notification.isSupported()) return
+      const notice = new Notification({ title, body })
+      notice.on('click', () => {
+        const window = BrowserWindow.getAllWindows()[0]
+        if (!window) return
+        if (window.isMinimized()) window.restore()
+        window.show()
+        window.focus()
+        if (projectId === getActiveProjectId()) return
+        void focusProject(projectId).then(() => window.webContents.reload()).catch(() => undefined)
+      })
+      notice.show()
+    }
   })
 }
 
@@ -70,14 +103,16 @@ app.whenReady().then(async () => {
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
-  registerProjectIpc(ipcMain, createProjectService({
+  const projectService = createProjectService({
     bus: eventBus,
     pickFolder: async () => {
       const result = await dialog.showOpenDialog({ properties: ['openDirectory'] })
       return result.canceled ? null : result.filePaths[0] ?? null
     },
     runningIn: (projectId) => pool.forProject(projectId).activeRunCount()
-  }))
+  })
+  registerProjectIpc(ipcMain, projectService)
+  startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId))
   for (const id of openProjects) {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
