@@ -4,12 +4,24 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Sao_Paulo
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
     groups:
       minor-e-patch:
         update-types: [minor, patch]
-    # Electron e node-pty andam juntos: depois de atualizar o Electron, rode `npm run rebuild:pty`.
+    ignore:
+      # Versões maiores só na mão, depois de testar. Correções de segurança não são afetadas.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # O Electron exige recompilar o node-pty (`npm run rebuild:pty`): atualize na mão.
+      - dependency-name: electron
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    commit-message:
+      prefix: "chore(ci)"
