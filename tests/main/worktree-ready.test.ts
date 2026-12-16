@@ -2,8 +2,12 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commitWriterWorkspace, configureWorktreeRoot, LEGACY_WORKTREE_ROOT, parseWorktreeInclude, prepareWriterWorkspace, removeWriterWorkspace } from '../../src/main/git-workspace'
+
+// Repositórios Git reais: 1 a 3 s por teste com a máquina livre. Com CI ou agentes em paralelo,
+// o limite padrão de 5 s estoura; 20 s dá folga sem esconder um teste travado.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 })
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
 let base: string

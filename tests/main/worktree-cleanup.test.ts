@@ -2,11 +2,15 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configureWorktreeRoot, LEGACY_WORKTREE_ROOT, prepareWriterWorkspace } from '../../src/main/git-workspace'
 import { cleanupWriterWorkspaces, removableWorkspaces } from '../../src/main/worktree-cleanup'
+
+// Repositórios Git reais: 1 a 3 s por teste com a máquina livre. Com CI ou agentes em paralelo,
+// o limite padrão de 5 s estoura; 20 s dá folga sem esconder um teste travado.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 })
 
 const projectId = 'projeto-ficticio'
 let sequence = 0
