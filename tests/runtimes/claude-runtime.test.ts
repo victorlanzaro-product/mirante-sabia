@@ -119,9 +119,20 @@ describe('ClaudeCodeAdapter', () => {
     expect(writer[writer.indexOf('--allowedTools') + 1]).toBe('Bash(npm test)')
     expect(writer[writer.indexOf('--allowedTools') + 2]).toBe('Bash(npm test:*)')
     expect(writer.slice(-2)).toEqual(['--', 'inspect'])
+    const multiWriter = await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test\nnpm run typecheck' })
+    const allowedIndex = multiWriter.indexOf('--allowedTools')
+    expect(multiWriter.slice(allowedIndex + 1, allowedIndex + 5)).toEqual([
+      'Bash(npm test)',
+      'Bash(npm test:*)',
+      'Bash(npm run typecheck)',
+      'Bash(npm run typecheck:*)'
+    ])
+    expect(multiWriter.slice(-2)).toEqual(['--', 'inspect'])
     expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test\nnpm run typecheck' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test) Bash(*' })).not.toContain('--allowedTools')
+    expect(await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test\nnpm run typecheck; ls' })).not.toContain('--allowedTools')
   })
 
   it('declares every long flag it passes, so detection can tell an outdated CLI', async () => {
