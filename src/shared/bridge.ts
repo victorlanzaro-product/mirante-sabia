@@ -37,10 +37,14 @@ export interface MiranteBridge {
   /** Projetos: só o Main escolhe pasta e valida; o renderer nunca envia caminho nem projectId arbitrário. */
   projects: {
     list(): Promise<ProjectList>
-    /** Seletor nativo. null = cancelado (ativo não muda). Erros: `project path rejected: <motivo>`, `project switch blocked: <motivo>`. */
+    /** Seletor nativo. null = cancelado (ativo não muda). Erros: `project path rejected: <motivo>`. */
     choose(): Promise<Project | null>
-    /** Só projeto recente conhecido (inclui o legado). Erros: `project rejected: ...`, `project path rejected: ...`, `project switch blocked: ...`. */
+    /** Só projeto recente conhecido (inclui o legado). Erros: `project rejected: ...`, `project path rejected: ...`. */
     resume(id: string): Promise<Project>
+    /** Tira o projeto da faixa sem apagar histórico. Recusa o projeto inicial e projeto com execução em andamento. */
+    close(id: string): Promise<void>
+    /** Algo mudou em algum projeto (inclusive fora de foco): hora de pedir `list()` de novo. */
+    onChanged(listener: () => void): () => void
     /** Inspeciona a pasta do projeto ativo (Git, branch, alterações locais e sugestão de verificação). Sem caminho cru. */
     inspect(): Promise<ProjectInspection>
   }
@@ -112,7 +116,15 @@ export interface MaestroIntentResult { messageId: string; replyId: string; kind:
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
-export interface ProjectList { active: Project; recent: Project[] }
+export interface ProjectSummary {
+  project: Project
+  /** Agentes executando ou revisando agora. */
+  working: number
+  /** Pedidos que esperam uma decisão sua (o mesmo número do sino). */
+  needsYou: number
+}
+/** `open` é a faixa de projetos, em ordem estável; `recent` é a mesma lista sem o resumo. */
+export interface ProjectList { active: Project; recent: Project[]; open: ProjectSummary[] }
 export interface ProjectInspection {
   workspacePath?: string
   hasGit: boolean
