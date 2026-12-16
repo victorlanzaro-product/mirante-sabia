@@ -128,6 +128,10 @@ describe('ClaudeCodeAdapter', () => {
       'Bash(npm run typecheck:*)'
     ])
     expect(multiWriter.slice(-2)).toEqual(['--', 'inspect'])
+    // Interpretadores só liberam o comando exato, nunca `:*`.
+    const interpreter = await argvFor({ mode: 'workspace-write', verificationCommand: 'node --test\nnpm test' })
+    const interpreterIndex = interpreter.indexOf('--allowedTools')
+    expect(interpreter.slice(interpreterIndex + 1, interpreterIndex + 4)).toEqual(['Bash(node --test)', 'Bash(npm test)', 'Bash(npm test:*)'])
     expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test\nnpm run typecheck' })).not.toContain('--allowedTools')

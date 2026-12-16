@@ -37,6 +37,17 @@ export const CLAUDE_AUTH_ARGS: readonly string[] = ['auth', 'status']
 export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume']
 export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
 
+/**
+ * Interpretadores e wrappers: `Bash(<bin>:*)` equivaleria a liberar execução arbitrária,
+ * então para eles só o comando exato é liberado (sem argumentos extras).
+ */
+const ARBITRARY_EXEC_BINARIES = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'node', 'deno', 'bun', 'python', 'python3', 'ruby', 'perl', 'php', 'env', 'eval', 'exec', 'sudo', 'xargs', 'npx'])
+
+export function allowedBashPatterns(command: string): string[] {
+  const binary = command.split(' ')[0]?.split('/').pop() ?? ''
+  return ARBITRARY_EXEC_BINARIES.has(binary) ? [`Bash(${command})`] : [`Bash(${command})`, `Bash(${command}:*)`]
+}
+
 export class ClaudeCodeAdapter extends CommonCliRuntime {
   private readonly toolByUseId = new Map<string, { tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string }>()
   constructor(options: ClaudeRuntimeOptions)
@@ -52,7 +63,7 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const session = spec.resumeSessionId?.trim()
     const verificationTools = spec.mode === 'read-only'
       ? []
-      : parseVerificationCommands(spec.verificationCommand).flatMap((cmd) => [`Bash(${cmd})`, `Bash(${cmd}:*)`])
+      : parseVerificationCommands(spec.verificationCommand).flatMap((cmd) => allowedBashPatterns(cmd))
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
       : [...(verificationTools.length ? ['--allowedTools', ...verificationTools] : []), '--permission-mode', 'acceptEdits']
