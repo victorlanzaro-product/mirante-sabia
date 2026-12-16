@@ -118,7 +118,8 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     if (record.type === 'system' && typeof record.session_id === 'string') state.providerThreadId = record.session_id
     if (record.type === 'error' || (record.type === 'result' && record.is_error === true)) {
       const error = extractErrorMessage(record.message) ?? extractErrorMessage(record.error) ?? extractErrorMessage(record.result)
-      if (error) state.providerError = error
+      // Sem mensagem extraível, ainda assim é falha: não deixa um exit 0 virar `succeeded`.
+      state.providerError = error ?? 'Claude Code reportou erro sem mensagem.'
     }
     if (record.type === 'result' && typeof record.result === 'string') state.finalMessage = record.result
     const usage = optionalUsage(record.usage) ?? (record.type === 'result' || record.type === 'usage' ? optionalUsage(record) : undefined)

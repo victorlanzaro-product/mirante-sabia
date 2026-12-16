@@ -173,6 +173,15 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[1]).toMatchObject({ status: 'failed', error: 'Error: invalid model fixture-99' })
   })
 
+  it('fails an exit-0 run when is_error carries no extractable message', async () => {
+    const child = new FakeChild(); const exits: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
+    await adapter.start(spec({ runId: 'err-empty' }))
+    child.stdout.emit('data', Buffer.from('{"type":"result","is_error":true}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'Claude Code reportou erro sem mensagem.' })
+  })
+
   it('cancels and times out without duplicate terminal callbacks', async () => {
     const child = new FakeChild(); const exits: any[] = []
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', killGraceMs: 0, spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
