@@ -120,6 +120,45 @@ describe('isolated Git writer workspace', () => {
   it('omits line counts for binary files', () => {
     expect(parseFileChanges('A\0img.bin\0', '-\t-\timg.bin\0')).toEqual([{ path: 'img.bin', status: 'added' }])
   })
+
+  it('links git-ignored node_modules into the isolated worktree without staging or deleting the original', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-deps-'))
+    paths.push(repository)
+    git(repository, 'init')
+    writeFileSync(join(repository, '.gitignore'), 'node_modules/\n')
+    writeFileSync(join(repository, 'README.md'), 'base\n')
+    git(repository, 'add', '-A')
+    git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
+    execFileSync('mkdir', ['-p', join(repository, 'node_modules', 'pkg-ficticio')])
+    writeFileSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'), 'export const ok = true\n')
+
+    const prepared = await prepareWriterWorkspace(repository, `deps-${Date.now()}`)
+    expect(existsSync(join(prepared.path, 'node_modules', 'pkg-ficticio', 'index.js'))).toBe(true)
+    expect(await commitWriterWorkspace(prepared, 'Sem mudancas reais')).toBeUndefined()
+
+    writeFileSync(join(prepared.path, 'README.md'), 'atualizado\n')
+    const commitSha = await commitWriterWorkspace(prepared, 'Com dependencias')
+    const diff = await inspectWriterCommit(prepared, commitSha!)
+    expect(diff.files).toEqual(['README.md'])
+
+    await removeWriterWorkspace(prepared)
+    expect(existsSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'))).toBe(true)
+  })
+
+  it('does not link node_modules when the repository does not ignore it', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-noignore-'))
+    paths.push(repository)
+    git(repository, 'init')
+    writeFileSync(join(repository, 'README.md'), 'base\n')
+    git(repository, 'add', '-A')
+    git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
+    execFileSync('mkdir', ['-p', join(repository, 'node_modules', 'pkg-ficticio')])
+    writeFileSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'), 'export const ok = true\n')
+
+    const prepared = await prepareWriterWorkspace(repository, `noignore-${Date.now()}`)
+    expect(existsSync(join(prepared.path, 'node_modules'))).toBe(false)
+    await removeWriterWorkspace(prepared)
+  })
 })
 
 describe('integração que não consegue desfazer o conflito', () => {

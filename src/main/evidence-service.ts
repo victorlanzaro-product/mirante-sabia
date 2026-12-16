@@ -4,7 +4,7 @@ import type { RuntimeOutput } from '../runtimes/domain'
 import { record, redactBounded, text } from './redaction'
 
 /** Comandos que contam como verificacao, e nao como log qualquer. */
-const TEST_COMMAND = /(^|\s)(test|vitest|jest|pytest|cargo test|go test|npm test|pnpm test|yarn test)(\s|$)/i
+const TEST_COMMAND = /(^|\s)(test|vitest|jest|pytest|cargo test|go test|npm test|pnpm test|yarn test|npm run (test|typecheck|lint)|tsc|git diff --check)(\s|$)/i
 
 export interface EvidenceContext {
   projectId: string

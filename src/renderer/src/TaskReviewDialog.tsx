@@ -185,6 +185,31 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
           </>}
         </dl>
         {integration && <IntegrationForm integration={integration} />}
+        {review.reviewerVerdict && (
+          <section className="task-review-verdict" aria-label="Parecer do Reviewer">
+            <strong>{review.reviewerVerdict.approved ? 'Parecer do Reviewer: Aprovado' : 'Parecer do Reviewer: Reprovado'}</strong>
+            {review.reviewerVerdict.notes && <p>{review.reviewerVerdict.notes}</p>}
+          </section>
+        )}
+        {review.verifications.length > 0 && (
+          <section className="task-review-verifications" aria-label="Verificações executadas">
+            <strong>Verificações registradas ({review.verifications.length})</strong>
+            <ul>
+              {review.verifications.map((item) => (
+                <li key={item.id}>
+                  <code>{item.command}</code>
+                  <span> · {item.status === 'ok' ? 'passou' : item.status === 'error' ? 'falhou' : 'registrado'}{item.exitCode !== undefined ? ` (código ${item.exitCode})` : ''}</span>
+                  {item.content && (
+                    <details>
+                      <summary>Ver saída</summary>
+                      <pre>{item.content}</pre>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <StateBody review={review} />
         {decision && <DecisionForm decision={decision} review={review} />}
       </div>
