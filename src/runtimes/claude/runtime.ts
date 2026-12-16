@@ -52,7 +52,7 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const session = spec.resumeSessionId?.trim()
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
-      : [...(isVerificationCommand(spec.verificationCommand) ? ['--allowedTools', `Bash(${spec.verificationCommand})`] : []), '--permission-mode', 'acceptEdits']
+      : [...(isVerificationCommand(spec.verificationCommand) ? ['--allowedTools', `Bash(${spec.verificationCommand})`, `Bash(${spec.verificationCommand}:*)`] : []), '--permission-mode', 'acceptEdits']
     // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
       ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]

@@ -832,7 +832,8 @@ export function registerOrchestrationService(bus: EventBus, defaultWorkspace: st
         `Objetivo desta operação: ${goal}`,
         'Responda APENAS JSON válido neste formato:',
         '{"summary":"...","specialists":[{"key":"frontend","name":"Frontend","role":"developer","mission":"..."},{"key":"frontend_review","name":"Frontend Reviewer","role":"reviewer","mission":"..."}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"developerKey":"frontend","reviewerKey":"frontend_review","dependencyKeys":[]}]}',
-        'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos.'
+        'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos nem tente gravar arquivo de plano.',
+        'Modelo do Mirante: o Dev trabalha em worktree Git isolada (detached HEAD), o próprio Mirante cria o commit isolado e o diff, e o humano integra na branch local após revisão — não inclua "criar branch", "fazer commit" ou "atualizar branch" nos acceptanceCriteria.'
       ].join('\n\n')
       const limits = await getResourceLimits(bus, projectId)
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')

@@ -117,6 +117,7 @@ describe('ClaudeCodeAdapter', () => {
     }
     const writer = await argvFor({ mode: 'workspace-write', verificationCommand: 'npm test' })
     expect(writer[writer.indexOf('--allowedTools') + 1]).toBe('Bash(npm test)')
+    expect(writer[writer.indexOf('--allowedTools') + 2]).toBe('Bash(npm test:*)')
     expect(writer.slice(-2)).toEqual(['--', 'inspect'])
     expect(await argvFor({ mode: 'workspace-write' })).not.toContain('--allowedTools')
     expect(await argvFor({ mode: 'read-only', verificationCommand: 'npm test' })).not.toContain('--allowedTools')
