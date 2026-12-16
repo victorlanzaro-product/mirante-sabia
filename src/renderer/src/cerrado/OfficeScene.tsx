@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
-import { MAESTRO_WALK_FRAMES, poseForState, sceneArt, spriteForPose, type CastMember } from './cast'
+import { poseForState, sceneArt, spriteForPose, type CastMember } from './cast'
 import { findMaestroSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 
@@ -57,43 +57,6 @@ export function seatFacing(seat: number): 1 | -1 {
   return (seat % SEATS_PER_PAGE) % 4 < 2 ? 1 : -1
 }
 
-interface MaestroWalkState {
-  x: number
-  y: number
-  facing: 1 | -1
-  walking: boolean
-}
-
-interface PatrolWaypoint {
-  x: number
-  y: number
-  facing: 1 | -1
-  pause: number
-}
-
-const DEFAULT_PATROL: PatrolWaypoint[] = [
-  { x: 334, y: 254, facing: -1, pause: 1.8 },
-  { x: 434, y: 254, facing: 1, pause: 1.8 },
-  { x: 434, y: 342, facing: 1, pause: 1.8 },
-  { x: 434, y: 422, facing: 1, pause: 1.6 },
-  { x: 334, y: 422, facing: -1, pause: 1.8 },
-  { x: 334, y: 342, facing: -1, pause: 1.8 }
-]
-
-const URGENT_STATES = new Set<UiState>(['blocked', 'failed', 'needs_you', 'delivery_ready', 'plan_pending'])
-
-function buildPatrolWaypoints(pageSeats: SceneSeat[]): PatrolWaypoint[] {
-  const seated = pageSeats.filter((s) => !s.member.maestro)
-  const urgent = seated.filter((s) => URGENT_STATES.has(s.state))
-  const pool = urgent.length > 0 ? urgent : seated.filter((s) => s.state === 'running' || s.state === 'reviewing')
-  if (pool.length === 0) return DEFAULT_PATROL
-  return pool.map((s) => {
-    const pos = seatPosition(s.member.seat)
-    const isLeft = pos.x < SCENE.vp.x
-    return { x: isLeft ? 334 : 434, y: Math.min(426, pos.y + 6), facing: isLeft ? -1 : 1, pause: urgent.length > 0 ? 2.4 : 1.9 }
-  })
-}
-
 export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation }: OfficeSceneProps) {
   const host = useRef<HTMLDivElement>(null)
   const [view, setView] = useState({ scale: compact ? 1 : 2, top: 0 })
@@ -123,62 +86,6 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
     [seats, page]
   )
   const officeIdle = isOfficeIdle(seats)
-  const waypoints = useMemo(() => buildPatrolWaypoints(pageSeats), [pageSeats])
-  const [maestroWalk, setMaestroWalk] = useState<MaestroWalkState>({ x: MAESTRO_HOME.x, y: MAESTRO_HOME.y, facing: 1, walking: false })
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return
-    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced || compact || officeIdle) {
-      setMaestroWalk({ x: MAESTRO_HOME.x, y: MAESTRO_HOME.y, facing: 1, walking: false })
-      return
-    }
-    let raf = 0
-    let last: number | null = null
-    let wpIdx = 0
-    let pauseLeft = 0.8
-    let cx: number = MAESTRO_HOME.x
-    let cy: number = MAESTRO_HOME.y
-    let facing: 1 | -1 = 1
-    let walking = false
-
-    const step = (now: number) => {
-      if (last === null) last = now
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000))
-      last = now
-      const target = waypoints[wpIdx % waypoints.length]
-      const dx = target.x - cx
-      const dy = target.y - cy
-      const dist = Math.hypot(dx, dy)
-      if (dist > 2) {
-        const move = Math.min(dist, 42 * dt)
-        cx += (dx / dist) * move
-        cy += (dy / dist) * move
-        if (Math.abs(dx) > 1) facing = dx > 0 ? 1 : -1
-        walking = true
-      } else {
-        cx = target.x
-        cy = target.y
-        facing = target.facing
-        walking = false
-        pauseLeft -= dt
-        if (pauseLeft <= 0) {
-          wpIdx = (wpIdx + 1) % waypoints.length
-          pauseLeft = waypoints[wpIdx % waypoints.length].pause
-        }
-      }
-      const rx = Math.round(cx)
-      const ry = Math.round(cy)
-      setMaestroWalk((prev) =>
-        prev.x === rx && prev.y === ry && prev.facing === facing && prev.walking === walking
-          ? prev
-          : { x: rx, y: ry, facing, walking }
-      )
-      raf = window.requestAnimationFrame(step)
-    }
-    raf = window.requestAnimationFrame(step)
-    return () => window.cancelAnimationFrame(raf)
-  }, [compact, officeIdle, waypoints])
 
   const px = (value: number) => `${value * scale}px`
   const image = (src: string, x: number, y: number, w: number, h: number, flip = false) => (
@@ -228,14 +135,13 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
           const selected = member.agentId === selectedAgentId
 
           if (member.maestro) {
-            const mx = maestroWalk.x
-            const my = maestroWalk.y
-            const flip = maestroWalk.facing < 0
+            const mx = MAESTRO_HOME.x
+            const my = MAESTRO_HOME.y
             return (
               <button
                 key={member.agentId}
                 type="button"
-                className={`cz-seat is-maestro ui-state--${meta.tone}${selected ? ' is-selected' : ''}${maestroWalk.walking ? ' is-walking' : ''}`}
+                className={`cz-seat is-maestro ui-state--${meta.tone}${selected ? ' is-selected' : ''}`}
                 data-pose={pose}
                 aria-current={selected ? 'true' : undefined}
                 aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
@@ -244,23 +150,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                 style={{ left: px(mx - 32), top: px(my - 76), width: px(64), height: px(80), zIndex: Math.round(my) }}
               >
                 <span className="cz-shadow" style={{ left: px(15), top: px(71), width: px(34), height: px(9) }} aria-hidden="true" />
-                {maestroWalk.walking && sceneArt.maestroWalk ? (
-                  <span
-                    className="cz-maestro-walk"
-                    aria-hidden="true"
-                    style={{
-                      left: 0,
-                      top: 0,
-                      width: px(64),
-                      height: px(80),
-                      backgroundImage: `url(${sceneArt.maestroWalk})`,
-                      backgroundSize: `${px(64 * MAESTRO_WALK_FRAMES)} ${px(80)}`,
-                      transform: flip ? 'scaleX(-1)' : undefined
-                    }}
-                  />
-                ) : (
-                  image(sceneArt.maestroBody || sprite, 0, 0, 64, 80, flip)
-                )}
+                {image(sprite, 0, 12, 64, 64)}
               </button>
             )
           }
@@ -293,7 +183,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
           {pageSeats.map(({ member, name, state }) => {
             const meta = stateMeta[state]
             const selected = member.agentId === selectedAgentId
-            const pos = member.maestro ? { x: maestroWalk.x, y: maestroWalk.y } : seatPosition(member.seat)
+            const pos = member.maestro ? MAESTRO_HOME : seatPosition(member.seat)
             return (
               <span
                 key={`plate-${member.agentId}`}
@@ -316,7 +206,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
             className="cz-maestro-cta"
             aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Maestro`}
             onClick={() => (onStartConversation ?? onSelect)(idleMaestro.member.agentId)}
-            style={{ left: px(maestroWalk.x + 36), top: px(maestroWalk.y - 76) }}
+            style={{ left: px(MAESTRO_HOME.x + 36), top: px(MAESTRO_HOME.y - 76) }}
           >
             <span className="cz-maestro-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
             <span className="cz-maestro-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>

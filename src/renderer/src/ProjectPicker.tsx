@@ -11,8 +11,8 @@ export function isNonGitProjectError(error: unknown): boolean {
 
 export function projectError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
-  if (message.includes('feche os terminais')) return 'Feche os terminais abertos antes de trocar de projeto.'
-  if (message.includes('project switch blocked')) return 'Há uma execução em andamento. Aguarde o término antes de trocar de projeto.'
+  if (message.includes('há execuções em andamento')) return 'Este projeto tem uma execução em andamento. Aguarde o término para fechá-lo.'
+  if (message.includes('projeto inicial')) return 'O projeto inicial fica sempre na lista.'
   if (/permission|permissão|EACCES|EPERM/i.test(message)) return 'Sem acesso à pasta. Escolha uma pasta com permissão de leitura e escrita.'
   if (/commit|HEAD/i.test(message)) return 'Escolha um repositório Git com pelo menos um commit.'
   if (MENTIONS_GIT.test(message)) return 'Escolha a raiz de um repositório Git válido. Inicialização automática fica fora — o Mirante não inicia o Git.'

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Execution } from '../../src/shared/domain'
-import { loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
+import { handleTerminalKey, loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase } from '../../src/renderer/src/terminal-controller'
 import { canFitTerminal, DEMO_MESSAGE, isTerminalInteractive, TerminalPanel, WEB_ONLY_MESSAGE } from '../../src/renderer/src/TerminalPanel'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
 import { castFor } from '../../src/renderer/src/cerrado/cast'
@@ -139,15 +139,28 @@ describe('A1b-2 · fechar e reabrir (itens 4 e 8)', () => {
 })
 
 describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () => {
-  const exec = (agentId: string, workspacePath: string, startedAt: string) => ({ id: `${agentId}-${startedAt}`, agentId, workspacePath, startedAt } as Execution)
+  const exec = (agentId: string, workspacePath: string, startedAt: string, extra: Partial<Execution> = {}) =>
+    ({ id: `${agentId}-${startedAt}`, agentId, workspacePath, startedAt, ...extra } as Execution)
   it('pasta da execução mais recente do agente; sem execução, a pasta do projeto', () => {
     const list = wts()
     const executions = [exec('ag-1', '/ficticio/a', '2026-12-13T10:00:00Z'), exec('ag-1', '/ficticio/b', '2026-12-13T11:00:00Z')]
     expect(terminalTargetFor('ag-1', executions, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[1] })
     expect(terminalTargetFor('ag-2', executions, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
   })
-  it('valor antigo: worktree apagado ou movido vira "missing", sem abrir', () => {
-    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/a', wts())).toEqual({ kind: 'missing', path: '/ficticio/apagado' })
+  it('execução já integrada faz fallback para a raiz do projeto em vez de abrir worktree encerrado', () => {
+    const list = wts()
+    const integrated = [exec('ag-1', '/ficticio/b', '2026-12-13T11:00:00Z', { integratedAt: '2026-12-13T12:00:00Z' })]
+    expect(terminalPathFor('ag-1', integrated, '/ficticio/a')).toBe('/ficticio/a')
+    expect(terminalTargetFor('ag-1', integrated, '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
+  })
+  it('worktree da execução removido da lista conhecida faz fallback para a raiz do projeto', () => {
+    const list = wts()
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/a', list)).toEqual({ kind: 'ok', worktree: list[0] })
+    const withProjectKind: KnownWorktree[] = [{ id: 'wt-proj', path: '/ficticio/raiz', sessionId: null, kind: 'project' }]
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/outro', withProjectKind)).toEqual({ kind: 'ok', worktree: withProjectKind[0] })
+  })
+  it('quando nem o worktree da execução nem a raiz do projeto existem na lista, retorna "missing"', () => {
+    expect(terminalTargetFor('ag-1', [exec('ag-1', '/ficticio/apagado', '2026-12-13T10:00:00Z')], '/ficticio/raiz-apagada', wts())).toEqual({ kind: 'missing', path: '/ficticio/apagado' })
   })
   it('execução nova cria worktree depois da primeira leitura: relê a lista e abre o terminal nele', async () => {
     const list = wts()
@@ -174,11 +187,17 @@ describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () =>
 })
 
 describe('A1b-2 · atalhos de teclado (itens 6 e 8)', () => {
-  const key = (k: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }> = {}) => ({ key: k, ctrlKey: false, shiftKey: false, metaKey: false, type: 'keydown', ...mods })
-  it('Ctrl+` abre; Ctrl+Shift+C copia; Ctrl+Shift+V cola; Ctrl+C continua indo ao shell', () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; altKey: boolean }> = {}) => ({ key: k, ctrlKey: false, shiftKey: false, metaKey: false, altKey: false, type: 'keydown', ...mods })
+  it('Ctrl+` abre; Ctrl+Shift+C e Cmd+C copiam; Ctrl+Shift+V e Cmd+V colam; Ctrl+C continua indo ao shell', () => {
     expect(terminalShortcut(key('`', { ctrlKey: true }))).toBe('open')
     expect(terminalShortcut(key('C', { ctrlKey: true, shiftKey: true }))).toBe('copy')
     expect(terminalShortcut(key('V', { ctrlKey: true, shiftKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('c', { metaKey: true }))).toBe('copy')
+    expect(terminalShortcut(key('C', { metaKey: true }))).toBe('copy')
+    expect(terminalShortcut(key('v', { metaKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('V', { metaKey: true }))).toBe('paste')
+    expect(terminalShortcut(key('c', { metaKey: true, altKey: true }))).toBeUndefined()
+    expect(terminalShortcut(key('c', { metaKey: true, ctrlKey: true }))).toBeUndefined()
     expect(terminalShortcut(key('c', { ctrlKey: true }))).toBeUndefined()
     expect(terminalShortcut(key('`'))).toBeUndefined()
   })
@@ -291,5 +310,47 @@ describe('Escopo C · trocar de modo não perde o terminal nem expõe terminal o
     const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
     expect(source).toContain('isTerminalInteractive(host.current)')
     expect(source).toContain('canFitTerminal(host.current)')
+  })
+})
+
+describe('handleTerminalKey · copiar e colar sem colar duas vezes', () => {
+  const base = { ctrlKey: false, shiftKey: false, metaKey: false, altKey: false, type: 'keydown' }
+  const setup = (selection = 'texto selecionado', clipboardText = 'texto colado') => {
+    const calls = { write: [] as string[], paste: [] as string[], prevented: 0 }
+    const deps = {
+      hasSelection: () => selection !== '', getSelection: () => selection,
+      clipboard: { writeText: async (text: string) => { calls.write.push(text) }, readText: async () => clipboardText },
+      paste: (text: string) => { calls.paste.push(text) }
+    }
+    const event = (key: string, mods: Partial<typeof base> = {}) => ({ ...base, key, ...mods, preventDefault: () => { calls.prevented += 1 } })
+    return { calls, deps, event }
+  }
+
+  it('Cmd+V cancela o paste nativo (preventDefault), lê o clipboard uma vez e envia como paste', async () => {
+    const { calls, deps, event } = setup()
+    expect(handleTerminalKey(event('v', { metaKey: true }), deps)).toBe(false)
+    await Promise.resolve(); await Promise.resolve()
+    expect(calls.prevented).toBe(1)
+    expect(calls.paste).toEqual(['texto colado'])
+  })
+
+  it('Cmd+C copia só com seleção e sempre cancela o padrão do navegador', async () => {
+    const withSelection = setup()
+    expect(handleTerminalKey(withSelection.event('c', { metaKey: true }), withSelection.deps)).toBe(false)
+    expect(withSelection.calls.write).toEqual(['texto selecionado'])
+    const empty = setup('')
+    expect(handleTerminalKey(empty.event('c', { metaKey: true }), empty.deps)).toBe(false)
+    expect(empty.calls.write).toEqual([])
+    expect(empty.calls.prevented).toBe(1)
+  })
+
+  it('keyup não repete a ação; Ctrl+C e teclas comuns seguem ao shell', async () => {
+    const { calls, deps, event } = setup()
+    expect(handleTerminalKey(event('v', { metaKey: true, type: 'keyup' }), deps)).toBe(true)
+    await Promise.resolve()
+    expect(calls.paste).toEqual([])
+    expect(handleTerminalKey(event('c', { ctrlKey: true }), deps)).toBe(true)
+    expect(handleTerminalKey(event('a'), deps)).toBe(true)
+    expect(calls.prevented).toBe(0)
   })
 })

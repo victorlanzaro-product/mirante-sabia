@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
-import { CommonCliRuntime, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
-import { isVerificationCommand } from '../../shared/verification-command'
+import { CommonCliRuntime, extractErrorMessage, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { parseVerificationCommands } from '../../shared/verification-command'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
@@ -37,6 +37,27 @@ export const CLAUDE_AUTH_ARGS: readonly string[] = ['auth', 'status']
 export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume']
 export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
 
+/**
+ * Interpretadores e wrappers: `Bash(<bin>:*)` equivaleria a liberar execução arbitrária,
+ * então para eles só o comando exato é liberado (sem argumentos extras).
+ */
+const ARBITRARY_EXEC_BINARIES = new Set([
+  'sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'csh', 'tcsh',
+  'node', 'nodejs', 'deno', 'bun', 'python', 'ruby', 'perl', 'php', 'lua', 'rscript', 'osascript', 'pwsh', 'powershell', 'cmd',
+  'env', 'eval', 'exec', 'sudo', 'doas', 'xargs', 'nohup', 'time', 'timeout', 'command', 'builtin', 'find',
+  'npx', 'pnpx', 'bunx', 'uvx', 'uv', 'pipx'
+])
+
+/** Normaliza maiúsculas, caminho, extensão do Windows e sufixo de versão (`python3.12` → `python`). */
+function binaryName(command: string): string {
+  const base = (command.split(' ')[0] ?? '').split(/[\\/]/).pop() ?? ''
+  return base.toLowerCase().replace(/\.(exe|cmd|bat)$/, '').replace(/[\d.]+$/, '')
+}
+
+export function allowedBashPatterns(command: string): string[] {
+  return ARBITRARY_EXEC_BINARIES.has(binaryName(command)) ? [`Bash(${command})`] : [`Bash(${command})`, `Bash(${command}:*)`]
+}
+
 export class ClaudeCodeAdapter extends CommonCliRuntime {
   private readonly toolByUseId = new Map<string, { tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string }>()
   constructor(options: ClaudeRuntimeOptions)
@@ -50,9 +71,12 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const model = spec.model?.trim()
     const modelArgs = model ? ['--model', model] : []
     const session = spec.resumeSessionId?.trim()
+    const verificationTools = spec.mode === 'read-only'
+      ? []
+      : parseVerificationCommands(spec.verificationCommand).flatMap((cmd) => allowedBashPatterns(cmd))
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
-      : [...(isVerificationCommand(spec.verificationCommand) ? ['--allowedTools', `Bash(${spec.verificationCommand})`] : []), '--permission-mode', 'acceptEdits']
+      : [...(verificationTools.length ? ['--allowedTools', ...verificationTools] : []), '--permission-mode', 'acceptEdits']
     // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
       ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]
@@ -93,8 +117,9 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     }
     if (record.type === 'system' && typeof record.session_id === 'string') state.providerThreadId = record.session_id
     if (record.type === 'error' || (record.type === 'result' && record.is_error === true)) {
-      const error = record.message ?? record.error ?? record.result
-      if (typeof error === 'string') state.providerError = error
+      const error = extractErrorMessage(record.message) ?? extractErrorMessage(record.error) ?? extractErrorMessage(record.result)
+      // Sem mensagem extraível, ainda assim é falha: não deixa um exit 0 virar `succeeded`.
+      state.providerError = error ?? 'Claude Code reportou erro sem mensagem.'
     }
     if (record.type === 'result' && typeof record.result === 'string') state.finalMessage = record.result
     const usage = optionalUsage(record.usage) ?? (record.type === 'result' || record.type === 'usage' ? optionalUsage(record) : undefined)

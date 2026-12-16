@@ -109,7 +109,7 @@ npm run build       # build do app
 | `src/renderer` | Interface e arte |
 | `tests` | Testes |
 
-Encontrou um problema ou tem uma ideia? [Abra uma issue](https://github.com/victorlanzaro-product/mirante-sabia/issues). As regras do repositório estão em [AGENTS.md](AGENTS.md).
+Encontrou um problema ou tem uma ideia? [Abra uma issue](https://github.com/victorlanzaro-product/mirante-sabia/issues/new/choose). Para contribuir com código, leia o [CONTRIBUTING.md](CONTRIBUTING.md); a participação segue o [código de conduta](CODE_OF_CONDUCT.md). O [AGENTS.md](AGENTS.md) tem as regras para os agentes de IA que trabalham no repositório.
 
 ## Segurança
 

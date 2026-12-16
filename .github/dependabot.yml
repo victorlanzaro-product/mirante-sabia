@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-e-patch:
+        update-types: [minor, patch]
+    # Electron e node-pty andam juntos: depois de atualizar o Electron, rode `npm run rebuild:pty`.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

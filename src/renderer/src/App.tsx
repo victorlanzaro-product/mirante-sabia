@@ -35,6 +35,8 @@ import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { projectOperational, type OperationalRequest } from './operational-projection'
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel } from './TerminalPanel'
+import { ProjectStrip } from './ProjectStrip'
+import { demoProjectStrip } from './project-strip-model'
 import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-model'
@@ -169,8 +171,8 @@ export function App() {
   const files = useMemo(() => changedFiles(executions, evidence), [executions, evidence])
   const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, contexts, tasks, agents, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, contexts, tasks, agents, operationalNow])
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
-    ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents }, reviewTarget.executionId)
-    : undefined, [reviewTarget, project?.id, tasks, executions, evidence, agents])
+    ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents, events, verificationCommand: project.verificationCommand }, reviewTarget.executionId)
+    : undefined, [reviewTarget, project?.id, project?.verificationCommand, tasks, executions, evidence, agents, events])
   const openReview = () => {
     if (!project || !task) return
     setReviewTarget({ projectId: project.id, taskId: task.id, agentId: selectedAgentId, executionId: latestImplementationId(task, executions, project.id) })
@@ -826,6 +828,7 @@ export function App() {
   }
 
   const modal = Boolean(review) || Boolean(drawer)
+  const demoStrip = useMemo(() => isDemo ? demoProjectStrip(project ? { project, working: operational.counters.running + operational.counters.reviewing, needsYou: operational.counters.awaitingYou } : undefined) : undefined, [isDemo, project, operational])
   const workMode = activeView === 'ade' || activeView === 'office' || activeView === 'split' ? activeView : undefined
   const lastWorkMode = useRef<'ade' | 'office' | 'split'>('ade')
   if (workMode) lastWorkMode.current = workMode
@@ -854,6 +857,7 @@ export function App() {
         <button type="button" className="cz-icon-button" aria-label="Configurações" title="Configurações" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => session.openSettings()}><Icon name="gear" size={26} /></button>
       </div>
     </header>
+    <div className="cz-projects-host" inert={modal || undefined}><ProjectStrip activeId={project?.id} demo={demoStrip} /></div>
     <p className="sr-only" role="status">{requestStatus}</p>
     {onboardingOpen && <WelcomeOnboarding busy={busy} onComplete={(mode) => void completeOnboarding(mode)} onDismiss={() => setOnboardingOpen(false)} />}
 
