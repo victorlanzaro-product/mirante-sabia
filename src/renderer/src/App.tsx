@@ -31,7 +31,7 @@ import { castFor, maestroSprite } from './cerrado/cast'
 import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Avatar, Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
-import { createIpeEvents, IPE_NOW } from './demo-ipe'
+import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { projectOperational, type OperationalRequest } from './operational-projection'
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel } from './TerminalPanel'
@@ -128,14 +128,14 @@ export function App() {
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (!isDemoSearch(window.location.search)) return
-    hydrate(demoValue === 'ipe' ? createIpeEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    hydrate(demoValue === 'ipe' ? createIpeEvents() : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
       { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
     ])
     setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
-    if (demoValue !== 'ipe') setSelectedTaskId('demo-task-1')
+    if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const task = tasks.find((item) => item.id === selectedTaskId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
@@ -249,10 +249,13 @@ export function App() {
     if (reviewTarget && (reviewTarget.projectId !== project?.id || reviewTarget.taskId !== selectedTaskId || reviewTarget.agentId !== selectedAgentId)) closeReview()
   })
   const usage = useMemo(() => usageRows(executions), [executions])
-  // Abrir o app já mostra quem precisa de você: sem seleção válida, vale o topo da fila do G1.
+  // Abrir o app já mostra quem precisa de você; se o squad estiver ocioso, prioriza o Maestro.
   useEffect(() => {
-    if (adeRows.length && !adeRows.some((row) => row.id === selectedAgentId)) setSelectedAgentId(adeRows[0].id)
-  }, [adeRows, selectedAgentId])
+    if (!adeRows.length || adeRows.some((row) => row.id === selectedAgentId)) return
+    const squadIdle = operational.requests.length === 0 && operational.counters.running === 0 && operational.counters.reviewing === 0
+    const maestroId = workAgents.find((item) => item.member.maestro)?.id
+    setSelectedAgentId(squadIdle && maestroId && adeRows.some((row) => row.id === maestroId) ? maestroId : adeRows[0].id)
+  }, [adeRows, selectedAgentId, operational.requests.length, operational.counters.running, operational.counters.reviewing, workAgents])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
 
@@ -308,6 +311,12 @@ export function App() {
   const selectTab = (tab: AppTab) => { if (tab === 'office') openOffice(false); else navigate(tab) }
   const backFromOffice = () => { navigate(returnView); if (returnView === 'ade' || returnView === 'split') focusSelectedAgent() }
   const openSessionFromOffice = (agentId: string) => { selectAgent(agentId); navigate('ade'); focusSelectedAgent() }
+  const startMaestroConversation = (maestroId?: string) => {
+    const targetId = maestroId ?? workAgents.find((item) => item.member.maestro)?.id ?? agents.find((item) => item.role === 'maestro')?.id
+    if (targetId) selectAgent(targetId)
+    navigate('ade')
+    requestAnimationFrame(() => document.getElementById('agent-message')?.focus())
+  }
   useEffect(() => {
     if (activeView !== 'office') return
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) backFromOffice() }
@@ -860,7 +869,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMaestroConversation={startMaestroConversation} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>}

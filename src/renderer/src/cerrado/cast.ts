@@ -31,7 +31,14 @@ export const spriteForPose = (animal: string, pose: AgentPose): string =>
 
 export interface CastMember { agentId: string; animal: string; sprite: string; maestro: boolean; seat: number }
 
-export const sceneArt = { background: asset('cenario'), chair: asset('cadeira'), desk: (seat: number) => asset(`mesa-${seat % 6}`) }
+export const sceneArt = {
+  background: asset('cenario'),
+  chair: asset('cadeira'),
+  desk: (seat: number) => asset(`mesa-${seat % 6}`),
+  maestroBody: asset('maestro-corpo'),
+  maestroWalk: asset('maestro-andando')
+}
+export const MAESTRO_WALK_FRAMES = 4
 export const maestroSprite = asset('maestro')
 
 /**

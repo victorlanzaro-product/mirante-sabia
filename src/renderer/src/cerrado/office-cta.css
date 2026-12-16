@@ -1,0 +1,89 @@
+/* Balão de chamada do Maestro quando o Escritório está ocioso. Cores apenas por tokens do tema Cerrado. */
+.cz.cz button.cz-maestro-cta,
+.cz-stage .cz-maestro-cta {
+  position: absolute;
+  z-index: 600;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 0;
+  max-width: min(320px, 56%);
+  padding: 9px 14px;
+  border: 2px solid var(--color-state-running);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--color-bg) 55%, transparent);
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.cz.cz button.cz-maestro-cta::before,
+.cz-stage .cz-maestro-cta::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform: translateY(-50%);
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-right: 9px solid var(--color-state-running);
+}
+
+.cz.cz button.cz-maestro-cta::after,
+.cz-stage .cz-maestro-cta::after {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform: translateY(-50%);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-right: 7px solid var(--color-surface);
+}
+
+.cz.cz button.cz-maestro-cta:hover,
+.cz-stage .cz-maestro-cta:hover {
+  background: var(--color-surface-raised);
+  border-color: var(--color-state-needs-you);
+  transform: translateY(-1px);
+}
+
+.cz.cz button.cz-maestro-cta:hover::before,
+.cz-stage .cz-maestro-cta:hover::before {
+  border-right-color: var(--color-state-needs-you);
+}
+
+.cz.cz button.cz-maestro-cta:hover::after,
+.cz-stage .cz-maestro-cta:hover::after {
+  border-right-color: var(--color-surface-raised);
+}
+
+.cz.cz button.cz-maestro-cta:focus-visible,
+.cz-stage .cz-maestro-cta:focus-visible {
+  outline: 2px solid var(--color-state-needs-you);
+  outline-offset: 2px;
+}
+
+.cz-maestro-cta-title {
+  display: block;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.cz-maestro-cta-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.25;
+}

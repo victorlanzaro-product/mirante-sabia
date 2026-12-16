@@ -20,6 +20,7 @@ export interface WorkspaceProps {
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onOpenSession: (id: string) => void
+  onStartMaestroConversation?: (agentId: string) => void
   onOpenOffice: () => void
   requests: OperationalRequest[]
   requestPosition?: string
@@ -78,17 +79,23 @@ function Tree({ nodes, depth, selected, onOpen }: { nodes: TreeNode[]; depth: nu
   })}</ul>
 }
 
-function Composer({ id, label, value, onChange, onSend, disabled, hint, attach }: { id: string; label: string; value: string; onChange: (value: string) => void; onSend: () => void; disabled: boolean; hint?: string; attach?: () => void }) {
+function Composer({ id, label, placeholder, value, onChange, onSend, disabled, hint, attach }: { id: string; label: string; placeholder?: string; value: string; onChange: (value: string) => void; onSend: () => void; disabled: boolean; hint?: string; attach?: () => void }) {
   const submit = (event?: FormEvent) => { event?.preventDefault(); if (!disabled && value.trim()) onSend() }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit() } }
   return <form className="cz-composer" onSubmit={submit}>
     {attach && <button type="button" className="cz-icon-button" aria-label="Compartilhar contexto" title="Compartilhar contexto" onClick={attach}><Icon name="clip" size={24} /></button>}
     <label className="sr-only" htmlFor={id}>{label}</label>
-    <textarea id={id} rows={1} value={value} placeholder={`${label}...`} aria-describedby={hint && value ? `${id}-hint` : undefined} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} />
+    <textarea id={id} rows={1} value={value} placeholder={placeholder ?? `${label}...`} aria-describedby={hint && value ? `${id}-hint` : undefined} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} />
     <button type="submit" className="cz-send" aria-label="Enviar" disabled={disabled || !value.trim()}><Icon name="send" size={22} /></button>
     {hint && value && <small id={`${id}-hint`}>{hint}</small>}
   </form>
 }
+
+const MAESTRO_SUGGESTIONS = [
+  'Explique a estrutura deste projeto',
+  'Planeje uma nova melhoria',
+  'Revise o código e sugira ajustes'
+] as const
 
 type CenterTab = 'chat' | 'terminal' | 'code'
 const centerTabs: Array<{ id: CenterTab; label: string; icon: IconName }> = [{ id: 'chat', label: 'Conversa', icon: 'chat' }, { id: 'terminal', label: 'Terminal', icon: 'terminal' }, { id: 'code', label: 'Código', icon: 'code' }]
@@ -96,7 +103,27 @@ const centerTabs: Array<{ id: CenterTab; label: string; icon: IconName }> = [{ i
 function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: WorkAgent; onOpenFile: (path: string) => void }) {
   const byId = new Map(props.agents.map((item) => [item.id, item]))
   return <div className="cz-timeline">
-    {!props.timeline.length && !agent.requests.length && <p className="cz-empty">Nada registrado para {agent.name} ainda.</p>}
+    {!props.timeline.length && !agent.requests.length && (agent.member.maestro ? (
+      <section className="cz-start-here" aria-labelledby="cz-start-here-title">
+        <h3 id="cz-start-here-title">Me diga o que você precisa</h3>
+        <p>Descreva o resultado esperado. O Maestro organiza o plano e coordena o squad.</p>
+        <div className="cz-start-chips">
+          {MAESTRO_SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              className="cz-chip"
+              onClick={() => {
+                props.onDraft(suggestion)
+                if (typeof document !== 'undefined') document.getElementById('agent-message')?.focus()
+              }}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      </section>
+    ) : <p className="cz-empty">Nada registrado para {agent.name} ainda.</p>)}
     {props.timeline.map((item) => {
       if (item.kind === 'message' && item.from === 'human') return <p key={item.id} className="cz-bubble"><span className="sr-only">Você: </span>{item.body}</p>
       const author = item.kind === 'message' ? byId.get(item.from) ?? agent : agent
@@ -137,7 +164,11 @@ export function Workspace(props: WorkspaceProps) {
   const [tab, setTab] = useState<CenterTab>('chat')
   const [terminalVisited, setTerminalVisited] = useState(false)
   const [filePath, setFilePath] = useState<string>()
-  const [explorerOpen, setExplorerOpen] = useState(true)
+  const [explorerOpen, setExplorerOpen] = useState(props.files.length > 0)
+  const explorerTouched = useRef(false)
+  useEffect(() => {
+    if (!explorerTouched.current && props.files.length > 0) setExplorerOpen(true)
+  }, [props.files.length])
   const [agentsOpen, setAgentsOpen] = useState(true)
   const [maestroOpen, setMaestroOpen] = useState(true)
   const isOffice = mode === 'office'
@@ -181,7 +212,7 @@ export function Workspace(props: WorkspaceProps) {
   const seats: SceneSeat[] = agents.map((item) => ({ member: item.member, name: item.name, state: item.state, reason: item.reason }))
   const left = <nav className="cz-left" aria-label="Arquivos e agentes">
     <section className={'cz-explorer' + (explorerOpen ? '' : ' is-closed')}>
-      <h2><button type="button" aria-expanded={explorerOpen} title="Arquivos alterados pelos agentes neste projeto" onClick={() => setExplorerOpen(!explorerOpen)}>Explorador<Icon name={explorerOpen ? 'down' : 'right'} size={18} /></button></h2>
+      <h2><button type="button" aria-expanded={explorerOpen} title="Arquivos alterados pelos agentes neste projeto" onClick={() => { explorerTouched.current = true; setExplorerOpen(!explorerOpen) }}>Explorador<Icon name={explorerOpen ? 'down' : 'right'} size={18} /></button></h2>
       {explorerOpen && (tree.length ? <div className="cz-scroll"><Tree nodes={tree} depth={0} selected={shownPath} onOpen={openFile} /></div> : <p className="cz-empty">Os arquivos alterados pelos agentes aparecem aqui.</p>)}
     </section>
     <section className="cz-agents">
@@ -206,7 +237,7 @@ export function Workspace(props: WorkspaceProps) {
         <pre tabIndex={0}>{file.lines.filter((line) => !/^(---|\+\+\+|index |new file|deleted file)/.test(line.text)).map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.text || ' '}{'\n'}</span>)}</pre>
       </section> : <p className="cz-empty">Sem alterações registradas para mostrar.</p>)}
     </div>
-    {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.maestro ? 'Mensagem para o Maestro' : `Mensagem para ${agent.name}`} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
+    {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.maestro ? 'Mensagem para o Maestro' : `Mensagem para ${agent.name}`} placeholder={agent.member.maestro ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
   </section>
 
   const queue = <section className="cz-panel cz-queue" aria-labelledby="cz-queue-title">
@@ -237,13 +268,13 @@ export function Workspace(props: WorkspaceProps) {
 
   const { counters } = projection
   return <div className={`cz-work-area is-${mode}`}>
-    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onOpenSession} />}
+    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMaestroConversation ?? props.onOpenSession)(agentId) }} />}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Maestro">
       {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
         <OfficeScene compact seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
-      {queue}{board}{mode === 'ade' && maestroSession}
+      {queue}{board}{mode === 'ade' && !agent?.member.maestro && maestroSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">
       <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} em execução</span><span className="ui-state--review">{counters.reviewing} em revisão</span><span className="ui-state--needs-you">{counters.awaitingYou} aguardando</span>

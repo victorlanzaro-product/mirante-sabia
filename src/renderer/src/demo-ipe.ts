@@ -78,3 +78,19 @@ export function createIpeEvents(): DomainEvent[] {
   message(64, 'maestro', 'human', 'O plano está pronto. Aguardo sua aprovação.', '')
   return events
 }
+
+/** Demo fictícia `?demo=ocioso`: projeto recém-aberto com squad ocioso, sem tarefas nem conversas. Nunca chega ao SQLite. */
+export function createIdleDemoEvents(): DomainEvent[] {
+  const idleProjectId = 'project-demo-ocioso'
+  const events: DomainEvent[] = []
+  const add = (second: number, type: DomainEvent['type'], actorId: string, payload: unknown) => {
+    events.push({ id: `idle-${events.length}`, type, projectId: idleProjectId, actorId, correlationId: `idle-${events.length}`, occurredAt: at(second), payload: payload as Record<string, unknown> })
+  }
+  const project: Project = { id: idleProjectId, name: 'Projeto Cerrado (demo)', goal: 'Projeto fictício recém-aberto para validar o início da conversa com o Maestro', status: 'active', createdAt: at(-60), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
+  add(-60, 'project.created', 'human', { project })
+  const agent = (id: string, name: string, role: Agent['role'], runtime: Agent['runtime']): Agent => ({ id, projectId: idleProjectId, name, role, runtime, status: 'idle', mission: 'Papel fictício da demonstração ociosa' })
+  add(-59, 'agent.created', 'human', { agent: agent('maestro', 'Maestro', 'maestro', 'claude-code') })
+  add(-58, 'agent.created', 'maestro', { agent: agent('idle-dev-1', 'Capivara', 'developer', 'codex-cli') })
+  add(-57, 'agent.created', 'maestro', { agent: agent('idle-rev-1', 'Tatu-bola', 'reviewer', 'claude-code') })
+  return events
+}
