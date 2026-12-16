@@ -1,0 +1,161 @@
+// Testes de entrada da tela Trabalho (Melhoria 1): estado inicial do Maestro, deduplicação do composer e Explorador.
+// Fixtures fictícias: projeto "Cerrado (fictício)", agentes "Maestro" e "Capivara".
+import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { Agent, DomainEvent } from '../../src/shared/domain'
+import { projectEvents } from '../../src/core/projector'
+import { projectOperational } from '../../src/renderer/src/operational-projection'
+import { castFor } from '../../src/renderer/src/cerrado/cast'
+import { Workspace, type WorkAgent, type WorkspaceProps } from '../../src/renderer/src/cerrado/Workspace'
+import type { ChangedFile } from '../../src/renderer/src/cerrado/session-model'
+import type { UiState } from '../../src/renderer/src/ui'
+
+const PROJECT_ID = 'projeto-entrada-ficticio'
+const AT = '2026-12-16T10:00:00.000Z'
+
+const fixtureAgents: Agent[] = [
+  { id: 'maestro', projectId: PROJECT_ID, name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+  { id: 'capivara', projectId: PROJECT_ID, name: 'Capivara', role: 'developer', runtime: 'codex-cli', status: 'idle' }
+]
+
+const fixtureEvents: DomainEvent[] = [
+  {
+    id: 'ev-project',
+    type: 'project.created',
+    projectId: PROJECT_ID,
+    actorId: 'human',
+    correlationId: 'corr-1',
+    occurredAt: AT,
+    payload: { project: { id: PROJECT_ID, name: 'Cerrado (fictício)', goal: 'Fixture de usabilidade', status: 'active', createdAt: AT } }
+  },
+  ...fixtureAgents.map((agent, index): DomainEvent => ({
+    id: `ev-agent-${index}`,
+    type: 'agent.created',
+    projectId: PROJECT_ID,
+    actorId: 'human',
+    correlationId: 'corr-1',
+    occurredAt: AT,
+    payload: { agent }
+  }))
+]
+
+const state = projectEvents(fixtureEvents)
+const projection = projectOperational(state, { now: Date.parse(AT), projectId: PROJECT_ID })
+const cast = castFor(fixtureEvents, fixtureAgents, PROJECT_ID)
+const byId = new Map(projection.agents.map((item) => [item.id, item]))
+const workAgents: WorkAgent[] = cast.flatMap((member) => {
+  const item = byId.get(member.agentId)
+  return item ? [{ id: item.id, name: item.name, state: item.state as UiState, reason: item.reason, member, requests: projection.requests.filter((r) => r.agentId === item.id) }] : []
+})
+
+const noop = () => {}
+
+function buildProps(overrides: Partial<WorkspaceProps> = {}): WorkspaceProps {
+  return {
+    mode: 'ade',
+    demo: false,
+    agents: workAgents,
+    selectedAgentId: 'maestro',
+    onSelectAgent: noop,
+    onOpenSession: noop,
+    onStartMaestroConversation: noop,
+    onOpenOffice: noop,
+    requests: [],
+    onOpenRequest: noop,
+    nextRequestControl: null,
+    timeline: [],
+    files: [],
+    terminal: null,
+    projection,
+    maestroMessages: [],
+    draft: '',
+    onDraft: noop,
+    onSend: noop,
+    canSend: true,
+    busy: false,
+    onMaestroSend: noop,
+    onDrawer: noop,
+    usage: [],
+    ...overrides
+  }
+}
+
+function expandWorkspace(props: WorkspaceProps): ReactElement<Record<string, unknown>>[] {
+  const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
+  const previous = internals.H
+  internals.H = {
+    useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, () => {}],
+    useEffect: () => {},
+    useRef: (init: unknown) => ({ current: init }),
+    useMemo: (fn: () => unknown) => fn()
+  }
+  const collect = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
+    if (Array.isArray(node)) return node.flatMap(collect)
+    if (!isValidElement(node)) return []
+    const element = node as ReactElement<Record<string, unknown>>
+    if (typeof element.type === 'function') return collect((element.type as (p: unknown) => ReactNode)(element.props))
+    const children = collect(element.props.children as ReactNode)
+    return typeof element.type === 'string' ? [element, ...children] : children
+  }
+  try {
+    return collect(createElement(Workspace, props))
+  } finally {
+    internals.H = previous
+  }
+}
+
+describe('ponto de entrada na tela Trabalho', () => {
+  it('exibe bloco de boas-vindas do Maestro, 3 sugestões clicáveis e placeholder convidativo quando a conversa está vazia', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'maestro' })))
+    expect(html).toContain('class="cz-start-here"')
+    expect(html).toContain('Me diga o que você precisa')
+    expect(html).toContain('Descreva o resultado esperado. O Maestro organiza o plano e coordena o squad.')
+    expect(html).toContain('placeholder="Me diga o que você precisa..."')
+    expect(html).not.toContain('Nada registrado para Maestro ainda.')
+
+    const onDraft = vi.fn()
+    const elements = expandWorkspace(buildProps({ selectedAgentId: 'maestro', onDraft }))
+    const chips = elements.filter((el) => el.type === 'button' && String(el.props.className ?? '').split(' ').includes('cz-chip'))
+    expect(chips).toHaveLength(3)
+    ;(chips[0].props.onClick as () => void)()
+    expect(onDraft).toHaveBeenCalledWith('Explique a estrutura deste projeto')
+  })
+
+  it('mantém estado vazio simples para agentes comuns sem histórico', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'capivara' })))
+    expect(html).not.toContain('class="cz-start-here"')
+    expect(html).toContain('Nada registrado para Capivara ainda.')
+    expect(html).toContain('placeholder="Mensagem para Capivara..."')
+  })
+
+  it('oculta o painel duplicado Sessão do Maestro quando o Maestro já está selecionado no centro', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'maestro' })))
+    expect(html).not.toContain('Sessão do Maestro')
+    expect(html).not.toContain('id="maestro-message"')
+    expect(html).toContain('id="agent-message"')
+  })
+
+  it('mantém o painel Sessão do Maestro na coluna direita quando outro agente está selecionado', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'capivara' })))
+    expect(html).toContain('Sessão do Maestro')
+    expect(html).toContain('id="maestro-message"')
+    expect(html).toContain('id="agent-message"')
+  })
+
+  it('inicia o Explorador recolhido quando não há arquivos alterados e aberto quando há arquivos', () => {
+    const emptyHtml = renderToStaticMarkup(createElement(Workspace, buildProps({ files: [] })))
+    expect(emptyHtml).toContain('class="cz-explorer is-closed"')
+    expect(emptyHtml).toContain('aria-expanded="false"')
+
+    const changedFile: ChangedFile = {
+      path: 'src/exemplo-ficticio.ts',
+      added: 3,
+      removed: 1,
+      lines: [{ kind: 'added', text: '+export const exemplo = true' }]
+    }
+    const filledHtml = renderToStaticMarkup(createElement(Workspace, buildProps({ files: [changedFile] })))
+    expect(filledHtml).not.toContain('class="cz-explorer is-closed"')
+    expect(filledHtml).toContain('exemplo-ficticio.ts')
+  })
+})
