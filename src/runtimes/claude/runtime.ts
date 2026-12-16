@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
-import { CommonCliRuntime, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { CommonCliRuntime, extractErrorMessage, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
 import { parseVerificationCommands } from '../../shared/verification-command'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
@@ -96,8 +96,8 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     }
     if (record.type === 'system' && typeof record.session_id === 'string') state.providerThreadId = record.session_id
     if (record.type === 'error' || (record.type === 'result' && record.is_error === true)) {
-      const error = record.message ?? record.error ?? record.result
-      if (typeof error === 'string') state.providerError = error
+      const error = extractErrorMessage(record.message) ?? extractErrorMessage(record.error) ?? extractErrorMessage(record.result)
+      if (error) state.providerError = error
     }
     if (record.type === 'result' && typeof record.result === 'string') state.finalMessage = record.result
     const usage = optionalUsage(record.usage) ?? (record.type === 'result' || record.type === 'usage' ? optionalUsage(record) : undefined)

@@ -52,12 +52,24 @@ export interface RunState {
   finalMessage?: string
   usage: Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
   providerError?: string
+  stderrTail: string
   sequence: number
 }
 
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 const DEFAULT_KILL_GRACE_MS = 2_000
 const DEFAULT_MAX_OUTPUT_BYTES = 2 * 1024 * 1024
+const STDERR_TAIL_LIMIT = 2_000
+const AVAILABILITY_TIMEOUT_MS = 5_000
+
+export function extractErrorMessage(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim()
+  if (value && typeof value === 'object') {
+    const message = (value as Record<string, unknown>).message
+    if (typeof message === 'string' && message.trim()) return message.trim()
+  }
+  return undefined
+}
 
 type ProviderUsage = Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
 /** Alvo curto de um comando shell (primeira palavra); igual nos dois providers. */
@@ -178,6 +190,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
       outputBytes: 0,
       outputLines: 0,
       truncationEmitted: false,
+      stderrTail: '',
       sequence: 0,
       usage: {},
     }
@@ -251,6 +264,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     child.stderr?.on('data', (chunk: Buffer | string) => {
       if (state.finalized) return
       const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+      state.stderrTail = `${state.stderrTail}${text}`.slice(-STDERR_TAIL_LIMIT)
       if (!this.reserveOutput(state, text)) return
       this.emitOutput(state, { stream: 'stderr', text })
     })
@@ -269,10 +283,11 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
         ? 'timed_out'
         : state.cancelRequested
           ? 'cancelled'
-          : code === 0
+          : code === 0 && !state.providerError
             ? 'succeeded'
             : 'failed'
-      this.finalize(state, code, signal, state.providerError, status)
+      const errorMessage = state.providerError || (status === 'failed' ? state.stderrTail.trim() || undefined : undefined)
+      this.finalize(state, code, signal, errorMessage, status)
     })
   }
 
