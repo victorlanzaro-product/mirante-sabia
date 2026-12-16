@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TOOL_SPECS, defaultExec, detectTool, detectTools, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
+import { TOOL_SPECS, defaultExec, detectTool, detectTools, hydrateUserPath, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
 import { CLAUDE_REQUIRED_FLAGS } from '../../src/runtimes/claude/runtime'
 import { CODEX_REQUIRED_FLAGS } from '../../src/runtimes/codex/runtime'
 
@@ -184,4 +184,13 @@ exit 2`)
       rmSync(dir, { recursive: true, force: true })
     }
   }, 10_000)
+
+  it('hydrates standard macOS/POSIX user bin directories into a minimal GUI PATH without duplicates', () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin' }
+    const existing = new Set(['/opt/homebrew/bin', '/Users/ficticio/.local/bin'])
+    const merged = hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))
+    expect(merged).toBe('/usr/bin:/bin:/opt/homebrew/bin:/Users/ficticio/.local/bin')
+    expect(env.PATH).toBe(merged)
+    expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))).toBe(merged)
+  })
 })
