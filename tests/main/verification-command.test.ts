@@ -6,14 +6,47 @@ import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, createAgent, createConnection, setVerificationCommand } from '../../src/main/command-service'
 import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
-import { isVerificationCommand } from '../../src/shared/verification-command'
+import { commandMatchesVerification, isVerificationCommand, parseVerificationCommands } from '../../src/shared/verification-command'
 
 const projectId = 'project-calculator'
 
 describe('comando de verificação do projeto', () => {
-  it('aceita um comando simples e recusa encadeamento, curinga e expansão', () => {
-    for (const command of ['npm test', 'npm run test:unit', 'npx vitest run', './gradlew test']) expect(isVerificationCommand(command), command).toBe(true)
-    for (const command of ['', ' npm test', 'npm test && rm -rf x', 'npm test; ls', 'npm *', 'npm test) Bash(*', 'echo $HOME', 'npm test | cat', 'npm test\nls', 'npm test > x', 'a'.repeat(201)]) expect(isVerificationCommand(command), command).toBe(false)
+  it('aceita um ou mais comandos simples separados por quebra de linha e recusa encadeamento, curinga e expansão', () => {
+    for (const command of ['npm test', 'npm run test:unit', 'npx vitest run', './gradlew test', 'npm test\nnpm run typecheck', 'npm test\nnpm run typecheck\nnpm run lint\nnpm run build\n./gradlew check']) {
+      expect(isVerificationCommand(command), command).toBe(true)
+    }
+    expect(parseVerificationCommands('npm test')).toEqual(['npm test'])
+    expect(parseVerificationCommands('npm test\nnpm run typecheck')).toEqual(['npm test', 'npm run typecheck'])
+    for (const command of [
+      '',
+      ' npm test',
+      'npm test ',
+      'npm  test',
+      'npm test && rm -rf x',
+      'npm test; ls',
+      'npm *',
+      'npm test) Bash(*',
+      'echo $HOME',
+      'echo $(whoami)',
+      'echo `ls`',
+      'npm test | cat',
+      'npm test > x',
+      'npm test\n',
+      '\nnpm test',
+      'npm test\n\nnpm run typecheck',
+      'npm test\r\nnpm run typecheck',
+      'npm test\n npm run typecheck',
+      'npm test\nnpm run typecheck && ls',
+      'a\nb\nc\nd\ne\nf',
+      'a'.repeat(201),
+      'a'.repeat(401)
+    ]) {
+      expect(isVerificationCommand(command), command).toBe(false)
+      expect(parseVerificationCommands(command), command).toEqual([])
+    }
+    for (const invalid of [undefined, null, 42, {}, ['npm test']]) {
+      expect(parseVerificationCommands(invalid)).toEqual([])
+    }
   })
 
   it('começa vazio, só muda por decisão humana, pode ser retirado e não passa para outra pasta', async () => {
@@ -62,5 +95,16 @@ describe('rota de revisão', () => {
     const routes = (await bus.list(projectId)).filter((event) => event.type === 'connection.created' && (event.payload as { connection: { sourceId: string } }).connection.sourceId === reviewer.agentId)
     expect(routes).toHaveLength(1)
     expect(routes[0].payload).toMatchObject({ connection: { targetId: 'human', kind: 'approves' } })
+  })
+})
+
+describe('commandMatchesVerification', () => {
+  it('matches by token boundary, including shell-wrapped commands, and rejects look-alikes', () => {
+    expect(commandMatchesVerification('npm test', 'npm test')).toBe(true)
+    expect(commandMatchesVerification("/bin/zsh -lc 'npm test'", 'npm test')).toBe(true)
+    expect(commandMatchesVerification('cd app && npm test --silent', 'npm test')).toBe(true)
+    expect(commandMatchesVerification('npm test:e2e', 'npm test')).toBe(false)
+    expect(commandMatchesVerification('npm testing', 'npm test')).toBe(false)
+    expect(commandMatchesVerification('npm run typecheck', 'npm test')).toBe(false)
   })
 })

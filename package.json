@@ -3,6 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
+  "author": {
+    "name": "Victor Lanzaro",
+    "url": "https://github.com/victorlanzaro-product"
+  },
+  "homepage": "https://github.com/victorlanzaro-product/mirante-sabia#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/victorlanzaro-product/mirante-sabia.git"
+  },
+  "bugs": {
+    "url": "https://github.com/victorlanzaro-product/mirante-sabia/issues"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
   "description": "Local pixel-art orchestration studio for agent squads",
   "main": "out/main/index.js",
   "scripts": {

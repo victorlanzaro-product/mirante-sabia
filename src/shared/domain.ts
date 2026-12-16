@@ -197,7 +197,7 @@ export interface Message {
 }
 export interface Artifact { id: Id; projectId: Id; taskId: Id; name: string; uri: string; kind: 'file' | 'text' | 'link' }
 export interface Connection { id: Id; projectId: Id; sourceId: Id; targetId: Id; kind: ConnectionKind }
-export interface PlanSpecialist { key: string; name: string; role: 'developer' | 'reviewer'; mission: string }
+export interface PlanSpecialist { key: string; name: string; role: 'developer' | 'reviewer'; mission: string; provider?: ProviderId; model?: string }
 export interface PlanTask { key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; developerKey: string; reviewerKey: string; dependencyKeys: string[] }
 export interface PlanProposal {
   id: Id

@@ -11,7 +11,7 @@ import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
 import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
-import { registerToolDetectionIpc } from './tool-detection'
+import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { createAttentionNotifier } from './attention-notifier'
 import { pendingRequests } from './project-summary'
@@ -79,6 +79,7 @@ const createWindow = () => {
 }
 
 app.whenReady().then(async () => {
+  hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   const eventBus = await registerEventService(app.getPath('userData'))
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).

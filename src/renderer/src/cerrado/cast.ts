@@ -35,10 +35,10 @@ export const sceneArt = {
   background: asset('cenario'),
   chair: asset('cadeira'),
   desk: (seat: number) => asset(`mesa-${seat % 6}`),
+  // Reservados: a cena não anda mais com o Maestro, mas a arte segue gerada por scripts/gerar-arte-cerrado.mjs.
   maestroBody: asset('maestro-corpo'),
   maestroWalk: asset('maestro-andando')
 }
-export const MAESTRO_WALK_FRAMES = 4
 export const maestroSprite = asset('maestro')
 
 /**

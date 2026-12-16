@@ -120,6 +120,120 @@ describe('isolated Git writer workspace', () => {
   it('omits line counts for binary files', () => {
     expect(parseFileChanges('A\0img.bin\0', '-\t-\timg.bin\0')).toEqual([{ path: 'img.bin', status: 'added' }])
   })
+
+  it('links git-ignored node_modules into the isolated worktree without staging or deleting the original', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-deps-'))
+    paths.push(repository)
+    git(repository, 'init')
+    writeFileSync(join(repository, '.gitignore'), 'node_modules/\n')
+    writeFileSync(join(repository, 'README.md'), 'base\n')
+    git(repository, 'add', '-A')
+    git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
+    execFileSync('mkdir', ['-p', join(repository, 'node_modules', 'pkg-ficticio')])
+    writeFileSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'), 'export const ok = true\n')
+
+    const prepared = await prepareWriterWorkspace(repository, `deps-${Date.now()}`)
+    expect(existsSync(join(prepared.path, 'node_modules', 'pkg-ficticio', 'index.js'))).toBe(true)
+    expect(await commitWriterWorkspace(prepared, 'Sem mudancas reais')).toBeUndefined()
+
+    writeFileSync(join(prepared.path, 'README.md'), 'atualizado\n')
+    const commitSha = await commitWriterWorkspace(prepared, 'Com dependencias')
+    const diff = await inspectWriterCommit(prepared, commitSha!)
+    expect(diff.files).toEqual(['README.md'])
+
+    await removeWriterWorkspace(prepared)
+    expect(existsSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'))).toBe(true)
+  })
+
+  it('does not link node_modules when the repository does not ignore it', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-noignore-'))
+    paths.push(repository)
+    git(repository, 'init')
+    writeFileSync(join(repository, 'README.md'), 'base\n')
+    git(repository, 'add', '-A')
+    git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
+    execFileSync('mkdir', ['-p', join(repository, 'node_modules', 'pkg-ficticio')])
+    writeFileSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'), 'export const ok = true\n')
+
+    const prepared = await prepareWriterWorkspace(repository, `noignore-${Date.now()}`)
+    expect(existsSync(join(prepared.path, 'node_modules'))).toBe(false)
+    await removeWriterWorkspace(prepared)
+  })
+
+  it('recognizes a clean commit already created by the agent inside the worktree', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-agent-commit-'))
+    paths.push(repository)
+    git(repository, 'init', '-b', 'main')
+    git(repository, 'config', 'user.name', 'Dev Ficticio')
+    git(repository, 'config', 'user.email', 'dev@example.invalid')
+    writeFileSync(join(repository, 'a.txt'), 'base\n')
+    git(repository, 'add', '-A')
+    git(repository, 'commit', '-m', 'base')
+
+    const prepared = await prepareWriterWorkspace(repository, `agent-commit-${Date.now()}`)
+    writeFileSync(join(prepared.path, 'a.txt'), 'feito pelo agente\n')
+    git(prepared.path, 'add', '-A')
+    git(prepared.path, 'commit', '-m', 'feat: ajuste do agente')
+    const agentSha = git(prepared.path, 'rev-parse', 'HEAD')
+
+    const commitSha = await commitWriterWorkspace(prepared, 'Ajuste')
+    expect(commitSha).toBe(agentSha)
+    await removeWriterWorkspace(prepared)
+  })
+
+  it('returns undefined instead of failing when the agent commits cancel each other out', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-cancel-'))
+    paths.push(repository)
+    git(repository, 'init', '-b', 'main')
+    git(repository, 'config', 'user.name', 'Autor Ficticio')
+    git(repository, 'config', 'user.email', 'autor@example.invalid')
+    writeFileSync(join(repository, 'base.txt'), 'v0\n')
+    git(repository, 'add', '-A')
+    git(repository, 'commit', '-m', 'base')
+
+    const prepared = await prepareWriterWorkspace(repository, `cancel-${Date.now()}`)
+    writeFileSync(join(prepared.path, 'temp.txt'), '1\n')
+    git(prepared.path, 'add', '-A')
+    git(prepared.path, 'commit', '-m', 'adiciona')
+    git(prepared.path, 'rm', '-q', 'temp.txt')
+    git(prepared.path, 'commit', '-m', 'remove')
+
+    await expect(commitWriterWorkspace(prepared, 'Sem mudança líquida')).resolves.toBeUndefined()
+  })
+
+  it('squashes multiple agent commits in the worktree into one integrable commit using repository git identity', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-squash-'))
+    paths.push(repository)
+    git(repository, 'init', '-b', 'main')
+    git(repository, 'config', 'user.name', 'Autor Ficticio')
+    git(repository, 'config', 'user.email', 'autor@example.invalid')
+    writeFileSync(join(repository, 'base.txt'), 'v0\n')
+    git(repository, 'add', '-A')
+    git(repository, 'commit', '-m', 'base')
+    const baseHead = git(repository, 'rev-parse', 'HEAD')
+
+    const prepared = await prepareWriterWorkspace(repository, `squash-${Date.now()}`)
+    writeFileSync(join(prepared.path, 'first.txt'), '1\n')
+    git(prepared.path, 'add', '-A')
+    git(prepared.path, 'commit', '-m', 'step 1')
+    writeFileSync(join(prepared.path, 'second.txt'), '2\n')
+    git(prepared.path, 'add', '-A')
+    git(prepared.path, 'commit', '-m', 'step 2')
+
+    const squashedSha = await commitWriterWorkspace(prepared, 'Entrega consolidada')
+    expect(squashedSha).toMatch(/^[a-f0-9]{40}$/)
+    expect(git(prepared.path, 'rev-list', '--count', `${baseHead}..${squashedSha}`)).toBe('1')
+    expect(git(prepared.path, 'log', '-1', '--format=%an <%ae>', squashedSha!)).toBe('Autor Ficticio <autor@example.invalid>')
+
+    await integrateWriterCommitVerified({
+      basePath: repository, worktreePath: prepared.path,
+      expectedTargetBranch: 'main', expectedSourceSha: squashedSha!, expectedTargetHeadSha: baseHead
+    })
+    expect(readFileSync(join(repository, 'first.txt'), 'utf8')).toBe('1\n')
+    expect(readFileSync(join(repository, 'second.txt'), 'utf8')).toBe('2\n')
+    expect(git(repository, 'log', '-1', '--format=%cn <%ce>')).toBe('Autor Ficticio <autor@example.invalid>')
+    await removeWriterWorkspace(prepared)
+  })
 })
 
 describe('integração que não consegue desfazer o conflito', () => {

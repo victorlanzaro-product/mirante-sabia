@@ -1,7 +1,24 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import initSqlJs, { type Database } from 'sql.js'
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { LEGACY_PROJECT_ID, normalizeEventProjectId, type DomainEvent } from '../../shared/domain'
 import type { EventRepository } from '../../core/event-bus'
+
+function openDatabaseIfValid(SQL: SqlJsStatic, filePath: string): Database | undefined {
+  if (!existsSync(filePath)) return undefined
+  let db: Database | undefined
+  try {
+    const source = readFileSync(filePath)
+    if (!source.length) return undefined
+    db = new SQL.Database(source)
+    // quick_check percorre as páginas do banco; schema_version só lia o cabeçalho.
+    const verdict = db.exec('PRAGMA quick_check')[0]?.values[0]?.[0]
+    if (verdict !== 'ok') throw new Error(`quick_check: ${String(verdict)}`)
+    return db
+  } catch {
+    try { db?.close() } catch { /* ignore */ }
+    return undefined
+  }
+}
 
 /** Main-process adapter. Never import this module from the renderer. */
 export class SqliteEventRepository implements EventRepository {
@@ -11,11 +28,34 @@ export class SqliteEventRepository implements EventRepository {
   }
   static async open(filePath: string) {
     const SQL = await initSqlJs()
-    const source = existsSync(filePath) ? readFileSync(filePath) : undefined
-    return new SqliteEventRepository(new SQL.Database(source), filePath)
+    const backupPath = `${filePath}.bak`
+    const main = openDatabaseIfValid(SQL, filePath)
+    if (main) return new SqliteEventRepository(main, filePath)
+    // Banco principal ausente ou ilegível: preserva o arquivo suspeito antes que o próximo flush o sobrescreva.
+    if (existsSync(filePath)) {
+      const quarantine = `${filePath}.corrupt-${Date.now()}`
+      try { renameSync(filePath, quarantine); console.warn(`[event-log] banco ilegível movido para ${quarantine}`) } catch { /* segue para a recuperação */ }
+    }
+    const recovered = openDatabaseIfValid(SQL, backupPath)
+    if (recovered) console.warn('[event-log] recuperado a partir do backup .bak; eventos recentes podem ter se perdido')
+    else if (existsSync(backupPath)) console.error('[event-log] banco e backup ilegíveis; iniciando com log vazio')
+    const db = recovered ?? new SQL.Database()
+    return new SqliteEventRepository(db, filePath)
   }
   private flush() {
-    writeFileSync(this.filePath, this.db.export())
+    const data = this.db.export()
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`
+    try {
+      const fd = openSync(tmpPath, 'w')
+      try { writeFileSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) } // writeFileSync repete até gravar tudo
+      if (existsSync(this.filePath)) {
+        try { copyFileSync(this.filePath, `${this.filePath}.bak`) } catch { /* best-effort backup */ }
+      }
+      renameSync(tmpPath, this.filePath)
+    } catch (error) {
+      try { unlinkSync(tmpPath) } catch { /* já removido */ }
+      throw error
+    }
   }
 
   /**
