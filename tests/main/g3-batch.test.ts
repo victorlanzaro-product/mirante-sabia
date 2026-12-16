@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+
+// Repositórios Git reais: 1 a 3 s por teste com a máquina livre. Com CI ou agentes em paralelo,
+// o limite padrão de 5 s estoura; 20 s dá folga sem esconder um teste travado.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 })
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
@@ -13,6 +17,12 @@ const hooks: { onStart?: (spec: FakeSpec) => void | string | Promise<void | stri
 /** `onExit` do adapter, para simular o fim de uma execução. */
 const exits: { onExit?: (exit: { runId: string; taskId: string; status: string; code: number | null; finishedAt: string }) => void } = {}
 const starts: FakeSpec[] = []
+/**
+ * Pasta do repositório fictício do teste atual. Cada teste cria o seu (`mkdtemp`), e o nome aparece no
+ * caminho da área isolada. Início vindo de outro repositório é sobra de um teste anterior que estourou o
+ * tempo e seguiu rodando: fica fora de `starts` e não dispara os ganchos do teste atual.
+ */
+const current = { repoName: '' }
 
 vi.mock('../../src/runtimes/codex/runtime', () => ({
   CodexCliAdapter: class FakeCodexAdapter {
@@ -21,6 +31,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
     isAvailable() { return true }
     async checkAvailability() { return { available: true } }
     async start(spec: FakeSpec) {
+      if (!spec.cwd.includes(current.repoName)) return { id: spec.runId, taskId: spec.taskId, provider: 'codex-cli' as const, status: 'running', startedAt: '2026-12-13T10:00:00.000Z', pid: 1 }
       const status = (await hooks.onStart?.(spec)) || 'running'
       starts.push(spec)
       return { id: spec.runId, taskId: spec.taskId, provider: 'codex-cli' as const, status, startedAt: '2026-12-13T10:00:00.000Z', pid: 1 }
@@ -59,6 +70,7 @@ async function setup(options: { sameAgent?: boolean } = {}) {
   hooks.onStart = undefined
   hooks.onPrepare = undefined
   const repo = fakeRepo()
+  current.repoName = basename(repo)
   const bus = new EventBus(new MemoryEventRepository())
   await bootstrapProject(bus)
   await recordWorkspaceSelection(bus, repo)

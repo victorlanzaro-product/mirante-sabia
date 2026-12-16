@@ -2,7 +2,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// Repositórios Git reais: 1 a 3 s por teste com a máquina livre. Com CI ou agentes em paralelo,
+// o limite padrão de 5 s estoura; 20 s dá folga sem esconder um teste travado.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 })
 
 const script = resolve(process.cwd(), 'ferramentas/checa_entrega.sh')
 const victor = { name: 'Victor Lanzaro', email: '233629982+victorlanzaro-product@users.noreply.github.com' }

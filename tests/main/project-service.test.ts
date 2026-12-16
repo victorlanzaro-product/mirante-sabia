@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+// Repositórios Git reais: 1 a 3 s por teste com a máquina livre. Com CI ou agentes em paralelo,
+// o limite padrão de 5 s estoura; 20 s dá folga sem esconder um teste travado.
+vi.setConfig({ testTimeout: 20_000, hookTimeout: 20_000 })
+
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() }, BrowserWindow: { getAllWindows: () => [] } }))
 
 import { ipcMain } from 'electron'

@@ -114,9 +114,11 @@ describe('defaultExec · timeout com escalonamento para SIGKILL', () => {
     `
     let childPid: number | undefined
     try {
+      // 1,5 s para o Node filho subir e registrar o handler antes do SIGTERM. Com 250 ms, numa máquina
+      // ocupada o SIGTERM chegava antes do handler: o filho morria sem gravar o PID e o SIGKILL nem era testado.
       const outcome = await Promise.race([
-        defaultExec(process.execPath, ['-e', script], { timeoutMs: 250 }),
-        new Promise<ExecOutcome>((resolve) => setTimeout(() => resolve({ kind: 'error', message: 'TEST_DEADLINE_EXCEEDED' }), 2_500))
+        defaultExec(process.execPath, ['-e', script], { timeoutMs: 1_500 }),
+        new Promise<ExecOutcome>((resolve) => setTimeout(() => resolve({ kind: 'error', message: 'TEST_DEADLINE_EXCEEDED' }), 6_000))
       ])
       try { childPid = Number(readFileSync(pidFile, 'utf8').trim()) } catch { /* não gravou pid */ }
       expect(outcome).toEqual({ kind: 'timeout' })
@@ -138,7 +140,7 @@ describe('defaultExec · timeout com escalonamento para SIGKILL', () => {
       }
       rmSync(dir, { recursive: true, force: true })
     }
-  }, 10_000)
+  }, 15_000)
 
   it('detectTools com CLIs fictícias locais: classifica estados sem enviar prompt nem ler credenciais', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mirante-fake-clis-'))
