@@ -181,6 +181,26 @@ describe('isolated Git writer workspace', () => {
     await removeWriterWorkspace(prepared)
   })
 
+  it('returns undefined instead of failing when the agent commits cancel each other out', async () => {
+    const repository = mkdtempSync(join(tmpdir(), 'mirante-git-cancel-'))
+    paths.push(repository)
+    git(repository, 'init', '-b', 'main')
+    git(repository, 'config', 'user.name', 'Autor Ficticio')
+    git(repository, 'config', 'user.email', 'autor@example.invalid')
+    writeFileSync(join(repository, 'base.txt'), 'v0\n')
+    git(repository, 'add', '-A')
+    git(repository, 'commit', '-m', 'base')
+
+    const prepared = await prepareWriterWorkspace(repository, `cancel-${Date.now()}`)
+    writeFileSync(join(prepared.path, 'temp.txt'), '1\n')
+    git(prepared.path, 'add', '-A')
+    git(prepared.path, 'commit', '-m', 'adiciona')
+    git(prepared.path, 'rm', '-q', 'temp.txt')
+    git(prepared.path, 'commit', '-m', 'remove')
+
+    await expect(commitWriterWorkspace(prepared, 'Sem mudança líquida')).resolves.toBeUndefined()
+  })
+
   it('squashes multiple agent commits in the worktree into one integrable commit using repository git identity', async () => {
     const repository = mkdtempSync(join(tmpdir(), 'mirante-git-squash-'))
     paths.push(repository)

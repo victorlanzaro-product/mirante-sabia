@@ -103,11 +103,15 @@ export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTi
   const hasAheadCommits = Boolean(workspace.initialHead && workspaceHead !== workspace.initialHead)
   if (!hasDirty && !hasAheadCommits) return undefined
   const aheadCount = hasAheadCommits ? Number(await git(workspace.path, ['rev-list', '--count', `${workspace.initialHead}..HEAD`])) : 0
+  // HEAD diferente da base mas sem commits à frente (ex.: recuado) e sem alterações: não há o que commitar.
+  if (!hasDirty && aheadCount === 0) return undefined
   if (!hasDirty && aheadCount === 1) return workspaceHead
   if (aheadCount > 1 && workspace.initialHead) {
     await git(workspace.path, ['reset', '--soft', workspace.initialHead])
   }
   if (hasDirty) await git(workspace.path, ['add', '-A', ...excludeArgs])
+  // Commits que se anulam (ou alterações só ignoradas) deixam o índice igual à base: `git commit` falharia.
+  if (aheadCount !== 1 && !(await git(workspace.path, ['diff', '--cached', '--name-only']))) return undefined
   const commitArgs = aheadCount === 1
     ? ['commit', '--amend', '-m', `mirante: ${taskTitle}`]
     : ['commit', '-m', `mirante: ${taskTitle}`]

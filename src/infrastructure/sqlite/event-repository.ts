@@ -1,4 +1,4 @@
-import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { LEGACY_PROJECT_ID, normalizeEventProjectId, type DomainEvent } from '../../shared/domain'
 import type { EventRepository } from '../../core/event-bus'
@@ -47,7 +47,7 @@ export class SqliteEventRepository implements EventRepository {
     const tmpPath = `${this.filePath}.${process.pid}.tmp`
     try {
       const fd = openSync(tmpPath, 'w')
-      try { writeSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) }
+      try { writeFileSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) } // writeFileSync repete até gravar tudo
       if (existsSync(this.filePath)) {
         try { copyFileSync(this.filePath, `${this.filePath}.bak`) } catch { /* best-effort backup */ }
       }
