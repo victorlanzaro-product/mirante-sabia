@@ -52,6 +52,8 @@ export interface RunState {
   finalMessage?: string
   usage: Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
   providerError?: string
+  /** Erro não fatal (ex.: reconexão do provider); só vira mensagem se a execução falhar por outro motivo. */
+  softError?: string
   stderrTail: string
   sequence: number
 }
@@ -286,7 +288,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
           : code === 0 && !state.providerError
             ? 'succeeded'
             : 'failed'
-      const errorMessage = state.providerError || (status === 'failed' ? state.stderrTail.trim() || undefined : undefined)
+      const errorMessage = state.providerError || (status === 'failed' ? state.softError || state.stderrTail.trim() || undefined : undefined)
       this.finalize(state, code, signal, errorMessage, status)
     })
   }

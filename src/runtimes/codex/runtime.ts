@@ -40,7 +40,8 @@ export class CodexCliAdapter extends CommonCliRuntime {
     if (record.type === 'thread.started' && typeof record.thread_id === 'string') state.providerThreadId = record.thread_id
     if (record.type === 'error' || record.type === 'turn.failed') {
       const error = extractErrorMessage(record.message) ?? extractErrorMessage(record.error)
-      if (error) state.providerError = error
+      // Só `turn.failed` é fatal: eventos `error` do Codex também sinalizam reconexões transitórias.
+      if (error) { if (record.type === 'turn.failed') state.providerError = error; else state.softError = error }
     }
     if (record.type === 'item.started' || record.type === 'item.completed') {
       const item = record.item && typeof record.item === 'object' ? record.item as Record<string, unknown> : {}
