@@ -10,7 +10,9 @@ function openDatabaseIfValid(SQL: SqlJsStatic, filePath: string): Database | und
     const source = readFileSync(filePath)
     if (!source.length) return undefined
     db = new SQL.Database(source)
-    db.exec('PRAGMA schema_version')
+    // quick_check percorre as páginas do banco; schema_version só lia o cabeçalho.
+    const verdict = db.exec('PRAGMA quick_check')[0]?.values[0]?.[0]
+    if (verdict !== 'ok') throw new Error(`quick_check: ${String(verdict)}`)
     return db
   } catch {
     try { db?.close() } catch { /* ignore */ }

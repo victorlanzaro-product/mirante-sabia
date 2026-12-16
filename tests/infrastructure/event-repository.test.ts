@@ -105,4 +105,23 @@ describe('SqliteEventRepository', () => {
       error.mockRestore(); warn.mockRestore()
     }
   })
+  it('treats a database with a valid header but damaged pages as corrupt and falls back to the backup', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-'))
+    paths.push(directory)
+    const file = join(directory, 'events.db')
+    const saved = event('before-damage')
+    const first = await SqliteEventRepository.open(file)
+    await first.append(saved)
+    await first.append(event('second'))
+    const { readFileSync, writeFileSync } = await import('node:fs')
+    const bytes = readFileSync(file)
+    const damaged = Buffer.from(bytes)
+    damaged.fill(0xff, 4096) // cabeçalho intacto, páginas de dados destruídas
+    writeFileSync(file, damaged)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const recovered = await SqliteEventRepository.open(file)
+      expect(await recovered.list('project-a')).toContainEqual(saved)
+    } finally { warn.mockRestore() }
+  })
 })
