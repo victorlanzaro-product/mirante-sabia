@@ -861,6 +861,13 @@ button.settings-choice-card small {
   font-size: var(--text-xs);
 }
 
+.settings-import-preview {
+  color: var(--color-text);
+  font: 500 var(--text-xs)/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .settings-template-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

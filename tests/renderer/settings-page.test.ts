@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OperatorSessionProvider, type OperatorSessionValue, type SettingsSessionData } from '../../src/renderer/src/operator-session'
-import { SettingsPage } from '../../src/renderer/src/SettingsPage'
+import { ImportSensitiveReview, SettingsPage } from '../../src/renderer/src/SettingsPage'
 import { DEFAULT_APP_PREFERENCES, normalizeAppPreferences } from '../../src/renderer/src/app-preferences'
 import { isNextRequestKey } from '../../src/renderer/src/next-request'
-import { exportProjectConfigJson, filterSettingsSections, parseProjectConfigJson, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
+import { applyProjectProfile, exportProjectConfigJson, filterSettingsSections, importResultMessage, NO_IMPORT_CONFIRMATION, parseProjectConfigJson, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
 
 const noop = () => {}
 
@@ -188,6 +188,65 @@ describe('Configurações · layout estilo Orca', () => {
       expect(parsed.profile.worktreeInclude).toEqual(['.env'])
     }
     expect(parseProjectConfigJson('{invalido').ok).toBe(false)
+  })
+
+  describe('importar perfil com ações sensíveis', () => {
+    const imported = (extra: Record<string, unknown>) => {
+      const parsed = parseProjectConfigJson(JSON.stringify({ version: 1, project: { name: 'Fictício', goal: 'Meta fictícia' }, ...extra }))
+      if (!parsed.ok) throw new Error(parsed.error)
+      return parsed.profile
+    }
+    const sensitive = imported({ verificationCommand: 'npm run ficticio', worktreeInclude: ['.env', 'config/local.json'] })
+    const fakeCommands = () => {
+      const calls: Array<[string, unknown]> = []
+      return {
+        calls,
+        commands: {
+          configureProject: async (input: unknown) => { calls.push(['configureProject', input]) },
+          setVerificationCommand: async (command: string) => { calls.push(['setVerificationCommand', command]) },
+          saveWorktreeInclude: async (entries: string[]) => { calls.push(['saveWorktreeInclude', entries]); return entries }
+        }
+      }
+    }
+    const review = (profile: typeof sensitive) => renderToStaticMarkup(createElement(ImportSensitiveReview, { profile, confirmation: NO_IMPORT_CONFIRMATION, busy: false, onChange: noop }))
+
+    it('sem confirmação grava só a identidade e avisa o que ficou de fora', async () => {
+      const { calls, commands } = fakeCommands()
+      expect(await applyProjectProfile(commands, sensitive, NO_IMPORT_CONFIRMATION, '/demo/ficticio')).toBeUndefined()
+      expect(calls.map(([name]) => name)).toEqual(['configureProject'])
+      expect(importResultMessage(sensitive, NO_IMPORT_CONFIRMATION)).toBe('Perfil importado. Sem confirmação, não foi aplicado: comando de verificação e .worktreeinclude.')
+    })
+
+    it('cada confirmação libera só a própria ação', async () => {
+      const onlyCommand = fakeCommands()
+      await applyProjectProfile(onlyCommand.commands, sensitive, { verificationCommand: true, worktreeInclude: false }, '/demo/ficticio')
+      expect(onlyCommand.calls.slice(1)).toEqual([['setVerificationCommand', 'npm run ficticio']])
+
+      const onlyInclude = fakeCommands()
+      expect(await applyProjectProfile(onlyInclude.commands, sensitive, { verificationCommand: false, worktreeInclude: true }, '/demo/ficticio')).toEqual(['.env', 'config/local.json'])
+      expect(onlyInclude.calls.slice(1)).toEqual([['saveWorktreeInclude', ['.env', 'config/local.json']]])
+      expect(importResultMessage(sensitive, { verificationCommand: true, worktreeInclude: true })).toBe('Perfil importado e aplicado ao projeto.')
+    })
+
+    it('mostra o comando e as entradas com as duas confirmações desmarcadas', () => {
+      const html = review(sensitive)
+      expect(html).toContain('npm run ficticio')
+      expect(html).toContain('.env\nconfig/local.json')
+      expect(html.match(/type="checkbox"/g)).toHaveLength(2)
+      expect(html).not.toContain('checked')
+    })
+
+    it('lista vazia avisa que apaga as entradas atuais; perfil sem ação sensível não pede nada', () => {
+      expect(review(imported({ worktreeInclude: [] }))).toContain('as entradas atuais serão apagadas')
+      expect(review(imported({}))).toBe('')
+    })
+
+    it('o App grava o perfil só por applyProjectProfile, repassando a confirmação', () => {
+      const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+      const body = app.slice(app.indexOf('const importProjectProfile ='), app.indexOf('const updateNotificationPreferences ='))
+      expect(body).toContain('applyProjectProfile(window.mirante.commands, imported, confirmation, workspacePath)')
+      expect(body).not.toMatch(/setVerificationCommand|saveWorktreeInclude/)
+    })
   })
 
   it('seção Aparência exibe temas, escala de fonte, terminal embutido e restaurar padrões', () => {

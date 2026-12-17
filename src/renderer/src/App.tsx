@@ -26,7 +26,7 @@ import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
 import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
-import type { ProjectConfigProfile } from './settings-model'
+import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile } from './settings-model'
 import { previewSquadTemplate, type SquadTemplate } from './squad-templates'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
@@ -611,30 +611,17 @@ export function App() {
   })
   const updateAppPreferences = (patch: Partial<AppPreferences>) => setAppPreferences((current) => ({ ...current, ...patch }))
   const resetAppPreferences = () => setAppPreferences({ ...DEFAULT_APP_PREFERENCES })
-  const importProjectProfile = (profile: ProjectConfigProfile) => void execute(async () => {
+  const importProjectProfile = (imported: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void execute(async () => {
     if (isDemo || !window.mirante) {
-      if (profile.worktreeInclude) {
-        setWorktreeSettings((current) => current ? { ...current, includeEntries: profile.worktreeInclude! } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: profile.worktreeInclude!, removableCount: 0 })
+      const { worktreeInclude } = confirmedProfile(imported, confirmation)
+      if (worktreeInclude) {
+        setWorktreeSettings((current) => current ? { ...current, includeEntries: worktreeInclude } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: worktreeInclude, removableCount: 0 })
       }
       setWorktreeNotice('Perfil validado (na demonstração web não há gravação em disco).')
       return
     }
-    await window.mirante.commands.configureProject({
-      name: profile.project.name,
-      goal: profile.project.goal,
-      badgeColor: profile.project.badgeColor ?? '',
-      shortCode: profile.project.shortCode ?? '',
-      instructions: profile.project.instructions ?? '',
-      commitPrefix: profile.project.commitPrefix ?? '',
-      ...(profile.project.autoCleanupWorktree !== undefined ? { autoCleanupWorktree: profile.project.autoCleanupWorktree } : {})
-    })
-    if (profile.verificationCommand && workspacePath) {
-      await window.mirante.commands.setVerificationCommand(profile.verificationCommand)
-    }
-    if (profile.worktreeInclude && workspacePath && window.mirante.commands.saveWorktreeInclude) {
-      const saved = await window.mirante.commands.saveWorktreeInclude(profile.worktreeInclude)
-      setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
-    }
+    const saved = await applyProjectProfile(window.mirante.commands, imported, confirmation, workspacePath)
+    if (saved) setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
   })
   const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) => {
     setNotificationPreferences((current) => ({ ...current, ...patch }))

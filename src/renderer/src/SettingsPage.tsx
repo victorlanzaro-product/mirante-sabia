@@ -6,7 +6,7 @@ import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS, NEXT_REQUEST_SHOR
 import { useOperatorSession, type SettingsSessionData } from './operator-session'
 import { PROJECT_BADGE_SWATCHES, projectColor, projectMarkInk, projectMarkText } from './project-strip-model'
 import { runtimeSelectorOptions } from './runtime-provider-view'
-import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, KEYBOARD_SHORTCUTS, parseProjectConfigJson, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type SettingsGroupId, type SettingsSectionId } from './settings-model'
+import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, importResultMessage, KEYBOARD_SHORTCUTS, NO_IMPORT_CONFIRMATION, parseProjectConfigJson, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsGroupId, type SettingsSectionId } from './settings-model'
 import { previewSquadTemplate, SQUAD_TEMPLATES, type SquadTemplate } from './squad-templates'
 import { RolePresetActions } from './TaskStartPreview'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
@@ -718,6 +718,53 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
   </>
 }
 
+export function ImportSensitiveReview({ profile, confirmation, busy, onChange }: {
+  profile: ProjectConfigProfile
+  confirmation: ProfileImportConfirmation
+  busy: boolean
+  onChange: (confirmation: ProfileImportConfirmation) => void
+}) {
+  const { verificationCommand, worktreeInclude } = profile
+  if (!verificationCommand && !worktreeInclude) return null
+  return <>
+    <Notice tone="warning" title="Este perfil pede ações sensíveis">
+      Confira o conteúdo e marque só o que quiser aplicar. O que ficar desmarcado não muda no projeto.
+    </Notice>
+    {verificationCommand && (
+      <label className="settings-toggle-row">
+        <div>
+          <strong>Liberar este comando de verificação</strong>
+          <code className="settings-import-preview">{verificationCommand}</code>
+          <small>Os agentes poderão rodar esse comando sem perguntar, e ele executa código do projeto.</small>
+        </div>
+        <input
+          type="checkbox"
+          checked={confirmation.verificationCommand}
+          disabled={busy}
+          onChange={(event) => onChange({ ...confirmation, verificationCommand: event.target.checked })}
+        />
+      </label>
+    )}
+    {worktreeInclude && (
+      <label className="settings-toggle-row">
+        <div>
+          <strong>Substituir o .worktreeinclude do repositório</strong>
+          {worktreeInclude.length > 0
+            ? <code className="settings-import-preview">{worktreeInclude.join('\n')}</code>
+            : <small>Lista vazia: as entradas atuais serão apagadas.</small>}
+          <small>Esses arquivos ignorados pelo Git serão copiados para cada novo worktree, onde os agentes podem lê-los.</small>
+        </div>
+        <input
+          type="checkbox"
+          checked={confirmation.worktreeInclude}
+          disabled={busy}
+          onChange={(event) => onChange({ ...confirmation, worktreeInclude: event.target.checked })}
+        />
+      </label>
+    )}
+  </>
+}
+
 function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
   const savedEntries = data.worktreeSettings?.includeEntries ?? []
   const savedText = savedEntries.join('\n')
@@ -726,6 +773,7 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
   const [autoCleanup, setAutoCleanup] = useState(data.project?.autoCleanupWorktree !== false)
   const [showImport, setShowImport] = useState(false)
   const [importText, setImportText] = useState('')
+  const [importConfirmation, setImportConfirmation] = useState<ProfileImportConfirmation>(NO_IMPORT_CONFIRMATION)
   const [profileNotice, setProfileNotice] = useState<string | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
 
@@ -737,6 +785,13 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
     setCommitPrefix(data.project?.commitPrefix ?? 'mirante')
     setAutoCleanup(data.project?.autoCleanupWorktree !== false)
   }, [data.project?.id, data.project?.commitPrefix, data.project?.autoCleanupWorktree])
+
+  // A confirmação vale só para o JSON e o projeto que estavam na tela.
+  useEffect(() => {
+    setImportConfirmation(NO_IMPORT_CONFIRMATION)
+  }, [importText, showImport, data.project?.id])
+
+  const importPreview = useMemo(() => parseProjectConfigJson(importText), [importText])
 
   const parsedDraft = draft
     .split(/\r?\n/)
@@ -786,14 +841,13 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
   }
 
   const applyImport = () => {
-    const parsed = parseProjectConfigJson(importText)
-    if (!parsed.ok) {
-      setProfileError(parsed.error)
+    if (!importPreview.ok) {
+      setProfileError(importPreview.error)
       return
     }
     setProfileError(null)
-    data.onImportProjectProfile(parsed.profile)
-    setProfileNotice('Perfil importado e aplicado ao projeto.')
+    data.onImportProjectProfile(importPreview.profile, importConfirmation)
+    setProfileNotice(importResultMessage(importPreview.profile, importConfirmation))
     setImportText('')
     setShowImport(false)
   }
@@ -940,8 +994,9 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
               placeholder={exportedJson}
               onChange={(event) => setImportText(event.target.value)}
             />
+            {importPreview.ok && <ImportSensitiveReview profile={importPreview.profile} confirmation={importConfirmation} busy={busy} onChange={setImportConfirmation} />}
             <div className="settings-actions-bar">
-              <small>Aplica identidade, instruções, convenções Git e .worktreeinclude ao projeto atual.</small>
+              <small>Aplica identidade, instruções, convenções Git e as ações que você confirmar.</small>
               <div className="settings-actions-buttons">
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => setShowImport(false)}>Cancelar</Button>
                 <Button variant="primary" size="sm" disabled={busy || !importText.trim()} onClick={applyImport}>Aplicar perfil</Button>

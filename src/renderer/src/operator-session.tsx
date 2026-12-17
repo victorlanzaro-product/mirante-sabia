@@ -3,7 +3,7 @@ import type { Agent, Connection, PolicyAction, PolicyConfig, PolicyDecision, Pol
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 import type { AppPreferences } from './app-preferences'
-import type { ProjectConfigProfile } from './settings-model'
+import type { ProfileImportConfirmation, ProjectConfigProfile } from './settings-model'
 import type { SquadTemplate } from './squad-templates'
 import type { AppView } from './app-views'
 
@@ -42,7 +42,7 @@ export interface SettingsSessionData {
   onSaveVerificationCommand: (command: string) => void
   onSaveWorktreeInclude: (entries: string[]) => void
   onCleanupWorktrees: () => void
-  onImportProjectProfile: (profile: ProjectConfigProfile) => void
+  onImportProjectProfile: (profile: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void
   onSavePolicy: (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void
   onUpdateAppPreferences: (patch: Partial<AppPreferences>) => void
   onResetAppPreferences: () => void

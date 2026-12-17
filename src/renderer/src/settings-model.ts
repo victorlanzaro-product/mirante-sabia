@@ -1,4 +1,5 @@
 import { isProjectBadgeColor, type AgentRole, type PolicyAction, type Project, type ProjectBadgeColor } from '../../shared/domain'
+import type { MiranteBridge } from '../../shared/bridge'
 
 export type SettingsSectionId = 'project' | 'squad' | 'verification' | 'worktrees' | 'governance' | 'appearance' | 'notifications' | 'tools' | 'audit'
 export type SettingsGroupId = 'project' | 'preferences' | 'environment'
@@ -195,4 +196,52 @@ export function parseProjectConfigJson(raw: string): { ok: true; profile: Projec
       ...(worktreeInclude ? { worktreeInclude } : {})
     }
   }
+}
+
+/** Ações do perfil que liberam comando aos agentes ou mudam os arquivos copiados; cada uma exige confirmação própria. */
+export interface ProfileImportConfirmation {
+  verificationCommand: boolean
+  worktreeInclude: boolean
+}
+
+export const NO_IMPORT_CONFIRMATION: ProfileImportConfirmation = { verificationCommand: false, worktreeInclude: false }
+
+/** Retira do perfil as ações sensíveis que o operador não confirmou. */
+export function confirmedProfile(profile: ProjectConfigProfile, confirmation: ProfileImportConfirmation): ProjectConfigProfile {
+  const { verificationCommand, worktreeInclude, ...rest } = profile
+  return {
+    ...rest,
+    ...(verificationCommand && confirmation.verificationCommand === true ? { verificationCommand } : {}),
+    ...(worktreeInclude && confirmation.worktreeInclude === true ? { worktreeInclude } : {})
+  }
+}
+
+export function importResultMessage(profile: ProjectConfigProfile, confirmation: ProfileImportConfirmation): string {
+  const applied = confirmedProfile(profile, confirmation)
+  const skipped = [
+    ...(profile.verificationCommand && !applied.verificationCommand ? ['comando de verificação'] : []),
+    ...(profile.worktreeInclude && !applied.worktreeInclude ? ['.worktreeinclude'] : [])
+  ]
+  return skipped.length
+    ? `Perfil importado. Sem confirmação, não foi aplicado: ${skipped.join(' e ')}.`
+    : 'Perfil importado e aplicado ao projeto.'
+}
+
+type ProfileCommands = Pick<MiranteBridge['commands'], 'configureProject' | 'setVerificationCommand'> & Partial<Pick<MiranteBridge['commands'], 'saveWorktreeInclude'>>
+
+/** Grava o perfil importado; devolve as entradas de `.worktreeinclude` salvas, quando houve gravação. */
+export async function applyProjectProfile(commands: ProfileCommands, imported: ProjectConfigProfile, confirmation: ProfileImportConfirmation, workspacePath?: string): Promise<string[] | undefined> {
+  const profile = confirmedProfile(imported, confirmation)
+  await commands.configureProject({
+    name: profile.project.name,
+    goal: profile.project.goal,
+    badgeColor: profile.project.badgeColor ?? '',
+    shortCode: profile.project.shortCode ?? '',
+    instructions: profile.project.instructions ?? '',
+    commitPrefix: profile.project.commitPrefix ?? '',
+    ...(profile.project.autoCleanupWorktree !== undefined ? { autoCleanupWorktree: profile.project.autoCleanupWorktree } : {})
+  })
+  if (profile.verificationCommand && workspacePath) await commands.setVerificationCommand(profile.verificationCommand)
+  if (profile.worktreeInclude && workspacePath && commands.saveWorktreeInclude) return commands.saveWorktreeInclude(profile.worktreeInclude)
+  return undefined
 }
