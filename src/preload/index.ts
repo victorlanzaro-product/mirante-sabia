@@ -17,6 +17,7 @@ const bridge: MiranteBridge = {
     setVerificationCommand: (command, projectId) => ipcRenderer.invoke('mirante:commands:set-verification-command', command, projectId),
     selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),
     setAgentRuntime: (input) => ipcRenderer.invoke('mirante:commands:set-agent-runtime', input),
+    configureAgent: (input) => ipcRenderer.invoke('mirante:commands:configure-agent', input),
     createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
     createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
     createTask: (input) => ipcRenderer.invoke('mirante:commands:create-task', input),
@@ -32,7 +33,12 @@ const bridge: MiranteBridge = {
     recordMaestroIntent: (input) => ipcRenderer.invoke('mirante:commands:record-maestro-intent', input),
     compactMemory: (taskId, projectId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId, projectId),
     configurePolicy: (rules, limits, projectId) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits, projectId),
-    exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId)
+    exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId),
+    getWorktreeSettings: (projectId) => ipcRenderer.invoke('mirante:commands:get-worktree-settings', projectId),
+    saveWorktreeInclude: (entries, projectId) => ipcRenderer.invoke('mirante:commands:save-worktree-include', entries, projectId),
+    cleanupWorktrees: (projectId) => ipcRenderer.invoke('mirante:commands:cleanup-worktrees', projectId),
+    getNotificationPreferences: () => ipcRenderer.invoke('mirante:commands:get-notification-preferences'),
+    setNotificationPreferences: (patch) => ipcRenderer.invoke('mirante:commands:set-notification-preferences', patch)
   },
   projects: {
     list: () => ipcRenderer.invoke('mirante:projects:list'),

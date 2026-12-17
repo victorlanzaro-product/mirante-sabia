@@ -238,9 +238,9 @@ describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
     expect(f8Focus).toContain('?.focus()')
   })
 
-  it('botão acessível com F8 e aviso em região de status', () => {
+  it('botão acessível com atalho configurável (F8 por padrão) e aviso em região de status', () => {
     const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
-    expect(app).toContain('aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>')
+    expect(app).toContain('aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>')
     expect(app).toContain('<p className="sr-only" role="status">{requestStatus}</p>')
   })
   it('foco amarelo sobre a superfície escura tem contraste ≥ 3:1 e o botão ≥ 4.5:1', () => {

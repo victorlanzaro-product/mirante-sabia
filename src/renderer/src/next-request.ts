@@ -76,11 +76,18 @@ export function revalidatePending(queue: RequestItem[], pending: { key: string; 
   return nextRequest(queue, false, pending)
 }
 
-/** F8 sem modificadores, sem repetição e fora de composição de texto. */
-export function isNextRequestKey(event: { type?: string; key: string; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; repeat: boolean; isComposing?: boolean; keyCode?: number; defaultPrevented?: boolean }): boolean {
+/** Atalho de próximo pedido (padrão F8, ou Alt+N / Alt+J), sem repetição e fora de composição de texto. */
+export function isNextRequestKey(
+  event: { type?: string; key: string; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; repeat: boolean; isComposing?: boolean; keyCode?: number; defaultPrevented?: boolean },
+  shortcut: 'F8' | 'Alt+N' | 'Alt+J' = 'F8'
+): boolean {
   if (event.type && event.type !== 'keydown') return false
-  if (event.key !== 'F8' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return false
-  return !event.repeat && !event.isComposing && event.keyCode !== 229 && !event.defaultPrevented
+  if (event.repeat || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return false
+  if (shortcut === 'F8') {
+    return event.key === 'F8' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey
+  }
+  const expectedKey = shortcut === 'Alt+N' ? 'n' : 'j'
+  return event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey && event.key.toLowerCase() === expectedKey
 }
 
 /** Campos, seletores, conteúdo editável e o terminal inteiro ficam com a tecla. */

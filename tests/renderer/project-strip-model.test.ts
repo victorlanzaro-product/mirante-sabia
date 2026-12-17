@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { demoProjectStrip, PROJECT_COLORS, projectColor, projectInitial, projectShortcutIndex, projectStatusText, shortcutLabel } from '../../src/renderer/src/project-strip-model'
+import { demoProjectStrip, PROJECT_COLORS, projectColor, projectInitial, projectMarkInk, projectMarkText, projectShortcutIndex, projectStatusText, shortcutLabel } from '../../src/renderer/src/project-strip-model'
 
 const key = (over: Partial<{ key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }>) => ({ key: '1', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...over })
 
@@ -24,9 +24,19 @@ describe('Faixa de projetos · atalho ⌘1–9', () => {
 })
 
 describe('Faixa de projetos · aparência', () => {
-  it('a cor depende só do id, então o projeto mantém a cor entre aberturas', () => {
+  it('a cor depende só do id quando não configurada, mas respeita a cor escolhida', () => {
     expect(projectColor('projeto-ficticio')).toBe(projectColor('projeto-ficticio'))
     expect(PROJECT_COLORS).toContain(projectColor('outro-ficticio'))
+    expect(projectColor('projeto-ficticio', 'violet')).toBe('var(--cerrado-violet-300)')
+    expect(projectColor('projeto-ficticio', 'teal')).toBe('var(--cerrado-teal-700)')
+    expect(projectMarkInk('teal')).toBe('var(--cerrado-white)')
+    expect(projectMarkInk('amber')).toBe('var(--cerrado-night-900)')
+  })
+
+  it('sigla configurada tem prioridade sobre a inicial do nome e limita a 3 caracteres', () => {
+    expect(projectMarkText('Mirante Sabiá', 'ms')).toBe('MS')
+    expect(projectMarkText('Mirante Sabiá', 'abcd')).toBe('ABC')
+    expect(projectMarkText('Mirante Sabiá', '  ')).toBe('M')
   })
 
   it('inicial ignora pontuação e espaços; nome sem letra vira ?', () => {

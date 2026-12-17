@@ -1,18 +1,43 @@
 import type { ProjectSummary } from '../../shared/bridge'
+import type { ProjectBadgeColor } from '../../shared/domain'
 
 /** Cores da faixa: matizes da paleta Cerrado, escolhidas pelo id para o projeto manter a cor entre aberturas. */
 export const PROJECT_COLORS = ['var(--cerrado-mint-300)', 'var(--cerrado-amber-200)', 'var(--cerrado-violet-300)', 'var(--cerrado-rose-300)', 'var(--cerrado-slate-200)'] as const
 
-export function projectColor(projectId: string): string {
+export const PROJECT_BADGE_SWATCHES: ReadonlyArray<{ id: ProjectBadgeColor; label: string; token: string }> = [
+  { id: 'mint', label: 'Menta', token: 'var(--cerrado-mint-300)' },
+  { id: 'amber', label: 'Âmbar', token: 'var(--cerrado-amber-200)' },
+  { id: 'violet', label: 'Violeta', token: 'var(--cerrado-violet-300)' },
+  { id: 'rose', label: 'Rosa', token: 'var(--cerrado-rose-300)' },
+  { id: 'slate', label: 'Ardósia', token: 'var(--cerrado-slate-200)' },
+  { id: 'teal', label: 'Verde Cerrado', token: 'var(--cerrado-teal-700)' }
+]
+
+export function projectColor(projectId: string, badgeColor?: ProjectBadgeColor): string {
+  if (badgeColor) {
+    const match = PROJECT_BADGE_SWATCHES.find((item) => item.id === badgeColor)
+    if (match) return match.token
+  }
   let hash = 0
   for (const char of projectId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return PROJECT_COLORS[hash % PROJECT_COLORS.length]
+}
+
+export function projectMarkInk(badgeColor?: ProjectBadgeColor): string {
+  return badgeColor === 'teal' ? 'var(--cerrado-white)' : 'var(--cerrado-night-900)'
 }
 
 /** Inicial do projeto para o quadradinho da faixa; nome vazio vira "?". */
 export function projectInitial(name: string): string {
   const letter = [...name.trim()].find((char) => /\p{L}|\p{N}/u.test(char))
   return letter ? letter.toLocaleUpperCase('pt-BR') : '?'
+}
+
+/** Texto exibido no marcador do projeto: usa a sigla configurada (1–3 letras) ou a inicial do nome. */
+export function projectMarkText(name: string, shortCode?: string): string {
+  const code = shortCode?.trim()
+  if (code) return code.toLocaleUpperCase('pt-BR').slice(0, 3)
+  return projectInitial(name)
 }
 
 export interface ShortcutKey { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }

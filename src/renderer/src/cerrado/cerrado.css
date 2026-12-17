@@ -35,7 +35,7 @@
 .cz-project-chip.is-active { background: var(--color-state-running-bg); box-shadow: inset 0 -2px var(--color-state-running); }
 .cz.cz button.cz-project-switch { display: flex; align-items: center; gap: 8px; height: 30px; min-height: 0; max-width: 240px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text-muted); font: 500 14px/1 var(--font-ui); box-shadow: none; cursor: pointer; }
 .cz-project-chip.is-active button.cz-project-switch { color: var(--color-text); }
-.cz-project-mark { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 4px; color: var(--cerrado-night-900); font: 600 12px/1 var(--font-ui); }
+.cz-project-mark { display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 4px; color: var(--cerrado-night-900); font: 600 11px/1 var(--font-ui); box-sizing: border-box; }
 .cz-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cz-project-working { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-state-running); animation: cz-project-pulse 1.6s ease-in-out infinite; }
 .cz-project-badge { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--color-state-needs-you); color: var(--cerrado-night-900); font: 600 12px/18px var(--font-ui); text-align: center; }
