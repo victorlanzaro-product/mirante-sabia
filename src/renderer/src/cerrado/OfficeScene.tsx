@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
-import { poseForState, sceneArt, spriteForPose, type CastMember } from './cast'
+import { poseForState, spriteForPose, type AgentPose, type CastMember } from './cast'
 import { findMaestroSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
+import './office-floor.css'
 
 /**
- * Cena em pixels nativos 768×452 com perspectiva fixa de 1 ponto central VP=(384, 152).
- * O fundo estendido (1448×876) continua piso, parede e céu sem mostrar faixa lisa.
+ * Constantes de geometria mantidas para compatibilidade de testes e projeções.
  */
 export const SCENE = {
   w: 768,
@@ -16,15 +16,13 @@ export const SCENE = {
   pad: { x: 340, top: 64, bottom: 360 },
   bgW: 1448,
   bgH: 876,
-  columns: [82, 222, 546, 686],
-  labelTops: [248, 336, 424]
+  columns: [76, 224, 544, 692],
+  labelTops: [236, 352, 468, 584]
 } as const
-export const SEATS_PER_PAGE = 12
+export const SEATS_PER_PAGE = 16
 /** Posição padrão do Maestro no corredor central (tapete). */
 export const MAESTRO_HOME = { x: 384, y: 276 } as const
-/** Corte máximo de cenário (céu no topo) antes de descer um degrau de escala, preservando mesas e placas. */
 const MAX_SCENERY_CROP = 0.1
-/** Escala mínima em que a etiqueta de duas linhas (nome + estado) cabe sem encobrir a fileira abaixo. */
 export const TWO_LINE_MIN_SCALE = 1
 
 export function isCompactPlate(scale: number, compact?: boolean): boolean {
@@ -34,11 +32,6 @@ export function isCompactPlate(scale: number, compact?: boolean): boolean {
 export interface SceneSeat { member: CastMember; name: string; state: UiState; reason?: string }
 export interface OfficeSceneProps { seats: SceneSeat[]; selectedAgentId?: string; compact?: boolean; onSelect: (agentId: string) => void; onStartConversation?: (agentId: string) => void }
 
-/**
- * Escala sempre múltipla inteira do pixel físico (devicePixelRatio), sem fração.
- * Permite cortar até 10% do cenário vertical (céu no topo) antes de descer um degrau,
- * mantendo todas as mesas, personagens e etiquetas dentro do quadro.
- */
 export function sceneScale(width: number, height: number, ratio = 1): number {
   const dpr = ratio > 0 ? ratio : 1
   const maxScale = Math.min(width / SCENE.core, height / (SCENE.h * (1 - MAX_SCENERY_CROP)))
@@ -46,36 +39,172 @@ export function sceneScale(width: number, height: number, ratio = 1): number {
   return steps / dpr
 }
 
-/** Posição da mesa dentro da página: grade 4 colunas × 3 fileiras com corredor central em x=384. */
 export function seatPosition(seat: number) {
   const slot = seat % SEATS_PER_PAGE
   return { page: Math.floor(seat / SEATS_PER_PAGE), x: SCENE.columns[slot % 4], y: SCENE.labelTops[Math.floor(slot / 4)] }
 }
 
-/** Direção do rosto do agente na mesa: colunas da esquerda olham para o centro (+1), direita olham para o centro (-1). */
 export function seatFacing(seat: number): 1 | -1 {
   return (seat % SEATS_PER_PAGE) % 4 < 2 ? 1 : -1
 }
 
-export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation }: OfficeSceneProps) {
-  const host = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ scale: compact ? 1 : 2, top: 0 })
-  useEffect(() => {
-    const element = host.current
-    if (!element) return
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      if (width <= 0 || height <= 0) return
-      const scale = sceneScale(width, height, window.devicePixelRatio || 1)
-      const top = Math.min(0, Math.round(height - SCENE.h * scale))
-      setView({ scale, top })
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+type OfficeFilter = 'all' | 'working' | 'attention'
 
-  const { scale, top } = view
-  const compactPlates = isCompactPlate(scale, compact)
+const ATTENTION_STATES = new Set<UiState>(['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'])
+
+/** Fundo arquitetônico vetorial limpo: janela panorâmica de Brasília ao entardecer + piso amadeirado + tapete central. */
+function OfficeBackdrop() {
+  return (
+    <svg className="cz-bg cz-office-backdrop" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="cz-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#2c2448" />
+          <stop offset="45%" stopColor="#7a4265" />
+          <stop offset="78%" stopColor="#d97b54" />
+          <stop offset="100%" stopColor="#ffd181" />
+        </linearGradient>
+        <linearGradient id="cz-floor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#3b2b27" />
+          <stop offset="100%" stopColor="#261c1d" />
+        </linearGradient>
+        <linearGradient id="cz-carpet" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#8f2d38" />
+          <stop offset="100%" stopColor="#651e29" />
+        </linearGradient>
+        <pattern id="cz-planks" width="96" height="32" patternUnits="userSpaceOnUse">
+          <path d="M0 32 H96 M48 0 V32" stroke="rgba(255,209,129,0.05)" strokeWidth="1" />
+        </pattern>
+      </defs>
+
+      {/* Parede superior e ripado sutil */}
+      <rect width="1440" height="230" fill="#231c35" />
+      <g opacity="0.16">
+        {Array.from({ length: 22 }, (_, i) => (
+          <rect key={`l-${i}`} x={20 + i * 16} y="20" width="8" height="190" rx="2" fill="#c48d5a" />
+        ))}
+        {Array.from({ length: 22 }, (_, i) => (
+          <rect key={`r-${i}`} x={1084 + i * 16} y="20" width="8" height="190" rx="2" fill="#c48d5a" />
+        ))}
+      </g>
+
+      {/* Janela panorâmica central: Brasília ao pôr do sol */}
+      <rect x="380" y="18" width="680" height="186" rx="10" fill="#151124" stroke="#473b62" strokeWidth="4" />
+      <rect x="388" y="26" width="664" height="170" rx="6" fill="url(#cz-sky)" />
+      {/* Nuvens suaves do entardecer deslizando pela janela */}
+      <g className="cz-clouds" opacity="0.28" fill="#ffe8c2">
+        <rect x="470" y="54" width="84" height="10" rx="5" />
+        <rect x="492" y="46" width="46" height="8" rx="4" />
+        <rect x="750" y="64" width="96" height="10" rx="5" />
+        <rect x="774" y="56" width="52" height="8" rx="4" />
+      </g>
+      {/* Sol do Cerrado com halo suave */}
+      <circle className="cz-sun-glow" cx="885" cy="154" r="52" fill="#ffe7a8" opacity="0.22" />
+      <circle cx="885" cy="154" r="36" fill="#ffe7a8" opacity="0.92" />
+      {/* Horizonte e silhueta do Congresso */}
+      <path d="M388 176 Q540 156 720 168 T1052 170 L1052 196 L388 196 Z" fill="#3a2847" opacity="0.72" />
+      <g fill="#e8e2f0" opacity="0.88">
+        <rect x="700" y="92" width="14" height="78" rx="1" />
+        <rect x="719" y="92" width="14" height="78" rx="1" />
+        <path d="M640 170 Q665 144 690 170 Z" />
+        <path d="M744 150 Q774 176 804 150 Z" />
+        <rect x="632" y="169" width="180" height="7" rx="2" />
+      </g>
+      {/* Copa de ipê amarelo à esquerda + pétalas caindo */}
+      <g fill="#f5be58" opacity="0.86">
+        <circle cx="426" cy="74" r="28" />
+        <circle cx="456" cy="58" r="24" />
+        <circle cx="408" cy="102" r="22" />
+      </g>
+      <g className="cz-ipe-petals" fill="#ffd97d">
+        <circle className="cz-petal is-p1" cx="436" cy="108" r="2.6" />
+        <circle className="cz-petal is-p2" cx="462" cy="96" r="2.2" />
+        <circle className="cz-petal is-p3" cx="418" cy="126" r="2.4" />
+      </g>
+      <g fill="#2e5948" opacity="0.84">
+        <circle cx="1014" cy="72" r="30" />
+        <circle cx="984" cy="56" r="22" />
+        <circle cx="1032" cy="108" r="24" />
+      </g>
+      {/* Divisórias da janela */}
+      <rect x="596" y="24" width="6" height="174" fill="#1b152b" />
+      <rect x="838" y="24" width="6" height="174" fill="#1b152b" />
+
+      {/* Piso amadeirado amplo */}
+      <rect y="226" width="1440" height="674" fill="url(#cz-floor)" />
+      <rect y="226" width="1440" height="674" fill="url(#cz-planks)" />
+      <line x1="0" y1="226" x2="1440" y2="226" stroke="#533d38" strokeWidth="3" />
+
+      {/* Tapete central do corredor do Maestro */}
+      <rect x="630" y="226" width="180" height="674" fill="url(#cz-carpet)" opacity="0.65" />
+      <line x1="642" y1="226" x2="642" y2="900" stroke="#ffd181" strokeWidth="2" strokeDasharray="8 6" opacity="0.38" />
+      <line x1="798" y1="226" x2="798" y2="900" stroke="#ffd181" strokeWidth="2" strokeDasharray="8 6" opacity="0.38" />
+    </svg>
+  )
+}
+
+/** Cadeira ergonômica posicionada exatamente atrás do bicho sentado. */
+function WorkstationChair({ muted }: { muted?: boolean }) {
+  return (
+    <svg className="cz-workstation-svg cz-chair" viewBox="0 0 148 112" aria-hidden="true">
+      {/* Sombra no piso */}
+      <ellipse cx="74" cy="102" rx="56" ry="8" fill="rgba(7, 10, 20, 0.45)" />
+      {/* Encosto alto e apoio de cabeça */}
+      <rect x="46" y="8" width="56" height="54" rx="14" fill={muted ? '#252c40' : '#2d3752'} stroke={muted ? '#3a4562' : '#4a5a7f'} strokeWidth="2" />
+      <rect x="54" y="14" width="40" height="40" rx="9" fill={muted ? '#1d2335' : '#222b42'} />
+      {/* Braços laterais da cadeira */}
+      <rect x="38" y="42" width="10" height="24" rx="4" fill="#1e263b" stroke="#425174" strokeWidth="1.5" />
+      <rect x="100" y="42" width="10" height="24" rx="4" fill="#1e263b" stroke="#425174" strokeWidth="1.5" />
+    </svg>
+  )
+}
+
+/** Mesa limpa na frente do animal sentado, com monitor animado conforme o estado. */
+function WorkstationDesk({ pose, active, muted }: { pose?: AgentPose; active?: boolean; muted?: boolean }) {
+  const screenColor = pose === 'trabalhando' ? '#86e5cc' : pose === 'revisando' ? '#b89cff' : pose === 'esperando' ? '#ffd181' : pose === 'bloqueado' ? '#ff9db4' : '#64748b'
+  return (
+    <svg className="cz-workstation-desk-front" viewBox="0 0 148 112" aria-hidden="true">
+      {/* Tampo da mesa de madeira */}
+      <rect x="12" y="68" width="124" height="14" rx="4" fill={muted ? '#5e4332' : '#9c6644'} stroke="#2c1d17" strokeWidth="2" />
+      <rect x="14" y="70" width="120" height="4" rx="2" fill={muted ? '#73533f' : '#bd8258'} opacity="0.7" />
+      {/* Pés da mesa */}
+      <rect x="20" y="82" width="10" height="20" rx="2" fill="#5e3a28" stroke="#2c1d17" strokeWidth="1.5" />
+      <rect x="118" y="82" width="10" height="20" rx="2" fill="#5e3a28" stroke="#2c1d17" strokeWidth="1.5" />
+      {/* Painel frontal */}
+      <rect x="30" y="82" width="88" height="14" fill="#462b1f" opacity="0.82" />
+
+      {/* Monitor à direita (deixa o rosto do animal 100% livre no centro!) */}
+      <rect x="94" y="42" width="38" height="26" rx="4" fill="#141b2d" stroke="#4c5d82" strokeWidth="2" />
+      <rect x="98" y="46" width="30" height="18" rx="2" fill="#0d1322" />
+      <rect x="110" y="68" width="6" height="4" fill="#4c5d82" />
+      <rect x="104" y="71" width="18" height="3" rx="1.5" fill="#4c5d82" />
+
+      {/* Conteúdo vivo na tela do monitor */}
+      {!muted && (
+        <g>
+          {active && (
+            <rect className="cz-monitor-glow" x="96" y="44" width="34" height="22" rx="3" fill={screenColor} opacity="0.22" />
+          )}
+          <rect className={active ? 'cz-screen-line' : undefined} x="101" y="49" width="18" height="2.5" rx="1" fill={screenColor} opacity={active ? 0.95 : 0.4} />
+          <rect className={active ? 'cz-screen-line is-delay-2' : undefined} x="101" y="54" width="24" height="2.5" rx="1" fill={screenColor} opacity={active ? 0.85 : 0.3} />
+          <rect className={active ? 'cz-screen-line is-delay-3' : undefined} x="101" y="59" width="14" height="2.5" rx="1" fill={screenColor} opacity={active ? 0.75 : 0.25} />
+        </g>
+      )}
+
+      {/* Teclado + caneca à esquerda (com vapor quando o agente está ativo) */}
+      <rect x="52" y="72" width="32" height="5" rx="2" fill="#232d45" stroke="#4c5d82" strokeWidth="1" />
+      <rect x="22" y="60" width="10" height="10" rx="2" fill={muted ? '#575366' : '#d97b54'} stroke="#2c1d17" strokeWidth="1.5" />
+      {active && !muted && (
+        <g className="cz-coffee-steam" stroke="#ffe7c2" strokeWidth="1.4" strokeLinecap="round" fill="none" opacity="0.65">
+          <path d="M25 58 Q23 54 26 50" />
+          <path d="M29 58 Q31 54 28 50" />
+        </g>
+      )}
+    </svg>
+  )
+}
+
+export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation }: OfficeSceneProps) {
+  const [filter, setFilter] = useState<OfficeFilter>('all')
   const pages = Math.max(1, ...seats.map((seat) => seatPosition(seat.member.seat).page + 1))
   const selectedSeat = seats.find((seat) => seat.member.agentId === selectedAgentId)?.member.seat ?? 0
   const [page, setPage] = useState(0)
@@ -85,140 +214,192 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
     () => seats.filter((seat) => seatPosition(seat.member.seat).page === page),
     [seats, page]
   )
+
+  const maestroSeat = pageSeats.find((seat) => seat.member.maestro)
+  const workerSeats = pageSeats.filter((seat) => !seat.member.maestro)
+  const totalSlots = Math.max(SEATS_PER_PAGE, Math.ceil(workerSeats.length / 4) * 4)
+  const openDesksCount = compact ? 0 : Math.max(0, Math.min(4, totalSlots - workerSeats.length))
+
+  const workingCount = seats.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length
+  const attentionCount = seats.filter((seat) => ATTENTION_STATES.has(seat.state)).length
+
+  const roomSummaries = useMemo(() => (
+    Array.from({ length: pages }, (_, roomIndex) => {
+      const members = seats.filter((seat) => seatPosition(seat.member.seat).page === roomIndex)
+      return {
+        index: roomIndex,
+        total: members.length,
+        working: members.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length,
+        attention: members.filter((seat) => ATTENTION_STATES.has(seat.state)).length
+      }
+    })
+  ), [seats, pages])
+
   const officeIdle = isOfficeIdle(seats)
-
-  const px = (value: number) => `${value * scale}px`
-  const image = (src: string, x: number, y: number, w: number, h: number, flip = false) => (
-    <img
-      src={src}
-      alt=""
-      draggable={false}
-      style={{
-        left: px(x),
-        top: px(y),
-        width: px(w),
-        height: px(h),
-        transform: flip ? 'scaleX(-1)' : undefined
-      }}
-    />
-  )
-
   const idleMaestro = !compact && officeIdle ? findMaestroSeat(seats) : undefined
   const showIdleCta = Boolean(idleMaestro && seatPosition(idleMaestro.member.seat).page === page)
 
-  return (
-    <div ref={host} className={'cz-scene' + (compactPlates ? ' is-compact' : '')}>
-      <div
-        className="cz-stage"
-        role="group"
-        aria-label="Escritório do squad"
-        style={{
-          width: px(SCENE.w),
-          height: px(SCENE.h),
-          top: `${top}px`,
-          fontSize: `${Math.max(12, (compactPlates ? 11 : 12) * Math.max(1, scale * 0.72))}px`
-        }}
-      >
-        <img
-          className="cz-bg"
-          src={sceneArt.background}
-          alt=""
-          draggable={false}
-          style={{ left: px(-SCENE.pad.x), top: px(-SCENE.pad.top), width: px(SCENE.bgW), height: px(SCENE.bgH) }}
-        />
+  const matchesFilter = (state: UiState): boolean => {
+    if (filter === 'working') return state === 'running' || state === 'reviewing'
+    if (filter === 'attention') return ATTENTION_STATES.has(state)
+    return true
+  }
 
-        {/* Camada do mundo: Y-sorting real (Z = footY) — quanto mais baixo na tela, mais à frente. */}
-        {pageSeats.map(({ member, name, state, reason }) => {
+  return (
+    <div
+      className={'cz-office-canvas' + (compact ? ' is-compact' : '')}
+      role="group"
+      aria-label="Escritório do squad"
+      style={{ fontSize: '12px' }}
+    >
+      <OfficeBackdrop />
+
+      {!compact && (
+        <div className="cz-office-hud">
+          <div className="cz-office-hud-stats">
+            <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>
+            <span className="cz-office-stat"><strong>{workingCount}</strong> ativos</span>
+            <span className={'cz-office-stat' + (attentionCount > 0 ? ' is-attention' : '')}>
+              <strong>{attentionCount}</strong> precisando de você
+            </span>
+            {openDesksCount > 0 && <span className="cz-office-stat"><strong>+{openDesksCount}</strong> mesas livres</span>}
+          </div>
+
+          <div className="cz-office-filters" role="group" aria-label="Filtrar mesas do Escritório">
+            <button type="button" className={'cz-office-filter' + (filter === 'all' ? ' is-active' : '')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
+            <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>Trabalhando</button>
+            <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>Precisa de você</button>
+          </div>
+        </div>
+      )}
+
+      <div className="cz-office-floor cz-plates-layer">
+        {maestroSeat && (() => {
+          const { member, name, state, reason } = maestroSeat
           const meta = stateMeta[state]
           const pose = poseForState[state]
           const sprite = spriteForPose(member.animal, pose) || member.sprite
           const selected = member.agentId === selectedAgentId
-
-          if (member.maestro) {
-            const mx = MAESTRO_HOME.x
-            const my = MAESTRO_HOME.y
-            return (
+          const shouldPatrol = !compact && workerSeats.length > 0 && pose !== 'esperando' && pose !== 'bloqueado'
+          return (
+            <div className={'cz-maestro-zone' + (shouldPatrol ? ' is-patrolling' : '')}>
               <button
                 key={member.agentId}
                 type="button"
-                className={`cz-seat is-maestro ui-state--${meta.tone}${selected ? ' is-selected' : ''}`}
+                className={`cz-maestro-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
                 aria-current={selected ? 'true' : undefined}
                 aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
                 title={reason}
+                style={{ zIndex: MAESTRO_HOME.y }}
                 onClick={() => onSelect(member.agentId)}
-                style={{ left: px(mx - 32), top: px(my - 76), width: px(64), height: px(80), zIndex: Math.round(my) }}
               >
-                <span className="cz-shadow" style={{ left: px(15), top: px(71), width: px(34), height: px(9) }} aria-hidden="true" />
-                {image(sprite, 0, 12, 64, 64)}
+                {(pose === 'esperando' || pose === 'bloqueado') && (
+                  <span className="cz-pod-bubble" aria-hidden="true">{pose === 'bloqueado' ? '× Atenção' : '! Ação'}</span>
+                )}
+                <div className="cz-maestro-stage">
+                  <span className="cz-maestro-rug-glow" aria-hidden="true" />
+                  <img src={sprite} alt="" draggable={false} />
+                </div>
+                <span className="cz-pod-plate">
+                  <StateIconGlyph icon={meta.icon} />
+                  <span className="cz-pod-plate-text">
+                    <strong>{name}</strong>
+                    {!compact && <small>{reason || meta.label}</small>}
+                  </span>
+                </span>
+              </button>
+
+              {showIdleCta && idleMaestro && (
+                <button
+                  type="button"
+                  className="cz-maestro-cta"
+                  aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Maestro`}
+                  onClick={() => (onStartConversation ?? onSelect)(idleMaestro.member.agentId)}
+                >
+                  <span className="cz-maestro-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
+                  <span className="cz-maestro-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
+                </button>
+              )}
+            </div>
+          )
+        })()}
+
+        <div className="cz-office-wings">
+          {workerSeats.map(({ member, name, state, reason }, index) => {
+            const meta = stateMeta[state]
+            const pose = poseForState[state]
+            const sprite = spriteForPose(member.animal, pose) || member.sprite
+            const selected = member.agentId === selectedAgentId
+            const pos = seatPosition(member.seat)
+            const active = pose === 'trabalhando' || pose === 'revisando'
+            const staggerDelay = `${((member.seat * 0.27) % 1.4).toFixed(2)}s`
+            const isRightWing = (index % 4) >= 2
+
+            return (
+              <button
+                key={member.agentId}
+                type="button"
+                className={`cz-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${isRightWing ? ' is-right-wing' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
+                data-pose={pose}
+                aria-current={selected ? 'true' : undefined}
+                aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
+                title={reason}
+                style={{ zIndex: pos.y, ['--cz-delay' as string]: staggerDelay }}
+                onClick={() => onSelect(member.agentId)}
+              >
+                {(pose === 'esperando' || pose === 'bloqueado') && (
+                  <span className="cz-pod-bubble" aria-hidden="true">{pose === 'bloqueado' ? '× Atenção' : '! Revisar'}</span>
+                )}
+                <div className="cz-workstation">
+                  <WorkstationChair />
+                  <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} />
+                  <WorkstationDesk pose={pose} active={active} />
+                </div>
+                <span className="cz-pod-plate">
+                  <StateIconGlyph icon={meta.icon} />
+                  <span className="cz-pod-plate-text">
+                    <strong>{name}</strong>
+                    {!compact && <small>{reason || meta.label}</small>}
+                  </span>
+                </span>
               </button>
             )
-          }
+          })}
 
-          const { x, y } = seatPosition(member.seat)
-          const facing = seatFacing(member.seat)
-          const flip = facing < 0
-          // Rosto 100% livre: monitor fica na lateral interna da mesa, animal senta no lado aberto.
-          const charLeft = flip ? 35 : 3
-          return (
-            <button
-              key={member.agentId}
-              type="button"
-              className={`cz-seat ui-state--${meta.tone}${selected ? ' is-selected' : ''}`}
-              data-pose={pose}
-              aria-current={selected ? 'true' : undefined}
-              aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
-              title={reason}
-              onClick={() => onSelect(member.agentId)}
-              style={{ left: px(x - 51), top: px(y - 78), width: px(102), height: px(80), zIndex: Math.round(y) }}
-            >
-              {image(sprite, charLeft, 0, 64, 64, flip)}
-              {image(sceneArt.desk(member.seat), 0, 32, 102, 48, flip)}
-            </button>
-          )
-        })}
-
-        {/* Camada de UI separada acima do mundo: placas nunca ficam encobertas sem inverter o Y-sort. */}
-        <div className="cz-plates-layer" aria-hidden="true">
-          {pageSeats.map(({ member, name, state }) => {
-            const meta = stateMeta[state]
-            const selected = member.agentId === selectedAgentId
-            const pos = member.maestro ? MAESTRO_HOME : seatPosition(member.seat)
+          {Array.from({ length: openDesksCount }, (_, index) => {
+            const slotIndex = workerSeats.length + index
+            const isRightWing = (slotIndex % 4) >= 2
             return (
-              <span
-                key={`plate-${member.agentId}`}
-                className={`cz-plate ui-state--${meta.tone}${selected ? ' is-selected' : ''}`}
-                style={{ left: px(pos.x), top: px(pos.y + 2), maxWidth: px(124) }}
-              >
-                <StateIconGlyph icon={meta.icon} />
-                <span>
-                  <strong>{name}</strong>
-                  {!compactPlates && <small>{meta.label}</small>}
-                </span>
-              </span>
+              <div key={`open-${index}`} className={'cz-pod-empty' + (isRightWing ? ' is-right-wing' : '')} aria-hidden="true">
+                <div className="cz-workstation">
+                  <WorkstationChair muted />
+                  <WorkstationDesk muted />
+                </div>
+                <small>Mesa livre</small>
+              </div>
             )
           })}
         </div>
-
-        {showIdleCta && idleMaestro && (
-          <button
-            type="button"
-            className="cz-maestro-cta"
-            aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Maestro`}
-            onClick={() => (onStartConversation ?? onSelect)(idleMaestro.member.agentId)}
-            style={{ left: px(MAESTRO_HOME.x + 36), top: px(MAESTRO_HOME.y - 76) }}
-          >
-            <span className="cz-maestro-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
-            <span className="cz-maestro-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
-          </button>
-        )}
       </div>
+
       {pages > 1 && (
-        <div className="cz-pager">
-          <button type="button" onClick={() => setPage((page + 1) % pages)}>
-            Sala {page + 1} de {pages}
-          </button>
-        </div>
+        <nav className="cz-pager" aria-label="Salas do Escritório">
+          {roomSummaries.map((room) => (
+            <button
+              key={room.index}
+              type="button"
+              className={'cz-room-pill' + (room.index === page ? ' is-active' : '')}
+              aria-current={room.index === page ? 'page' : undefined}
+              onClick={() => setPage(room.index)}
+            >
+              <span>Sala {room.index + 1}</span>
+              <small>{room.total}</small>
+              {room.working > 0 && <i className="cz-room-working" title={`${room.working} trabalhando`} aria-hidden="true" />}
+              {room.attention > 0 && <b className="cz-room-attention" title={`${room.attention} precisando de você`}>{room.attention}</b>}
+            </button>
+          ))}
+        </nav>
       )}
     </div>
   )
