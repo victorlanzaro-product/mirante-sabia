@@ -278,6 +278,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         ...(isProjectBadgeColor(source.badgeColor) ? { badgeColor: source.badgeColor } : {}),
         ...(stringValue(source.shortCode) ? { shortCode: stringValue(source.shortCode) } : {}),
         ...(stringValue(source.instructions) ? { instructions: stringValue(source.instructions) } : {}),
+        ...(stringValue(source.commitPrefix) ? { commitPrefix: stringValue(source.commitPrefix) } : {}),
+        ...(typeof source.autoCleanupWorktree === 'boolean' ? { autoCleanupWorktree: source.autoCleanupWorktree } : {}),
         ...(source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? { runtimeProfile: source.runtimeProfile } : {}),
         ...(source.runtimeProfiles && Object.keys(record(source.runtimeProfiles)).length ? { runtimeProfiles: record(source.runtimeProfiles) as Project['runtimeProfiles'] } : {})
       }
@@ -311,6 +313,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       if ('badgeColor' in payload) updated.badgeColor = isProjectBadgeColor(payload.badgeColor) ? payload.badgeColor : undefined
       if ('shortCode' in payload) updated.shortCode = stringValue(payload.shortCode)
       if ('instructions' in payload) updated.instructions = stringValue(payload.instructions)
+      if ('commitPrefix' in payload) updated.commitPrefix = stringValue(payload.commitPrefix)
+      if (typeof payload.autoCleanupWorktree === 'boolean') updated.autoCleanupWorktree = payload.autoCleanupWorktree
       return { ...next, projects: { ...next.projects, [project.id]: updated } }
     }
     case 'specialist.registered': {

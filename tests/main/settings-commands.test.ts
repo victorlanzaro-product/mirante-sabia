@@ -196,4 +196,28 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('configureProject persiste prefixo de commit e autoCleanupWorktree (Onda 3)', async () => {
+    const bus = memoryBus()
+    await bootstrapProject(bus)
+
+    await configureProject(bus, {
+      projectId: LEGACY_PROJECT_ID,
+      name: 'Mirante Fictício',
+      goal: 'Meta',
+      commitPrefix: 'feat(squad)',
+      autoCleanupWorktree: false
+    })
+
+    const state = projectEvents(await bus.list(LEGACY_PROJECT_ID))
+    expect(state.projects[LEGACY_PROJECT_ID].commitPrefix).toBe('feat(squad)')
+    expect(state.projects[LEGACY_PROJECT_ID].autoCleanupWorktree).toBe(false)
+
+    await expect(configureProject(bus, {
+      projectId: LEGACY_PROJECT_ID,
+      name: 'Mirante Fictício',
+      goal: 'Meta',
+      commitPrefix: 'linha1\nlinha2'
+    })).rejects.toThrow(/prefixo de commit/i)
+  })
 })

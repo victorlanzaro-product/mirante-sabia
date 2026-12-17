@@ -60,7 +60,7 @@ export interface CreateTaskInput {
   dependencyIds?: string[]
 }
 
-export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; projectId?: string }
+export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
 export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; projectId?: string }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
@@ -143,7 +143,7 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
   const goal = requireText(raw?.goal, 'goal')
   const state = await projection(bus)
   if (!state.projects[projectId]) throw new Error('Project does not exist.')
-  const payload: { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null } = { name, goal }
+  const payload: { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null; commitPrefix?: string | null; autoCleanupWorktree?: boolean } = { name, goal }
   if (raw && 'badgeColor' in raw && raw.badgeColor !== undefined) {
     if (raw.badgeColor === '') payload.badgeColor = null
     else if (isProjectBadgeColor(raw.badgeColor)) payload.badgeColor = raw.badgeColor
@@ -160,6 +160,15 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
     const trimmed = raw.instructions.trim()
     if (trimmed.length > 4000) throw new Error('As instruções do projeto devem ter no máximo 4000 caracteres.')
     payload.instructions = trimmed || null
+  }
+  if (raw && 'commitPrefix' in raw && raw.commitPrefix !== undefined) {
+    if (typeof raw.commitPrefix !== 'string') throw new Error('Prefixo de commit deve ser um texto.')
+    const trimmed = raw.commitPrefix.trim()
+    if (/[\r\n]/.test(trimmed) || trimmed.length > 30) throw new Error('O prefixo de commit deve ter até 30 caracteres em uma única linha.')
+    payload.commitPrefix = trimmed || null
+  }
+  if (raw && typeof raw.autoCleanupWorktree === 'boolean') {
+    payload.autoCleanupWorktree = raw.autoCleanupWorktree
   }
   await emit(bus, 'project.configured', 'human', payload, `project:${projectId}`)
 }
@@ -618,11 +627,13 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
     from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
     body: `Entrega integrada à branch ${gitResult.targetBranch} no commit ${gitResult.targetHeadAfter.slice(0, 8)} (origem ${execution.commitSha.slice(0, 8)}).`
   }, execution.id)
-  try {
-    await removeWriterWorkspace({
-      path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
-    })
-  } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
+  if (state.projects[projectId]?.autoCleanupWorktree !== false) {
+    try {
+      await removeWriterWorkspace({
+        path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
+      })
+    } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
+  }
 
   await unlockReadyDependentTasks(bus, projectId, task.id)
 

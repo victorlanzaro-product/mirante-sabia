@@ -35,6 +35,10 @@ export interface Project {
   shortCode?: string
   /** Regras e instruções permanentes do projeto incluídas no contexto dos agentes. */
   instructions?: string
+  /** Prefixo usado nos commits gerados pelo Dev (padrão: `mirante`). */
+  commitPrefix?: string
+  /** Remove automaticamente o worktree após integrar a entrega (padrão: `true`). */
+  autoCleanupWorktree?: boolean
 }
 /**
  * Harness que executa um agente. Persistido em evento: adicionar membro e
@@ -258,7 +262,7 @@ export type EventType =
  */
 export interface EventPayloadMap {
   'project.created': { project?: Project; name?: string; goal?: string; status?: Project['status']; createdAt?: string }
-  'project.configured': { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null }
+  'project.configured': { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null; commitPrefix?: string | null; autoCleanupWorktree?: boolean }
   'project.workspace.selected': { workspacePath: string }
   'project.runtime.profile.selected': { profile: RuntimeProfileId; provider?: ProviderId; workspacePath: string }
   /** `command` ausente retira a permissão. */
