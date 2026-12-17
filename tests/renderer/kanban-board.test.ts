@@ -56,6 +56,25 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
     expect(filterKanbanCards(cards, { quick: 'blocked', agentId: '', query: '' }).map((card) => card.task.id)).toEqual(['bloqueada', 'rascunho', 'falhou'])
   })
 
+  it('mantém o motivo da falha quando uma consulta ou um planejamento vem depois', () => {
+    const task = fakeTask('t', 'failed', { executionIds: ['impl', 'consulta', 'plano'] })
+    const failed = fakeExecution('impl', 'implementation', 'failed', { error: 'Compilação quebrou' })
+    const finished = [failed, fakeExecution('consulta', 'consultation', 'succeeded', { agentId: 'consultor' }), fakeExecution('plano', 'planning', 'failed', { error: 'Plano recusado' })]
+    expect(cardsFor([task], finished)[0].liveActivity).toBe('Compilação quebrou')
+
+    const consulting = [failed, fakeExecution('consulta', 'consultation', 'running', { agentId: 'consultor' })]
+    expect(cardsFor([task], consulting)[0]).toMatchObject({ liveActivity: 'Compilação quebrou', agentId: 'dev', isRunning: false })
+  })
+
+  it('escolhe a última execução pela ordem de task.executionIds, não pela ordem da lista', () => {
+    const task = fakeTask('t', 'failed', { executionIds: ['primeira', 'segunda'] })
+    const [card] = cardsFor([task], [
+      fakeExecution('segunda', 'implementation', 'failed', { error: 'Erro atual' }),
+      fakeExecution('primeira', 'implementation', 'failed', { error: 'Erro antigo' })
+    ])
+    expect(card.liveActivity).toBe('Erro atual')
+  })
+
   it('formata atividade viva do agente em linguagem legível de operação', () => {
     expect(formatAgentLiveActivity({
       id: 'dev', projectId: 'p', name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'working',

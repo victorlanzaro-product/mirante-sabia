@@ -82,12 +82,16 @@ export function buildKanbanCards(input: {
 }): KanbanCard[] {
   const agentsById = new Map(input.agents.map((agent) => [agent.id, agent]))
   const tasksById = new Map(input.tasks.map((task) => [task.id, task]))
+  const executionsById = new Map(input.executions.map((execution) => [execution.id, execution]))
   const awaitingSet = new Set(input.awaitingIntegrationTaskIds)
 
   return input.tasks.map((task) => {
     const awaitingIntegration = awaitingSet.has(task.id)
     const column = kanbanColumnForTask(task, awaitingIntegration)
-    const taskExecutions = input.executions.filter((execution) => execution.taskId === task.id)
+    // Ordem de criação registrada na tarefa; consulta e planejamento não mudam dono, andamento nem motivo da falha.
+    const taskExecutions = task.executionIds
+      .map((id) => executionsById.get(id))
+      .filter((execution): execution is Execution => execution !== undefined && execution.kind !== 'consultation' && execution.kind !== 'planning')
     const activeExec = taskExecutions.find((execution) => ['queued', 'starting', 'running'].includes(execution.status))
     const latestExec = taskExecutions.at(-1)
     const ownerId = activeExec?.agentId ?? task.assigneeId
