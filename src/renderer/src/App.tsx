@@ -10,6 +10,7 @@ import { Inspector } from './Inspector'
 import { formatFailureReason } from './failure-message'
 import { getRecoverySummary, RecoveryPanel } from './recovery'
 import { Operations } from './Operations'
+import { KanbanBoard } from './KanbanBoard'
 import { projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { onboardingPending, onboardingStorageKey, WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
@@ -676,9 +677,9 @@ export function App() {
       throw error
     }
   })
-  const startReadyBatch = () => execute(async () => {
+  const startReadyBatch = (batch = readyTasks) => execute(async () => {
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
-    const results = await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    const results = await window.mirante.codex.startBatch(batch.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
     // Falha parcial continua visível como erro; as execuções que iniciaram seguem rodando.
     const failed = results.filter((item) => !item.ok).map((item) => `${tasks.find((task) => task.id === item.taskId)?.title ?? item.taskId}: ${item.ok ? '' : item.reason}`)
     if (failed.length) throw new Error(`Não iniciou: ${failed.join(' · ')}`)
@@ -1117,7 +1118,7 @@ export function App() {
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
-    {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
+    {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} wide={drawer === 'tasks'} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
       {(drawer === 'plan' || drawer === 'maestro') && (maestroPanel || <p className="cz-empty">Nenhum plano aguardando decisão.</p>)}
       {drawer === 'agent' && <>{recoveryPanel}{agentTools}</>}
       {drawer === 'project' && <>
@@ -1136,9 +1137,40 @@ export function App() {
         <button type="button" onClick={openProjectForm}>Editar projeto</button>{projectConfiguration}
       </>}
       {drawer === 'tasks' && <>
-        <button type="button" aria-expanded={showTaskForm} onClick={() => setShowTaskForm((value) => !value)}>{showTaskForm ? 'Fechar nova tarefa' : 'Nova tarefa'}</button>{taskForm}
-        <div className="cz-tasks">{operational.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <section key={column.id} aria-label={column.title}><h3>{column.title} · {column.tasks.length}</h3>
-          <ul>{column.tasks.map((item) => <li key={item.id}><button type="button" className={item.id === selectedTaskId ? 'is-selected' : ''} aria-current={item.id === selectedTaskId ? 'true' : undefined} onClick={() => setSelectedTaskId(item.id)}><span>{item.title}</span><small>{taskStatusLabel(item.status, operational.awaitingIntegrationTaskIds.includes(item.id))}</small></button></li>)}</ul></section>)}</div>
+        {taskForm}
+        <KanbanBoard
+          tasks={tasks}
+          agents={agents}
+          executions={executions}
+          approvals={approvals}
+          policy={policy}
+          awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds}
+          spritesByAgentId={new Map(workAgents.map((item) => [item.id, item.member.sprite]))}
+          selectedTaskId={selectedTaskId}
+          busy={busy}
+          workspaceReady={Boolean(workspacePath)}
+          showNewTaskForm={showTaskForm}
+          onToggleNewTask={() => setShowTaskForm((value) => !value)}
+          onSelectTask={setSelectedTaskId}
+          onOpenAgentSession={(agentId, taskIdValue) => {
+            setSelectedAgentId(agentId)
+            setSelectedTaskId(taskIdValue)
+            setDrawer(null)
+            navigate('ade')
+          }}
+          onStartTask={(targetTask) => {
+            setSelectedTaskId(targetTask.id)
+            void execute(() => { setResumeRefusal(null); return runWithCodex(targetTask) })
+          }}
+          onReviewTask={(targetTask, agentId) => {
+            if (!project) return
+            setSelectedAgentId(agentId)
+            setSelectedTaskId(targetTask.id)
+            setDrawer(null)
+            setReviewTarget({ projectId: project.id, taskId: targetTask.id, agentId, executionId: latestImplementationId(targetTask, executions, project.id) })
+          }}
+          onDispatchBatch={(batch) => void startReadyBatch(batch)}
+        />
         {focusedTask}{commandCenter}</>}
     </Drawer>}
     {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? {

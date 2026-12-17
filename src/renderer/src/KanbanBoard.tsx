@@ -1,0 +1,187 @@
+import { useMemo, useState } from 'react'
+import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../shared/domain'
+import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
+import { projectOperations } from './operations-model'
+import { Button } from './ui'
+import './kanban.css'
+
+export interface KanbanBoardProps {
+  tasks: readonly Task[]
+  agents: readonly Agent[]
+  executions: readonly Execution[]
+  approvals: readonly Approval[]
+  policy?: PolicyConfig
+  awaitingIntegrationTaskIds: readonly string[]
+  spritesByAgentId?: ReadonlyMap<string, string>
+  selectedTaskId?: string
+  busy?: boolean
+  workspaceReady?: boolean
+  showNewTaskForm?: boolean
+  onToggleNewTask?: () => void
+  onSelectTask: (taskId: string) => void
+  onOpenAgentSession: (agentId: string, taskId: string) => void
+  onStartTask: (task: Task) => void
+  onReviewTask: (task: Task, agentId: string) => void
+  /** Recebe exatamente as tarefas contadas no botão. */
+  onDispatchBatch?: (tasks: Task[]) => void
+}
+
+const QUICK_FILTERS: ReadonlyArray<{ id: KanbanQuickFilter; label: string }> = [
+  { id: 'all', label: 'Todas' },
+  { id: 'needs_you', label: 'Precisa de você' },
+  { id: 'active', label: 'Em andamento' },
+  { id: 'blocked', label: 'Bloqueadas / falhas' }
+]
+
+export function KanbanBoard(props: KanbanBoardProps) {
+  const [quick, setQuick] = useState<KanbanQuickFilter>('all')
+  const [agentId, setAgentId] = useState('')
+  const [query, setQuery] = useState('')
+
+  const cards = useMemo(() => buildKanbanCards({
+    tasks: props.tasks,
+    agents: props.agents,
+    executions: props.executions,
+    approvals: props.approvals,
+    awaitingIntegrationTaskIds: props.awaitingIntegrationTaskIds,
+    spritesByAgentId: props.spritesByAgentId
+  }), [props.tasks, props.agents, props.executions, props.approvals, props.awaitingIntegrationTaskIds, props.spritesByAgentId])
+
+  const filtered = useMemo(() => filterKanbanCards(cards, { quick, agentId, query }), [cards, quick, agentId, query])
+  const operationalAgents = useMemo(() => props.agents.filter((agent) => agent.role !== 'human'), [props.agents])
+
+  // Ocupação do limite: conta execuções, não cards. Consulta e planejamento também ocupam vaga.
+  const { activeExecutions, maxConcurrentExecutions } = projectOperations([], [...props.executions], [], [], [], props.policy)
+  const needsYouCount = cards.filter((card) => card.column === 'needs_you').length
+  const reviewingCount = cards.filter((card) => card.column === 'reviewing').length
+  const readyTasks = dispatchableTasks(cards)
+
+  const triggerCardAction = (card: KanbanCard) => {
+    props.onSelectTask(card.task.id)
+    if (card.actionKind === 'start' || card.actionKind === 'retry') {
+      props.onStartTask(card.task)
+    } else if (card.actionKind === 'review') {
+      props.onReviewTask(card.task, card.agentId)
+    } else {
+      props.onOpenAgentSession(card.agentId, card.task.id)
+    }
+  }
+
+  return <section className="kanban-shell" aria-label="Quadro Kanban do squad">
+    <div className="kanban-toolbar">
+      <div className="kanban-summary-pills">
+        <span className="kanban-pill">Em execução <strong>{activeExecutions}/{maxConcurrentExecutions}</strong></span>
+        <span className="kanban-pill">Em revisão <strong>{reviewingCount}</strong></span>
+        <span className={'kanban-pill' + (needsYouCount > 0 ? ' is-attention' : '')}>Precisa de você <strong>{needsYouCount}</strong></span>
+        <span className="kanban-pill">Total <strong>{cards.length}</strong></span>
+      </div>
+      <div className="kanban-toolbar-actions">
+        {props.onDispatchBatch && readyTasks.length > 1 && (
+          <Button variant="secondary" size="sm" disabled={props.busy || !props.workspaceReady} onClick={() => props.onDispatchBatch?.(readyTasks)}>
+            Despachar fila ({readyTasks.length})
+          </Button>
+        )}
+        {props.onToggleNewTask && (
+          <Button variant="primary" size="sm" onClick={props.onToggleNewTask}>
+            {props.showNewTaskForm ? 'Fechar nova tarefa' : '+ Nova tarefa'}
+          </Button>
+        )}
+      </div>
+    </div>
+
+    <div className="kanban-filters">
+      <div className="kanban-filter-chips" role="group" aria-label="Filtros rápidos do quadro">
+        {QUICK_FILTERS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={'kanban-chip' + (quick === item.id ? ' is-active' : '')}
+            aria-pressed={quick === item.id}
+            onClick={() => setQuick(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="kanban-filter-controls">
+        <select aria-label="Filtrar por agente" value={agentId} onChange={(event) => setAgentId(event.target.value)}>
+          <option value="">Todos os agentes</option>
+          {operationalAgents.map((agent) => (
+            <option key={agent.id} value={agent.id}>{agent.name}</option>
+          ))}
+        </select>
+        <input
+          type="search"
+          aria-label="Buscar tarefas no quadro"
+          placeholder="Buscar tarefa ou atividade…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+    </div>
+
+    <div className="kanban-columns">
+      {KANBAN_COLUMNS.map((column) => {
+        const items = filtered.filter((card) => card.column === column.id)
+        return (
+          <section key={column.id} className={`kanban-column tone-${column.tone}`} aria-label={column.title}>
+            <header className="kanban-column-head">
+              <span className="kanban-column-title">
+                <i className="kanban-column-dot" aria-hidden="true" />
+                {column.title}
+              </span>
+              <span className="kanban-column-count">{items.length}</span>
+            </header>
+
+            <div className="kanban-card-list">
+              {items.length === 0 ? (
+                <p className="kanban-empty">Sem tarefas</p>
+              ) : (
+                items.map((card) => {
+                  const selected = card.task.id === props.selectedTaskId
+                  const actionDisabled = Boolean(props.busy) || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
+                  return (
+                    <article key={card.task.id} className={'kanban-card' + (selected ? ' is-selected' : '')}>
+                      <div className="kanban-card-head">
+                        <div className="kanban-card-agent">
+                          {card.agentSprite && <img src={card.agentSprite} alt="" aria-hidden="true" />}
+                          <span>{card.agentName}</span>
+                        </div>
+                        {card.isRunning && <span className="kanban-card-live-dot" title="Agente trabalhando agora" aria-label="Em execução" />}
+                      </div>
+
+                      <button
+                        type="button"
+                        className="kanban-card-title"
+                        aria-current={selected ? 'true' : undefined}
+                        onClick={() => props.onSelectTask(card.task.id)}
+                      >
+                        {card.task.title}
+                      </button>
+
+                      {card.liveActivity && (
+                        <p className="kanban-card-activity">{card.liveActivity}</p>
+                      )}
+
+                      <div className="kanban-card-foot">
+                        <span className="kanban-card-status">{card.statusLabel}</span>
+                        <Button
+                          variant={card.column === 'needs_you' ? 'primary' : 'secondary'}
+                          size="sm"
+                          disabled={actionDisabled}
+                          onClick={() => triggerCardAction(card)}
+                        >
+                          {card.actionLabel}
+                        </Button>
+                      </div>
+                    </article>
+                  )
+                })
+              )}
+            </div>
+          </section>
+        )
+      })}
+    </div>
+  </section>
+}

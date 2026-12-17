@@ -1,0 +1,193 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { projectEvents } from '../../src/core/projector'
+import type { Agent, Execution, PolicyConfig, Task } from '../../src/shared/domain'
+import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
+import { buildKanbanCards, filterKanbanCards, formatAgentLiveActivity, KANBAN_COLUMNS } from '../../src/renderer/src/kanban-model'
+import { KanbanBoard } from '../../src/renderer/src/KanbanBoard'
+
+const noop = () => {}
+
+// Guarda as props dos botões renderizados para acionar o clique sem DOM.
+const buttons = vi.hoisted(() => [] as Array<{ children?: unknown; onClick?: () => void }>)
+vi.mock('../../src/renderer/src/ui', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/renderer/src/ui')>()
+  return {
+    ...original,
+    Button: (props: Parameters<typeof original.Button>[0]) => {
+      buttons.push(props as (typeof buttons)[number])
+      return createElement(original.Button, props)
+    }
+  }
+})
+beforeEach(() => { buttons.length = 0 })
+
+// Fixtures fictícias.
+const at = '2026-12-17T10:00:00Z'
+const agents: Agent[] = [
+  { id: 'dev', projectId: 'p', name: 'Dev Fictício', role: 'developer', runtime: 'codex-cli', status: 'idle' },
+  { id: 'consultor', projectId: 'p', name: 'Consultor Fictício', role: 'reviewer', runtime: 'codex-cli', status: 'idle' }
+]
+const fakeTask = (id: string, status: Task['status'], extra: Partial<Task> = {}): Task => ({
+  id, projectId: 'p', title: `Tarefa ${id}`, objective: 'Fictícia', acceptanceCriteria: [], dependencyIds: [], assigneeId: 'dev',
+  status, artifactIds: [], executionIds: [], createdAt: at, updatedAt: at, ...extra
+})
+const fakeExecution = (id: string, kind: Execution['kind'], status: Execution['status'], extra: Partial<Execution> = {}): Execution => ({
+  id, projectId: 'p', taskId: 't', agentId: 'dev', kind, provider: 'codex-cli', attempt: 1, status, ...extra
+})
+const cardsFor = (tasks: Task[], executions: Execution[] = [], awaitingIntegrationTaskIds: string[] = []) =>
+  buildKanbanCards({ tasks, agents, executions, approvals: [], awaitingIntegrationTaskIds })
+
+describe('Kanban do squad · colunas, atividade viva e filtros', () => {
+  it.each([
+    { status: 'draft', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
+    { status: 'queued', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
+    { status: 'in_progress', awaiting: false, column: 'developing', actionKind: 'open_session', actionLabel: 'Abrir sessão' },
+    { status: 'in_review', awaiting: false, column: 'reviewing', actionKind: 'open_session', actionLabel: 'Abrir sessão' },
+    { status: 'awaiting_human', awaiting: false, column: 'needs_you', actionKind: 'review', actionLabel: 'Revisar entrega' },
+    { status: 'failed', awaiting: false, column: 'needs_you', actionKind: 'retry', actionLabel: 'Tentar de novo' },
+    { status: 'completed', awaiting: true, column: 'needs_you', actionKind: 'review', actionLabel: 'Integrar' },
+    { status: 'completed', awaiting: false, column: 'done', actionKind: 'review', actionLabel: 'Ver entrega' }
+  ] as const)('$status (aguardando integração: $awaiting) fica em $column com a ação $actionLabel', ({ status, awaiting, column, actionKind, actionLabel }) => {
+    const [card] = cardsFor([fakeTask('t', status)], [], awaiting ? ['t'] : [])
+    expect(card).toMatchObject({ column, actionKind, actionLabel, awaitingIntegration: awaiting, isBlockedByDeps: false })
+  })
+
+  it('marca como bloqueada só a tarefa da fila com dependência não concluída', () => {
+    const cards = cardsFor([
+      fakeTask('base', 'in_progress'),
+      fakeTask('pronta', 'completed'),
+      fakeTask('bloqueada', 'queued', { dependencyIds: ['base', 'pronta'] }),
+      fakeTask('rascunho', 'draft', { dependencyIds: ['base'] }),
+      fakeTask('liberada', 'queued', { dependencyIds: ['pronta'] }),
+      fakeTask('falhou', 'failed')
+    ])
+    expect(cards.filter((card) => card.isBlockedByDeps).map((card) => card.task.id)).toEqual(['bloqueada', 'rascunho'])
+    expect(cards.find((card) => card.task.id === 'bloqueada')).toMatchObject({
+      column: 'backlog', pendingDependencies: 1, liveActivity: 'Aguardando 1 dependência(s)'
+    })
+    expect(filterKanbanCards(cards, { quick: 'blocked', agentId: '', query: '' }).map((card) => card.task.id)).toEqual(['bloqueada', 'rascunho', 'falhou'])
+  })
+
+  it('mantém o motivo da falha quando uma consulta ou um planejamento vem depois', () => {
+    const task = fakeTask('t', 'failed', { executionIds: ['impl', 'consulta', 'plano'] })
+    const failed = fakeExecution('impl', 'implementation', 'failed', { error: 'Compilação quebrou' })
+    const finished = [failed, fakeExecution('consulta', 'consultation', 'succeeded', { agentId: 'consultor' }), fakeExecution('plano', 'planning', 'failed', { error: 'Plano recusado' })]
+    expect(cardsFor([task], finished)[0].liveActivity).toBe('Compilação quebrou')
+
+    const consulting = [failed, fakeExecution('consulta', 'consultation', 'running', { agentId: 'consultor' })]
+    expect(cardsFor([task], consulting)[0]).toMatchObject({ liveActivity: 'Compilação quebrou', agentId: 'dev', isRunning: false })
+  })
+
+  it('escolhe a última execução pela ordem de task.executionIds, não pela ordem da lista', () => {
+    const task = fakeTask('t', 'failed', { executionIds: ['primeira', 'segunda'] })
+    const [card] = cardsFor([task], [
+      fakeExecution('segunda', 'implementation', 'failed', { error: 'Erro atual' }),
+      fakeExecution('primeira', 'implementation', 'failed', { error: 'Erro antigo' })
+    ])
+    expect(card.liveActivity).toBe('Erro atual')
+  })
+
+  const renderBoard = (tasks: Task[], onDispatchBatch: (tasks: Task[]) => void) => renderToStaticMarkup(createElement(KanbanBoard, {
+    tasks, agents, executions: [], approvals: [], awaitingIntegrationTaskIds: [], workspaceReady: true,
+    onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop, onDispatchBatch
+  }))
+
+  it('conta e despacha só as tarefas da fila sem bloqueio nem falha', () => {
+    const onDispatchBatch = vi.fn()
+    const html = renderBoard([
+      fakeTask('a', 'queued'),
+      fakeTask('b', 'queued'),
+      fakeTask('bloqueada', 'queued', { dependencyIds: ['a'] }),
+      fakeTask('rascunho', 'draft'),
+      fakeTask('falhou', 'failed')
+    ], onDispatchBatch)
+    expect(html).toContain('Despachar fila (2)')
+
+    buttons.find((button) => [button.children].flat().join('').startsWith('Despachar fila'))?.onClick?.()
+    expect(onDispatchBatch).toHaveBeenCalledTimes(1)
+    expect(onDispatchBatch.mock.calls[0][0].map((task: Task) => task.id)).toEqual(['a', 'b'])
+  })
+
+  it('não oferece o lote quando só uma tarefa está pronta de fato', () => {
+    expect(renderBoard([
+      fakeTask('a', 'queued'),
+      fakeTask('bloqueada', 'queued', { dependencyIds: ['a'] }),
+      fakeTask('falhou', 'failed')
+    ], noop)).not.toContain('Despachar fila')
+  })
+
+  it('conta na pílula toda execução que ocupa vaga no limite, inclusive consulta e planejamento', () => {
+    const html = renderToStaticMarkup(createElement(KanbanBoard, {
+      tasks: [fakeTask('t', 'in_progress', { executionIds: ['impl', 'consulta-1', 'consulta-2', 'antiga'] })],
+      agents,
+      executions: [
+        fakeExecution('impl', 'implementation', 'running'),
+        fakeExecution('consulta-1', 'consultation', 'starting', { agentId: 'consultor' }),
+        fakeExecution('consulta-2', 'consultation', 'queued', { agentId: 'consultor' }),
+        fakeExecution('plano', 'planning', 'running', { taskId: 'sem-card' }),
+        fakeExecution('antiga', 'implementation', 'failed')
+      ],
+      approvals: [], awaitingIntegrationTaskIds: [],
+      policy: { id: 'policy:p', projectId: 'p', rules: {} as PolicyConfig['rules'], limits: { timeoutMinutes: 30, maxConcurrentExecutions: 6, consecutiveFailureLimit: 3 }, updatedAt: at },
+      onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
+    }))
+    expect(html).toContain('Em execução <strong>4/6</strong>')
+  })
+
+  it('formata atividade viva do agente em linguagem legível de operação', () => {
+    expect(formatAgentLiveActivity({
+      id: 'dev', projectId: 'p', name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'working',
+      currentActivity: { kind: 'tool_started', tool: 'edit', target: 'src/App.tsx', since: '2026-12-17T10:00:00Z', executionId: 'e1' }
+    })).toBe('Editando src/App.tsx')
+
+    expect(formatAgentLiveActivity({
+      id: 'dev', projectId: 'p', name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'working',
+      currentActivity: { kind: 'thinking', tool: 'other', target: '', since: '2026-12-17T10:00:00Z', executionId: 'e1' }
+    })).toBe('Analisando o próximo passo…')
+  })
+
+  it('filtra cards por estado rápido, agente e busca textual sem depender de acento', () => {
+    const state = projectEvents(createIpeEvents())
+    const cards = buildKanbanCards({
+      tasks: Object.values(state.tasks),
+      agents: Object.values(state.agents),
+      executions: Object.values(state.executions),
+      approvals: Object.values(state.approvals),
+      awaitingIntegrationTaskIds: []
+    })
+
+    const onlyNeedsYou = filterKanbanCards(cards, { quick: 'needs_you', agentId: '', query: '' })
+    expect(onlyNeedsYou.every((card) => card.column === 'needs_you')).toBe(true)
+
+    const firstAgentId = cards[0].agentId
+    const byAgent = filterKanbanCards(cards, { quick: 'all', agentId: firstAgentId, query: '' })
+    expect(byAgent.length).toBeGreaterThan(0)
+    expect(byAgent.every((card) => card.agentId === firstAgentId)).toBe(true)
+
+    expect(filterKanbanCards(cards, { quick: 'all', agentId: '', query: 'termo-inexistente-xyz' })).toEqual([])
+  })
+
+  it('renderiza as 5 colunas claras, resumo compacto e controles de filtro', () => {
+    const state = projectEvents(createIpeEvents())
+    const html = renderToStaticMarkup(createElement(KanbanBoard, {
+      tasks: Object.values(state.tasks),
+      agents: Object.values(state.agents),
+      executions: Object.values(state.executions),
+      approvals: Object.values(state.approvals),
+      awaitingIntegrationTaskIds: [],
+      workspaceReady: true,
+      onSelectTask: noop,
+      onOpenAgentSession: noop,
+      onStartTask: noop,
+      onReviewTask: noop,
+      onToggleNewTask: noop
+    }))
+
+    for (const column of KANBAN_COLUMNS) expect(html).toContain(column.title)
+    expect(html).toContain('Todos os agentes')
+    expect(html).toContain('Buscar tarefa ou atividade')
+    expect(html).toContain('+ Nova tarefa')
+  })
+})
