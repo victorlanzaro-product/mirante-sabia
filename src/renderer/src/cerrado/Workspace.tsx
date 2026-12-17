@@ -285,7 +285,7 @@ export function Workspace(props: WorkspaceProps) {
 }
 
 /** Gaveta modal com as ferramentas que saíram da tela principal. */
-export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Drawer({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null)
   const origin = useRef<Element | null>(null)
   useEffect(() => {
@@ -302,7 +302,7 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
     if (items.length && (document.activeElement === edge || !panel.current?.contains(document.activeElement))) { event.preventDefault(); (event.shiftKey ? items.at(-1) : items[0])?.focus() }
   }
   return <div className="cz-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div ref={panel} className="cz-drawer" role="dialog" aria-modal="true" aria-labelledby="cz-drawer-title" onKeyDown={onKeyDown}>
+    <div ref={panel} className={'cz-drawer' + (wide ? ' is-wide' : '')} role="dialog" aria-modal="true" aria-labelledby="cz-drawer-title" onKeyDown={onKeyDown}>
       <header><h2 id="cz-drawer-title" tabIndex={-1}>{title}</h2><button type="button" className="cz-icon-button" aria-label="Fechar" onClick={onClose}><Icon name="cross" /></button></header>
       <div className="cz-drawer-body">{children}</div>
     </div>
