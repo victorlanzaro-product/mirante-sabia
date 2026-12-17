@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../shared/domain'
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
+import { projectOperations } from './operations-model'
 import { Button } from './ui'
 import './kanban.css'
 
@@ -49,8 +50,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
   const filtered = useMemo(() => filterKanbanCards(cards, { quick, agentId, query }), [cards, quick, agentId, query])
   const operationalAgents = useMemo(() => props.agents.filter((agent) => agent.role !== 'human'), [props.agents])
 
-  const activeCount = cards.filter((card) => card.isRunning).length
-  const maxConcurrent = props.policy?.limits?.maxConcurrentExecutions ?? 4
+  // Ocupação do limite: conta execuções, não cards. Consulta e planejamento também ocupam vaga.
+  const { activeExecutions, maxConcurrentExecutions } = projectOperations([], [...props.executions], [], [], [], props.policy)
   const needsYouCount = cards.filter((card) => card.column === 'needs_you').length
   const reviewingCount = cards.filter((card) => card.column === 'reviewing').length
   const readyTasks = dispatchableTasks(cards)
@@ -69,7 +70,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
   return <section className="kanban-shell" aria-label="Quadro Kanban do squad">
     <div className="kanban-toolbar">
       <div className="kanban-summary-pills">
-        <span className="kanban-pill">Em execução <strong>{activeCount}/{maxConcurrent}</strong></span>
+        <span className="kanban-pill">Em execução <strong>{activeExecutions}/{maxConcurrentExecutions}</strong></span>
         <span className="kanban-pill">Em revisão <strong>{reviewingCount}</strong></span>
         <span className={'kanban-pill' + (needsYouCount > 0 ? ' is-attention' : '')}>Precisa de você <strong>{needsYouCount}</strong></span>
         <span className="kanban-pill">Total <strong>{cards.length}</strong></span>

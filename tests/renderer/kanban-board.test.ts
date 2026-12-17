@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
-import type { Agent, Execution, Task } from '../../src/shared/domain'
+import type { Agent, Execution, PolicyConfig, Task } from '../../src/shared/domain'
 import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
 import { buildKanbanCards, filterKanbanCards, formatAgentLiveActivity, KANBAN_COLUMNS } from '../../src/renderer/src/kanban-model'
 import { KanbanBoard } from '../../src/renderer/src/KanbanBoard'
@@ -116,6 +116,24 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
       fakeTask('bloqueada', 'queued', { dependencyIds: ['a'] }),
       fakeTask('falhou', 'failed')
     ], noop)).not.toContain('Despachar fila')
+  })
+
+  it('conta na pílula toda execução que ocupa vaga no limite, inclusive consulta e planejamento', () => {
+    const html = renderToStaticMarkup(createElement(KanbanBoard, {
+      tasks: [fakeTask('t', 'in_progress', { executionIds: ['impl', 'consulta-1', 'consulta-2', 'antiga'] })],
+      agents,
+      executions: [
+        fakeExecution('impl', 'implementation', 'running'),
+        fakeExecution('consulta-1', 'consultation', 'starting', { agentId: 'consultor' }),
+        fakeExecution('consulta-2', 'consultation', 'queued', { agentId: 'consultor' }),
+        fakeExecution('plano', 'planning', 'running', { taskId: 'sem-card' }),
+        fakeExecution('antiga', 'implementation', 'failed')
+      ],
+      approvals: [], awaitingIntegrationTaskIds: [],
+      policy: { id: 'policy:p', projectId: 'p', rules: {} as PolicyConfig['rules'], limits: { timeoutMinutes: 30, maxConcurrentExecutions: 6, consecutiveFailureLimit: 3 }, updatedAt: at },
+      onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
+    }))
+    expect(html).toContain('Em execução <strong>4/6</strong>')
   })
 
   it('formata atividade viva do agente em linguagem legível de operação', () => {
