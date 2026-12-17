@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -192,6 +192,58 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
       await saveNotificationPreferences({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1', 'proj-1'] })
       const reloaded = await loadNotificationPreferences(prefsPath)
       expect(reloaded).toEqual({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1'] })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('patch nulo ou inválido vindo do IPC não derruba nem altera as preferências', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mirante-prefs-'))
+    try {
+      await loadNotificationPreferences(join(dir, 'preferences.json'))
+      const saved = await saveNotificationPreferences({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1'] })
+      for (const patch of [null, undefined, 'texto', 7, [], { enabled: 'sim', showBadge: null, mutedProjectIds: 'proj-2' }]) {
+        expect(await saveNotificationPreferences(patch as never)).toEqual(saved)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('gravações concorrentes entram em fila: nenhuma falha, se perde ou inverte', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mirante-prefs-'))
+    try {
+      const prefsPath = join(dir, 'preferences.json')
+      await loadNotificationPreferences(prefsPath)
+      const results = await Promise.all([
+        saveNotificationPreferences({ enabled: false }),
+        saveNotificationPreferences({ showBadge: false }),
+        ...Array.from({ length: 20 }, (_, index) => saveNotificationPreferences({ mutedProjectIds: [`proj-${index}`] }))
+      ])
+      expect(results[0]).toEqual({ enabled: false, showBadge: true, mutedProjectIds: [] })
+      expect(results.slice(2).map((item) => item.mutedProjectIds[0])).toEqual(Array.from({ length: 20 }, (_, index) => `proj-${index}`))
+      const expected = { enabled: false, showBadge: false, mutedProjectIds: ['proj-19'] }
+      expect(getNotificationPreferences()).toEqual(expected)
+      expect(JSON.parse(readFileSync(prefsPath, 'utf8'))).toEqual(expected)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('falha de gravação chega a quem chamou, não muda a memória e não trava a fila', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mirante-prefs-'))
+    try {
+      const prefsPath = join(dir, 'preferences.json')
+      await loadNotificationPreferences(prefsPath)
+      mkdirSync(`${prefsPath}.tmp`) // pasta no lugar do temporário: writeFile falha com EISDIR
+      await expect(saveNotificationPreferences({ enabled: false })).rejects.toThrow(/EISDIR/)
+      expect(getNotificationPreferences().enabled).toBe(true)
+
+      const failing = saveNotificationPreferences({ enabled: false })
+      const next = failing.catch(() => rmSync(`${prefsPath}.tmp`, { recursive: true })).then(() => saveNotificationPreferences({ showBadge: false }))
+      await expect(failing).rejects.toThrow(/EISDIR/)
+      expect(await next).toEqual({ enabled: true, showBadge: false, mutedProjectIds: [] })
+      expect(JSON.parse(readFileSync(prefsPath, 'utf8'))).toEqual({ enabled: true, showBadge: false, mutedProjectIds: [] })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

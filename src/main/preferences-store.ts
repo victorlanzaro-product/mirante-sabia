@@ -16,6 +16,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 let filePath: string | null = null
 let current: NotificationPreferences = { ...DEFAULT_NOTIFICATION_PREFERENCES, mutedProjectIds: [] }
 let onChangeListener: ((prefs: NotificationPreferences) => void) | null = null
+let saveQueue: Promise<unknown> = Promise.resolve()
 
 export function normalizeNotificationPreferences(raw: unknown): NotificationPreferences {
   const source = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
@@ -48,19 +49,35 @@ export function onNotificationPreferencesChange(listener: ((prefs: NotificationP
   onChangeListener = listener
 }
 
-export async function saveNotificationPreferences(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences> {
-  current = normalizeNotificationPreferences({
-    ...current,
-    ...patch,
-    mutedProjectIds: patch.mutedProjectIds ?? current.mutedProjectIds
+/** Campo ausente ou com tipo errado mantém o valor atual: o patch vem do IPC e não é confiável. */
+function mergePatch(base: NotificationPreferences, patch: unknown): NotificationPreferences {
+  const source = patch && typeof patch === 'object' ? patch as Record<string, unknown> : {}
+  return normalizeNotificationPreferences({
+    enabled: typeof source.enabled === 'boolean' ? source.enabled : base.enabled,
+    showBadge: typeof source.showBadge === 'boolean' ? source.showBadge : base.showBadge,
+    mutedProjectIds: Array.isArray(source.mutedProjectIds) ? source.mutedProjectIds : base.mutedProjectIds
   })
+}
+
+async function persistPatch(patch: unknown): Promise<NotificationPreferences> {
+  const next = mergePatch(current, patch)
   if (filePath) {
     await mkdir(dirname(filePath), { recursive: true })
     const tmp = `${filePath}.tmp`
-    await writeFile(tmp, JSON.stringify(current, null, 2) + '\n', 'utf8')
+    await writeFile(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8')
     await rename(tmp, filePath)
   }
+  // Só depois do disco: se a gravação falhar, a memória continua igual ao arquivo.
+  current = next
   const snapshot = getNotificationPreferences()
   onChangeListener?.(snapshot)
   return snapshot
+}
+
+/** Uma gravação por vez, na ordem de chegada; cada patch parte do resultado do anterior. */
+export function saveNotificationPreferences(patch: Partial<NotificationPreferences> | null | undefined): Promise<NotificationPreferences> {
+  const result = saveQueue.then(() => persistPatch(patch))
+  // O erro chega a quem chamou por `result`; a fila segue para a próxima gravação.
+  saveQueue = result.catch(() => undefined)
+  return result
 }
