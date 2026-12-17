@@ -83,9 +83,31 @@ export function diffCompleteness(content: string): DiffCompleteness {
   return 'as_recorded'
 }
 
+const HUNK = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/
+
+/**
+ * Dentro de um trecho, o tamanho anunciado em `@@` diz quais linhas são conteúdo: `+++ x` ali é uma linha
+ * adicionada que começa com `++ `, não um cabeçalho. Conteúdo sempre tem prefixo, então `@@` e `diff ` no
+ * início da linha encerram o trecho mesmo quando o registro foi cortado.
+ */
 export function diffLines(content: string): DiffLine[] {
+  let oldLeft = 0
+  let newLeft = 0
   return content.split('\n').map((text) => {
-    if (text.startsWith('+++') || text.startsWith('---') || text.startsWith('@@') || text.startsWith('diff ')) return { kind: 'meta', text }
+    if (text.startsWith('@@') || text.startsWith('diff ')) {
+      const hunk = HUNK.exec(text)
+      oldLeft = hunk ? Number(hunk[1] ?? 1) : 0
+      newLeft = hunk ? Number(hunk[2] ?? 1) : 0
+      return { kind: 'meta', text }
+    }
+    if (oldLeft > 0 || newLeft > 0) {
+      if (text.startsWith('+')) { newLeft -= 1; return { kind: 'added', text } }
+      if (text.startsWith('-')) { oldLeft -= 1; return { kind: 'removed', text } }
+      // "\ No newline at end of file" não é linha do arquivo.
+      if (!text.startsWith('\\')) { oldLeft -= 1; newLeft -= 1 }
+      return { kind: 'context', text }
+    }
+    if (text.startsWith('+++') || text.startsWith('---')) return { kind: 'meta', text }
     if (text.startsWith('+')) return { kind: 'added', text }
     if (text.startsWith('-')) return { kind: 'removed', text }
     return { kind: 'context', text }
@@ -103,6 +125,7 @@ export interface DiffComment {
 /** Encontra o arquivo do diff correspondente à linha informada, lendo cabeçalhos `+++ b/...` ou `diff --git`. */
 export function diffFileForLine(lines: readonly DiffLine[], index: number): string | undefined {
   for (let i = Math.min(index, lines.length - 1); i >= 0; i -= 1) {
+    if (lines[i].kind !== 'meta') continue
     const text = lines[i].text
     if (text.startsWith('+++ b/')) return text.slice(6).trim()
     if (text.startsWith('+++ ') && text !== '+++ /dev/null') return text.slice(4).trim()
