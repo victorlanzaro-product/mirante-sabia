@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { OperatorSessionProvider, type OperatorSessionValue, type SettingsSessionData } from '../../src/renderer/src/operator-session'
 import { SettingsPage } from '../../src/renderer/src/SettingsPage'
 import { DEFAULT_APP_PREFERENCES, normalizeAppPreferences } from '../../src/renderer/src/app-preferences'
-import { filterSettingsSections, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
+import { isNextRequestKey } from '../../src/renderer/src/next-request'
+import { exportProjectConfigJson, filterSettingsSections, parseProjectConfigJson, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
 
 const noop = () => {}
 
@@ -34,6 +35,9 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
     { id: 'dev', projectId: 'proj-ficticio', name: 'Dev', role: 'developer', runtime: 'claude-code', model: 'sonnet', status: 'idle', mission: 'Implementar com testes.' },
     { id: 'reviewer', projectId: 'proj-ficticio', name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle' },
     { id: 'human', projectId: 'proj-ficticio', name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
+  ],
+  connections: [
+    { id: 'review-route:dev', projectId: 'proj-ficticio', sourceId: 'dev', targetId: 'reviewer', kind: 'reviews' }
   ],
   activeAgentIds: [],
   runtimeProviders: [
@@ -70,12 +74,15 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
   onChooseWorkspace: noop,
   onSaveAgent: noop,
   onCreateAgent: noop,
+  onSetReviewRoute: noop,
   onApplyRolePreset: noop,
   onSaveVerificationCommand: noop,
   onSaveWorktreeInclude: noop,
   onCleanupWorktrees: noop,
+  onImportProjectProfile: noop,
   onSavePolicy: noop,
   onUpdateAppPreferences: noop,
+  onResetAppPreferences: noop,
   onUpdateNotificationPreferences: noop,
   onRecheckTools: noop,
   onDeclarePersonalProfile: noop,
@@ -134,6 +141,8 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Configuração de Reviewer')
     expect(html).not.toContain('Configuração de Você')
     expect(html).toContain('Em execução (ferramenta travada)')
+    expect(html).toContain('Rotas de revisão')
+    expect(html).toContain('Reviewer de Dev')
   })
 
   it('seção Governança abre direto sem botão oculto e exibe autonomia, 6 ações e limites', () => {
@@ -153,35 +162,80 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('npm test')
   })
 
-  it('seção Worktrees e Git exibe .worktreeinclude, presets rápidos e limpeza', () => {
+  it('seção Worktrees e Git exibe .worktreeinclude, convenções Git, limpeza e perfil JSON', () => {
     const html = render(session(), 'worktrees')
     expect(html).toContain('Arquivos copiados (.worktreeinclude)')
     expect(html).toContain('.env.local')
     expect(html).toContain('+ .npmrc')
+    expect(html).toContain('Convenções de Git e integração')
+    expect(html).toContain('Prefixo de commit das entregas')
+    expect(html).toContain('Limpar worktree automaticamente após integrar')
+    expect(html).toContain('Perfil de configuração do projeto')
     expect(html).toContain('2 worktree(s) antigo(s)')
     expect(html).toContain('Limpar worktrees antigos')
+
+    const exported = exportProjectConfigJson({
+      project: settingsData().project,
+      worktreeInclude: ['.env']
+    })
+    const parsed = parseProjectConfigJson(exported)
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.profile.project.name).toBe('Projeto Fictício')
+      expect(parsed.profile.worktreeInclude).toEqual(['.env'])
+    }
+    expect(parseProjectConfigJson('{invalido').ok).toBe(false)
   })
 
-  it('seção Aparência exibe temas, escala de fonte, vista inicial e redução de animações', () => {
+  it('seção Aparência exibe temas, escala de fonte, terminal embutido e restaurar padrões', () => {
     const html = render(session(), 'appearance')
     expect(html).toContain('Cerrado ao Entardecer')
     expect(html).toContain('Cerrado Manhã')
     expect(html).toContain('Alto Contraste')
+    expect(html).toContain('Restaurar padrões')
     expect(html).toContain('Tamanho de fonte da interface')
     expect(html).toContain('Vista inicial ao abrir o Mirante')
     expect(html).toContain('Reduzir animações no Escritório')
-    expect(normalizeAppPreferences({ theme: 'cerrado-morning', fontScale: 'comfortable', defaultView: 'split', reducedMotion: true }))
-      .toEqual({ theme: 'cerrado-morning', fontScale: 'comfortable', defaultView: 'split', reducedMotion: true })
-    expect(normalizeAppPreferences({ theme: 'invalido' })).toEqual(DEFAULT_APP_PREFERENCES)
+    expect(html).toContain('Terminal embutido')
+    expect(html).toContain('Tamanho da fonte mono')
+    expect(html).toContain('Cursor piscante no terminal')
+    expect(normalizeAppPreferences({
+      theme: 'cerrado-morning',
+      fontScale: 'comfortable',
+      defaultView: 'split',
+      reducedMotion: true,
+      terminalFontSize: 15,
+      terminalCursorStyle: 'bar',
+      terminalCursorBlink: false,
+      terminalScrollback: 10000,
+      nextRequestShortcut: 'Alt+N'
+    })).toEqual({
+      theme: 'cerrado-morning',
+      fontScale: 'comfortable',
+      defaultView: 'split',
+      reducedMotion: true,
+      terminalFontSize: 15,
+      terminalCursorStyle: 'bar',
+      terminalCursorBlink: false,
+      terminalScrollback: 10000,
+      nextRequestShortcut: 'Alt+N'
+    })
+    expect(normalizeAppPreferences({ theme: 'invalido', terminalFontSize: 99 })).toEqual(DEFAULT_APP_PREFERENCES)
   })
 
-  it('seção Notificações e atalhos exibe controles de alertas e tabela de atalhos', () => {
-    const html = render(session(), 'notifications')
+  it('seção Notificações e atalhos exibe controles de alertas e atalho configurável de próximo pedido', () => {
+    const html = render(session({}, { appPreferences: { ...DEFAULT_APP_PREFERENCES, nextRequestShortcut: 'Alt+N' } }), 'notifications')
     expect(html).toContain('Alertas nativos do sistema')
     expect(html).toContain('Contador no ícone do aplicativo')
     expect(html).toContain('Silenciar este projeto (Projeto Fictício)')
-    expect(html).toContain('Atalhos de teclado')
-    expect(html).toContain('<kbd>F8</kbd>')
+    expect(html).toContain('Tecla para ir ao próximo pedido')
+    expect(html).toContain('<kbd>Alt+N</kbd>')
+
+    const baseKey = { type: 'keydown', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, repeat: false }
+    expect(isNextRequestKey({ ...baseKey, key: 'F8' }, 'F8')).toBe(true)
+    expect(isNextRequestKey({ ...baseKey, key: 'n', altKey: true }, 'Alt+N')).toBe(true)
+    expect(isNextRequestKey({ ...baseKey, key: 'F8' }, 'Alt+N')).toBe(false)
+    expect(isNextRequestKey({ ...baseKey, key: 'j', altKey: true }, 'Alt+J')).toBe(true)
   })
 
   it('seção Auditoria exibe métricas, decisões recentes e desabilita exportar quando ocupado', () => {

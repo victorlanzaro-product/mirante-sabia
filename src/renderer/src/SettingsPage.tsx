@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Agent, PolicyAction, PolicyEffect, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
 import { autonomyModeForPolicy, autonomyRules } from '../../shared/maestro-intent'
 import type { AutonomyMode } from './WelcomeOnboarding'
-import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS } from './app-preferences'
+import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS, NEXT_REQUEST_SHORTCUTS, TERMINAL_CURSOR_STYLES, TERMINAL_FONT_SIZES, TERMINAL_SCROLLBACK_OPTIONS, type NextRequestShortcut, type TerminalCursorStyle } from './app-preferences'
 import { useOperatorSession, type SettingsSessionData } from './operator-session'
 import { PROJECT_BADGE_SWATCHES, projectColor, projectMarkInk, projectMarkText } from './project-strip-model'
 import { runtimeSelectorOptions } from './runtime-provider-view'
-import { AGENT_ROLE_LABELS, filterSettingsSections, KEYBOARD_SHORTCUTS, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type SettingsGroupId, type SettingsSectionId } from './settings-model'
+import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, KEYBOARD_SHORTCUTS, parseProjectConfigJson, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type SettingsGroupId, type SettingsSectionId } from './settings-model'
 import { RolePresetActions } from './TaskStartPreview'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
@@ -323,6 +323,8 @@ function AgentConfigCard({
 
 function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
   const operationalAgents = data.agents.filter((agent) => agent.role !== 'human')
+  const developers = operationalAgents.filter((agent) => agent.role === 'developer')
+  const reviewers = operationalAgents.filter((agent) => agent.role === 'reviewer')
   const [showNewForm, setShowNewForm] = useState(false)
   const [newName, setNewName] = useState('')
   const [newRole, setNewRole] = useState<'developer' | 'reviewer'>('developer')
@@ -457,6 +459,41 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
         </div>
       </div>
     </Panel>
+
+    {developers.length > 0 && reviewers.length > 0 && (
+      <Panel labelledBy="settings-review-routes-title">
+        <PanelHeader id="settings-review-routes-title" title="Rotas de revisão" meta="Quem revisa as entregas de cada Dev" />
+        <div className="settings-panel-body">
+          <div className="settings-policy-list">
+            {developers.map((dev) => {
+              const route = data.connections.find((connection) => connection.kind === 'reviews' && connection.sourceId === dev.id)
+              return (
+                <div key={dev.id} className="settings-policy-row">
+                  <div className="settings-policy-info">
+                    <strong>{dev.name}</strong>
+                    <small>{dev.mission ?? 'Desenvolvedor do squad'}</small>
+                  </div>
+                  <select
+                    aria-label={`Reviewer de ${dev.name}`}
+                    className="ui-field-control"
+                    value={route?.targetId ?? ''}
+                    disabled={busy}
+                    onChange={(event) => {
+                      if (event.target.value) data.onSetReviewRoute(dev.id, event.target.value)
+                    }}
+                  >
+                    {!route && <option value="">Escolher Reviewer…</option>}
+                    {reviewers.map((reviewer) => (
+                      <option key={reviewer.id} value={reviewer.id}>{reviewer.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </Panel>
+    )}
   </>
 }
 
@@ -610,10 +647,21 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
   const savedEntries = data.worktreeSettings?.includeEntries ?? []
   const savedText = savedEntries.join('\n')
   const [draft, setDraft] = useState(savedText)
+  const [commitPrefix, setCommitPrefix] = useState(data.project?.commitPrefix ?? 'mirante')
+  const [autoCleanup, setAutoCleanup] = useState(data.project?.autoCleanupWorktree !== false)
+  const [showImport, setShowImport] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
+  const [profileError, setProfileError] = useState<string | null>(null)
 
   useEffect(() => {
     setDraft(savedText)
   }, [savedText])
+
+  useEffect(() => {
+    setCommitPrefix(data.project?.commitPrefix ?? 'mirante')
+    setAutoCleanup(data.project?.autoCleanupWorktree !== false)
+  }, [data.project?.id, data.project?.commitPrefix, data.project?.autoCleanupWorktree])
 
   const parsedDraft = draft
     .split(/\r?\n/)
@@ -624,9 +672,55 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
   const canEdit = Boolean(data.workspacePath && data.worktreeSettings?.hasGit)
   const removableCount = data.worktreeSettings?.removableCount ?? 0
 
+  const trimmedPrefix = commitPrefix.trim()
+  const prefixError = trimmedPrefix.length > 30 ? 'Use no máximo 30 caracteres.' : undefined
+  const gitConventionsDirty =
+    trimmedPrefix !== (data.project?.commitPrefix ?? 'mirante').trim()
+    || autoCleanup !== (data.project?.autoCleanupWorktree !== false)
+
   const addPreset = (entry: string) => {
     if (parsedDraft.includes(entry)) return
     setDraft((current) => (current.trim() ? `${current.trim()}\n${entry}` : entry))
+  }
+
+  const exportedJson = useMemo(
+    () => exportProjectConfigJson({ project: data.project, worktreeInclude: savedEntries }),
+    [data.project, savedEntries]
+  )
+
+  const copyProfile = async () => {
+    try {
+      await navigator.clipboard?.writeText(exportedJson)
+      setProfileNotice('Perfil JSON copiado para a área de transferência.')
+      setProfileError(null)
+    } catch {
+      setProfileError('Não foi possível copiar automaticamente; selecione o JSON manualmente.')
+    }
+  }
+
+  const downloadProfile = () => {
+    const blob = new Blob([exportedJson + '\n'], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'mirante-config.json'
+    link.click()
+    URL.revokeObjectURL(url)
+    setProfileNotice('Arquivo mirante-config.json baixado.')
+    setProfileError(null)
+  }
+
+  const applyImport = () => {
+    const parsed = parseProjectConfigJson(importText)
+    if (!parsed.ok) {
+      setProfileError(parsed.error)
+      return
+    }
+    setProfileError(null)
+    data.onImportProjectProfile(parsed.profile)
+    setProfileNotice('Perfil importado e aplicado ao projeto.')
+    setImportText('')
+    setShowImport(false)
   }
 
   return <>
@@ -673,6 +767,59 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
       </div>
     </Panel>
 
+    <Panel labelledBy="settings-git-conventions-title">
+      <PanelHeader id="settings-git-conventions-title" title="Convenções de Git e integração" meta="Commits das entregas e ciclo de vida do worktree" />
+      <div className="settings-panel-body">
+        <Field
+          id="settings-commit-prefix"
+          label="Prefixo de commit das entregas"
+          hint={`Exemplo gerado: ${trimmedPrefix || 'mirante'}: Implementar página de login`}
+          error={prefixError}
+          value={commitPrefix}
+          disabled={busy || !data.project}
+          placeholder="mirante"
+          onChange={(event) => setCommitPrefix(event.target.value)}
+        />
+
+        <label className="settings-toggle-row">
+          <div>
+            <strong>Limpar worktree automaticamente após integrar</strong>
+            <small>Remove a pasta isolada logo depois que o cherry-pick é aplicado na sua branch local.</small>
+          </div>
+          <input
+            type="checkbox"
+            checked={autoCleanup}
+            disabled={busy || !data.project}
+            onChange={(event) => setAutoCleanup(event.target.checked)}
+          />
+        </label>
+
+        <div className="settings-actions-bar">
+          <small>{gitConventionsDirty ? 'Alterações pendentes nas convenções Git.' : 'Convenções sincronizadas.'}</small>
+          <div className="settings-actions-buttons">
+            {gitConventionsDirty && (
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => { setCommitPrefix(data.project?.commitPrefix ?? 'mirante'); setAutoCleanup(data.project?.autoCleanupWorktree !== false) }}>
+                Descartar
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy || !data.project || Boolean(prefixError) || !gitConventionsDirty}
+              onClick={() => data.project && data.onSaveProject({
+                name: data.project.name,
+                goal: data.project.goal,
+                commitPrefix: trimmedPrefix,
+                autoCleanupWorktree: autoCleanup
+              })}
+            >
+              Salvar convenções
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Panel>
+
     <Panel labelledBy="settings-worktree-storage-title">
       <PanelHeader id="settings-worktree-storage-title" title="Áreas isoladas e limpeza" meta="Worktrees gerenciados pelo Mirante" />
       <div className="settings-panel-body">
@@ -692,6 +839,43 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
         {data.worktreeNotice && <Notice tone="info" title="Limpeza de worktrees">{data.worktreeNotice}</Notice>}
       </div>
     </Panel>
+
+    <Panel labelledBy="settings-profile-json-title">
+      <PanelHeader id="settings-profile-json-title" title="Perfil de configuração do projeto" meta="Exportar ou importar mirante-config.json" />
+      <div className="settings-panel-body">
+        <div className="settings-inline-row">
+          <Button variant="secondary" size="sm" disabled={busy || !data.project} onClick={() => void copyProfile()}>Copiar JSON</Button>
+          <Button variant="secondary" size="sm" disabled={busy || !data.project} onClick={downloadProfile}>Baixar mirante-config.json</Button>
+          <Button variant="secondary" size="sm" disabled={busy || !data.project} onClick={() => setShowImport((value) => !value)}>
+            {showImport ? 'Fechar importação' : 'Importar JSON'}
+          </Button>
+        </div>
+        {profileNotice && <Notice tone="info" title="Perfil de configuração">{profileNotice}</Notice>}
+        {profileError && <Notice tone="warning" title="Não foi possível importar">{profileError}</Notice>}
+        {showImport && (
+          <>
+            <Field
+              id="settings-import-json"
+              control="textarea"
+              className="settings-json-box"
+              rows={6}
+              label="Cole o conteúdo de mirante-config.json"
+              value={importText}
+              disabled={busy}
+              placeholder={exportedJson}
+              onChange={(event) => setImportText(event.target.value)}
+            />
+            <div className="settings-actions-bar">
+              <small>Aplica identidade, instruções, convenções Git e .worktreeinclude ao projeto atual.</small>
+              <div className="settings-actions-buttons">
+                <Button variant="secondary" size="sm" disabled={busy} onClick={() => setShowImport(false)}>Cancelar</Button>
+                <Button variant="primary" size="sm" disabled={busy || !importText.trim()} onClick={applyImport}>Aplicar perfil</Button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </Panel>
   </>
 }
 
@@ -699,7 +883,12 @@ function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
   const prefs = data.appPreferences
   return <>
     <Panel labelledBy="settings-theme-title">
-      <PanelHeader id="settings-theme-title" title="Tema visual" meta="Aplicado imediatamente neste app" />
+      <PanelHeader
+        id="settings-theme-title"
+        title="Tema visual"
+        meta="Aplicado imediatamente neste app"
+        actions={<Button variant="text" size="sm" disabled={busy} onClick={data.onResetAppPreferences}>Restaurar padrões</Button>}
+      />
       <div className="settings-panel-body">
         <div className="settings-theme-grid" role="group" aria-label="Tema visual">
           {APP_THEMES.map((theme) => (
@@ -777,6 +966,59 @@ function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
         </label>
       </div>
     </Panel>
+
+    <Panel labelledBy="settings-terminal-prefs-title">
+      <PanelHeader id="settings-terminal-prefs-title" title="Terminal embutido" meta="xterm · aplicado sem reiniciar sessões" />
+      <div className="settings-panel-body">
+        <div className="settings-limits-grid">
+          <Field
+            id="settings-terminal-font-size"
+            control="select"
+            label="Tamanho da fonte mono"
+            value={String(prefs.terminalFontSize)}
+            disabled={busy}
+            onChange={(event) => data.onUpdateAppPreferences({ terminalFontSize: Number(event.target.value) })}
+          >
+            {TERMINAL_FONT_SIZES.map((size) => <option key={size} value={size}>{size} px</option>)}
+          </Field>
+
+          <Field
+            id="settings-terminal-cursor"
+            control="select"
+            label="Estilo do cursor"
+            value={prefs.terminalCursorStyle}
+            disabled={busy}
+            onChange={(event) => data.onUpdateAppPreferences({ terminalCursorStyle: event.target.value as TerminalCursorStyle })}
+          >
+            {TERMINAL_CURSOR_STYLES.map((style) => <option key={style.id} value={style.id}>{style.label}</option>)}
+          </Field>
+
+          <Field
+            id="settings-terminal-scrollback"
+            control="select"
+            label="Histórico (scrollback)"
+            value={String(prefs.terminalScrollback)}
+            disabled={busy}
+            onChange={(event) => data.onUpdateAppPreferences({ terminalScrollback: Number(event.target.value) })}
+          >
+            {TERMINAL_SCROLLBACK_OPTIONS.map((lines) => <option key={lines} value={lines}>{lines.toLocaleString('pt-BR')} linhas</option>)}
+          </Field>
+        </div>
+
+        <label className="settings-toggle-row">
+          <div>
+            <strong>Cursor piscante no terminal</strong>
+            <small>Desligue para manter o cursor estático durante a digitação.</small>
+          </div>
+          <input
+            type="checkbox"
+            checked={prefs.terminalCursorBlink}
+            disabled={busy}
+            onChange={(event) => data.onUpdateAppPreferences({ terminalCursorBlink: event.target.checked })}
+          />
+        </label>
+      </div>
+    </Panel>
   </>
 }
 
@@ -784,6 +1026,7 @@ function NotificationsSection({ data, busy }: { data: SettingsSessionData; busy:
   const prefs = data.notificationPreferences
   const projectId = data.project?.id
   const currentMuted = Boolean(projectId && prefs.mutedProjectIds.includes(projectId))
+  const nextRequestKey = data.appPreferences.nextRequestShortcut
 
   const toggleProjectMute = (muted: boolean) => {
     if (!projectId) return
@@ -843,11 +1086,23 @@ function NotificationsSection({ data, busy }: { data: SettingsSessionData; busy:
     <Panel labelledBy="settings-shortcuts-title">
       <PanelHeader id="settings-shortcuts-title" title="Atalhos de teclado" meta="Navegação rápida" />
       <div className="settings-panel-body">
+        <Field
+          id="settings-next-request-shortcut"
+          control="select"
+          label="Tecla para ir ao próximo pedido"
+          hint="Troque caso F8 conflite com teclas de mídia no seu teclado."
+          value={nextRequestKey}
+          disabled={busy}
+          onChange={(event) => data.onUpdateAppPreferences({ nextRequestShortcut: event.target.value as NextRequestShortcut })}
+        >
+          {NEXT_REQUEST_SHORTCUTS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </Field>
+
         <ul className="settings-shortcuts-list" aria-label="Atalhos de teclado">
-          {KEYBOARD_SHORTCUTS.map((shortcut) => (
+          {KEYBOARD_SHORTCUTS.map((shortcut, index) => (
             <li key={shortcut.keys}>
               <span>{shortcut.description}</span>
-              <kbd>{shortcut.keys}</kbd>
+              <kbd>{index === 0 ? nextRequestKey : shortcut.keys}</kbd>
             </li>
           ))}
         </ul>

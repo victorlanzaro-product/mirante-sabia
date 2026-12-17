@@ -1,4 +1,4 @@
-import type { AgentRole, PolicyAction } from '../../shared/domain'
+import { isProjectBadgeColor, type AgentRole, type PolicyAction, type Project, type ProjectBadgeColor } from '../../shared/domain'
 
 export type SettingsSectionId = 'project' | 'squad' | 'verification' | 'worktrees' | 'governance' | 'appearance' | 'notifications' | 'tools' | 'audit'
 export type SettingsGroupId = 'project' | 'preferences' | 'environment'
@@ -114,8 +114,85 @@ export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
 export const WORKTREE_INCLUDE_PRESETS: readonly string[] = ['.env', '.env.local', '.env.development', '.npmrc']
 
 export const KEYBOARD_SHORTCUTS: ReadonlyArray<{ keys: string; description: string }> = [
-  { keys: 'F8', description: 'Ir para o próximo pedido que aguarda você (só navega, nunca aprova)' },
+  { keys: 'F8', description: 'Ir para o próximo pedido que aguarda você (configurável acima)' },
   { keys: '⌘1–9 / Ctrl+1–9', description: 'Trocar rapidamente entre os projetos abertos na faixa' },
   { keys: '↑ / ↓', description: 'Alternar entre agentes na lista lateral' },
   { keys: 'Esc', description: 'Sair do Escritório ou retornar da visita de um pedido' }
 ]
+
+export interface ProjectConfigProfile {
+  version: 1
+  project: {
+    name: string
+    goal: string
+    badgeColor?: ProjectBadgeColor
+    shortCode?: string
+    instructions?: string
+    commitPrefix?: string
+    autoCleanupWorktree?: boolean
+  }
+  verificationCommand?: string
+  worktreeInclude?: string[]
+}
+
+export function exportProjectConfigJson(input: {
+  project?: Project
+  worktreeInclude?: readonly string[]
+}): string {
+  const profile: ProjectConfigProfile = {
+    version: 1,
+    project: {
+      name: input.project?.name ?? 'Projeto',
+      goal: input.project?.goal ?? '',
+      ...(input.project?.badgeColor ? { badgeColor: input.project.badgeColor } : {}),
+      ...(input.project?.shortCode ? { shortCode: input.project.shortCode } : {}),
+      ...(input.project?.instructions ? { instructions: input.project.instructions } : {}),
+      ...(input.project?.commitPrefix ? { commitPrefix: input.project.commitPrefix } : {}),
+      ...(typeof input.project?.autoCleanupWorktree === 'boolean' ? { autoCleanupWorktree: input.project.autoCleanupWorktree } : {})
+    },
+    ...(input.project?.verificationCommand ? { verificationCommand: input.project.verificationCommand } : {}),
+    ...(input.worktreeInclude?.length ? { worktreeInclude: [...input.worktreeInclude] } : {})
+  }
+  return JSON.stringify(profile, null, 2)
+}
+
+export function parseProjectConfigJson(raw: string): { ok: true; profile: ProjectConfigProfile } | { ok: false; error: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { ok: false, error: 'JSON inválido. Verifique a sintaxe antes de importar.' }
+  }
+  if (!parsed || typeof parsed !== 'object') return { ok: false, error: 'O perfil deve ser um objeto JSON.' }
+  const obj = parsed as Record<string, unknown>
+  const project = obj.project && typeof obj.project === 'object' ? obj.project as Record<string, unknown> : null
+  if (!project || typeof project.name !== 'string' || !project.name.trim() || typeof project.goal !== 'string' || !project.goal.trim()) {
+    return { ok: false, error: 'O JSON precisa conter project.name e project.goal preenchidos.' }
+  }
+  const badgeColor = isProjectBadgeColor(project.badgeColor) ? project.badgeColor : undefined
+  const shortCode = typeof project.shortCode === 'string' && project.shortCode.trim() ? project.shortCode.trim().toLocaleUpperCase('pt-BR').slice(0, 3) : undefined
+  const instructions = typeof project.instructions === 'string' && project.instructions.trim() ? project.instructions.trim().slice(0, 4000) : undefined
+  const commitPrefix = typeof project.commitPrefix === 'string' && project.commitPrefix.trim() ? project.commitPrefix.trim().replace(/[\r\n]+/g, '').slice(0, 30) : undefined
+  const autoCleanupWorktree = typeof project.autoCleanupWorktree === 'boolean' ? project.autoCleanupWorktree : undefined
+  const verificationCommand = typeof obj.verificationCommand === 'string' && obj.verificationCommand.trim() ? obj.verificationCommand.trim() : undefined
+  const worktreeInclude = Array.isArray(obj.worktreeInclude)
+    ? obj.worktreeInclude.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).map((item) => item.trim())
+    : undefined
+  return {
+    ok: true,
+    profile: {
+      version: 1,
+      project: {
+        name: project.name.trim(),
+        goal: project.goal.trim(),
+        ...(badgeColor ? { badgeColor } : {}),
+        ...(shortCode ? { shortCode } : {}),
+        ...(instructions ? { instructions } : {}),
+        ...(commitPrefix ? { commitPrefix } : {}),
+        ...(autoCleanupWorktree !== undefined ? { autoCleanupWorktree } : {})
+      },
+      ...(verificationCommand ? { verificationCommand } : {}),
+      ...(worktreeInclude ? { worktreeInclude } : {})
+    }
+  }
+}
