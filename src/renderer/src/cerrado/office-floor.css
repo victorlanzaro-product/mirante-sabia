@@ -242,7 +242,8 @@
   box-shadow: 0 0 0 2px rgba(134, 229, 204, 0.25);
 }
 
-.cz.cz button.cz-pod.is-dimmed {
+.cz.cz button.cz-pod.is-dimmed,
+.cz.cz button.cz-maestro-pod.is-dimmed {
   opacity: 0.25;
 }
 

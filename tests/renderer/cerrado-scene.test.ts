@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createElement } from 'react'
+import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ANIMALS, POSES, maestroSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { isCompactPlate, MAESTRO_HOME, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { isCompactPlate, MAESTRO_HOME, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -236,5 +236,143 @@ describe('etiquetas sem sobreposição', () => {
     const fontMatch = html.match(/font-size:([\d.]+)px/)
     expect(fontMatch).not.toBeNull()
     expect(Number(fontMatch![1])).toBeGreaterThanOrEqual(12)
+  })
+})
+
+type SceneElement = ReactElement<Record<string, unknown>>
+
+/** Monta a OfficeScene sem DOM, guardando o estado entre renderizações para que o onClick real mude o filtro. */
+function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
+  const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
+  const slots: unknown[] = []
+  const elements = (): SceneElement[] => {
+    const previous = internals.H
+    let cursor = 0
+    internals.H = {
+      useState: (init: unknown) => {
+        const slot = cursor++
+        if (!(slot in slots)) slots[slot] = typeof init === 'function' ? (init as () => unknown)() : init
+        return [slots[slot], (next: unknown) => { slots[slot] = next }]
+      },
+      useEffect: () => {},
+      useMemo: (fn: () => unknown) => fn()
+    }
+    const collect = (node: ReactNode): SceneElement[] => {
+      if (Array.isArray(node)) return node.flatMap(collect)
+      if (!isValidElement(node)) return []
+      const element = node as SceneElement
+      if (typeof element.type === 'function') return collect((element.type as (p: unknown) => ReactNode)(element.props))
+      return [element, ...collect(element.props.children as ReactNode)]
+    }
+    try {
+      return collect(createElement(OfficeScene, { ...props, onSelect: () => {} }))
+    } finally {
+      internals.H = previous
+    }
+  }
+  const classes = (element: SceneElement) => String(element.props.className ?? '').split(' ')
+  const filters = () => elements().filter((element) => classes(element).includes('cz-office-filter'))
+  return {
+    click: (label: string) => {
+      const button = filters().find((element) => element.props.children === label)
+      expect(button, `filtro ${label}`).toBeDefined()
+      ;(button!.props.onClick as () => void)()
+    },
+    pressed: () => filters().filter((element) => element.props['aria-pressed'] === true).map((element) => element.props.children),
+    active: () => filters().filter((element) => classes(element).includes('is-active')).map((element) => element.props.children),
+    /** Nomes (início do aria-label) das mesas esmaecidas, incluindo o Maestro. */
+    dimmed: () => elements().filter((element) => classes(element).includes('is-dimmed')).map((element) => String(element.props['aria-label']).split(',')[0])
+  }
+}
+
+// Agentes fictícios: o nome de cada worker é o próprio estado.
+const workerSeat = (state: UiState, seat: number): SceneSeat => {
+  const animal = ANIMALS[seat % ANIMALS.length]
+  return { member: { agentId: `worker-${seat}`, animal, sprite: spriteForPose(animal, 'trabalhando'), maestro: false, seat }, name: state, state }
+}
+const maestroSeat = (state: UiState): SceneSeat => ({
+  member: { agentId: 'maestro', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }, name: 'Maestro', state
+})
+const renderScene = (props: Omit<OfficeSceneProps, 'onSelect'>) => renderToStaticMarkup(createElement(OfficeScene, { ...props, onSelect: () => {} }))
+
+describe('HUD e filtros do Escritório', () => {
+  const working: UiState[] = ['running', 'reviewing']
+  const attention: UiState[] = ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed']
+  const squad = [maestroSeat('running'), ...uiStates.map((state, index) => workerSeat(state, index + 1))]
+
+  it('conta agentes, ativos e quem precisa de você, incluindo o Maestro', () => {
+    const html = renderScene({ seats: squad })
+    expect(html).toContain(`<strong>${uiStates.length + 1}</strong> agentes`)
+    expect(html).toContain('<strong>3</strong> ativos')
+    expect(html).toContain('<span class="cz-office-stat is-attention"><strong>5</strong> precisando de você')
+  })
+
+  it('soma as outras salas e o Maestro nas contagens', () => {
+    const otherRoom = [workerSeat('running', 16), workerSeat('failed', 17)]
+    const html = renderScene({ seats: [maestroSeat('needs_you'), workerSeat('reviewing', 1), ...otherRoom] })
+    expect(html).toContain('<strong>4</strong> agentes')
+    expect(html).toContain('<strong>2</strong> ativos')
+    expect(html).toContain('<strong>2</strong> precisando de você')
+  })
+
+  it('não destaca a contagem de atenção quando ninguém precisa de você', () => {
+    const html = renderScene({ seats: [maestroSeat('running'), workerSeat('idle', 1)] })
+    expect(html).toContain('<span class="cz-office-stat"><strong>0</strong> precisando de você')
+  })
+
+  it('não mostra HUD nem filtros no modo compacto', () => {
+    const html = renderScene({ seats: squad, compact: true })
+    expect(html).not.toContain('cz-office-hud')
+    expect(html).not.toContain('cz-office-filter')
+  })
+
+  it('começa em Todos e cada filtro esmaece somente quem está fora dele', () => {
+    const scene = mountScene({ seats: squad })
+    expect(scene.pressed()).toEqual(['Todos'])
+    expect(scene.active()).toEqual(['Todos'])
+    expect(scene.dimmed()).toEqual([])
+
+    scene.click('Trabalhando')
+    expect(scene.pressed()).toEqual(['Trabalhando'])
+    expect(scene.active()).toEqual(['Trabalhando'])
+    expect(scene.dimmed()).toEqual(uiStates.filter((state) => !working.includes(state)))
+
+    scene.click('Precisa de você')
+    expect(scene.pressed()).toEqual(['Precisa de você'])
+    expect(scene.active()).toEqual(['Precisa de você'])
+    expect(scene.dimmed()).toEqual(['Maestro', ...uiStates.filter((state) => !attention.includes(state))])
+
+    scene.click('Todos')
+    expect(scene.pressed()).toEqual(['Todos'])
+    expect(scene.dimmed()).toEqual([])
+  })
+
+  it('o CSS esmaece tanto as mesas quanto o Maestro quando recebem is-dimmed', () => {
+    const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
+    const dimmedRules = [...css.matchAll(/([^{}]*\.is-dimmed[^{}]*)\{([^}]*)\}/g)].filter((rule) => /opacity:\s*0?\.\d+/.test(rule[2]))
+    const selectors = dimmedRules.map((rule) => rule[1]).join(',')
+    expect(selectors).toContain('button.cz-pod.is-dimmed')
+    expect(selectors).toContain('button.cz-maestro-pod.is-dimmed')
+  })
+})
+
+describe('patrulha do Maestro', () => {
+  const workers = [workerSeat('running', 1), workerSeat('reviewing', 2)]
+
+  it('patrulha quando há workers ativos e ele não está esperando nem bloqueado', () => {
+    for (const state of uiStates.filter((item) => !['esperando', 'bloqueado'].includes(poseForState[item]))) {
+      expect(renderScene({ seats: [maestroSeat(state), ...workers] }), state).toContain('class="cz-maestro-zone is-patrolling"')
+    }
+  })
+
+  it('fica parado quando está esperando ou bloqueado, mesmo com workers ativos', () => {
+    for (const state of ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'] as const) {
+      expect(renderScene({ seats: [maestroSeat(state), ...workers] }), state).toContain('class="cz-maestro-zone"')
+    }
+  })
+
+  it('fica parado sem workers na sala e no modo compacto', () => {
+    expect(renderScene({ seats: [maestroSeat('running')] })).toContain('class="cz-maestro-zone"')
+    expect(renderScene({ seats: [maestroSeat('running'), ...workers], compact: true })).toContain('class="cz-maestro-zone"')
   })
 })
