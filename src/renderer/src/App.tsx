@@ -27,6 +27,7 @@ import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
 import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
 import type { ProjectConfigProfile } from './settings-model'
+import { previewSquadTemplate, type SquadTemplate } from './squad-templates'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { castFor, maestroSprite } from './cerrado/cast'
@@ -472,6 +473,99 @@ export function App() {
   const setReviewRoute = (developerId: string, reviewerId: string) => void execute(async () => {
     if (!window.mirante) throw new Error('Alterar rota de revisão requer o app Electron.')
     await window.mirante.commands.createConnection({ sourceId: developerId, targetId: reviewerId, kind: 'reviews' })
+  })
+  const applySquadTemplate = (template: SquadTemplate) => void execute(async () => {
+    const preview = previewSquadTemplate(template, agents)
+    const defaultProvider: import('../../shared/domain').ProviderId = toolDetections?.some((item) => item.provider === 'claude-code' && item.state === 'ready')
+      && !toolDetections?.some((item) => item.provider === 'codex-cli' && item.state === 'ready')
+      ? 'claude-code'
+      : 'codex-cli'
+
+    if (isDemo || !window.mirante) {
+      const projectId = project?.id ?? 'demo-ipe'
+      const nowIso = new Date().toISOString()
+      const nextEvents = [...events]
+      const createdByName = new Map<string, string>()
+      for (const item of preview.items) {
+        if (item.action === 'update' && item.existingAgentId) {
+          createdByName.set(item.specialist.name, item.existingAgentId)
+          nextEvents.push({
+            id: `demo-tpl-cfg-${Date.now()}-${item.existingAgentId}`,
+            type: 'agent.configured',
+            projectId,
+            actorId: 'human',
+            correlationId: `agent:${item.existingAgentId}`,
+            occurredAt: nowIso,
+            payload: { agentId: item.existingAgentId, mission: item.specialist.mission }
+          })
+        } else {
+          const agentId = `demo-tpl-${template.id}-${item.specialist.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+          createdByName.set(item.specialist.name, agentId)
+          nextEvents.push({
+            id: `demo-tpl-add-${Date.now()}-${agentId}`,
+            type: 'agent.created',
+            projectId,
+            actorId: 'human',
+            correlationId: `agent:${agentId}`,
+            occurredAt: nowIso,
+            payload: {
+              agent: {
+                id: agentId,
+                projectId,
+                name: item.specialist.name,
+                role: item.specialist.role,
+                runtime: defaultProvider,
+                status: 'idle',
+                mission: item.specialist.mission
+              }
+            }
+          })
+        }
+      }
+      const reviewerId = createdByName.get(template.defaultReviewerName)
+      if (reviewerId) {
+        for (const item of preview.items) {
+          if (item.specialist.role !== 'developer') continue
+          const devId = createdByName.get(item.specialist.name)
+          if (!devId) continue
+          nextEvents.push({
+            id: `demo-tpl-conn-${Date.now()}-${devId}`,
+            type: 'connection.created',
+            projectId,
+            actorId: 'human',
+            correlationId: `connection:review-route:${devId}`,
+            occurredAt: nowIso,
+            payload: { connection: { id: `review-route:${devId}`, projectId, sourceId: devId, targetId: reviewerId, kind: 'reviews' } }
+          })
+        }
+      }
+      hydrate(nextEvents)
+      return
+    }
+
+    const idsByName = new Map<string, string>()
+    for (const item of preview.items) {
+      if (item.action === 'update' && item.existingAgentId) {
+        await window.mirante.commands.configureAgent({ agentId: item.existingAgentId, mission: item.specialist.mission })
+        idsByName.set(item.specialist.name, item.existingAgentId)
+      } else {
+        const created = await window.mirante.commands.createAgent({
+          name: item.specialist.name,
+          role: item.specialist.role,
+          mission: item.specialist.mission,
+          provider: item.specialist.recommendedProvider ?? defaultProvider
+        })
+        idsByName.set(item.specialist.name, created.agentId)
+      }
+    }
+    const reviewerId = idsByName.get(template.defaultReviewerName)
+    if (reviewerId) {
+      for (const item of preview.items) {
+        if (item.specialist.role !== 'developer') continue
+        const devId = idsByName.get(item.specialist.name)
+        if (devId) await window.mirante.commands.createConnection({ sourceId: devId, targetId: reviewerId, kind: 'reviews' })
+      }
+    }
   })
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
@@ -959,6 +1053,7 @@ export function App() {
       onSaveAgent: saveAgentSettings,
       onCreateAgent: createSpecialistAgent,
       onSetReviewRoute: setReviewRoute,
+      onApplySquadTemplate: applySquadTemplate,
       onApplyRolePreset: applyRolePreset,
       onSaveVerificationCommand: saveVerificationCommand,
       onSaveWorktreeInclude: saveWorktreeIncludeSettings,

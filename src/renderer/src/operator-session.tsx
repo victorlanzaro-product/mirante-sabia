@@ -4,6 +4,7 @@ import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, Noti
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 import type { AppPreferences } from './app-preferences'
 import type { ProjectConfigProfile } from './settings-model'
+import type { SquadTemplate } from './squad-templates'
 import type { AppView } from './app-views'
 
 export type { AppView }
@@ -36,6 +37,7 @@ export interface SettingsSessionData {
   onSaveAgent: (input: ConfigureAgentInput) => void
   onCreateAgent: (input: CreateAgentInput) => void
   onSetReviewRoute: (developerId: string, reviewerId: string) => void
+  onApplySquadTemplate: (template: SquadTemplate) => void
   onApplyRolePreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
   onSaveVerificationCommand: (command: string) => void
   onSaveWorktreeInclude: (entries: string[]) => void
