@@ -3,7 +3,8 @@ import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
-import { shortSha, type TaskReview } from './task-review-model'
+import { compileAdjustmentReason, diffFileForLine, shortSha, type DiffComment, type TaskReview } from './task-review-model'
+import './task-review-comments.css'
 
 const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento' }
 const STATUS_LABEL: Record<Execution['status'], string> = {
@@ -27,7 +28,19 @@ function Sha({ label, value, missing }: { label: string; value?: string; missing
   return <div><dt>{label}</dt><dd>{value ? <code title={value} aria-label={`${label} ${value}`}>{shortSha(value)}</code> : missing}</dd></div>
 }
 
-function StateBody({ review }: { review: TaskReview }) {
+function StateBody({
+  review,
+  canComment,
+  selectedLineIndex,
+  commentedLines,
+  onSelectLine
+}: {
+  review: TaskReview
+  canComment: boolean
+  selectedLineIndex: number | null
+  commentedLines: ReadonlySet<number>
+  onSelectLine: (index: number) => void
+}) {
   const state = review.state
   const execution = review.execution
   switch (state.kind) {
@@ -52,9 +65,23 @@ function StateBody({ review }: { review: TaskReview }) {
         {state.completeness === 'partial' && <p className="task-review-warning" role="note">Diff parcial: o registro foi cortado e não mostra todas as mudanças.</p>}
         {state.completeness === 'possibly_incomplete' && <p className="task-review-warning" role="note">Prévia possivelmente incompleta: o registro termina em reticências e pode ter sido cortado.</p>}
         <p className="task-review-meta">{state.evidence.label} · registrado em {new Date(state.evidence.createdAt).toLocaleString('pt-BR')}</p>
-        <p className="task-review-legend">Linhas com + foram adicionadas; linhas com − foram removidas.</p>
+        <p className="task-review-legend">Linhas com + foram adicionadas; linhas com − foram removidas.{canComment ? ' Clique em uma linha para comentar.' : ''}</p>
         <pre className="task-review-diff" tabIndex={0} role="region" aria-label="Diff registrado, somente leitura">
-          {state.lines.map((line, index) => <span key={index} className={`diff-${line.kind}`}>{line.text}{'\n'}</span>)}
+          {state.lines.map((line, index) => {
+            const interactive = canComment && line.kind !== 'meta' && line.text.trim().length > 0
+            const active = selectedLineIndex === index
+            const hasComment = commentedLines.has(index)
+            return (
+              <span
+                key={index}
+                className={`diff-${line.kind}${interactive ? ' is-commentable' : ''}${active ? ' is-selected' : ''}${hasComment ? ' has-comment' : ''}`}
+                title={interactive ? 'Clique para comentar esta linha' : undefined}
+                onClick={interactive ? () => onSelectLine(index) : undefined}
+              >
+                {line.text}{'\n'}
+              </span>
+            )
+          })}
         </pre>
       </>
   }
@@ -63,7 +90,17 @@ function StateBody({ review }: { review: TaskReview }) {
 /** Só existe com uma aprovação pendente da execução exibida; sem ela o painel é somente leitura. */
 export interface ReviewDecision { busy: boolean; adjust?: boolean; error?: string; onDecide: (approved: boolean, reason?: string) => void }
 
-function DecisionForm({ decision, review }: { decision: ReviewDecision; review: TaskReview }) {
+function DecisionForm({
+  decision,
+  review,
+  comments,
+  onRemoveComment
+}: {
+  decision: ReviewDecision
+  review: TaskReview
+  comments: readonly DiffComment[]
+  onRemoveComment: (id: string) => void
+}) {
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -74,17 +111,35 @@ function DecisionForm({ decision, review }: { decision: ReviewDecision; review: 
     decision.onDecide(true)
   }
   const adjust = () => {
-    if (!reason.trim()) { setMissing(true); field.current?.focus(); return }
-    decision.onDecide(false, reason.trim())
+    const compiled = compileAdjustmentReason(reason, comments)
+    if (!compiled) { setMissing(true); field.current?.focus(); return }
+    decision.onDecide(false, compiled)
   }
   return <section className="task-review-decision" aria-label="Sua decisão">
-    <label htmlFor="review-reason">O que precisa mudar (obrigatório para pedir ajustes)</label>
+    {comments.length > 0 && (
+      <div className="task-review-comments" aria-label="Comentários anexados ao diff">
+        <strong>Comentários no diff ({comments.length})</strong>
+        <ul>
+          {comments.map((comment) => (
+            <li key={comment.id}>
+              <div>
+                <code>{comment.file ?? `linha ${comment.lineIndex + 1}`}</code>
+                {comment.excerpt.trim() && <small>{comment.excerpt.trim()}</small>}
+                <p>{comment.body}</p>
+              </div>
+              <button type="button" onClick={() => onRemoveComment(comment.id)}>Remover</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+    <label htmlFor="review-reason">O que precisa mudar {comments.length ? '(opcional com comentários no diff)' : '(obrigatório para pedir ajustes)'}</label>
     <textarea id="review-reason" ref={field} value={reason} aria-invalid={missing || undefined} onChange={(event) => { setReason(event.target.value); setMissing(false) }} />
     {!gate.allowed && <p className="task-review-warning" role="alert">{gate.reason}</p>}
     {gate.allowed && !gate.hasDiff && <p className="task-review-warning" role="note">{gate.warning}</p>}
-    {missing && <p role="alert">Escreva o que precisa mudar.</p>}
+    {missing && <p role="alert">Escreva o que precisa mudar ou adicione um comentário no diff.</p>}
     {decision.error && <p role="alert">{decision.error}</p>}
-    <div><button type="button" disabled={decision.busy || !gate.allowed} onClick={approve}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes</button></div>
+    <div><button type="button" disabled={decision.busy || !gate.allowed} onClick={approve}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
     <small>{review.execution?.isolation === 'shared'
       ? 'Projeto sem Git: aprovar conclui a tarefa sem alteração no Git.'
       : 'Aprovar registra sua decisão sem alterar o Git. Depois você confirma a integração na branch local em uma ação separada.'}</small>
@@ -150,8 +205,33 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
 export function TaskReviewDialog({ review, onClose, decision, integration }: { review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const [comments, setComments] = useState<DiffComment[]>([])
+  const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null)
+  const [commentDraft, setCommentDraft] = useState('')
   useEffect(() => { if (!decision?.adjust) titleRef.current?.focus() }, [])
+  useEffect(() => { setComments([]); setSelectedLineIndex(null); setCommentDraft('') }, [review.taskId, review.execution?.id])
   const execution = review.execution
+  const diffState = review.state.kind === 'diff' ? review.state : null
+  const canComment = Boolean(decision && diffState)
+  const commentedLines = new Set(comments.map((comment) => comment.lineIndex))
+  const selectedLine = selectedLineIndex !== null && diffState ? diffState.lines[selectedLineIndex] : undefined
+  const selectedFile = selectedLineIndex !== null && diffState ? diffFileForLine(diffState.lines, selectedLineIndex) : undefined
+
+  const addComment = () => {
+    if (selectedLineIndex === null || !selectedLine || !commentDraft.trim()) return
+    setComments((current) => [
+      ...current,
+      {
+        id: `comment-${Date.now()}-${current.length}`,
+        lineIndex: selectedLineIndex,
+        file: selectedFile,
+        excerpt: selectedLine.text,
+        body: commentDraft.trim()
+      }
+    ])
+    setCommentDraft('')
+    setSelectedLineIndex(null)
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // O painel é modal: nenhum atalho (terminal, abas) recebe teclas enquanto ele está aberto.
     event.stopPropagation()
@@ -210,8 +290,40 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
             </ul>
           </section>
         )}
-        <StateBody review={review} />
-        {decision && <DecisionForm decision={decision} review={review} />}
+        <StateBody
+          review={review}
+          canComment={canComment}
+          selectedLineIndex={selectedLineIndex}
+          commentedLines={commentedLines}
+          onSelectLine={(index) => { setSelectedLineIndex(index); setCommentDraft('') }}
+        />
+        {canComment && selectedLineIndex !== null && selectedLine && (
+          <div className="task-review-line-composer" role="region" aria-label="Novo comentário no diff">
+            <div className="task-review-line-composer-head">
+              <strong>Comentar {selectedFile ? `${selectedFile} · ` : ''}linha {selectedLineIndex + 1}</strong>
+              <code>{selectedLine.text.trim()}</code>
+            </div>
+            <textarea
+              rows={2}
+              aria-label="Comentário para esta linha"
+              value={commentDraft}
+              placeholder="Descreva o ajuste esperado neste trecho…"
+              onChange={(event) => setCommentDraft(event.target.value)}
+            />
+            <div className="task-review-line-composer-actions">
+              <button type="button" onClick={() => { setSelectedLineIndex(null); setCommentDraft('') }}>Cancelar</button>
+              <button type="button" disabled={!commentDraft.trim()} onClick={addComment}>Adicionar comentário</button>
+            </div>
+          </div>
+        )}
+        {decision && (
+          <DecisionForm
+            decision={decision}
+            review={review}
+            comments={comments}
+            onRemoveComment={(id) => setComments((current) => current.filter((item) => item.id !== id))}
+          />
+        )}
       </div>
     </div>
   </div>

@@ -92,6 +92,43 @@ export function diffLines(content: string): DiffLine[] {
   })
 }
 
+export interface DiffComment {
+  id: string
+  lineIndex: number
+  file?: string
+  excerpt: string
+  body: string
+}
+
+/** Encontra o arquivo do diff correspondente à linha informada, lendo cabeçalhos `+++ b/...` ou `diff --git`. */
+export function diffFileForLine(lines: readonly DiffLine[], index: number): string | undefined {
+  for (let i = Math.min(index, lines.length - 1); i >= 0; i -= 1) {
+    const text = lines[i].text
+    if (text.startsWith('+++ b/')) return text.slice(6).trim()
+    if (text.startsWith('+++ ') && text !== '+++ /dev/null') return text.slice(4).trim()
+    const gitMatch = /^diff --git a\/.+ b\/(.+)$/.exec(text)
+    if (gitMatch) return gitMatch[1].trim()
+  }
+  return undefined
+}
+
+/** Compila o resumo geral e os comentários por trecho em um pedido de ajuste estruturado para o Dev. */
+export function compileAdjustmentReason(summary: string, comments: readonly DiffComment[]): string {
+  const parts: string[] = []
+  const trimmedSummary = summary.trim()
+  if (trimmedSummary) parts.push(trimmedSummary)
+  if (comments.length) {
+    const formatted = comments.map((comment) => {
+      const location = comment.file ? `\`${comment.file}\`` : `linha ${comment.lineIndex + 1}`
+      const excerpt = comment.excerpt.trim()
+      const snippet = excerpt ? ` (\`${excerpt.slice(0, 80)}\`)` : ''
+      return `- ${location}${snippet}: ${comment.body.trim()}`
+    })
+    parts.push(`Comentários no diff:\n${formatted.join('\n')}`)
+  }
+  return parts.join('\n\n')
+}
+
 const PERMISSION = /permiss|EACCES|EPERM|permission denied/i
 
 /**

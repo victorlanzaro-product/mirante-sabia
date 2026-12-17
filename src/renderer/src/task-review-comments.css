@@ -1,0 +1,95 @@
+/* Comentários por linha no Diff da Revisão */
+.task-review-diff .is-commentable {
+  display: block;
+  cursor: pointer;
+}
+
+.task-review-diff .is-commentable:hover {
+  background: rgba(134, 229, 204, 0.14);
+}
+
+.task-review-diff .is-selected {
+  outline: 1px solid var(--color-focus);
+  background: rgba(255, 209, 129, 0.18);
+}
+
+.task-review-diff .has-comment {
+  border-left: 3px solid var(--color-action-text);
+  padding-left: 6px;
+}
+
+.task-review-line-composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.task-review-line-composer-head {
+  display: grid;
+  gap: 4px;
+}
+
+.task-review-line-composer-head code {
+  color: var(--color-action-text);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.task-review-line-composer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.task-review-comments {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.task-review-comments ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-review-comments li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.task-review-comments li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.task-review-comments li div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.task-review-comments li small {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.task-review-comments li p {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
