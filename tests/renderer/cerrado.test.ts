@@ -45,9 +45,9 @@ describe('elenco e mesas', () => {
     const byId = (members: typeof cast) => Object.fromEntries(members.map((member) => [member.agentId, [member.animal, member.seat]]))
     expect(byId(castFor(events, shuffled, projectId))).toEqual(byId(cast))
   })
-  it('a 13ª mesa abre outra sala e a cena cabe no painel', () => {
+  it('a 17ª mesa abre outra sala (16 por sala) e a cena cabe no painel', () => {
     expect(seatPosition(0)).toEqual({ page: 0, x: SCENE.columns[0], y: SCENE.labelTops[0] })
-    expect(seatPosition(12)).toEqual({ ...seatPosition(0), page: 1 })
+    expect(seatPosition(16)).toEqual({ ...seatPosition(0), page: 1 })
     for (const [width, height] of [[1586, 886], [1280, 694], [768, 576]]) {
       const scale = sceneScale(width, height)
       expect(Number.isInteger(scale)).toBe(true)

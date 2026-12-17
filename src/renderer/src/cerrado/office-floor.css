@@ -1,0 +1,636 @@
+/* Novo Escritório do Cerrado: planta arquitetônica ampla, limpa, responsiva e animada. */
+
+.cz-office-canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, #1b172b 0%, #241d34 26%, #2f2436 100%);
+  color: var(--color-text);
+}
+
+.cz-office-canvas.is-compact {
+  border-radius: var(--radius-md);
+}
+
+/* Fundo arquitetônico SVG (janela panorâmica de Brasília ao pôr do sol + piso amadeirado + tapete) */
+.cz-office-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* HUD flutuante limpo no topo */
+.cz-office-hud {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 20px 8px;
+}
+
+.cz-office-hud-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cz-office-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(16, 24, 43, 0.72);
+  backdrop-filter: blur(8px);
+  color: var(--color-text-muted);
+  font: 500 var(--text-xs)/1.2 var(--font-ui);
+}
+
+.cz-office-stat strong {
+  color: var(--color-text);
+  font-family: var(--font-mono);
+}
+
+.cz-office-stat.is-attention {
+  border-color: var(--color-state-needs-you-border);
+  background: rgba(57, 59, 68, 0.88);
+  color: var(--color-state-needs-you);
+}
+
+.cz-office-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(16, 24, 43, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.cz.cz button.cz-office-filter {
+  min-height: 26px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: 500 var(--text-xs)/1.2 var(--font-ui);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.cz.cz button.cz-office-filter:hover {
+  color: var(--color-text);
+}
+
+.cz.cz button.cz-office-filter.is-active {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* Área rolável da planta ampla — deixa a janela de Brasília 100% visível no topo */
+.cz-office-floor {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(136px, 21vh, 196px) 24px 64px;
+}
+
+.is-compact .cz-office-floor {
+  gap: 8px;
+  padding: 58px 10px 16px;
+}
+
+/* Pódio do Maestro no início do tapete central, abaixo da janela */
+.cz-maestro-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.cz.cz button.cz-maestro-pod {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 156px;
+  padding: 4px 12px 6px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.cz.cz button.cz-maestro-pod:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 209, 129, 0.45);
+  background: rgba(16, 24, 43, 0.45);
+}
+
+.cz.cz button.cz-maestro-pod.is-selected {
+  border-color: var(--color-state-running);
+  background: rgba(40, 62, 78, 0.72);
+}
+
+.cz-maestro-stage {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+}
+
+.cz-maestro-stage img {
+  width: 68px;
+  height: 68px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.cz-maestro-rug-glow {
+  position: absolute;
+  bottom: 2px;
+  width: 48px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(10, 8, 16, 0.52);
+}
+
+/* Grade lado a lado em 2 alas (2 mesas à esquerda | corredor do tapete | 2 mesas à direita) */
+.cz-office-wings {
+  width: 100%;
+  max-width: 1180px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(170px, 1fr));
+  gap: 14px 12px;
+  align-items: end;
+}
+
+.cz-office-wings .is-right-wing:nth-child(4n + 3) {
+  margin-left: clamp(24px, 6vw, 96px);
+}
+
+.cz-office-wings > :nth-child(4n + 2) {
+  margin-right: clamp(24px, 6vw, 96px);
+}
+
+.is-compact .cz-office-wings {
+  grid-template-columns: repeat(3, minmax(110px, 1fr));
+  gap: 8px;
+}
+
+.is-compact .cz-office-wings .is-right-wing:nth-child(4n + 3),
+.is-compact .cz-office-wings > :nth-child(4n + 2) {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Estação lado a lado sem caixa pesada: mostra o piso e o tapete atrás */
+.cz.cz button.cz-pod {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, opacity 0.2s ease, background 0.16s ease;
+}
+
+.cz.cz button.cz-pod:hover {
+  transform: translateY(-2px);
+  border-color: var(--cz-tone, var(--color-border-strong));
+  background: rgba(16, 24, 43, 0.55);
+}
+
+.cz.cz button.cz-pod.is-selected {
+  border-color: var(--color-state-running);
+  background: rgba(40, 62, 78, 0.76);
+  box-shadow: 0 0 0 2px rgba(134, 229, 204, 0.25);
+}
+
+.cz.cz button.cz-pod.is-dimmed {
+  opacity: 0.25;
+}
+
+.cz.cz button.cz-pod:is(.ui-state--needs-you, .ui-state--blocked) .cz-pod-plate {
+  border-color: var(--cz-tone);
+}
+
+.cz-pod-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 6px 6px 8px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--color-text-muted);
+  opacity: 0.52;
+}
+
+.cz-pod-empty small {
+  font: 500 11px/1.2 var(--font-ui);
+}
+
+/* Cena da estação: cadeira atrás, animal sentado dentro da cadeira, mesa e monitor na frente */
+.cz-workstation {
+  position: relative;
+  width: 148px;
+  height: 112px;
+  flex: none;
+}
+
+.is-compact .cz-workstation {
+  width: 108px;
+  height: 84px;
+}
+
+.cz-workstation-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cz-workstation-actor {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  width: 64px;
+  height: 64px;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.is-compact .cz-workstation-actor {
+  top: 8px;
+  width: 48px;
+  height: 48px;
+}
+
+.cz-workstation-desk-front {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Balão de atenção flutuante acima da estação */
+.cz-pod-bubble {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1.5px solid var(--color-bg);
+  border-radius: 999px;
+  background: var(--cz-tone);
+  color: var(--cerrado-night-900);
+  font: 700 11px/1.2 var(--font-ui);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  animation: cz-pod-bob 1.2s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+/* Placa limpa da estação (nunca sobrepõe outro bicho!) */
+.cz-pod-plate {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  text-align: left;
+  min-width: 0;
+}
+
+.cz-pod-plate > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--cz-tone);
+}
+
+.cz-pod-plate-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cz-pod-plate-text strong {
+  color: var(--color-text);
+  font: 600 var(--text-sm)/1.25 var(--font-ui);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cz-pod-plate-text small {
+  color: var(--color-text-muted);
+  font: 400 var(--text-xs)/1.25 var(--font-ui);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Animações vivas por estado */
+.cz-pod[data-pose='trabalhando'] .cz-workstation-actor {
+  animation: cz-pod-typing 0.72s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+.cz-pod[data-pose='revisando'] .cz-workstation-actor {
+  animation: cz-pod-review 1.9s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+.cz-pod[data-pose='esperando'] .cz-workstation-actor,
+.cz-maestro-pod[data-pose='esperando'] .cz-maestro-stage img {
+  animation: cz-pod-wait 1.15s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+.cz-pod[data-pose='ocioso'] .cz-workstation-actor,
+.cz-maestro-pod .cz-maestro-stage img {
+  animation: cz-pod-breathe 3s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+.cz-screen-line {
+  animation: cz-code-pulse 1.3s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+.cz-screen-line.is-delay-2 {
+  animation-delay: calc(var(--cz-delay, 0s) + 0.35s);
+}
+
+.cz-screen-line.is-delay-3 {
+  animation-delay: calc(var(--cz-delay, 0s) + 0.7s);
+}
+
+@keyframes cz-pod-typing {
+  0%, 100% { transform: translate(-50%, 0) rotate(0deg); }
+  25% { transform: translate(-50%, -2.5px) rotate(-1.2deg); }
+  75% { transform: translate(-50%, -1.5px) rotate(1.2deg); }
+}
+
+@keyframes cz-pod-review {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -2px) scale(1.02); }
+}
+
+@keyframes cz-pod-wait {
+  0%, 100% { transform: translate(-50%, 0); }
+  35% { transform: translate(-50%, -5px); }
+}
+
+.cz-maestro-pod[data-pose='esperando'] .cz-maestro-stage img {
+  animation: cz-maestro-wait 1.15s ease-in-out infinite;
+}
+
+@keyframes cz-maestro-wait {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-5px); }
+}
+
+@keyframes cz-pod-breathe {
+  0%, 100% { transform: translate(-50%, 0) scaleY(1); }
+  50% { transform: translate(-50%, -1px) scaleY(1.02); }
+}
+
+.cz-maestro-pod .cz-maestro-stage img {
+  animation: cz-maestro-breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes cz-maestro-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes cz-pod-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes cz-code-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cz-pod .cz-workstation-actor,
+  .cz-maestro-pod .cz-maestro-stage img,
+  .cz-pod-bubble,
+  .cz-screen-line {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 1080px) {
+  .cz-office-wings {
+    grid-template-columns: repeat(2, minmax(180px, 1fr));
+  }
+  .cz-office-wings .is-right-wing:nth-child(4n + 3),
+  .cz-office-wings > :nth-child(4n + 2) {
+    margin-left: 0;
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .cz-office-wings {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Animações vivas da cena: patrulha do Maestro no tapete, nuvens, ipê e vapor do café */
+.cz-clouds {
+  animation: cz-cloud-drift 26s ease-in-out infinite alternate;
+}
+
+.cz-sun-glow {
+  transform-origin: 885px 154px;
+  animation: cz-sun-pulse 5.5s ease-in-out infinite;
+}
+
+.cz-petal {
+  animation: cz-petal-fall 6s ease-in-out infinite;
+}
+.cz-petal.is-p2 { animation-delay: 2s; animation-duration: 7.2s; }
+.cz-petal.is-p3 { animation-delay: 3.8s; animation-duration: 5.4s; }
+
+.cz-coffee-steam {
+  animation: cz-steam-rise 2.4s ease-in-out infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+.cz-maestro-zone.is-patrolling .cz-maestro-pod {
+  animation: cz-maestro-corridor 16s ease-in-out infinite;
+}
+
+.cz-maestro-zone.is-patrolling .cz-maestro-pod:hover {
+  animation-play-state: paused;
+}
+
+.cz-maestro-zone.is-patrolling .cz-maestro-stage img {
+  animation: cz-maestro-step 0.55s ease-in-out infinite;
+}
+
+@keyframes cz-cloud-drift {
+  0% { transform: translateX(-18px); }
+  100% { transform: translateX(28px); }
+}
+
+@keyframes cz-sun-pulse {
+  0%, 100% { opacity: 0.18; transform: scale(1); }
+  50% { opacity: 0.34; transform: scale(1.08); }
+}
+
+@keyframes cz-petal-fall {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 0.9; }
+  85% { opacity: 0.7; }
+  100% { transform: translate(22px, 56px); opacity: 0; }
+}
+
+@keyframes cz-steam-rise {
+  0% { transform: translateY(2px); opacity: 0.15; }
+  50% { transform: translateY(-4px); opacity: 0.7; }
+  100% { transform: translateY(-9px); opacity: 0; }
+}
+
+@keyframes cz-maestro-corridor {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-18px, 68px); }
+  45% { transform: translate(16px, 148px); }
+  70% { transform: translate(-14px, 84px); }
+  88% { transform: translate(8px, 16px); }
+}
+
+@keyframes cz-maestro-step {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-3px) rotate(-2.5deg); }
+  75% { transform: translateY(-3px) rotate(2.5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cz-clouds,
+  .cz-sun-glow,
+  .cz-petal,
+  .cz-coffee-steam,
+  .cz-maestro-zone.is-patrolling .cz-maestro-pod,
+  .cz-maestro-zone.is-patrolling .cz-maestro-stage img {
+    animation: none !important;
+  }
+}
+
+/* Seletor de salas quando há mais de 16 agentes */
+.cz-pager {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 620;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.cz.cz button.cz-room-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: 600 var(--text-xs)/1.2 var(--font-ui);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.cz.cz button.cz-room-pill:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.cz.cz button.cz-room-pill.is-active {
+  border-color: var(--color-action-text);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.cz-room-pill small {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+}
+
+.cz-room-working {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-state-running);
+}
+
+.cz-room-attention {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-state-needs-you-bg);
+  color: var(--color-state-needs-you);
+  font: 700 11px/1.2 var(--font-mono);
+}

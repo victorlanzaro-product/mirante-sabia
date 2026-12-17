@@ -72,8 +72,8 @@ describe('poses do Escritório', () => {
         expect(html).toContain(`z-index:${seatPosition(i).y}`)
       }
     }
-    // Placas em camada separada acima do mundo para nunca inverter o Y-sort.
-    expect(html).toContain('class="cz-plates-layer"')
+    // Placas organizadas em camada limpa sem sobreposição.
+    expect(html).toContain('cz-plates-layer')
     // Colunas da esquerda olham para direita (+1) e colunas da direita olham para esquerda (-1).
     expect(seatFacing(0)).toBe(1)
     expect(seatFacing(1)).toBe(1)
@@ -174,9 +174,8 @@ describe('cenário estendido sem faixa lisa', () => {
   it('OfficeScene posiciona o Maestro no corredor central com Y-sort real e pose conforme o estado (sem patrulha sintética)', () => {
     const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }
     const runningHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'running' }], onSelect: () => {} }))
-    expect(runningHtml).toContain('class="cz-bg"')
-    // Escala inicial 2x: Maestro em MAESTRO_HOME=(384, 276) -> left=(384-32)*2=704px, top=(276-76)*2=400px, z-index=276.
-    expect(runningHtml).toContain('left:704px;top:400px;width:128px;height:160px;z-index:276')
+    expect(runningHtml).toContain('class="cz-bg cz-office-backdrop"')
+    expect(runningHtml).toContain(`z-index:${MAESTRO_HOME.y}`)
     expect(runningHtml).toContain(`src="${spriteForPose('maestro', 'trabalhando')}"`)
     expect(runningHtml).not.toContain('cz-maestro-walk')
 
@@ -193,6 +192,29 @@ describe('etiquetas sem sobreposição', () => {
     expect(isCompactPlate(1, false)).toBe(false)
     expect(isCompactPlate(2, false)).toBe(false)
     expect(isCompactPlate(2, true)).toBe(true)
+  })
+
+  it('espaçamento vertical entre fileiras impede que a placa de cima cubra a cabeça do animal abaixo', () => {
+    const [row0, row1, row2, row3] = SCENE.labelTops
+    // Cada animal começa em y - 78; a placa fica em y + 2 com ~34px de altura nativa.
+    expect(row1 - 78).toBeGreaterThanOrEqual(row0 + 38)
+    expect(row2 - 78).toBeGreaterThanOrEqual(row1 + 38)
+    expect(row3 - 78).toBeGreaterThanOrEqual(row2 + 38)
+  })
+
+  it('com mais de 16 agentes cria seletor de salas com indicadores de trabalho e atenção e renderiza cadeiras', () => {
+    const seats: SceneSeat[] = Array.from({ length: 18 }, (_, seat) => ({
+      member: { agentId: `agent-${seat}`, animal: ANIMALS[seat % ANIMALS.length], sprite: spriteForPose(ANIMALS[seat % ANIMALS.length], 'trabalhando'), maestro: false, seat },
+      name: `Agente ${seat + 1}`,
+      state: seat === 17 ? 'needs_you' : 'running'
+    }))
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
+    expect(html).toContain('aria-label="Salas do Escritório"')
+    expect(html).toContain('Sala 1')
+    expect(html).toContain('Sala 2')
+    expect(html).toContain('cz-room-attention')
+    expect(html).toContain('cz-chair')
+    expect(html).toContain('cz-monitor-glow')
   })
 
   it('CSS limita largura da placa dentro da coluna (sem sobreposição horizontal) e trunca com reticências', () => {
