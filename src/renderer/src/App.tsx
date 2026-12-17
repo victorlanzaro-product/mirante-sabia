@@ -43,7 +43,7 @@ import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
-import type { ProjectInspection } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, ProjectInspection } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
@@ -433,6 +433,14 @@ export function App() {
     if (!window.mirante) throw new Error('A seleção de runtime requer o app Electron.')
     await window.mirante.commands.setAgentRuntime(input)
   })
+  const saveAgentSettings = (input: ConfigureAgentInput) => void execute(async () => {
+    if (!window.mirante) throw new Error('Configurar agente requer o app Electron.')
+    await window.mirante.commands.configureAgent(input)
+  })
+  const createSpecialistAgent = (input: CreateAgentInput) => void execute(async () => {
+    if (!window.mirante) throw new Error('Criar especialista requer o app Electron.')
+    await window.mirante.commands.createAgent(input)
+  })
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
     setCheckingTools(true)
@@ -474,6 +482,10 @@ export function App() {
     if (!window.mirante) throw new Error('A configuração requer o app Electron.')
     await window.mirante.commands.configureProject({ name: projectNameDraft, goal: projectGoalDraft })
     setShowProjectForm(false)
+  })
+  const saveProjectSettings = (input: ConfigureProjectInput) => void execute(async () => {
+    if (!window.mirante) throw new Error('A configuração do projeto requer o app Electron.')
+    await window.mirante.commands.configureProject(input)
   })
   const startDev = () => task && execute(() => { setResumeRefusal(null); return runWithCodex(task) })
   const startCommandCenterDev = () => {
@@ -529,6 +541,12 @@ export function App() {
     if (!window.mirante) throw new Error('A governança requer o app Electron.')
     await window.mirante.commands.configurePolicy(policyDraft, limitsDraft)
     setShowPolicy(false)
+  })
+  const savePolicySettings = (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void execute(async () => {
+    if (!window.mirante) throw new Error('A governança requer o app Electron.')
+    await window.mirante.commands.configurePolicy(rules, limits)
+    setPolicyDraft(rules)
+    setLimitsDraft(limits)
   })
   const completeOnboarding = (mode: AutonomyMode) => execute(async () => {
     const rules = autonomyRules(mode)
@@ -823,6 +841,34 @@ export function App() {
     openSettings: () => { if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }; setShowPolicy(true); navigate('settings') },
     recoveryPanel, maestroPanel, maestroChat: null, taskForm, projectConfiguration, policyConfiguration,
     operationsBoard, activityTimeline, settingsSummary,
+    settings: {
+      project,
+      workspacePath: workspacePath ?? undefined,
+      projectInspection,
+      agents,
+      activeAgentIds: allActiveExecutions.map((execution) => execution.agentId),
+      runtimeProviders,
+      toolDetections,
+      declaredToolProfiles,
+      checkingTools,
+      toolsError,
+      policy,
+      policyDecisions,
+      eventsCount: events.length,
+      executionsCount: executions.length,
+      connectionsCount: connections.length,
+      specialistsCount: specialists.length,
+      exportStatus,
+      onSaveProject: saveProjectSettings,
+      onChooseWorkspace: () => void chooseWorkspace(),
+      onSaveAgent: saveAgentSettings,
+      onCreateAgent: createSpecialistAgent,
+      onApplyRolePreset: applyRolePreset,
+      onSaveVerificationCommand: saveVerificationCommand,
+      onSavePolicy: savePolicySettings,
+      onRecheckTools: recheckTools,
+      onDeclarePersonalProfile: declarePersonalProfile
+    },
     showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
     toggleTaskForm: () => setShowTaskForm((value) => !value)
   }

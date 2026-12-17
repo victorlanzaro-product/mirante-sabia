@@ -2,34 +2,153 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { OperatorSessionProvider, type OperatorSessionValue } from '../../src/renderer/src/operator-session'
+import { OperatorSessionProvider, type OperatorSessionValue, type SettingsSessionData } from '../../src/renderer/src/operator-session'
 import { SettingsPage } from '../../src/renderer/src/SettingsPage'
+import { filterSettingsSections, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
 
-// 5c · Configurações: botões do cabeçalho viram o primitivo Button; a linha de runtimes (montada no App.tsx)
-// deixa de colar texto e de esmaecer a ação desabilitada só por CSS.
 const noop = () => {}
-const session = (overrides: Partial<OperatorSessionValue> = {}) => ({
-  busy: false, launchError: null, clearLaunchError: noop, projectName: 'Projeto fictício', projectGoal: '', tasks: [], selectedTaskId: '',
+
+const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSessionData => ({
+  project: {
+    id: 'proj-ficticio',
+    name: 'Projeto Fictício',
+    goal: 'Validar a nova tela de configurações',
+    status: 'active',
+    createdAt: '2026-12-17T10:00:00.000Z',
+    workspacePath: '/demo/ficticio',
+    badgeColor: 'violet',
+    shortCode: 'PF',
+    instructions: 'Manter cobertura de testes.'
+  },
+  workspacePath: '/demo/ficticio',
+  projectInspection: {
+    workspacePath: '/demo/ficticio',
+    hasGit: true,
+    branch: 'feat/configuracoes',
+    localChangesCount: 2,
+    suggestedVerificationCommand: 'npm test'
+  },
+  agents: [
+    { id: 'maestro', projectId: 'proj-ficticio', name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+    { id: 'dev', projectId: 'proj-ficticio', name: 'Dev', role: 'developer', runtime: 'claude-code', model: 'sonnet', status: 'idle', mission: 'Implementar com testes.' },
+    { id: 'reviewer', projectId: 'proj-ficticio', name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle' },
+    { id: 'human', projectId: 'proj-ficticio', name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
+  ],
+  activeAgentIds: [],
+  runtimeProviders: [
+    { provider: 'codex-cli', available: true, version: '0.1.0' },
+    { provider: 'claude-code', available: true, version: '1.0.0' }
+  ],
+  toolDetections: [
+    { provider: 'codex-cli', state: 'ready', version: '0.1.0', checkedAt: '2026-12-17T10:00:00.000Z', nextAction: 'Pronto.' },
+    { provider: 'claude-code', state: 'ready', version: '1.0.0', checkedAt: '2026-12-17T10:00:00.000Z', nextAction: 'Pronto.' }
+  ],
+  declaredToolProfiles: { 'codex-cli': 'codex-personal' },
+  checkingTools: false,
+  toolsError: null,
+  policy: {
+    id: 'policy:proj-ficticio',
+    projectId: 'proj-ficticio',
+    rules: { planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' },
+    limits: { timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 },
+    updatedAt: '2026-12-17T10:00:00.000Z'
+  },
+  policyDecisions: [
+    { id: 'dec-1', projectId: 'proj-ficticio', action: 'implementation', effect: 'ask', allowed: true, actorId: 'human', reason: 'Confirmado explicitamente pelo operador.', occurredAt: '2026-12-17T10:05:00.000Z' }
+  ],
+  eventsCount: 42,
+  executionsCount: 5,
+  connectionsCount: 3,
+  specialistsCount: 2,
+  exportStatus: null,
+  onSaveProject: noop,
+  onChooseWorkspace: noop,
+  onSaveAgent: noop,
+  onCreateAgent: noop,
+  onApplyRolePreset: noop,
+  onSaveVerificationCommand: noop,
+  onSavePolicy: noop,
+  onRecheckTools: noop,
+  onDeclarePersonalProfile: noop,
+  ...overrides
+})
+
+const session = (overrides: Partial<OperatorSessionValue> = {}, settingsOverrides?: Partial<SettingsSessionData>) => ({
+  busy: false, launchError: null, clearLaunchError: noop, projectName: 'Projeto Fictício', projectGoal: '', tasks: [], selectedTaskId: '',
   setSelectedTaskId: noop, navigate: noop, openSettings: noop, recoveryPanel: null, maestroPanel: null, maestroChat: null, taskForm: null,
   projectConfiguration: null, policyConfiguration: null, operationsBoard: null, activityTimeline: null, settingsSummary: null,
+  settings: settingsData(settingsOverrides),
   showTaskForm: false, showPolicy: false, openPolicy: noop, openProjectForm: noop, exportAudit: noop, toggleTaskForm: noop, ...overrides
 }) as OperatorSessionValue
-const render = (value: OperatorSessionValue) => renderToStaticMarkup(createElement(OperatorSessionProvider, { value }, createElement(SettingsPage)))
+
+const render = (value: OperatorSessionValue, initialSection?: SettingsSectionId) =>
+  renderToStaticMarkup(createElement(OperatorSessionProvider, { value }, createElement(SettingsPage, { initialSection })))
+
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const rule = (css: string, selector: string) => strip(css).match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
 
-describe('5c · Configurações', () => {
-  it('Editar projeto, Exportar auditoria e Abrir governança usam o Button', () => {
+describe('Configurações · layout estilo Orca', () => {
+  it('renderiza a navegação lateral agrupada com todas as categorias e busca', () => {
     const html = render(session())
-    expect(html).toContain('<button type="button" class="ui-button ui-button--secondary ui-button--md">Editar projeto</button>')
-    expect(html).toContain('<button type="button" class="ui-button ui-button--primary ui-button--md">Exportar auditoria</button>')
-    expect(html).toContain('<button type="button" class="ui-button ui-button--secondary ui-button--md settings-open-policy">Abrir governança</button>')
+    expect(html).toContain('Projeto atual')
+    expect(html).toContain('Ambiente e registro')
+    expect(html).toContain('Filtrar configurações')
+    for (const section of SETTINGS_SECTIONS) expect(html).toContain(section.title)
   })
 
-  it('exportar desabilitado enquanto ocupado, sem governança aberta duplicada', () => {
-    const html = render(session({ busy: true, showPolicy: true }))
-    expect(html).toMatch(/<button type="button" class="ui-button ui-button--primary ui-button--md" disabled="">Exportar auditoria/)
+  it('filtra categorias sem depender de acento nem maiúsculas', () => {
+    expect(filterSettingsSections('').map((s) => s.id)).toEqual(SETTINGS_SECTIONS.map((s) => s.id))
+    expect(filterSettingsSections('governanca').map((s) => s.id)).toEqual(['governance'])
+    expect(filterSettingsSections('ESPECIALISTA').map((s) => s.id)).toEqual(['squad'])
+    expect(filterSettingsSections('INSTRUÇÕES').map((s) => s.id)).toEqual(['project'])
+    expect(filterSettingsSections('inexistente-xyz')).toEqual([])
+  })
+
+  it('seção Projeto mostra prévia da faixa, sigla, seletor de cores, objetivo e instruções permanentes', () => {
+    const html = render(session(), 'project')
+    expect(html).toContain('Identidade e contexto do projeto')
+    expect(html).toContain('>PF<')
+    expect(html).toContain('var(--cerrado-violet-300)')
+    expect(html).toContain('Cor do marcador na faixa')
+    expect(html).toContain('Instruções permanentes para o squad')
+    expect(html).toContain('Manter cobertura de testes.')
+    expect(html).toContain('Trocar pasta')
+  })
+
+  it('seção Squad e agentes lista apenas agentes operacionais editáveis e sinaliza execução ativa', () => {
+    const html = render(session({}, { activeAgentIds: ['dev'] }), 'squad')
+    expect(html).toContain('Agentes do projeto')
+    expect(html).toContain('+ Novo especialista')
+    expect(html).toContain('Configuração de Maestro')
+    expect(html).toContain('Configuração de Dev')
+    expect(html).toContain('Configuração de Reviewer')
+    expect(html).not.toContain('Configuração de Você')
+    expect(html).toContain('Em execução (ferramenta travada)')
+  })
+
+  it('seção Governança abre direto sem botão oculto e exibe autonomia, 6 ações e limites', () => {
+    const html = render(session(), 'governance')
     expect(html).not.toContain('Abrir governança')
+    expect(html).toContain('Sempre pedir minha aprovação')
+    expect(html).toContain('Executar sozinho')
+    expect(html).toContain('Permissões por ação')
+    expect(html).toContain('Timeout (minutos)')
+    expect(html).toContain('Falhas para circuit breaker')
+  })
+
+  it('seção Verificação mostra campo de comando e estado do repositório Git', () => {
+    const html = render(session(), 'verification')
+    expect(html).toContain('Verificação do projeto')
+    expect(html).toContain('feat/configuracoes')
+    expect(html).toContain('npm test')
+  })
+
+  it('seção Auditoria exibe métricas, decisões recentes e desabilita exportar quando ocupado', () => {
+    const html = render(session({ busy: true }), 'audit')
+    expect(html).toContain('Registro de auditoria')
+    expect(html).toContain('>42<')
+    expect(html).toContain('Confirmado explicitamente pelo operador.')
+    expect(html).toMatch(/<button type="button" class="ui-button ui-button--primary ui-button--sm" disabled="">Exportar auditoria/)
   })
 
   it('cada runtime é um bloco em grade: nome, versão, situação e perfil não colam', () => {
@@ -44,7 +163,6 @@ describe('5c · Configurações', () => {
     expect(base).toMatch(/font:600 var\(--text-sm\) var\(--font-ui\);/)
     expect(base).toMatch(/text-transform:none; letter-spacing:0;/)
     expect(rule(controls, '.text-action:disabled')).toBe(' opacity:1; color:var(--color-text-muted); cursor:not-allowed; ')
-    // O verde forçado do tema vale só para a ação habilitada; a desabilitada fica no texto secundário.
     const theme = readFileSync('src/renderer/src/natural-theme.css', 'utf8')
     expect(rule(theme, '.text-action:enabled')).toContain('color: var(--natural-blue) !important;')
     expect(rule(theme, '.text-action')).not.toMatch(/color:/)

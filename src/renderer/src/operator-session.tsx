@@ -1,7 +1,39 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { Agent, PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, Project, ProviderId, ResourceLimits } from '../../shared/domain'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, ProjectInspection } from '../../shared/bridge'
+import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 import type { AppView } from './app-views'
 
 export type { AppView }
+
+export interface SettingsSessionData {
+  project?: Project
+  workspacePath?: string
+  projectInspection: ProjectInspection | null
+  agents: readonly Agent[]
+  activeAgentIds: readonly string[]
+  runtimeProviders: ReadonlyArray<{ provider: ProviderId; available: boolean; version?: string; error?: string }>
+  toolDetections: readonly ToolDetection[] | null
+  declaredToolProfiles: Partial<Record<ToolProvider, string>>
+  checkingTools: boolean
+  toolsError: string | null
+  policy?: PolicyConfig
+  policyDecisions: readonly PolicyDecision[]
+  eventsCount: number
+  executionsCount: number
+  connectionsCount: number
+  specialistsCount: number
+  exportStatus: string | null
+  onSaveProject: (input: ConfigureProjectInput) => void
+  onChooseWorkspace: () => void
+  onSaveAgent: (input: ConfigureAgentInput) => void
+  onCreateAgent: (input: CreateAgentInput) => void
+  onApplyRolePreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
+  onSaveVerificationCommand: (command: string) => void
+  onSavePolicy: (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void
+  onRecheckTools: () => void
+  onDeclarePersonalProfile: (provider: ToolProvider) => void
+}
 
 export interface OperatorSessionValue {
   busy: boolean
@@ -23,6 +55,7 @@ export interface OperatorSessionValue {
   operationsBoard: ReactNode
   activityTimeline: ReactNode
   settingsSummary: ReactNode
+  settings?: SettingsSessionData
   showTaskForm: boolean
   showPolicy: boolean
   openPolicy: () => void
