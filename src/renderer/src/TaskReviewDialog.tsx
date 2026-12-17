@@ -65,8 +65,8 @@ function StateBody({
         {state.completeness === 'partial' && <p className="task-review-warning" role="note">Diff parcial: o registro foi cortado e não mostra todas as mudanças.</p>}
         {state.completeness === 'possibly_incomplete' && <p className="task-review-warning" role="note">Prévia possivelmente incompleta: o registro termina em reticências e pode ter sido cortado.</p>}
         <p className="task-review-meta">{state.evidence.label} · registrado em {new Date(state.evidence.createdAt).toLocaleString('pt-BR')}</p>
-        <p className="task-review-legend">Linhas com + foram adicionadas; linhas com − foram removidas.{canComment ? ' Clique em uma linha para comentar.' : ''}</p>
-        <pre className="task-review-diff" tabIndex={0} role="region" aria-label="Diff registrado, somente leitura">
+        <p className="task-review-legend">Linhas com + foram adicionadas; linhas com − foram removidas.{canComment ? ' Para comentar, clique em uma linha ou tecle Enter ou Espaço com ela em foco.' : ''}</p>
+        <pre className="task-review-diff" tabIndex={0} role="region" aria-label={canComment ? 'Diff registrado, linhas comentáveis' : 'Diff registrado, somente leitura'}>
           {state.lines.map((line, index) => {
             const interactive = canComment && line.kind !== 'meta' && line.text.trim().length > 0
             const active = selectedLineIndex === index
@@ -76,7 +76,17 @@ function StateBody({
                 key={index}
                 className={`diff-${line.kind}${interactive ? ' is-commentable' : ''}${active ? ' is-selected' : ''}${hasComment ? ' has-comment' : ''}`}
                 title={interactive ? 'Clique para comentar esta linha' : undefined}
-                onClick={interactive ? () => onSelectLine(index) : undefined}
+                {...(interactive ? {
+                  role: 'button',
+                  tabIndex: 0,
+                  'data-line-index': index,
+                  onClick: () => onSelectLine(index),
+                  onKeyDown: (event: KeyboardEvent<HTMLSpanElement>) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    onSelectLine(index)
+                  }
+                } : {})}
               >
                 {line.text}{'\n'}
               </span>
@@ -217,6 +227,12 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
   const selectedLine = selectedLineIndex !== null && diffState ? diffState.lines[selectedLineIndex] : undefined
   const selectedFile = selectedLineIndex !== null && diffState ? diffFileForLine(diffState.lines, selectedLineIndex) : undefined
 
+  /** Fecha o compositor e devolve o foco à linha, para o teclado continuar de onde estava. */
+  const closeComposer = () => {
+    dialogRef.current?.querySelector<HTMLElement>(`[data-line-index="${selectedLineIndex}"]`)?.focus()
+    setCommentDraft('')
+    setSelectedLineIndex(null)
+  }
   const addComment = () => {
     if (selectedLineIndex === null || !selectedLine || !commentDraft.trim()) return
     setComments((current) => [
@@ -229,8 +245,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
         body: commentDraft.trim()
       }
     ])
-    setCommentDraft('')
-    setSelectedLineIndex(null)
+    closeComposer()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // O painel é modal: nenhum atalho (terminal, abas) recebe teclas enquanto ele está aberto.
@@ -298,12 +313,13 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
           onSelectLine={(index) => { setSelectedLineIndex(index); setCommentDraft('') }}
         />
         {canComment && selectedLineIndex !== null && selectedLine && (
-          <div className="task-review-line-composer" role="region" aria-label="Novo comentário no diff">
+          <div key={selectedLineIndex} className="task-review-line-composer" role="region" aria-label="Novo comentário no diff">
             <div className="task-review-line-composer-head">
               <strong>Comentar {selectedFile ? `${selectedFile} · ` : ''}linha {selectedLineIndex + 1}</strong>
               <code>{selectedLine.text.trim()}</code>
             </div>
             <textarea
+              autoFocus
               rows={2}
               aria-label="Comentário para esta linha"
               value={commentDraft}
@@ -311,7 +327,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
               onChange={(event) => setCommentDraft(event.target.value)}
             />
             <div className="task-review-line-composer-actions">
-              <button type="button" onClick={() => { setSelectedLineIndex(null); setCommentDraft('') }}>Cancelar</button>
+              <button type="button" onClick={closeComposer}>Cancelar</button>
               <button type="button" disabled={!commentDraft.trim()} onClick={addComment}>Adicionar comentário</button>
             </div>
           </div>
