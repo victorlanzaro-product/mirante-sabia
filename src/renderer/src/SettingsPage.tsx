@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Agent, PolicyAction, PolicyEffect, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
 import { autonomyModeForPolicy, autonomyRules } from '../../shared/maestro-intent'
 import type { AutonomyMode } from './WelcomeOnboarding'
+import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS } from './app-preferences'
 import { useOperatorSession, type SettingsSessionData } from './operator-session'
 import { PROJECT_BADGE_SWATCHES, projectColor, projectMarkInk, projectMarkText } from './project-strip-model'
 import { runtimeSelectorOptions } from './runtime-provider-view'
-import { AGENT_ROLE_LABELS, filterSettingsSections, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, type SettingsGroupId, type SettingsSectionId } from './settings-model'
+import { AGENT_ROLE_LABELS, filterSettingsSections, KEYBOARD_SHORTCUTS, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type SettingsGroupId, type SettingsSectionId } from './settings-model'
 import { RolePresetActions } from './TaskStartPreview'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
@@ -605,6 +606,256 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
   </>
 }
 
+function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
+  const savedEntries = data.worktreeSettings?.includeEntries ?? []
+  const savedText = savedEntries.join('\n')
+  const [draft, setDraft] = useState(savedText)
+
+  useEffect(() => {
+    setDraft(savedText)
+  }, [savedText])
+
+  const parsedDraft = draft
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => Boolean(line) && !line.startsWith('#'))
+
+  const dirty = parsedDraft.join('\n') !== savedEntries.join('\n')
+  const canEdit = Boolean(data.workspacePath && data.worktreeSettings?.hasGit)
+  const removableCount = data.worktreeSettings?.removableCount ?? 0
+
+  const addPreset = (entry: string) => {
+    if (parsedDraft.includes(entry)) return
+    setDraft((current) => (current.trim() ? `${current.trim()}\n${entry}` : entry))
+  }
+
+  return <>
+    <Panel labelledBy="settings-worktree-include-title">
+      <PanelHeader id="settings-worktree-include-title" title="Arquivos copiados (.worktreeinclude)" meta="Formato compatível com o Orca" />
+      <div className="settings-panel-body">
+        <Field
+          id="settings-worktree-include"
+          control="textarea"
+          rows={5}
+          label="Caminhos ignorados pelo Git a copiar para cada novo worktree"
+          hint="Um caminho relativo por linha (sem curingas nem '..'). Só arquivos ignorados pelo Git entram, e nunca vão para o commit da entrega."
+          value={draft}
+          disabled={busy || !canEdit}
+          placeholder={'.env\n.env.local'}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <div className="settings-preset-row">
+          <small>Adicionar rápido:</small>
+          {WORKTREE_INCLUDE_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="settings-chip-button"
+              disabled={busy || !canEdit || parsedDraft.includes(preset)}
+              onClick={() => addPreset(preset)}
+            >
+              + {preset}
+            </button>
+          ))}
+        </div>
+        {!canEdit && (
+          <Notice tone="info" title="Repositório Git necessário">
+            Selecione um workspace com Git ativo na seção Projeto para editar o arquivo <code>.worktreeinclude</code>.
+          </Notice>
+        )}
+        <div className="settings-actions-bar">
+          <small>{dirty ? 'Alterações pendentes em .worktreeinclude.' : `${savedEntries.length} entrada(s) salva(s).`}</small>
+          <div className="settings-actions-buttons">
+            {dirty && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setDraft(savedText)}>Descartar</Button>}
+            <Button variant="primary" size="sm" disabled={busy || !canEdit || !dirty} onClick={() => data.onSaveWorktreeInclude(parsedDraft)}>Salvar .worktreeinclude</Button>
+          </div>
+        </div>
+      </div>
+    </Panel>
+
+    <Panel labelledBy="settings-worktree-storage-title">
+      <PanelHeader id="settings-worktree-storage-title" title="Áreas isoladas e limpeza" meta="Worktrees gerenciados pelo Mirante" />
+      <div className="settings-panel-body">
+        <div className="settings-workspace-row">
+          <div className="settings-workspace-path">
+            <strong>{data.worktreeSettings?.worktreeRoot ?? 'Pasta gerenciada pelo aplicativo'}</strong>
+            <small>
+              {removableCount > 0
+                ? `${removableCount} worktree(s) antigo(s) ou já integrado(s) podem ser removidos com segurança.`
+                : 'Nenhum worktree antigo pendente de limpeza.'}
+            </small>
+          </div>
+          <Button variant="secondary" size="sm" disabled={busy || removableCount === 0} onClick={data.onCleanupWorktrees}>
+            Limpar worktrees antigos
+          </Button>
+        </div>
+        {data.worktreeNotice && <Notice tone="info" title="Limpeza de worktrees">{data.worktreeNotice}</Notice>}
+      </div>
+    </Panel>
+  </>
+}
+
+function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
+  const prefs = data.appPreferences
+  return <>
+    <Panel labelledBy="settings-theme-title">
+      <PanelHeader id="settings-theme-title" title="Tema visual" meta="Aplicado imediatamente neste app" />
+      <div className="settings-panel-body">
+        <div className="settings-theme-grid" role="group" aria-label="Tema visual">
+          {APP_THEMES.map((theme) => (
+            <button
+              key={theme.id}
+              type="button"
+              className={'settings-theme-card' + (prefs.theme === theme.id ? ' is-selected' : '')}
+              aria-pressed={prefs.theme === theme.id}
+              disabled={busy}
+              onClick={() => data.onUpdateAppPreferences({ theme: theme.id })}
+            >
+              <span className="settings-theme-swatches" aria-hidden="true">
+                {theme.swatches.map((hex) => <i key={hex} style={{ background: hex }} />)}
+              </span>
+              <strong>{theme.label}</strong>
+              <span>{theme.description}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Panel>
+
+    <Panel labelledBy="settings-density-title">
+      <PanelHeader id="settings-density-title" title="Tipografia e vista inicial" />
+      <div className="settings-panel-body">
+        <div className="settings-swatch-field">
+          <span className="settings-swatch-label">Tamanho de fonte da interface</span>
+          <div className="settings-segmented-grid" role="group" aria-label="Tamanho de fonte da interface">
+            {FONT_SCALE_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={'settings-choice-card' + (prefs.fontScale === option.id ? ' is-selected' : '')}
+                aria-pressed={prefs.fontScale === option.id}
+                disabled={busy}
+                onClick={() => data.onUpdateAppPreferences({ fontScale: option.id })}
+              >
+                <strong>{option.label}</strong>
+                <small>{option.hint}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-swatch-field">
+          <span className="settings-swatch-label">Vista inicial ao abrir o Mirante</span>
+          <div className="settings-segmented-grid" role="group" aria-label="Vista inicial ao abrir o Mirante">
+            {DEFAULT_VIEW_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={'settings-choice-card' + (prefs.defaultView === option.id ? ' is-selected' : '')}
+                aria-pressed={prefs.defaultView === option.id}
+                disabled={busy}
+                onClick={() => data.onUpdateAppPreferences({ defaultView: option.id })}
+              >
+                <strong>{option.label}</strong>
+                <small>{option.hint}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="settings-toggle-row">
+          <div>
+            <strong>Reduzir animações no Escritório</strong>
+            <small>Mantém o cenário e os personagens estáticos para menor distração.</small>
+          </div>
+          <input
+            type="checkbox"
+            checked={prefs.reducedMotion}
+            disabled={busy}
+            onChange={(event) => data.onUpdateAppPreferences({ reducedMotion: event.target.checked })}
+          />
+        </label>
+      </div>
+    </Panel>
+  </>
+}
+
+function NotificationsSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
+  const prefs = data.notificationPreferences
+  const projectId = data.project?.id
+  const currentMuted = Boolean(projectId && prefs.mutedProjectIds.includes(projectId))
+
+  const toggleProjectMute = (muted: boolean) => {
+    if (!projectId) return
+    const nextMuted = muted
+      ? [...new Set([...prefs.mutedProjectIds, projectId])]
+      : prefs.mutedProjectIds.filter((id) => id !== projectId)
+    data.onUpdateNotificationPreferences({ mutedProjectIds: nextMuted })
+  }
+
+  return <>
+    <Panel labelledBy="settings-notifications-title">
+      <PanelHeader id="settings-notifications-title" title="Notificações do sistema" meta="Pedidos que aguardam sua decisão" />
+      <div className="settings-panel-body">
+        <div className="settings-toggle-list">
+          <label className="settings-toggle-row">
+            <div>
+              <strong>Alertas nativos do sistema</strong>
+              <small>Avisa quando surge um pedido novo em projetos fora de foco ou com a janela minimizada.</small>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.enabled}
+              disabled={busy}
+              onChange={(event) => data.onUpdateNotificationPreferences({ enabled: event.target.checked })}
+            />
+          </label>
+
+          <label className="settings-toggle-row">
+            <div>
+              <strong>Contador no ícone do aplicativo</strong>
+              <small>Exibe o total de pedidos pendentes no badge do Dock / barra de tarefas.</small>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.showBadge}
+              disabled={busy}
+              onChange={(event) => data.onUpdateNotificationPreferences({ showBadge: event.target.checked })}
+            />
+          </label>
+
+          <label className="settings-toggle-row">
+            <div>
+              <strong>Silenciar este projeto ({data.project?.name ?? 'projeto atual'})</strong>
+              <small>Não envia alertas nativos para este projeto; o sino no topo continua atualizado.</small>
+            </div>
+            <input
+              type="checkbox"
+              checked={currentMuted}
+              disabled={busy || !projectId}
+              onChange={(event) => toggleProjectMute(event.target.checked)}
+            />
+          </label>
+        </div>
+      </div>
+    </Panel>
+
+    <Panel labelledBy="settings-shortcuts-title">
+      <PanelHeader id="settings-shortcuts-title" title="Atalhos de teclado" meta="Navegação rápida" />
+      <div className="settings-panel-body">
+        <ul className="settings-shortcuts-list" aria-label="Atalhos de teclado">
+          {KEYBOARD_SHORTCUTS.map((shortcut) => (
+            <li key={shortcut.keys}>
+              <span>{shortcut.description}</span>
+              <kbd>{shortcut.keys}</kbd>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Panel>
+  </>
+}
+
 function AuditSection({ data, busy, onExport }: { data: SettingsSessionData; busy: boolean; onExport: () => void }) {
   const recentDecisions = [...data.policyDecisions].reverse().slice(0, 10)
   return <>
@@ -674,6 +925,8 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
     if (!data) return undefined
     if (id === 'squad') return String(data.agents.filter((agent) => agent.role !== 'human').length)
     if (id === 'verification') return data.project?.verificationCommand ? 'ativo' : 'vazio'
+    if (id === 'worktrees') return String(data.worktreeSettings?.includeEntries.length ?? 0)
+    if (id === 'notifications') return data.notificationPreferences.enabled ? 'ativo' : 'mudo'
     if (id === 'tools') {
       const ready = data.toolDetections?.filter((item) => item.state === 'ready').length
       return ready !== undefined ? `${ready}/${data.toolDetections?.length ?? 0}` : undefined
@@ -682,7 +935,7 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
     return undefined
   }
 
-  const groups: SettingsGroupId[] = ['project', 'environment']
+  const groups: SettingsGroupId[] = ['project', 'preferences', 'environment']
 
   return <div className="view-page settings-view">
     <div className="settings-shell">
@@ -784,7 +1037,10 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
             </div>
           </Panel>
         </>}
+        {data && effectiveSection === 'worktrees' && <WorktreesSection data={data} busy={session.busy} />}
         {data && effectiveSection === 'governance' && <GovernanceSection data={data} busy={session.busy} />}
+        {data && effectiveSection === 'appearance' && <AppearanceSection data={data} busy={session.busy} />}
+        {data && effectiveSection === 'notifications' && <NotificationsSection data={data} busy={session.busy} />}
         {data && effectiveSection === 'tools' && (
           <ToolsSettingsPanel
             detections={data.toolDetections}

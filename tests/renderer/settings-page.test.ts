@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { OperatorSessionProvider, type OperatorSessionValue, type SettingsSessionData } from '../../src/renderer/src/operator-session'
 import { SettingsPage } from '../../src/renderer/src/SettingsPage'
+import { DEFAULT_APP_PREFERENCES, normalizeAppPreferences } from '../../src/renderer/src/app-preferences'
 import { filterSettingsSections, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
 
 const noop = () => {}
@@ -61,13 +62,21 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
   connectionsCount: 3,
   specialistsCount: 2,
   exportStatus: null,
+  worktreeSettings: { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 2 },
+  worktreeNotice: null,
+  appPreferences: { ...DEFAULT_APP_PREFERENCES },
+  notificationPreferences: { enabled: true, showBadge: true, mutedProjectIds: [] },
   onSaveProject: noop,
   onChooseWorkspace: noop,
   onSaveAgent: noop,
   onCreateAgent: noop,
   onApplyRolePreset: noop,
   onSaveVerificationCommand: noop,
+  onSaveWorktreeInclude: noop,
+  onCleanupWorktrees: noop,
   onSavePolicy: noop,
+  onUpdateAppPreferences: noop,
+  onUpdateNotificationPreferences: noop,
   onRecheckTools: noop,
   onDeclarePersonalProfile: noop,
   ...overrides
@@ -91,6 +100,7 @@ describe('Configurações · layout estilo Orca', () => {
   it('renderiza a navegação lateral agrupada com todas as categorias e busca', () => {
     const html = render(session())
     expect(html).toContain('Projeto atual')
+    expect(html).toContain('Preferências do app')
     expect(html).toContain('Ambiente e registro')
     expect(html).toContain('Filtrar configurações')
     for (const section of SETTINGS_SECTIONS) expect(html).toContain(section.title)
@@ -141,6 +151,37 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Verificação do projeto')
     expect(html).toContain('feat/configuracoes')
     expect(html).toContain('npm test')
+  })
+
+  it('seção Worktrees e Git exibe .worktreeinclude, presets rápidos e limpeza', () => {
+    const html = render(session(), 'worktrees')
+    expect(html).toContain('Arquivos copiados (.worktreeinclude)')
+    expect(html).toContain('.env.local')
+    expect(html).toContain('+ .npmrc')
+    expect(html).toContain('2 worktree(s) antigo(s)')
+    expect(html).toContain('Limpar worktrees antigos')
+  })
+
+  it('seção Aparência exibe temas, escala de fonte, vista inicial e redução de animações', () => {
+    const html = render(session(), 'appearance')
+    expect(html).toContain('Cerrado ao Entardecer')
+    expect(html).toContain('Cerrado Manhã')
+    expect(html).toContain('Alto Contraste')
+    expect(html).toContain('Tamanho de fonte da interface')
+    expect(html).toContain('Vista inicial ao abrir o Mirante')
+    expect(html).toContain('Reduzir animações no Escritório')
+    expect(normalizeAppPreferences({ theme: 'cerrado-morning', fontScale: 'comfortable', defaultView: 'split', reducedMotion: true }))
+      .toEqual({ theme: 'cerrado-morning', fontScale: 'comfortable', defaultView: 'split', reducedMotion: true })
+    expect(normalizeAppPreferences({ theme: 'invalido' })).toEqual(DEFAULT_APP_PREFERENCES)
+  })
+
+  it('seção Notificações e atalhos exibe controles de alertas e tabela de atalhos', () => {
+    const html = render(session(), 'notifications')
+    expect(html).toContain('Alertas nativos do sistema')
+    expect(html).toContain('Contador no ícone do aplicativo')
+    expect(html).toContain('Silenciar este projeto (Projeto Fictício)')
+    expect(html).toContain('Atalhos de teclado')
+    expect(html).toContain('<kbd>F8</kbd>')
   })
 
   it('seção Auditoria exibe métricas, decisões recentes e desabilita exportar quando ocupado', () => {

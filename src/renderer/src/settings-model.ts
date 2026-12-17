@@ -1,7 +1,7 @@
 import type { AgentRole, PolicyAction } from '../../shared/domain'
 
-export type SettingsSectionId = 'project' | 'squad' | 'verification' | 'governance' | 'tools' | 'audit'
-export type SettingsGroupId = 'project' | 'environment'
+export type SettingsSectionId = 'project' | 'squad' | 'verification' | 'worktrees' | 'governance' | 'appearance' | 'notifications' | 'tools' | 'audit'
+export type SettingsGroupId = 'project' | 'preferences' | 'environment'
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId
@@ -13,6 +13,7 @@ export interface SettingsSectionMeta {
 
 export const SETTINGS_GROUP_LABELS: Record<SettingsGroupId, string> = {
   project: 'Projeto atual',
+  preferences: 'Preferências do app',
   environment: 'Ambiente e registro'
 }
 
@@ -39,11 +40,32 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     keywords: ['verificacao', 'teste', 'npm test', 'comando', 'git', 'branch', 'repositorio']
   },
   {
+    id: 'worktrees',
+    group: 'project',
+    title: 'Worktrees e Git',
+    subtitle: 'Arquivos copiados via .worktreeinclude, pasta das áreas isoladas e limpeza.',
+    keywords: ['worktree', 'worktreeinclude', 'env', 'git', 'limpeza', 'isolamento', 'arquivos']
+  },
+  {
     id: 'governance',
     group: 'project',
     title: 'Governança e limites',
     subtitle: 'Autonomia do Maestro, permissões por ação e limites de execução.',
     keywords: ['governanca', 'autonomia', 'politica', 'permissao', 'timeout', 'concorrencia', 'circuit breaker', 'limites']
+  },
+  {
+    id: 'appearance',
+    group: 'preferences',
+    title: 'Aparência',
+    subtitle: 'Tema visual, tamanho de fonte, vista inicial e animações do Escritório.',
+    keywords: ['aparencia', 'tema', 'claro', 'escuro', 'contraste', 'fonte', 'tamanho', 'escritorio', 'animacao']
+  },
+  {
+    id: 'notifications',
+    group: 'preferences',
+    title: 'Notificações e atalhos',
+    subtitle: 'Alertas do sistema, contador no ícone, silenciar projeto e referência de atalhos.',
+    keywords: ['notificacoes', 'alerta', 'badge', 'silenciar', 'atalhos', 'teclado', 'f8']
   },
   {
     id: 'tools',
@@ -88,3 +110,12 @@ export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
   reviewer: 'Reviewer',
   human: 'Operador'
 }
+
+export const WORKTREE_INCLUDE_PRESETS: readonly string[] = ['.env', '.env.local', '.env.development', '.npmrc']
+
+export const KEYBOARD_SHORTCUTS: ReadonlyArray<{ keys: string; description: string }> = [
+  { keys: 'F8', description: 'Ir para o próximo pedido que aguarda você (só navega, nunca aprova)' },
+  { keys: '⌘1–9 / Ctrl+1–9', description: 'Trocar rapidamente entre os projetos abertos na faixa' },
+  { keys: '↑ / ↓', description: 'Alternar entre agentes na lista lateral' },
+  { keys: 'Esc', description: 'Sair do Escritório ou retornar da visita de um pedido' }
+]

@@ -1,7 +1,8 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Agent, PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, Project, ProviderId, ResourceLimits } from '../../shared/domain'
-import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, ProjectInspection } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
+import type { AppPreferences } from './app-preferences'
 import type { AppView } from './app-views'
 
 export type { AppView }
@@ -24,13 +25,21 @@ export interface SettingsSessionData {
   connectionsCount: number
   specialistsCount: number
   exportStatus: string | null
+  worktreeSettings: WorktreeSettingsInfo | null
+  worktreeNotice?: string | null
+  appPreferences: AppPreferences
+  notificationPreferences: NotificationPreferences
   onSaveProject: (input: ConfigureProjectInput) => void
   onChooseWorkspace: () => void
   onSaveAgent: (input: ConfigureAgentInput) => void
   onCreateAgent: (input: CreateAgentInput) => void
   onApplyRolePreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
   onSaveVerificationCommand: (command: string) => void
+  onSaveWorktreeInclude: (entries: string[]) => void
+  onCleanupWorktrees: () => void
   onSavePolicy: (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void
+  onUpdateAppPreferences: (patch: Partial<AppPreferences>) => void
+  onUpdateNotificationPreferences: (patch: Partial<NotificationPreferences>) => void
   onRecheckTools: () => void
   onDeclarePersonalProfile: (provider: ToolProvider) => void
 }

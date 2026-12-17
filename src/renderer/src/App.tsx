@@ -25,6 +25,7 @@ import { OperatorSessionProvider, type OperatorSessionValue } from './operator-s
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
+import { applyAppPreferences, loadAppPreferences, saveAppPreferences, type AppPreferences } from './app-preferences'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { castFor, maestroSprite } from './cerrado/cast'
@@ -43,7 +44,7 @@ import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
-import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, ProjectInspection } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
@@ -75,7 +76,11 @@ export function App() {
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
   /** Respostas do Maestro sem ponte (web e demo): vivem só nesta janela. */
   const [localTurns, setLocalTurns] = useState<Array<{ id: string; from: string; to: string; body: string; occurredAt: string }>>([])
-  const [activeView, setActiveView] = useState<AppView>(viewFromHash)
+  const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
+  const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
+  const [worktreeNotice, setWorktreeNotice] = useState<string | null>(null)
+  const [activeView, setActiveView] = useState<AppView>(() => (typeof window !== 'undefined' && window.location.hash) ? viewFromHash() : loadAppPreferences().defaultView)
   const [selectedAgentId, setSelectedAgentId] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
   const [showTaskForm, setShowTaskForm] = useState(false)
@@ -137,6 +142,7 @@ export function App() {
       { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
     ])
     setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
+    setWorktreeSettings({ worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 1 })
     if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const task = tasks.find((item) => item.id === selectedTaskId)
@@ -267,6 +273,27 @@ export function App() {
     if (visit && !visit.taskId && !selectedTaskId) return
     if (!tasks.some((item) => item.id === selectedTaskId)) setSelectedTaskId([...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].id)
   }, [selectedTaskId, tasks, visit])
+
+  useEffect(() => {
+    applyAppPreferences(appPreferences)
+    saveAppPreferences(appPreferences)
+  }, [appPreferences])
+
+  useEffect(() => {
+    if (isDemo || !window.mirante?.commands.getNotificationPreferences) return
+    void window.mirante.commands.getNotificationPreferences()
+      .then((prefs) => setNotificationPreferences(prefs))
+      .catch(() => undefined)
+  }, [isDemo])
+
+  useEffect(() => {
+    if (isDemo || !window.mirante?.commands.getWorktreeSettings) return
+    let mounted = true
+    void window.mirante.commands.getWorktreeSettings()
+      .then((info) => { if (mounted) setWorktreeSettings(info) })
+      .catch(() => { if (mounted) setWorktreeSettings(null) })
+    return () => { mounted = false }
+  }, [isDemo, project?.id, project?.workspacePath, workspace])
 
   useEffect(() => {
     const syncView = () => setActiveView(viewFromHash())
@@ -460,6 +487,38 @@ export function App() {
     if (!window.mirante) throw new Error('Salvar comando de verificação requer o app Electron.')
     await window.mirante.commands.setVerificationCommand(command)
   })
+  const saveWorktreeIncludeSettings = (entries: string[]) => void execute(async () => {
+    if (isDemo || !window.mirante?.commands.saveWorktreeInclude) {
+      setWorktreeSettings((current) => current ? { ...current, includeEntries: entries } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: entries, removableCount: 0 })
+      setWorktreeNotice('.worktreeinclude atualizado nesta sessão.')
+      return
+    }
+    const saved = await window.mirante.commands.saveWorktreeInclude(entries)
+    setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
+    setWorktreeNotice('.worktreeinclude salvo no repositório.')
+  })
+  const cleanupProjectWorktreesAction = () => void execute(async () => {
+    if (isDemo || !window.mirante?.commands.cleanupWorktrees) {
+      setWorktreeSettings((current) => current ? { ...current, removableCount: 0 } : current)
+      setWorktreeNotice('Worktrees antigos limpos nesta demonstração.')
+      return
+    }
+    const result = await window.mirante.commands.cleanupWorktrees()
+    setWorktreeNotice(result.removedCount > 0 ? `${result.removedCount} worktree(s) antigo(s) removido(s).` : 'Nenhum worktree precisava ser removido.')
+    if (window.mirante.commands.getWorktreeSettings) {
+      const refreshed = await window.mirante.commands.getWorktreeSettings()
+      setWorktreeSettings(refreshed)
+    }
+  })
+  const updateAppPreferences = (patch: Partial<AppPreferences>) => setAppPreferences((current) => ({ ...current, ...patch }))
+  const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) => {
+    setNotificationPreferences((current) => ({ ...current, ...patch }))
+    if (isDemo || !window.mirante?.commands.setNotificationPreferences) return
+    void execute(async () => {
+      const saved = await window.mirante!.commands.setNotificationPreferences(patch)
+      setNotificationPreferences(saved)
+    })
+  }
   const applyRolePreset = (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void execute(async () => {
     if (!window.mirante) throw new Error('A troca de ferramenta requer o app Electron.')
     const busyAgents = agentsWithActiveRun(changes.map((change) => change.agentId), agents, executions)
@@ -859,13 +918,21 @@ export function App() {
       connectionsCount: connections.length,
       specialistsCount: specialists.length,
       exportStatus,
+      worktreeSettings,
+      worktreeNotice,
+      appPreferences,
+      notificationPreferences,
       onSaveProject: saveProjectSettings,
       onChooseWorkspace: () => void chooseWorkspace(),
       onSaveAgent: saveAgentSettings,
       onCreateAgent: createSpecialistAgent,
       onApplyRolePreset: applyRolePreset,
       onSaveVerificationCommand: saveVerificationCommand,
+      onSaveWorktreeInclude: saveWorktreeIncludeSettings,
+      onCleanupWorktrees: cleanupProjectWorktreesAction,
       onSavePolicy: savePolicySettings,
+      onUpdateAppPreferences: updateAppPreferences,
+      onUpdateNotificationPreferences: updateNotificationPreferences,
       onRecheckTools: recheckTools,
       onDeclarePersonalProfile: declarePersonalProfile
     },
