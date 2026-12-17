@@ -1,4 +1,4 @@
-import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 export type { IntegrationPreview } from './domain'
 import type { MaestroIntentKind } from './maestro-intent'
 import type { ToolDetection } from './tool-detection'
@@ -17,6 +17,7 @@ export interface MiranteBridge {
     /** Texto vazio retira a permissão. */
     setVerificationCommand(command: string, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
+    configureAgent(input: ConfigureAgentInput): Promise<void>
     createAgent(input: CreateAgentInput): Promise<{ agentId: string }>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
@@ -33,6 +34,11 @@ export interface MiranteBridge {
     compactMemory(taskId: string, projectId?: string): Promise<void>
     configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string): Promise<void>
     exportAudit(projectId?: string): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
+    getWorktreeSettings(projectId?: string): Promise<WorktreeSettingsInfo>
+    saveWorktreeInclude(entries: string[], projectId?: string): Promise<string[]>
+    cleanupWorktrees(projectId?: string): Promise<{ removedCount: number }>
+    getNotificationPreferences(): Promise<NotificationPreferences>
+    setNotificationPreferences(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences>
   }
   /** Projetos: só o Main escolhe pasta e valida; o renderer nunca envia caminho nem projectId arbitrário. */
   projects: {
@@ -115,7 +121,10 @@ export interface MaestroIntentInput { body: string; taskId?: string; selectedAge
 export interface MaestroIntentResult { messageId: string; replyId: string; kind: MaestroIntentKind; reply: string; impacts?: string[] }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
-export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
+export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; projectId?: string }
+export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }
+export interface NotificationPreferences { enabled: boolean; showBadge: boolean; mutedProjectIds: string[] }
 export interface ProjectSummary {
   project: Project
   /** Agentes executando ou revisando agora. */

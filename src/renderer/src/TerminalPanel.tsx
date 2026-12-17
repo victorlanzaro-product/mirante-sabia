@@ -4,6 +4,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { Execution } from '../../shared/domain'
+import type { TerminalPreferences } from './app-preferences'
 import { palette } from './palette'
 import { handleTerminalKey, loadTerminalTarget, TerminalController, terminalPathFor, terminalShortcut, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
 
@@ -15,6 +16,7 @@ export interface TerminalPanelProps {
   agentName?: string
   executions: Execution[]
   projectPath?: string
+  preferences?: TerminalPreferences
 }
 
 export const WEB_ONLY_MESSAGE = 'Terminal só no app desktop.'
@@ -57,25 +59,34 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
   else if (!target) body = <p className="ade-empty">Carregando worktrees…</p>
   else if (target.kind === 'none') body = <p className="ade-empty">Escolha um workspace para abrir o terminal.</p>
   else if (target.kind === 'missing') body = <p className="ade-empty" role="alert">worktree não encontrado</p>
-  else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} />
+  else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} preferences={props.preferences} />
   return <section className="ade-terminal" aria-label="Terminal"><h3>Terminal</h3>{body}</section>
 }
 
-function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge; worktree: KnownWorktree; agentName?: string }) {
+function TerminalView({ bridge, worktree, agentName, preferences }: { bridge: TerminalBridge; worktree: KnownWorktree; agentName?: string; preferences?: TerminalPreferences }) {
   const host = useRef<HTMLDivElement>(null)
   const controller = useRef<TerminalController | null>(null)
   const term = useRef<Terminal | null>(null)
+  const fitAddon = useRef<FitAddon | null>(null)
   const [phase, setPhase] = useState<TerminalPhase>({ phase: 'idle' })
   const label = `Terminal de ${agentName ?? 'agente'} em ${worktree.path}`
 
   useEffect(() => {
-    const xterm = new Terminal({ screenReaderMode: true, scrollback: 5000, cursorBlink: true, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13,
-      theme: { background: palette.bg, foreground: palette.text, cursor: palette.focus, selectionBackground: palette.line } })
+    const xterm = new Terminal({
+      screenReaderMode: true,
+      scrollback: preferences?.scrollback ?? 5000,
+      cursorBlink: preferences?.cursorBlink ?? true,
+      cursorStyle: preferences?.cursorStyle ?? 'block',
+      fontFamily: 'ui-monospace, Menlo, Consolas, monospace',
+      fontSize: preferences?.fontSize ?? 13,
+      theme: { background: palette.bg, foreground: palette.text, cursor: palette.focus, selectionBackground: palette.line }
+    })
     const fit = new FitAddon()
     xterm.loadAddon(fit)
     const ctl = new TerminalController(bridge, worktree.id, { write: (data) => xterm.write(data), clear: () => xterm.reset() }, setPhase)
     controller.current = ctl
     term.current = xterm
+    fitAddon.current = fit
     xterm.open(host.current!)
     xterm.textarea?.setAttribute('aria-label', label)
 
@@ -102,9 +113,21 @@ function TerminalView({ bridge, worktree, agentName }: { bridge: TerminalBridge;
     void ctl.attach()
     return () => {
       observer.disconnect(); data.dispose(); host.current?.removeEventListener('paste', onPaste, true)
-      ctl.detach(); xterm.dispose(); controller.current = null; term.current = null
+      ctl.detach(); xterm.dispose(); controller.current = null; term.current = null; fitAddon.current = null
     }
   }, [bridge, worktree.id])
+
+  useEffect(() => {
+    const xterm = term.current
+    if (!xterm || !preferences) return
+    xterm.options.fontSize = preferences.fontSize
+    xterm.options.cursorStyle = preferences.cursorStyle
+    xterm.options.cursorBlink = preferences.cursorBlink
+    xterm.options.scrollback = preferences.scrollback
+    if (canFitTerminal(host.current)) {
+      try { fitAddon.current?.fit(); controller.current?.resize(xterm.cols, xterm.rows) } catch { /* sem tamanho ainda */ }
+    }
+  }, [preferences?.fontSize, preferences?.cursorStyle, preferences?.cursorBlink, preferences?.scrollback])
 
   useEffect(() => { if (phase.phase === 'open' && isTerminalInteractive(host.current)) term.current?.focus() }, [phase])
 

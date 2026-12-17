@@ -422,7 +422,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         let gitEvidenceId: string | undefined
         if (kind === 'implementation' && run) {
           try {
-            const commitSha = await commitWriterWorkspace(run.workspace, projectEvents(await bus.list(projectId)).tasks[taskId]?.title ?? taskId)
+            const projected = projectEvents(await bus.list(projectId))
+            const commitSha = await commitWriterWorkspace(run.workspace, projected.tasks[taskId]?.title ?? taskId, projected.projects[projectId]?.commitPrefix)
             if (commitSha && run.workspace.isolation === 'git_worktree') {
               await emitForRun(exit.runId, 'execution.commit.created', agentId, { taskId, commitSha })
               const diff = await inspectWriterCommit(run.workspace, commitSha)

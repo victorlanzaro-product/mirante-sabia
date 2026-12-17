@@ -2,14 +2,16 @@ import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import { isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
+import { isProjectBadgeColor, isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
 import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
-import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
-import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MaestroIntentInput, MaestroIntentResult, PlanEditInput, PlanEditResult, PreviewIntegrationInput } from '../shared/bridge'
+import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
+import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MaestroIntentInput, MaestroIntentResult, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
 import { autonomyRules, formatSquadStatus, resolveMaestroIntent } from '../shared/maestro-intent'
-import { inspectIntegrationTarget, integrateWriterCommitVerified, removeWriterWorkspace } from './git-workspace'
+import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, removeWriterWorkspace, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
+import { cleanupWriterWorkspaces, removableWorkspaces } from './worktree-cleanup'
+import { getNotificationPreferences, saveNotificationPreferences } from './preferences-store'
 import { topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
@@ -58,7 +60,8 @@ export interface CreateTaskInput {
   dependencyIds?: string[]
 }
 
-export interface ConfigureProjectInput { name: string; goal: string; projectId?: string }
+export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
+export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; projectId?: string }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
 export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
@@ -140,7 +143,34 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
   const goal = requireText(raw?.goal, 'goal')
   const state = await projection(bus)
   if (!state.projects[projectId]) throw new Error('Project does not exist.')
-  await emit(bus, 'project.configured', 'human', { name, goal }, `project:${projectId}`)
+  const payload: { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null; commitPrefix?: string | null; autoCleanupWorktree?: boolean } = { name, goal }
+  if (raw && 'badgeColor' in raw && raw.badgeColor !== undefined) {
+    if (raw.badgeColor === '') payload.badgeColor = null
+    else if (isProjectBadgeColor(raw.badgeColor)) payload.badgeColor = raw.badgeColor
+    else throw new Error(`Cor do projeto inválida: ${String(raw.badgeColor)}.`)
+  }
+  if (raw && 'shortCode' in raw && raw.shortCode !== undefined) {
+    if (typeof raw.shortCode !== 'string') throw new Error('Sigla do projeto deve ser um texto.')
+    const trimmed = raw.shortCode.trim().toLocaleUpperCase('pt-BR')
+    if (trimmed.length > 3) throw new Error('A sigla do projeto deve ter no máximo 3 caracteres.')
+    payload.shortCode = trimmed || null
+  }
+  if (raw && 'instructions' in raw && raw.instructions !== undefined) {
+    if (typeof raw.instructions !== 'string') throw new Error('Instruções do projeto devem ser um texto.')
+    const trimmed = raw.instructions.trim()
+    if (trimmed.length > 4000) throw new Error('As instruções do projeto devem ter no máximo 4000 caracteres.')
+    payload.instructions = trimmed || null
+  }
+  if (raw && 'commitPrefix' in raw && raw.commitPrefix !== undefined) {
+    if (typeof raw.commitPrefix !== 'string') throw new Error('Prefixo de commit deve ser um texto.')
+    const trimmed = raw.commitPrefix.trim()
+    if (/[\r\n]/.test(trimmed) || trimmed.length > 30) throw new Error('O prefixo de commit deve ter até 30 caracteres em uma única linha.')
+    payload.commitPrefix = trimmed || null
+  }
+  if (raw && typeof raw.autoCleanupWorktree === 'boolean') {
+    payload.autoCleanupWorktree = raw.autoCleanupWorktree
+  }
+  await emit(bus, 'project.configured', 'human', payload, `project:${projectId}`)
 }
 
 export async function selectRuntimePersonalProfile(bus: EventBus, provider: ProviderId, requestedProjectId?: string): Promise<void> {
@@ -178,6 +208,41 @@ export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; pro
   if (Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) throw new Error(`O agente ${agent.name} tem uma execução ativa; aguarde o término para trocar o runtime.`)
   // ProviderId is a compile-time union; runtime registration is verified by the app registry before dispatch.
   await emit(bus, 'agent.runtime.changed', 'human', { agentId, provider: raw.provider, ...(model ? { model } : {}) }, `agent:${agentId}`)
+}
+
+export async function configureAgent(bus: EventBus, raw: ConfigureAgentInput): Promise<void> {
+  const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
+  const agentId = requireText(raw?.agentId, 'agentId')
+  const state = await projection(bus)
+  const agent = state.agents[agentId]
+  if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
+  if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar o agente humano.')
+
+  const payload: { agentId: string; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null } = { agentId }
+  const hasRuntimeChange = raw.provider !== undefined || 'model' in raw
+  if (hasRuntimeChange && Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) {
+    throw new Error(`O agente ${agent.name} tem uma execução ativa; aguarde o término para trocar ferramenta ou modelo.`)
+  }
+
+  if (raw.name !== undefined) {
+    const name = requireText(raw.name, 'name')
+    if (name.length > 60) throw new Error('O nome do agente deve ter no máximo 60 caracteres.')
+    payload.name = name
+  }
+  if ('mission' in raw && raw.mission !== undefined) {
+    if (typeof raw.mission !== 'string') throw new Error('A missão do agente deve ser um texto.')
+    const trimmed = raw.mission.trim()
+    if (trimmed.length > 2000) throw new Error('A missão do agente deve ter no máximo 2000 caracteres.')
+    payload.mission = trimmed || null
+  }
+  if (raw.provider !== undefined) {
+    if (!isProviderId(raw.provider) || raw.provider === 'openai-compatible') throw new Error(`Provider não registrado: ${String(raw.provider)}.`)
+    payload.provider = raw.provider
+  }
+  if ('model' in raw && raw.model !== undefined) {
+    payload.model = optionalModel(raw.model) ?? null
+  }
+  await emit(bus, 'agent.configured', 'human', payload, `agent:${agentId}`)
 }
 
 
@@ -562,11 +627,13 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
     from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
     body: `Entrega integrada à branch ${gitResult.targetBranch} no commit ${gitResult.targetHeadAfter.slice(0, 8)} (origem ${execution.commitSha.slice(0, 8)}).`
   }, execution.id)
-  try {
-    await removeWriterWorkspace({
-      path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
-    })
-  } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
+  if (state.projects[projectId]?.autoCleanupWorktree !== false) {
+    try {
+      await removeWriterWorkspace({
+        path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
+      })
+    } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
+  }
 
   await unlockReadyDependentTasks(bus, projectId, task.id)
 
@@ -823,6 +890,31 @@ export async function recordMaestroIntent(
   return { messageId, replyId, kind: resolved.kind, reply, ...(impacts ? { impacts } : {}) }
 }
 
+export async function getWorktreeSettings(bus: EventBus, requestedProjectId?: string): Promise<WorktreeSettingsInfo> {
+  const { projectId, projection } = projectScope(bus, requestedProjectId)
+  const state = await projection(bus)
+  const workspacePath = state.projects[projectId]?.workspacePath
+  const removableCount = removableWorkspaces(await bus.list(projectId)).length
+  if (!workspacePath) return { worktreeRoot: worktreeRootPath(), hasGit: false, includeEntries: [], removableCount }
+  const info = await readWorktreeInclude(workspacePath)
+  return { worktreeRoot: info.worktreeRoot, hasGit: Boolean(info.root), includeEntries: info.entries, removableCount }
+}
+
+export async function saveWorktreeInclude(bus: EventBus, entries: string[], requestedProjectId?: string): Promise<string[]> {
+  const { projectId, projection } = projectScope(bus, requestedProjectId)
+  if (!Array.isArray(entries) || entries.some((item) => typeof item !== 'string')) throw new Error('As entradas do .worktreeinclude devem ser textos.')
+  const state = await projection(bus)
+  const workspacePath = state.projects[projectId]?.workspacePath
+  if (!workspacePath) throw new Error('Escolha um workspace antes de editar o .worktreeinclude.')
+  return writeWorktreeInclude(workspacePath, entries)
+}
+
+export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?: string): Promise<{ removedCount: number }> {
+  const { projectId } = projectScope(bus, requestedProjectId)
+  const removed = await cleanupWriterWorkspaces(bus, projectId)
+  return { removedCount: removed.length }
+}
+
 export function registerCommandService(bus: EventBus) {
   // The renderer can only bootstrap the legacy/default project. New projects
   // are created by createProject after Main validates their folder.
@@ -833,6 +925,7 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:set-verification-command', async (_event, command: string, projectId?: string) => setVerificationCommand(bus, command, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:configure-agent', async (_event, input: ConfigureAgentInput) => configureAgent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => createTask(bus, ipcScoped(input)))
@@ -849,5 +942,10 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
+  ipcMain.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:save-worktree-include', async (_event, entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:get-notification-preferences', async () => getNotificationPreferences())
+  ipcMain.handle('mirante:commands:set-notification-preferences', async (_event, patch: Partial<NotificationPreferences>) => saveNotificationPreferences(patch))
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), configureAgent: (input: ConfigureAgentInput) => configureAgent(bus, input), getWorktreeSettings: (projectId?: string) => getWorktreeSettings(bus, projectId), saveWorktreeInclude: (entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, projectId), cleanupWorktrees: (projectId?: string) => cleanupProjectWorktrees(bus, projectId), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }

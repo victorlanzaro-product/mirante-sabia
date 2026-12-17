@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProjectSummary } from '../../shared/bridge'
 import { LEGACY_PROJECT_ID } from '../../shared/domain'
 import { projectError } from './ProjectPicker'
-import { projectColor, projectInitial, projectShortcutIndex, projectStatusText, shortcutLabel } from './project-strip-model'
+import { projectColor, projectMarkInk, projectMarkText, projectShortcutIndex, projectStatusText, shortcutLabel } from './project-strip-model'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
@@ -75,7 +75,7 @@ export function ProjectStrip({ activeId, demo }: { activeId?: string; demo?: Pro
           <button type="button" className="cz-project-switch" aria-current={active ? 'page' : undefined}
             aria-keyshortcuts={shortcut?.replace('⌘', 'Meta+')} aria-label={`${name}: ${status}${shortcut ? `. Atalho ${shortcut}` : ''}`}
             title={[project.workspacePath, shortcut].filter(Boolean).join(' · ')} disabled={switching !== null} onClick={() => focus(project.id)}>
-            <span className="cz-project-mark" style={{ background: projectColor(project.id) }} aria-hidden="true">{projectInitial(project.name)}</span>
+            <span className="cz-project-mark" style={{ background: projectColor(project.id, project.badgeColor), color: projectMarkInk(project.badgeColor) }} aria-hidden="true">{projectMarkText(project.name, project.shortCode)}</span>
             <span className="cz-project-name">{name}</span>
             {item.working > 0 && <span className="cz-project-working" aria-hidden="true" />}
             {item.needsYou > 0 && <span className="cz-project-badge" aria-hidden="true">{item.needsYou}</span>}

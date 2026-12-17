@@ -26,6 +26,9 @@ import { OperatorSessionProvider, type OperatorSessionValue } from './operator-s
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
+import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
+import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile } from './settings-model'
+import { previewSquadTemplate, type SquadTemplate } from './squad-templates'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { castFor, maestroSprite } from './cerrado/cast'
@@ -44,7 +47,7 @@ import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
-import type { ProjectInspection } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
@@ -76,7 +79,11 @@ export function App() {
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
   /** Respostas do Maestro sem ponte (web e demo): vivem só nesta janela. */
   const [localTurns, setLocalTurns] = useState<Array<{ id: string; from: string; to: string; body: string; occurredAt: string }>>([])
-  const [activeView, setActiveView] = useState<AppView>(viewFromHash)
+  const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
+  const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
+  const [worktreeNotice, setWorktreeNotice] = useState<string | null>(null)
+  const [activeView, setActiveView] = useState<AppView>(() => (typeof window !== 'undefined' && window.location.hash) ? viewFromHash() : loadAppPreferences().defaultView)
   const [selectedAgentId, setSelectedAgentId] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
   const [showTaskForm, setShowTaskForm] = useState(false)
@@ -138,6 +145,7 @@ export function App() {
       { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
     ])
     setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
+    setWorktreeSettings({ worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 1 })
     if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const task = tasks.find((item) => item.id === selectedTaskId)
@@ -268,6 +276,27 @@ export function App() {
     if (visit && !visit.taskId && !selectedTaskId) return
     if (!tasks.some((item) => item.id === selectedTaskId)) setSelectedTaskId([...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].id)
   }, [selectedTaskId, tasks, visit])
+
+  useEffect(() => {
+    applyAppPreferences(appPreferences)
+    saveAppPreferences(appPreferences)
+  }, [appPreferences])
+
+  useEffect(() => {
+    if (isDemo || !window.mirante?.commands.getNotificationPreferences) return
+    void window.mirante.commands.getNotificationPreferences()
+      .then((prefs) => setNotificationPreferences(prefs))
+      .catch(() => undefined)
+  }, [isDemo])
+
+  useEffect(() => {
+    if (isDemo || !window.mirante?.commands.getWorktreeSettings) return
+    let mounted = true
+    void window.mirante.commands.getWorktreeSettings()
+      .then((info) => { if (mounted) setWorktreeSettings(info) })
+      .catch(() => { if (mounted) setWorktreeSettings(null) })
+    return () => { mounted = false }
+  }, [isDemo, project?.id, project?.workspacePath, workspace])
 
   useEffect(() => {
     const syncView = () => setActiveView(viewFromHash())
@@ -412,7 +441,7 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       const context = { target: event.target instanceof Element ? event.target : null, modalOpen: Boolean(document.querySelector('[aria-modal="true"]')) }
       if (event.key === 'Escape' && currentVisit && hasSession(activeView) && !event.defaultPrevented && focusAllowsShortcut(context)) { event.preventDefault(); restoreOrigin(); return }
-      if (!isNextRequestKey(event) || !shortcutViews.includes(activeView) || !focusAllowsShortcut(context)) return
+      if (!isNextRequestKey(event, appPreferences.nextRequestShortcut) || !shortcutViews.includes(activeView) || !focusAllowsShortcut(context)) return
       event.preventDefault()
       goNextRequest()
     }
@@ -434,6 +463,111 @@ export function App() {
     if (!window.mirante) throw new Error('A seleção de runtime requer o app Electron.')
     await window.mirante.commands.setAgentRuntime(input)
   })
+  const saveAgentSettings = (input: ConfigureAgentInput) => void execute(async () => {
+    if (!window.mirante) throw new Error('Configurar agente requer o app Electron.')
+    await window.mirante.commands.configureAgent(input)
+  })
+  const createSpecialistAgent = (input: CreateAgentInput) => void execute(async () => {
+    if (!window.mirante) throw new Error('Criar especialista requer o app Electron.')
+    await window.mirante.commands.createAgent(input)
+  })
+  const setReviewRoute = (developerId: string, reviewerId: string) => void execute(async () => {
+    if (!window.mirante) throw new Error('Alterar rota de revisão requer o app Electron.')
+    await window.mirante.commands.createConnection({ sourceId: developerId, targetId: reviewerId, kind: 'reviews' })
+  })
+  const applySquadTemplate = (template: SquadTemplate) => void execute(async () => {
+    const preview = previewSquadTemplate(template, agents)
+    const defaultProvider: import('../../shared/domain').ProviderId = toolDetections?.some((item) => item.provider === 'claude-code' && item.state === 'ready')
+      && !toolDetections?.some((item) => item.provider === 'codex-cli' && item.state === 'ready')
+      ? 'claude-code'
+      : 'codex-cli'
+
+    if (isDemo || !window.mirante) {
+      const projectId = project?.id ?? 'demo-ipe'
+      const nowIso = new Date().toISOString()
+      const nextEvents = [...events]
+      const createdByName = new Map<string, string>()
+      for (const item of preview.items) {
+        if (item.action === 'update' && item.existingAgentId) {
+          createdByName.set(item.specialist.name, item.existingAgentId)
+          nextEvents.push({
+            id: `demo-tpl-cfg-${Date.now()}-${item.existingAgentId}`,
+            type: 'agent.configured',
+            projectId,
+            actorId: 'human',
+            correlationId: `agent:${item.existingAgentId}`,
+            occurredAt: nowIso,
+            payload: { agentId: item.existingAgentId, mission: item.specialist.mission }
+          })
+        } else {
+          const agentId = `demo-tpl-${template.id}-${item.specialist.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+          createdByName.set(item.specialist.name, agentId)
+          nextEvents.push({
+            id: `demo-tpl-add-${Date.now()}-${agentId}`,
+            type: 'agent.created',
+            projectId,
+            actorId: 'human',
+            correlationId: `agent:${agentId}`,
+            occurredAt: nowIso,
+            payload: {
+              agent: {
+                id: agentId,
+                projectId,
+                name: item.specialist.name,
+                role: item.specialist.role,
+                runtime: defaultProvider,
+                status: 'idle',
+                mission: item.specialist.mission
+              }
+            }
+          })
+        }
+      }
+      const reviewerId = createdByName.get(template.defaultReviewerName)
+      if (reviewerId) {
+        for (const item of preview.items) {
+          if (item.specialist.role !== 'developer') continue
+          const devId = createdByName.get(item.specialist.name)
+          if (!devId) continue
+          nextEvents.push({
+            id: `demo-tpl-conn-${Date.now()}-${devId}`,
+            type: 'connection.created',
+            projectId,
+            actorId: 'human',
+            correlationId: `connection:review-route:${devId}`,
+            occurredAt: nowIso,
+            payload: { connection: { id: `review-route:${devId}`, projectId, sourceId: devId, targetId: reviewerId, kind: 'reviews' } }
+          })
+        }
+      }
+      hydrate(nextEvents)
+      return
+    }
+
+    const idsByName = new Map<string, string>()
+    for (const item of preview.items) {
+      if (item.action === 'update' && item.existingAgentId) {
+        await window.mirante.commands.configureAgent({ agentId: item.existingAgentId, mission: item.specialist.mission })
+        idsByName.set(item.specialist.name, item.existingAgentId)
+      } else {
+        const created = await window.mirante.commands.createAgent({
+          name: item.specialist.name,
+          role: item.specialist.role,
+          mission: item.specialist.mission,
+          provider: item.specialist.recommendedProvider ?? defaultProvider
+        })
+        idsByName.set(item.specialist.name, created.agentId)
+      }
+    }
+    const reviewerId = idsByName.get(template.defaultReviewerName)
+    if (reviewerId) {
+      for (const item of preview.items) {
+        if (item.specialist.role !== 'developer') continue
+        const devId = idsByName.get(item.specialist.name)
+        if (devId) await window.mirante.commands.createConnection({ sourceId: devId, targetId: reviewerId, kind: 'reviews' })
+      }
+    }
+  })
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
     setCheckingTools(true)
@@ -453,6 +587,51 @@ export function App() {
     if (!window.mirante) throw new Error('Salvar comando de verificação requer o app Electron.')
     await window.mirante.commands.setVerificationCommand(command)
   })
+  const saveWorktreeIncludeSettings = (entries: string[]) => void execute(async () => {
+    if (isDemo || !window.mirante?.commands.saveWorktreeInclude) {
+      setWorktreeSettings((current) => current ? { ...current, includeEntries: entries } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: entries, removableCount: 0 })
+      setWorktreeNotice('.worktreeinclude atualizado nesta sessão.')
+      return
+    }
+    const saved = await window.mirante.commands.saveWorktreeInclude(entries)
+    setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
+    setWorktreeNotice('.worktreeinclude salvo no repositório.')
+  })
+  const cleanupProjectWorktreesAction = () => void execute(async () => {
+    if (isDemo || !window.mirante?.commands.cleanupWorktrees) {
+      setWorktreeSettings((current) => current ? { ...current, removableCount: 0 } : current)
+      setWorktreeNotice('Worktrees antigos limpos nesta demonstração.')
+      return
+    }
+    const result = await window.mirante.commands.cleanupWorktrees()
+    setWorktreeNotice(result.removedCount > 0 ? `${result.removedCount} worktree(s) antigo(s) removido(s).` : 'Nenhum worktree precisava ser removido.')
+    if (window.mirante.commands.getWorktreeSettings) {
+      const refreshed = await window.mirante.commands.getWorktreeSettings()
+      setWorktreeSettings(refreshed)
+    }
+  })
+  const updateAppPreferences = (patch: Partial<AppPreferences>) => setAppPreferences((current) => ({ ...current, ...patch }))
+  const resetAppPreferences = () => setAppPreferences({ ...DEFAULT_APP_PREFERENCES })
+  const importProjectProfile = (imported: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void execute(async () => {
+    if (isDemo || !window.mirante) {
+      const { worktreeInclude } = confirmedProfile(imported, confirmation)
+      if (worktreeInclude) {
+        setWorktreeSettings((current) => current ? { ...current, includeEntries: worktreeInclude } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: worktreeInclude, removableCount: 0 })
+      }
+      setWorktreeNotice('Perfil validado (na demonstração web não há gravação em disco).')
+      return
+    }
+    const saved = await applyProjectProfile(window.mirante.commands, imported, confirmation, workspacePath)
+    if (saved) setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
+  })
+  const updateNotificationPreferences = (patch: Partial<NotificationPreferences>) => {
+    setNotificationPreferences((current) => ({ ...current, ...patch }))
+    if (isDemo || !window.mirante?.commands.setNotificationPreferences) return
+    void execute(async () => {
+      const saved = await window.mirante!.commands.setNotificationPreferences(patch)
+      setNotificationPreferences(saved)
+    })
+  }
   const applyRolePreset = (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void execute(async () => {
     if (!window.mirante) throw new Error('A troca de ferramenta requer o app Electron.')
     const busyAgents = agentsWithActiveRun(changes.map((change) => change.agentId), agents, executions)
@@ -475,6 +654,10 @@ export function App() {
     if (!window.mirante) throw new Error('A configuração requer o app Electron.')
     await window.mirante.commands.configureProject({ name: projectNameDraft, goal: projectGoalDraft })
     setShowProjectForm(false)
+  })
+  const saveProjectSettings = (input: ConfigureProjectInput) => void execute(async () => {
+    if (!window.mirante) throw new Error('A configuração do projeto requer o app Electron.')
+    await window.mirante.commands.configureProject(input)
   })
   const startDev = () => task && execute(() => { setResumeRefusal(null); return runWithCodex(task) })
   const startCommandCenterDev = () => {
@@ -530,6 +713,12 @@ export function App() {
     if (!window.mirante) throw new Error('A governança requer o app Electron.')
     await window.mirante.commands.configurePolicy(policyDraft, limitsDraft)
     setShowPolicy(false)
+  })
+  const savePolicySettings = (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void execute(async () => {
+    if (!window.mirante) throw new Error('A governança requer o app Electron.')
+    await window.mirante.commands.configurePolicy(rules, limits)
+    setPolicyDraft(rules)
+    setLimitsDraft(limits)
   })
   const completeOnboarding = (mode: AutonomyMode) => execute(async () => {
     const rules = autonomyRules(mode)
@@ -824,6 +1013,47 @@ export function App() {
     openSettings: () => { if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }; setShowPolicy(true); navigate('settings') },
     recoveryPanel, maestroPanel, maestroChat: null, taskForm, projectConfiguration, policyConfiguration,
     operationsBoard, activityTimeline, settingsSummary,
+    settings: {
+      project,
+      workspacePath: workspacePath ?? undefined,
+      projectInspection,
+      agents,
+      connections,
+      activeAgentIds: allActiveExecutions.map((execution) => execution.agentId),
+      runtimeProviders,
+      toolDetections,
+      declaredToolProfiles,
+      checkingTools,
+      toolsError,
+      policy,
+      policyDecisions,
+      eventsCount: events.length,
+      executionsCount: executions.length,
+      connectionsCount: connections.length,
+      specialistsCount: specialists.length,
+      exportStatus,
+      worktreeSettings,
+      worktreeNotice,
+      appPreferences,
+      notificationPreferences,
+      onSaveProject: saveProjectSettings,
+      onChooseWorkspace: () => void chooseWorkspace(),
+      onSaveAgent: saveAgentSettings,
+      onCreateAgent: createSpecialistAgent,
+      onSetReviewRoute: setReviewRoute,
+      onApplySquadTemplate: applySquadTemplate,
+      onApplyRolePreset: applyRolePreset,
+      onSaveVerificationCommand: saveVerificationCommand,
+      onSaveWorktreeInclude: saveWorktreeIncludeSettings,
+      onCleanupWorktrees: cleanupProjectWorktreesAction,
+      onImportProjectProfile: importProjectProfile,
+      onSavePolicy: savePolicySettings,
+      onUpdateAppPreferences: updateAppPreferences,
+      onResetAppPreferences: resetAppPreferences,
+      onUpdateNotificationPreferences: updateNotificationPreferences,
+      onRecheckTools: recheckTools,
+      onDeclarePersonalProfile: declarePersonalProfile
+    },
     showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
     toggleTaskForm: () => setShowTaskForm((value) => !value)
   }
@@ -853,7 +1083,7 @@ export function App() {
         <button type="button" className="cz-project" title={project?.workspacePath ?? projectGoal} onClick={() => setDrawer('project')}><Icon name="folder" size={24} /><span>{projectName}</span></button></div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} />
       <div className="cz-top-end">
-        <button type="button" className={'cz-bell' + (pendingCount ? '' : ' is-empty')} title="Ir para o próximo pedido (F8)" onClick={goNextRequest}><Icon name="bell" size={24} />{pendingCount} {pendingCount === 1 ? 'pedido' : 'pedidos'}</button>
+        <button type="button" className={'cz-bell' + (pendingCount ? '' : ' is-empty')} title={`Ir para o próximo pedido (${appPreferences.nextRequestShortcut})`} onClick={goNextRequest}><Icon name="bell" size={24} />{pendingCount} {pendingCount === 1 ? 'pedido' : 'pedidos'}</button>
         <button type="button" className="cz-icon-button" aria-label="Atividade" title="Atividade" aria-current={activeView === 'activity' ? 'page' : undefined} onClick={() => navigate('activity')}><Icon name="activity" size={24} /></button>
         <button type="button" className="cz-icon-button" aria-label="Configurações" title="Configurações" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => session.openSettings()}><Icon name="gear" size={26} /></button>
       </div>
@@ -877,10 +1107,10 @@ export function App() {
       <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMaestroConversation={startMaestroConversation} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
-        nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts="F8" onClick={goNextRequest}>F8</button>}
+        nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} maestroMessages={maestroLog}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo}
-          agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} />}
+          agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMaestro || Boolean(window.mirante && selectedAgent && task)}
         onSend={() => { if (isMaestro) { sendToMaestro(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}

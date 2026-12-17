@@ -1,5 +1,5 @@
 import { isVerificationCommand } from '../shared/verification-command'
-import { isProviderId, normalizeEventProjectId } from '../shared/domain'
+import { isProjectBadgeColor, isProviderId, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
   PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
@@ -275,6 +275,11 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         status: source.status === 'completed' || payload.status === 'completed' ? 'completed' : 'active',
         createdAt: stringValue(source.createdAt) ?? stringValue(payload.createdAt) ?? nowFor(event),
         workspacePath: stringValue(source.workspacePath) ?? stringValue(payload.workspacePath),
+        ...(isProjectBadgeColor(source.badgeColor) ? { badgeColor: source.badgeColor } : {}),
+        ...(stringValue(source.shortCode) ? { shortCode: stringValue(source.shortCode) } : {}),
+        ...(stringValue(source.instructions) ? { instructions: stringValue(source.instructions) } : {}),
+        ...(stringValue(source.commitPrefix) ? { commitPrefix: stringValue(source.commitPrefix) } : {}),
+        ...(typeof source.autoCleanupWorktree === 'boolean' ? { autoCleanupWorktree: source.autoCleanupWorktree } : {}),
         ...(source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? { runtimeProfile: source.runtimeProfile } : {}),
         ...(source.runtimeProfiles && Object.keys(record(source.runtimeProfiles)).length ? { runtimeProfiles: record(source.runtimeProfiles) as Project['runtimeProfiles'] } : {})
       }
@@ -304,7 +309,13 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const name = stringValue(payload.name)
       const goal = stringValue(payload.goal)
       if (!project || !name || !goal) return next
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, name, goal } } }
+      const updated: Project = { ...project, name, goal }
+      if ('badgeColor' in payload) updated.badgeColor = isProjectBadgeColor(payload.badgeColor) ? payload.badgeColor : undefined
+      if ('shortCode' in payload) updated.shortCode = stringValue(payload.shortCode)
+      if ('instructions' in payload) updated.instructions = stringValue(payload.instructions)
+      if ('commitPrefix' in payload) updated.commitPrefix = stringValue(payload.commitPrefix)
+      if (typeof payload.autoCleanupWorktree === 'boolean') updated.autoCleanupWorktree = payload.autoCleanupWorktree
+      return { ...next, projects: { ...next.projects, [project.id]: updated } }
     }
     case 'specialist.registered': {
       const source = record(payload.specialist)
@@ -519,6 +530,18 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       if (!agent || !isProviderId(payload.provider)) return next
       const model = stringValue(payload.model)
       return { ...next, agents: { ...next.agents, [agent.id]: { ...agent, runtime: payload.provider, model } } }
+    }
+    case 'agent.configured': {
+      const agentId = stringValue(payload.agentId)
+      const agent = agentId ? next.agents[agentId] : undefined
+      if (!agent || agent.runtime === 'human' || agent.role === 'human') return next
+      const updated: Agent = { ...agent }
+      const name = stringValue(payload.name)
+      if (name) updated.name = name
+      if ('mission' in payload) updated.mission = stringValue(payload.mission)
+      if (isProviderId(payload.provider)) updated.runtime = payload.provider
+      if ('model' in payload) updated.model = stringValue(payload.model)
+      return { ...next, agents: { ...next.agents, [agent.id]: updated } }
     }
     case 'agent.status.changed': {
       const agentId = stringValue(payload.agentId)

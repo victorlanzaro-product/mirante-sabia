@@ -58,7 +58,7 @@ describe('office-idle-cta', () => {
     expect(html).toContain('class="cz-maestro-cta"')
     expect(html).toContain(OFFICE_IDLE_CTA_TEXT)
     expect(html).toContain('aria-label="Me diga o que você precisa — iniciar conversa com o Maestro"')
-    expect(html).toContain('left:704px;top:400px')
+    expect(html).toContain('cz-maestro-zone')
   })
 
   it('OfficeScene não renderiza CTA quando compact=true', () => {

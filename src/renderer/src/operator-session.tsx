@@ -1,7 +1,55 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import type { Agent, Connection, PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, Project, ProviderId, ResourceLimits } from '../../shared/domain'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
+import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
+import type { AppPreferences } from './app-preferences'
+import type { ProfileImportConfirmation, ProjectConfigProfile } from './settings-model'
+import type { SquadTemplate } from './squad-templates'
 import type { AppView } from './app-views'
 
 export type { AppView }
+
+export interface SettingsSessionData {
+  project?: Project
+  workspacePath?: string
+  projectInspection: ProjectInspection | null
+  agents: readonly Agent[]
+  connections: readonly Connection[]
+  activeAgentIds: readonly string[]
+  runtimeProviders: ReadonlyArray<{ provider: ProviderId; available: boolean; version?: string; error?: string }>
+  toolDetections: readonly ToolDetection[] | null
+  declaredToolProfiles: Partial<Record<ToolProvider, string>>
+  checkingTools: boolean
+  toolsError: string | null
+  policy?: PolicyConfig
+  policyDecisions: readonly PolicyDecision[]
+  eventsCount: number
+  executionsCount: number
+  connectionsCount: number
+  specialistsCount: number
+  exportStatus: string | null
+  worktreeSettings: WorktreeSettingsInfo | null
+  worktreeNotice?: string | null
+  appPreferences: AppPreferences
+  notificationPreferences: NotificationPreferences
+  onSaveProject: (input: ConfigureProjectInput) => void
+  onChooseWorkspace: () => void
+  onSaveAgent: (input: ConfigureAgentInput) => void
+  onCreateAgent: (input: CreateAgentInput) => void
+  onSetReviewRoute: (developerId: string, reviewerId: string) => void
+  onApplySquadTemplate: (template: SquadTemplate) => void
+  onApplyRolePreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
+  onSaveVerificationCommand: (command: string) => void
+  onSaveWorktreeInclude: (entries: string[]) => void
+  onCleanupWorktrees: () => void
+  onImportProjectProfile: (profile: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void
+  onSavePolicy: (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void
+  onUpdateAppPreferences: (patch: Partial<AppPreferences>) => void
+  onResetAppPreferences: () => void
+  onUpdateNotificationPreferences: (patch: Partial<NotificationPreferences>) => void
+  onRecheckTools: () => void
+  onDeclarePersonalProfile: (provider: ToolProvider) => void
+}
 
 export interface OperatorSessionValue {
   busy: boolean
@@ -23,6 +71,7 @@ export interface OperatorSessionValue {
   operationsBoard: ReactNode
   activityTimeline: ReactNode
   settingsSummary: ReactNode
+  settings?: SettingsSessionData
   showTaskForm: boolean
   showPolicy: boolean
   openPolicy: () => void
