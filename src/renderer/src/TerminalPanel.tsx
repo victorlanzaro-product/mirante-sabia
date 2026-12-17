@@ -74,7 +74,7 @@ function TerminalView({ bridge, worktree, agentName, preferences }: { bridge: Te
   useEffect(() => {
     const xterm = new Terminal({
       screenReaderMode: true,
-      scrollback: 5000,
+      scrollback: preferences?.scrollback ?? 5000,
       cursorBlink: preferences?.cursorBlink ?? true,
       cursorStyle: preferences?.cursorStyle ?? 'block',
       fontFamily: 'ui-monospace, Menlo, Consolas, monospace',

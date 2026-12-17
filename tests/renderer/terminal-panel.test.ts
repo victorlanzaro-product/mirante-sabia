@@ -217,7 +217,7 @@ describe('A1b-2 · versão web e demonstração (item 6)', () => {
   it('xterm em modo leitor de tela, com rolagem e rótulo acessível', () => {
     const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
     expect(source).toContain('screenReaderMode: true')
-    expect(source).toMatch(/scrollback: \d{4}/)
+    expect(source).toContain('scrollback: preferences?.scrollback ?? 5000,')
     expect(source).toContain("setAttribute('aria-label'")
   })
 })
