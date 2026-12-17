@@ -98,6 +98,27 @@ export function parseWorktreeInclude(text: string): string[] {
   return entries
 }
 
+export async function readWorktreeInclude(workspace: string): Promise<{ root?: string; entries: string[]; worktreeRoot: string }> {
+  const root = await detectGitRoot(workspace)
+  if (!root) return { entries: [], worktreeRoot: worktreeRootPath() }
+  let entries: string[] = []
+  try {
+    entries = parseWorktreeInclude(await readFile(join(root, '.worktreeinclude'), 'utf8'))
+  } catch { /* arquivo opcional */ }
+  return { root, entries, worktreeRoot: worktreeRootPath() }
+}
+
+export async function writeWorktreeInclude(workspace: string, rawEntries: readonly string[]): Promise<string[]> {
+  const root = await detectGitRoot(workspace)
+  if (!root) throw new Error('O workspace selecionado não é um repositório Git.')
+  const entries = parseWorktreeInclude(rawEntries.join('\n'))
+  const content = entries.length
+    ? `# Arquivos ignorados pelo Git copiados para novos worktrees (formato .worktreeinclude)\n${entries.join('\n')}\n`
+    : ''
+  await writeFile(join(root, '.worktreeinclude'), content, 'utf8')
+  return entries
+}
+
 const gitDir = (path: string) => git(path, ['rev-parse', '--absolute-git-dir'])
 
 /**

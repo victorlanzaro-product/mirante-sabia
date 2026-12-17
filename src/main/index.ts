@@ -18,6 +18,7 @@ import { pendingRequests } from './project-summary'
 import { ptyShellFactory } from './terminal/pty-shell'
 import { configureWorktreeRoot } from './git-workspace'
 import { cleanupWriterWorkspaces } from './worktree-cleanup'
+import { getNotificationPreferences, loadNotificationPreferences, onNotificationPreferencesChange } from './preferences-store'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 
 let orchestrators: ProjectOrchestrators | undefined
@@ -42,14 +43,24 @@ function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown })
  */
 function startAttentionNotifications(bus: EventBus, focusProject: (projectId: string) => Promise<unknown>) {
   const openIds = () => [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds()])]
+  let lastBadgeCount = 0
+  const applyBadge = (count: number) => {
+    lastBadgeCount = count
+    app.setBadgeCount(getNotificationPreferences().showBadge ? count : 0)
+  }
+  onNotificationPreferencesChange(() => {
+    app.setBadgeCount(getNotificationPreferences().showBadge ? lastBadgeCount : 0)
+  })
   createAttentionNotifier({
     subscribe: (listener) => bus.subscribe(listener),
     projectIds: openIds,
     projectName: async (id) => projectEvents(await bus.list(id)).projects[id]?.name,
     requests: async (id) => pendingRequests(id, await bus.list(id), Date.now()),
     isWatching: (id) => id === getActiveProjectId() && Boolean(BrowserWindow.getFocusedWindow()),
-    setBadge: (count) => { app.setBadgeCount(count) },
+    setBadge: applyBadge,
     notify: ({ projectId, title, body }) => {
+      const prefs = getNotificationPreferences()
+      if (!prefs.enabled || prefs.mutedProjectIds.includes(projectId)) return
       if (!Notification.isSupported()) return
       const notice = new Notification({ title, body })
       notice.on('click', () => {
@@ -83,6 +94,7 @@ const createWindow = () => {
 app.whenReady().then(async () => {
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
+  await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const eventBus = await registerEventService(app.getPath('userData'))

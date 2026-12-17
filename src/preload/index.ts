@@ -33,7 +33,12 @@ const bridge: MiranteBridge = {
     recordMaestroIntent: (input) => ipcRenderer.invoke('mirante:commands:record-maestro-intent', input),
     compactMemory: (taskId, projectId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId, projectId),
     configurePolicy: (rules, limits, projectId) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits, projectId),
-    exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId)
+    exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId),
+    getWorktreeSettings: (projectId) => ipcRenderer.invoke('mirante:commands:get-worktree-settings', projectId),
+    saveWorktreeInclude: (entries, projectId) => ipcRenderer.invoke('mirante:commands:save-worktree-include', entries, projectId),
+    cleanupWorktrees: (projectId) => ipcRenderer.invoke('mirante:commands:cleanup-worktrees', projectId),
+    getNotificationPreferences: () => ipcRenderer.invoke('mirante:commands:get-notification-preferences'),
+    setNotificationPreferences: (patch) => ipcRenderer.invoke('mirante:commands:set-notification-preferences', patch)
   },
   projects: {
     list: () => ipcRenderer.invoke('mirante:projects:list'),

@@ -1,7 +1,12 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { EventBus } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureAgent, configureProject } from '../../src/main/command-service'
+import { bootstrapProject, configureAgent, configureProject, getWorktreeSettings, saveWorktreeInclude } from '../../src/main/command-service'
+import { getNotificationPreferences, loadNotificationPreferences, saveNotificationPreferences } from '../../src/main/preferences-store'
 import { assembleAgentPrompt } from '../../src/main/prompt-assembler'
 import { LEGACY_PROJECT_ID } from '../../src/shared/domain'
 
@@ -148,5 +153,47 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
     })
     state = projectEvents(await bus.list(LEGACY_PROJECT_ID))
     expect(state.agents.dev.name).toBe('Dev UI')
+  })
+
+  it('salva e lê .worktreeinclude sanitizado no repositório do projeto (Onda 2)', async () => {
+    const repoDir = mkdtempSync(join(tmpdir(), 'mirante-wt-include-'))
+    try {
+      execFileSync('git', ['init', repoDir], { stdio: 'ignore' })
+      const bus = memoryBus()
+      await bootstrapProject(bus)
+      await bus.publish({
+        id: 'ws-select-1',
+        type: 'project.workspace.selected',
+        projectId: LEGACY_PROJECT_ID,
+        actorId: 'human',
+        correlationId: `project:${LEGACY_PROJECT_ID}`,
+        occurredAt: '2026-12-17T10:00:00.000Z',
+        payload: { workspacePath: repoDir }
+      })
+
+      const saved = await saveWorktreeInclude(bus, ['.env', '../segredo', '*.key', '.env.local', '.env'], LEGACY_PROJECT_ID)
+      expect(saved).toEqual(['.env', '.env.local'])
+
+      const settings = await getWorktreeSettings(bus, LEGACY_PROJECT_ID)
+      expect(settings.hasGit).toBe(true)
+      expect(settings.includeEntries).toEqual(['.env', '.env.local'])
+    } finally {
+      rmSync(repoDir, { recursive: true, force: true })
+    }
+  })
+
+  it('persiste e recarrega preferências de notificações em disco (Onda 2)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mirante-prefs-'))
+    try {
+      const prefsPath = join(dir, 'preferences.json')
+      await loadNotificationPreferences(prefsPath)
+      expect(getNotificationPreferences()).toEqual({ enabled: true, showBadge: true, mutedProjectIds: [] })
+
+      await saveNotificationPreferences({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1', 'proj-1'] })
+      const reloaded = await loadNotificationPreferences(prefsPath)
+      expect(reloaded).toEqual({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1'] })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
