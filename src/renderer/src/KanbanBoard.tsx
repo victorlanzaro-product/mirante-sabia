@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../shared/domain'
-import { buildKanbanCards, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
+import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { Button } from './ui'
 import './kanban.css'
 
@@ -21,7 +21,8 @@ export interface KanbanBoardProps {
   onOpenAgentSession: (agentId: string, taskId: string) => void
   onStartTask: (task: Task) => void
   onReviewTask: (task: Task, agentId: string) => void
-  onDispatchBatch?: () => void
+  /** Recebe exatamente as tarefas contadas no botão. */
+  onDispatchBatch?: (tasks: Task[]) => void
 }
 
 const QUICK_FILTERS: ReadonlyArray<{ id: KanbanQuickFilter; label: string }> = [
@@ -52,7 +53,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
   const maxConcurrent = props.policy?.limits?.maxConcurrentExecutions ?? 4
   const needsYouCount = cards.filter((card) => card.column === 'needs_you').length
   const reviewingCount = cards.filter((card) => card.column === 'reviewing').length
-  const readyCount = cards.filter((card) => card.task.status === 'queued' || card.task.status === 'failed').length
+  const readyTasks = dispatchableTasks(cards)
 
   const triggerCardAction = (card: KanbanCard) => {
     props.onSelectTask(card.task.id)
@@ -74,9 +75,9 @@ export function KanbanBoard(props: KanbanBoardProps) {
         <span className="kanban-pill">Total <strong>{cards.length}</strong></span>
       </div>
       <div className="kanban-toolbar-actions">
-        {props.onDispatchBatch && readyCount > 1 && (
-          <Button variant="secondary" size="sm" disabled={props.busy || !props.workspaceReady} onClick={props.onDispatchBatch}>
-            Despachar fila ({readyCount})
+        {props.onDispatchBatch && readyTasks.length > 1 && (
+          <Button variant="secondary" size="sm" disabled={props.busy || !props.workspaceReady} onClick={() => props.onDispatchBatch?.(readyTasks)}>
+            Despachar fila ({readyTasks.length})
           </Button>
         )}
         {props.onToggleNewTask && (

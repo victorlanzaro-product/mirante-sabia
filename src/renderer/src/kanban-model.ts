@@ -146,6 +146,11 @@ export function buildKanbanCards(input: {
   })
 }
 
+/** Tarefas que `Despachar fila` envia: na fila e sem dependência pendente. Falhas são retomadas card a card. */
+export function dispatchableTasks(cards: readonly KanbanCard[]): Task[] {
+  return cards.filter((card) => card.task.status === 'queued' && !card.isBlockedByDeps).map((card) => card.task)
+}
+
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim()
 
 export function filterKanbanCards(cards: readonly KanbanCard[], filter: KanbanFilterState): KanbanCard[] {

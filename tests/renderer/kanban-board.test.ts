@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
 import type { Agent, Execution, Task } from '../../src/shared/domain'
 import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
@@ -8,6 +8,20 @@ import { buildKanbanCards, filterKanbanCards, formatAgentLiveActivity, KANBAN_CO
 import { KanbanBoard } from '../../src/renderer/src/KanbanBoard'
 
 const noop = () => {}
+
+// Guarda as props dos botões renderizados para acionar o clique sem DOM.
+const buttons = vi.hoisted(() => [] as Array<{ children?: unknown; onClick?: () => void }>)
+vi.mock('../../src/renderer/src/ui', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/renderer/src/ui')>()
+  return {
+    ...original,
+    Button: (props: Parameters<typeof original.Button>[0]) => {
+      buttons.push(props as (typeof buttons)[number])
+      return createElement(original.Button, props)
+    }
+  }
+})
+beforeEach(() => { buttons.length = 0 })
 
 // Fixtures fictícias.
 const at = '2026-12-17T10:00:00Z'
@@ -73,6 +87,35 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
       fakeExecution('primeira', 'implementation', 'failed', { error: 'Erro antigo' })
     ])
     expect(card.liveActivity).toBe('Erro atual')
+  })
+
+  const renderBoard = (tasks: Task[], onDispatchBatch: (tasks: Task[]) => void) => renderToStaticMarkup(createElement(KanbanBoard, {
+    tasks, agents, executions: [], approvals: [], awaitingIntegrationTaskIds: [], workspaceReady: true,
+    onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop, onDispatchBatch
+  }))
+
+  it('conta e despacha só as tarefas da fila sem bloqueio nem falha', () => {
+    const onDispatchBatch = vi.fn()
+    const html = renderBoard([
+      fakeTask('a', 'queued'),
+      fakeTask('b', 'queued'),
+      fakeTask('bloqueada', 'queued', { dependencyIds: ['a'] }),
+      fakeTask('rascunho', 'draft'),
+      fakeTask('falhou', 'failed')
+    ], onDispatchBatch)
+    expect(html).toContain('Despachar fila (2)')
+
+    buttons.find((button) => [button.children].flat().join('').startsWith('Despachar fila'))?.onClick?.()
+    expect(onDispatchBatch).toHaveBeenCalledTimes(1)
+    expect(onDispatchBatch.mock.calls[0][0].map((task: Task) => task.id)).toEqual(['a', 'b'])
+  })
+
+  it('não oferece o lote quando só uma tarefa está pronta de fato', () => {
+    expect(renderBoard([
+      fakeTask('a', 'queued'),
+      fakeTask('bloqueada', 'queued', { dependencyIds: ['a'] }),
+      fakeTask('falhou', 'failed')
+    ], noop)).not.toContain('Despachar fila')
   })
 
   it('formata atividade viva do agente em linguagem legível de operação', () => {

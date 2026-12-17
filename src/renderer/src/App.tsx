@@ -494,9 +494,9 @@ export function App() {
       throw error
     }
   })
-  const startReadyBatch = () => execute(async () => {
+  const startReadyBatch = (batch = readyTasks) => execute(async () => {
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
-    const results = await window.mirante.codex.startBatch(readyTasks.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
+    const results = await window.mirante.codex.startBatch(batch.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
     // Falha parcial continua visível como erro; as execuções que iniciaram seguem rodando.
     const failed = results.filter((item) => !item.ok).map((item) => `${tasks.find((task) => task.id === item.taskId)?.title ?? item.taskId}: ${item.ok ? '' : item.reason}`)
     if (failed.length) throw new Error(`Não iniciou: ${failed.join(' · ')}`)
@@ -939,7 +939,7 @@ export function App() {
             setDrawer(null)
             setReviewTarget({ projectId: project.id, taskId: targetTask.id, agentId, executionId: latestImplementationId(targetTask, executions, project.id) })
           }}
-          onDispatchBatch={() => void startReadyBatch()}
+          onDispatchBatch={(batch) => void startReadyBatch(batch)}
         />
         {focusedTask}{commandCenter}</>}
     </Drawer>}
