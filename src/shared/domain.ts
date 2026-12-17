@@ -15,7 +15,27 @@ export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
 export type RuntimeProfileId = 'codex-personal' | 'claude-personal'
-export interface Project { id: Id; name: string; goal: string; status: 'active' | 'completed'; createdAt: string; workspacePath?: string; verificationCommand?: string; runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> }
+export type ProjectBadgeColor = 'mint' | 'amber' | 'violet' | 'rose' | 'slate' | 'teal'
+export const PROJECT_BADGE_COLORS: readonly ProjectBadgeColor[] = ['mint', 'amber', 'violet', 'rose', 'slate', 'teal']
+export const isProjectBadgeColor = (value: unknown): value is ProjectBadgeColor => typeof value === 'string' && (PROJECT_BADGE_COLORS as readonly string[]).includes(value)
+
+export interface Project {
+  id: Id
+  name: string
+  goal: string
+  status: 'active' | 'completed'
+  createdAt: string
+  workspacePath?: string
+  verificationCommand?: string
+  runtimeProfile?: RuntimeProfileId
+  runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>>
+  /** Cor escolhida para o marcador do projeto na faixa; ausente usa cor determinística pelo id. */
+  badgeColor?: ProjectBadgeColor
+  /** Sigla curta (1–3 caracteres) exibida no marcador da faixa; ausente usa a inicial do nome. */
+  shortCode?: string
+  /** Regras e instruções permanentes do projeto incluídas no contexto dos agentes. */
+  instructions?: string
+}
 /**
  * Harness que executa um agente. Persistido em evento: adicionar membro e
  * compativel com replay, renomear ou remover nao e. Eventos gravados antes do
@@ -226,7 +246,7 @@ export type EventType =
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
   | 'human.approval.requested' | 'human.approval.granted' | 'agent.status.changed'
-  | 'agent.instruction.issued' | 'agent.runtime.changed'
+  | 'agent.instruction.issued' | 'agent.runtime.changed' | 'agent.configured'
   | 'plan.proposed' | 'plan.edited' | 'plan.applied' | 'plan.rejected'
   | 'policy.configured' | 'policy.evaluated'
   | 'terminal.opened' | 'terminal.closed'
@@ -238,12 +258,13 @@ export type EventType =
  */
 export interface EventPayloadMap {
   'project.created': { project?: Project; name?: string; goal?: string; status?: Project['status']; createdAt?: string }
-  'project.configured': { name: string; goal: string }
+  'project.configured': { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null }
   'project.workspace.selected': { workspacePath: string }
   'project.runtime.profile.selected': { profile: RuntimeProfileId; provider?: ProviderId; workspacePath: string }
   /** `command` ausente retira a permissão. */
   'project.verification.changed': { command?: string; workspacePath: string }
   'agent.runtime.changed': { agentId: Id; provider: ProviderId; model?: string }
+  'agent.configured': { agentId: Id; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null }
   'specialist.registered': { specialist: SpecialistDefinition }
   'agent.created': { agent?: Agent; agentId?: Id; name?: string; role?: AgentRole; runtime?: Agent['runtime']; model?: string; specialistId?: Id; specialistVersion?: string; status?: AgentStatus; mission?: string }
   'connection.created': { connection: Connection }

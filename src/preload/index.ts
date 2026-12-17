@@ -17,6 +17,7 @@ const bridge: MiranteBridge = {
     setVerificationCommand: (command, projectId) => ipcRenderer.invoke('mirante:commands:set-verification-command', command, projectId),
     selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),
     setAgentRuntime: (input) => ipcRenderer.invoke('mirante:commands:set-agent-runtime', input),
+    configureAgent: (input) => ipcRenderer.invoke('mirante:commands:configure-agent', input),
     createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
     createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
     createTask: (input) => ipcRenderer.invoke('mirante:commands:create-task', input),

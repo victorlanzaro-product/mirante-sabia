@@ -36,6 +36,8 @@ export async function assembleAgentPrompt(
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
 
   const sections = [prompt]
+  const instructions = state.projects[projectId]?.instructions
+  if (instructions) sections.push(`REGRAS E INSTRUÇÕES DO PROJETO:\n${instructions}`)
   const mission = state.agents[agentId]?.mission
   if (mission) sections.push(`MISSÃO DESTE ESPECIALISTA:\n${mission}`)
   if (contexts.length) sections.push(`CONTEXTO COMPARTILHADO E PERSISTIDO PARA ESTE AGENTE:\n${contexts.map((context) => `- [${context.kind}] ${context.content}`).join('\n')}`)
