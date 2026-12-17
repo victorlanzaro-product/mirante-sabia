@@ -2,26 +2,58 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
+import type { Agent, Execution, Task } from '../../src/shared/domain'
 import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
 import { buildKanbanCards, filterKanbanCards, formatAgentLiveActivity, KANBAN_COLUMNS } from '../../src/renderer/src/kanban-model'
 import { KanbanBoard } from '../../src/renderer/src/KanbanBoard'
 
 const noop = () => {}
 
-describe('Kanban do squad · colunas, atividade viva e filtros', () => {
-  it('separa Em desenvolvimento, Em revisão, Precisa de você e Concluídas', () => {
-    const state = projectEvents(createIpeEvents())
-    const cards = buildKanbanCards({
-      tasks: Object.values(state.tasks),
-      agents: Object.values(state.agents),
-      executions: Object.values(state.executions),
-      approvals: Object.values(state.approvals),
-      awaitingIntegrationTaskIds: []
-    })
+// Fixtures fictícias.
+const at = '2026-12-17T10:00:00Z'
+const agents: Agent[] = [
+  { id: 'dev', projectId: 'p', name: 'Dev Fictício', role: 'developer', runtime: 'codex-cli', status: 'idle' },
+  { id: 'consultor', projectId: 'p', name: 'Consultor Fictício', role: 'reviewer', runtime: 'codex-cli', status: 'idle' }
+]
+const fakeTask = (id: string, status: Task['status'], extra: Partial<Task> = {}): Task => ({
+  id, projectId: 'p', title: `Tarefa ${id}`, objective: 'Fictícia', acceptanceCriteria: [], dependencyIds: [], assigneeId: 'dev',
+  status, artifactIds: [], executionIds: [], createdAt: at, updatedAt: at, ...extra
+})
+const fakeExecution = (id: string, kind: Execution['kind'], status: Execution['status'], extra: Partial<Execution> = {}): Execution => ({
+  id, projectId: 'p', taskId: 't', agentId: 'dev', kind, provider: 'codex-cli', attempt: 1, status, ...extra
+})
+const cardsFor = (tasks: Task[], executions: Execution[] = [], awaitingIntegrationTaskIds: string[] = []) =>
+  buildKanbanCards({ tasks, agents, executions, approvals: [], awaitingIntegrationTaskIds })
 
-    expect(cards.length).toBeGreaterThan(0)
-    const columns = new Set(cards.map((card) => card.column))
-    expect(columns.has('developing') || columns.has('reviewing') || columns.has('needs_you') || columns.has('done')).toBe(true)
+describe('Kanban do squad · colunas, atividade viva e filtros', () => {
+  it.each([
+    { status: 'draft', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
+    { status: 'queued', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
+    { status: 'in_progress', awaiting: false, column: 'developing', actionKind: 'open_session', actionLabel: 'Abrir sessão' },
+    { status: 'in_review', awaiting: false, column: 'reviewing', actionKind: 'open_session', actionLabel: 'Abrir sessão' },
+    { status: 'awaiting_human', awaiting: false, column: 'needs_you', actionKind: 'review', actionLabel: 'Revisar entrega' },
+    { status: 'failed', awaiting: false, column: 'needs_you', actionKind: 'retry', actionLabel: 'Tentar de novo' },
+    { status: 'completed', awaiting: true, column: 'needs_you', actionKind: 'review', actionLabel: 'Integrar' },
+    { status: 'completed', awaiting: false, column: 'done', actionKind: 'review', actionLabel: 'Ver entrega' }
+  ] as const)('$status (aguardando integração: $awaiting) fica em $column com a ação $actionLabel', ({ status, awaiting, column, actionKind, actionLabel }) => {
+    const [card] = cardsFor([fakeTask('t', status)], [], awaiting ? ['t'] : [])
+    expect(card).toMatchObject({ column, actionKind, actionLabel, awaitingIntegration: awaiting, isBlockedByDeps: false })
+  })
+
+  it('marca como bloqueada só a tarefa da fila com dependência não concluída', () => {
+    const cards = cardsFor([
+      fakeTask('base', 'in_progress'),
+      fakeTask('pronta', 'completed'),
+      fakeTask('bloqueada', 'queued', { dependencyIds: ['base', 'pronta'] }),
+      fakeTask('rascunho', 'draft', { dependencyIds: ['base'] }),
+      fakeTask('liberada', 'queued', { dependencyIds: ['pronta'] }),
+      fakeTask('falhou', 'failed')
+    ])
+    expect(cards.filter((card) => card.isBlockedByDeps).map((card) => card.task.id)).toEqual(['bloqueada', 'rascunho'])
+    expect(cards.find((card) => card.task.id === 'bloqueada')).toMatchObject({
+      column: 'backlog', pendingDependencies: 1, liveActivity: 'Aguardando 1 dependência(s)'
+    })
+    expect(filterKanbanCards(cards, { quick: 'blocked', agentId: '', query: '' }).map((card) => card.task.id)).toEqual(['bloqueada', 'rascunho', 'falhou'])
   })
 
   it('formata atividade viva do agente em linguagem legível de operação', () => {
