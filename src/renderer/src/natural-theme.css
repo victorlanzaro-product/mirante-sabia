@@ -362,10 +362,6 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 /* Anel de foco único do chrome: âmbar (--color-focus), >= 3:1 sobre bg, painel, elevado e botão primário. */
 button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--color-focus) !important; outline-offset: 2px; }
 
-.welcome-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 10px 0; padding: 12px 16px; border: 1px solid var(--natural-line); border-radius: var(--radius-lg); background: var(--natural-surface); }
-.welcome-strip-copy h2 { margin: 0; color: var(--natural-ink) !important; font: 600 15px var(--ui-font); letter-spacing: 0; }
-.welcome-strip-copy p { margin: 2px 0 0; color: var(--natural-muted) !important; font-size: 13px; }
-.welcome-strip-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 @media (max-width: 1120px) {
   main { padding: 16px; }

@@ -75,7 +75,6 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
   onSaveAgent: noop,
   onCreateAgent: noop,
   onSetReviewRoute: noop,
-  onApplySquadTemplate: noop,
   onApplyRolePreset: noop,
   onSaveVerificationCommand: noop,
   onSaveWorktreeInclude: noop,
@@ -136,8 +135,8 @@ describe('Configurações · layout estilo Orca', () => {
   it('seção Squad e agentes lista apenas agentes operacionais editáveis e sinaliza execução ativa', () => {
     const html = render(session({}, { activeAgentIds: ['dev'] }), 'squad')
     expect(html).toContain('Agentes do projeto')
-    expect(html).toContain('Templates de squad')
-    expect(html).toContain('Web Full-Stack')
+    expect(html).not.toContain('Templates de squad')
+    expect(html).not.toContain('Web Full-Stack')
     expect(html).toContain('+ Novo especialista')
     expect(html).toContain('Configuração de Mirante')
     expect(html).toContain('Configuração de Dev')

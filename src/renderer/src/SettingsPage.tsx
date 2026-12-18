@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Agent, PolicyAction, PolicyEffect, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
 import { autonomyModeForPolicy, autonomyRules } from '../../shared/mirante-intent'
-import type { AutonomyMode } from './WelcomeOnboarding'
+import type { AutonomyMode } from '../../shared/mirante-intent'
 import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS, NEXT_REQUEST_SHORTCUTS, TERMINAL_CURSOR_STYLES, TERMINAL_FONT_SIZES, TERMINAL_SCROLLBACK_OPTIONS, type NextRequestShortcut, type TerminalCursorStyle } from './app-preferences'
 import { useOperatorSession, type SettingsSessionData } from './operator-session'
 import { PROJECT_BADGE_SWATCHES, projectColor, projectMarkInk, projectMarkText } from './project-strip-model'
 import { runtimeSelectorOptions } from './runtime-provider-view'
 import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, importResultMessage, KEYBOARD_SHORTCUTS, NO_IMPORT_CONFIRMATION, parseProjectConfigJson, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsGroupId, type SettingsSectionId } from './settings-model'
-import { previewSquadTemplate, SQUAD_TEMPLATES, type SquadTemplate } from './squad-templates'
 import { RolePresetActions } from './TaskStartPreview'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
@@ -326,8 +325,6 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
   const operationalAgents = data.agents.filter((agent) => agent.role !== 'human')
   const developers = operationalAgents.filter((agent) => agent.role === 'developer')
   const reviewers = operationalAgents.filter((agent) => agent.role === 'reviewer')
-  const [selectedTemplateId, setSelectedTemplateId] = useState<SquadTemplate['id'] | null>(null)
-  const [templateNotice, setTemplateNotice] = useState<string | null>(null)
   const [showNewForm, setShowNewForm] = useState(false)
   const [newName, setNewName] = useState('')
   const [newRole, setNewRole] = useState<'developer' | 'reviewer'>('developer')
@@ -336,8 +333,6 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
   const [newMission, setNewMission] = useState('')
   const options = runtimeSelectorOptions([...data.runtimeProviders])
 
-  const selectedTemplate = selectedTemplateId ? SQUAD_TEMPLATES.find((item) => item.id === selectedTemplateId) : undefined
-  const templatePreview = selectedTemplate ? previewSquadTemplate(selectedTemplate, data.agents) : undefined
 
   const canCreate = !busy && Boolean(newName.trim()) && Boolean(newMission.trim()) && !/\s/.test(newModel.trim())
 
@@ -357,75 +352,6 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
   }
 
   return <>
-    <Panel labelledBy="settings-squad-templates-title">
-      <PanelHeader id="settings-squad-templates-title" title="Templates de squad" meta="Aplique um conjunto pronto de especialistas em 1 clique" />
-      <div className="settings-panel-body">
-        <div className="settings-template-grid" role="group" aria-label="Templates de squad">
-          {SQUAD_TEMPLATES.map((template) => {
-            const selected = template.id === selectedTemplateId
-            return (
-              <button
-                key={template.id}
-                type="button"
-                className={'settings-choice-card' + (selected ? ' is-selected' : '')}
-                aria-pressed={selected}
-                disabled={busy}
-                onClick={() => { setSelectedTemplateId(selected ? null : template.id); setTemplateNotice(null) }}
-              >
-                <strong>{template.name}</strong>
-                <small>{template.tagline}</small>
-              </button>
-            )
-          })}
-        </div>
-
-        {templatePreview && (
-          <div className="settings-agent-card" role="region" aria-label={`Prévia do template ${templatePreview.template.name}`}>
-            <div className="settings-agent-card-head">
-              <strong>{templatePreview.template.name}</strong>
-              <span className="settings-agent-status">
-                {templatePreview.createCount} novo(s) · {templatePreview.updateCount} atualizado(s)
-              </span>
-            </div>
-            <small>{templatePreview.template.description}</small>
-            <ul className="settings-decision-list">
-              {templatePreview.items.map((item) => (
-                <li key={`${item.specialist.role}-${item.specialist.name}`} className="settings-decision-item">
-                  <div>
-                    <strong>{AGENT_ROLE_LABELS[item.specialist.role]} · {item.specialist.name}</strong>
-                    <p>{item.specialist.mission}</p>
-                  </div>
-                  <span className={'settings-decision-pill ' + (item.action === 'create' ? 'is-allowed' : 'is-neutral')}>
-                    {item.action === 'create' ? 'Criar' : 'Atualizar missão'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="settings-actions-bar">
-              <small>Os Devs do template serão ligados automaticamente ao {templatePreview.template.defaultReviewerName}.</small>
-              <div className="settings-actions-buttons">
-                <Button variant="secondary" size="sm" disabled={busy} onClick={() => setSelectedTemplateId(null)}>Cancelar</Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    data.onApplySquadTemplate(templatePreview.template)
-                    setTemplateNotice(`Template "${templatePreview.template.name}" aplicado ao squad.`)
-                    setSelectedTemplateId(null)
-                  }}
-                >
-                  Aplicar template
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {templateNotice && <Notice tone="info" title="Template aplicado">{templateNotice}</Notice>}
-      </div>
-    </Panel>
-
     <Panel labelledBy="role-presets-title" className="role-presets-panel">
       <PanelHeader
         id="role-presets-title"
