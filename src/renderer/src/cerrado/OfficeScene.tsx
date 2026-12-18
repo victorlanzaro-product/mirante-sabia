@@ -273,7 +273,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
         </div>
       )}
 
-      <div className="cz-office-floor cz-plates-layer">
+      <div className="cz-office-floor">
         {maestroSeat && (() => {
           const { member, name, state, reason } = maestroSeat
           const meta = stateMeta[state]

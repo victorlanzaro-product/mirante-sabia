@@ -72,8 +72,9 @@ describe('poses do Escritório', () => {
         expect(html).toContain(`z-index:${seatPosition(i).y}`)
       }
     }
-    // Placas organizadas em camada limpa sem sobreposição.
-    expect(html).toContain('cz-plates-layer')
+    // O piso não pode herdar a camada legada de placas: ela tem pointer-events: none e travava cliques.
+    expect(html).toContain('class="cz-office-floor"')
+    expect(html).not.toContain('cz-plates-layer')
     // Colunas da esquerda olham para direita (+1) e colunas da direita olham para esquerda (-1).
     expect(seatFacing(0)).toBe(1)
     expect(seatFacing(1)).toBe(1)
