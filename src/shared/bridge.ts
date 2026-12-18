@@ -2,6 +2,13 @@ import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, ProjectB
 export type { IntegrationPreview } from './domain'
 import type { MiranteIntentKind } from './mirante-intent'
 import type { ToolDetection } from './tool-detection'
+import type { MiranteReplyOutcome } from './mirante-chat'
+
+/** Andamento de uma resposta do Mirante. `text` com `replace` recomeça o texto (nova mensagem da ferramenta). */
+export type MiranteChatEvent =
+  | { projectId: string; turnId: string; kind: 'started' }
+  | { projectId: string; turnId: string; kind: 'text'; text: string; replace?: boolean }
+  | { projectId: string; turnId: string; kind: 'finished'; status: 'succeeded' | MiranteReplyOutcome }
 
 export interface MiranteBridge {
   events: {
@@ -64,6 +71,18 @@ export interface MiranteBridge {
     close(sessionId: string): Promise<void | { error: string }>
     status(sessionId: string): Promise<TerminalSessionStatus | null | { error: string }>
     subscribe(sessionId: string, listener: (data: string) => void): () => void
+  }
+  /**
+   * Conversa com o Mirante (sempre somente leitura). A resposta chega aos poucos por `onEvent`;
+   * as mensagens finais chegam pelo Event Log como `message.sent`.
+   */
+  chat: {
+    send(input: { body: string; projectId?: string }): Promise<{ turnId: string }>
+    retry(projectId?: string): Promise<{ turnId: string }>
+    stop(projectId?: string): Promise<void>
+    /** Resposta em andamento no projeto ativo (ao abrir a tela no meio dela). */
+    current(projectId?: string): Promise<{ turnId: string; text: string } | null>
+    onEvent(listener: (event: MiranteChatEvent) => void): () => void
   }
   /** Detecção de ferramentas: o renderer só pede; o Main consulta as CLIs sem enviar prompt. */
   tools: {

@@ -10,7 +10,7 @@ import { closeInterrupted, registerTerminalService } from './terminal/terminal-s
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
-import { fallbackToLegacy, getActiveProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
+import { fallbackToLegacy, getActiveProjectId, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
 import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { createAttentionNotifier } from './attention-notifier'
@@ -20,10 +20,14 @@ import { configureWorktreeRoot } from './git-workspace'
 import { cleanupWriterWorkspaces } from './worktree-cleanup'
 import { getNotificationPreferences, loadNotificationPreferences, onNotificationPreferencesChange } from './preferences-store'
 import type { TerminalSessions } from './terminal/terminal-sessions'
+import { mkdir } from 'node:fs/promises'
+import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc, type MiranteChatService } from './mirante-chat-service'
+import { detectTools } from './tool-detection'
 
 let orchestrators: ProjectOrchestrators | undefined
 let shuttingDown = false
 let terminalSessions: TerminalSessions | undefined
+let miranteChat: MiranteChatService | undefined
 
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
@@ -115,6 +119,22 @@ app.whenReady().then(async () => {
     proposePlan: (goal) => pool.focused().proposePlan(goal),
     cancel: (executionId) => pool.focused().cancel(executionId)
   })
+  // Conversa com o Mirante: somente leitura; sem projeto, numa pasta vazia do próprio app.
+  const chat = createMiranteChatService({
+    bus: eventBus,
+    neutralDir: async () => {
+      const dir = join(app.getPath('userData'), 'conversa-do-mirante')
+      await mkdir(dir, { recursive: true })
+      return dir
+    },
+    detectTools: () => detectTools(),
+    notify: (event) => {
+      if (event.projectId !== getActiveProjectId()) return
+      BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(MIRANTE_CHAT_CHANNELS.event, event))
+    }
+  })
+  miranteChat = chat
+  registerMiranteChatIpc(ipcMain, chat, ipcProjectId)
   notifyProjectChanges(eventBus)
   const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
   terminalSessions = terminal.sessions
@@ -145,7 +165,7 @@ app.on('before-quit', (event) => {
   if (shuttingDown || !orchestrators) return
   event.preventDefault()
   shuttingDown = true
-  void orchestrators.shutdown().catch(() => undefined).finally(() => app.quit())
+  void Promise.all([orchestrators.shutdown(), miranteChat?.shutdown()]).catch(() => undefined).finally(() => app.quit())
 })
 app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

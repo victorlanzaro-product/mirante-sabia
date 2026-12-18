@@ -70,6 +70,17 @@ const bridge: MiranteBridge = {
       return () => ipcRenderer.removeListener('mirante:terminal:data', handler)
     }
   },
+  chat: {
+    send: (input) => ipcRenderer.invoke('mirante:chat:send', input),
+    retry: (projectId) => ipcRenderer.invoke('mirante:chat:retry', projectId),
+    stop: (projectId) => ipcRenderer.invoke('mirante:chat:stop', projectId),
+    current: (projectId) => ipcRenderer.invoke('mirante:chat:current', projectId),
+    onEvent: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, chatEvent: Parameters<typeof listener>[0]) => listener(chatEvent)
+      ipcRenderer.on('mirante:chat:event', handler)
+      return () => ipcRenderer.removeListener('mirante:chat:event', handler)
+    }
+  },
   tools: {
     detect: () => ipcRenderer.invoke('mirante:runtime:detect-tools'),
     recheck: () => ipcRenderer.invoke('mirante:runtime:recheck-tools')
