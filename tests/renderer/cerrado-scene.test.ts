@@ -36,26 +36,25 @@ describe('poses do Escritório', () => {
   })
 
   it('resolve sprites para os 11 animais e o Mirante nas 5 poses, mantendo trabalhando igual ao avatar', () => {
-    const characters = ['maestro', ...ANIMALS]
+    const characters = ['mirante', ...ANIMALS]
     for (const animal of characters) {
       const urls = POSES.map((pose) => spriteForPose(animal, pose))
       for (const url of urls) expect(url).toBeTruthy()
       expect(new Set(urls).size).toBe(5)
     }
-    expect(spriteForPose('maestro', 'trabalhando')).toBe(miranteSprite)
-    expect(sceneArt.miranteBody).toBeTruthy()
-    expect(sceneArt.miranteWalk).toBeTruthy()
+    expect(spriteForPose('mirante', 'trabalhando')).toBe(miranteSprite)
+    expect(sceneArt.miranteFlight).toBeTruthy()
   })
 
   it('OfficeScene aplica a pose correspondente ao UiState de cada mesa e usa Y-sorting (Z = Y)', () => {
     const states: UiState[] = ['running', 'needs_you', 'reviewing', 'blocked', 'idle', 'delivery_ready', 'plan_pending', 'failed', 'no_signal', 'unknown', 'running', 'reviewing']
-    const characters = ['maestro', ...ANIMALS]
+    const characters = ['mirante', ...ANIMALS]
     const seats: SceneSeat[] = characters.map((animal, seat) => {
       const member: CastMember = {
         agentId: `agent-${seat}`,
         animal,
         sprite: spriteForPose(animal, 'trabalhando'),
-        mirante: animal === 'maestro',
+        mirante: animal === 'mirante',
         seat
       }
       return { member, name: animal, state: states[seat] }
@@ -64,8 +63,8 @@ describe('poses do Escritório', () => {
     for (let i = 0; i < seats.length; i++) {
       const expectedPose = poseForState[states[i]]
       expect(html).toContain(`data-pose="${expectedPose}"`)
-      if (characters[i] === 'maestro') {
-        expect(html).toContain(`src="${spriteForPose('maestro', expectedPose)}"`)
+      if (characters[i] === 'mirante') {
+        expect(html).toContain(`src="${spriteForPose('mirante', expectedPose)}"`)
         expect(html).toContain(`z-index:${MIRANTE_HOME.y}`)
       } else {
         expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
@@ -82,32 +81,52 @@ describe('poses do Escritório', () => {
     expect(seatFacing(3)).toBe(-1)
   })
 
-  it('gera todas as poses de forma determinística no grid travado (64x64, Mirante corpo 64x80 e andando 256x80)', () => {
+  it('gera o cenário (mesas e cadeira) de forma determinística', () => {
     const dirA = mkdtempSync(join(tmpdir(), 'cerrado-art-a-'))
     const dirB = mkdtempSync(join(tmpdir(), 'cerrado-art-b-'))
     try {
       execFileSync(process.execPath, ['scripts/gerar-arte-cerrado.mjs', dirA])
       execFileSync(process.execPath, ['scripts/gerar-arte-cerrado.mjs', dirB])
       const filesA = readdirSync(dirA).sort()
-      const filesB = readdirSync(dirB).sort()
-      expect(filesA).toEqual(filesB)
+      expect(filesA).toEqual(readdirSync(dirB).sort())
+      for (const file of filesA) expect(readFileSync(join(dirA, file))).toEqual(readFileSync(join(dirB, file)))
+      expect(filesA.some((file) => file.startsWith('maestro') || file.startsWith('mirante'))).toBe(false)
+      expect(pngDimensions(join(dirA, 'mesa-0.png'))).toEqual({ w: 102, h: 48 })
+      expect(pngDimensions(join(dirA, 'cadeira.png'))).toEqual({ w: 32, h: 48 })
+    } finally {
+      rmSync(dirA, { recursive: true, force: true })
+      rmSync(dirB, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  it('gera os personagens de forma determinística, iguais aos PNGs versionados', () => {
+    const dirA = mkdtempSync(join(tmpdir(), 'cerrado-elenco-a-'))
+    const dirB = mkdtempSync(join(tmpdir(), 'cerrado-elenco-b-'))
+    const assets = join(process.cwd(), 'src/renderer/assets/cerrado')
+    try {
+      execFileSync(process.execPath, ['ferramentas/sprites/gerar-sprites.mjs', dirA])
+      execFileSync(process.execPath, ['ferramentas/sprites/gerar-sprites.mjs', dirB])
+      const filesA = readdirSync(dirA).sort()
+      expect(filesA).toEqual(readdirSync(dirB).sort())
       for (const file of filesA) {
         expect(readFileSync(join(dirA, file))).toEqual(readFileSync(join(dirB, file)))
+        // O que está no repositório é exatamente o que o gerador produz.
+        if (file.startsWith('mirante')) expect(readFileSync(join(assets, file))).toEqual(readFileSync(join(dirA, file)))
       }
       const poseFile = (animal: string, pose: AgentPose) => join(dirA, pose === 'trabalhando' ? `${animal}.png` : `${animal}-${pose}.png`)
-      for (const animal of ['maestro', ...ANIMALS]) {
+      for (const animal of ['mirante', ...ANIMALS]) {
         const bytes = new Set<string>()
         for (const pose of POSES) {
           const file = poseFile(animal, pose)
           expect(pngDimensions(file)).toEqual({ w: 64, h: 64 })
+          // PNG indexado (tipo de cor 3).
+          expect(readFileSync(file)[25]).toBe(3)
           bytes.add(readFileSync(file).toString('base64'))
         }
         expect(bytes.size).toBe(5)
       }
-      expect(pngDimensions(join(dirA, 'maestro-corpo.png'))).toEqual({ w: 64, h: 80 })
-      expect(pngDimensions(join(dirA, 'maestro-andando.png'))).toEqual({ w: 256, h: 80 })
-      expect(pngDimensions(join(dirA, 'mesa-0.png'))).toEqual({ w: 102, h: 48 })
-      expect(pngDimensions(join(dirA, 'cadeira.png'))).toEqual({ w: 32, h: 48 })
+      expect(pngDimensions(join(dirA, 'mirante-voando.png'))).toEqual({ w: 128, h: 64 })
+      expect(readdirSync(assets).some((file) => file.startsWith('maestro'))).toBe(false)
     } finally {
       rmSync(dirA, { recursive: true, force: true })
       rmSync(dirB, { recursive: true, force: true })
@@ -173,16 +192,16 @@ describe('cenário estendido sem faixa lisa', () => {
   })
 
   it('OfficeScene posiciona o Mirante no corredor central com Y-sort real e pose conforme o estado (sem patrulha sintética)', () => {
-    const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: miranteSprite, mirante: true, seat: 0 }
+    const member: CastMember = { agentId: 'm1', animal: 'mirante', sprite: miranteSprite, mirante: true, seat: 0 }
     const runningHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Mirante', state: 'running' }], onSelect: () => {} }))
     expect(runningHtml).toContain('class="cz-bg cz-office-backdrop"')
     expect(runningHtml).toContain(`z-index:${MIRANTE_HOME.y}`)
-    expect(runningHtml).toContain(`src="${spriteForPose('maestro', 'trabalhando')}"`)
+    expect(runningHtml).toContain(`src="${spriteForPose('mirante', 'trabalhando')}"`)
     expect(runningHtml).not.toContain('cz-mirante-walk')
 
     const idleHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Mirante', state: 'idle' }], onSelect: () => {} }))
     expect(idleHtml).toContain('data-pose="ocioso"')
-    expect(idleHtml).toContain(`src="${spriteForPose('maestro', 'ocioso')}"`)
+    expect(idleHtml).toContain(`src="${spriteForPose('mirante', 'ocioso')}"`)
   })
 })
 
@@ -292,7 +311,7 @@ const workerSeat = (state: UiState, seat: number): SceneSeat => {
   return { member: { agentId: `worker-${seat}`, animal, sprite: spriteForPose(animal, 'trabalhando'), mirante: false, seat }, name: state, state }
 }
 const miranteSeat = (state: UiState): SceneSeat => ({
-  member: { agentId: 'maestro', animal: 'maestro', sprite: miranteSprite, mirante: true, seat: 0 }, name: 'Mirante', state
+  member: { agentId: 'maestro', animal: 'mirante', sprite: miranteSprite, mirante: true, seat: 0 }, name: 'Mirante', state
 })
 const renderScene = (props: Omit<OfficeSceneProps, 'onSelect'>) => renderToStaticMarkup(createElement(OfficeScene, { ...props, onSelect: () => {} }))
 

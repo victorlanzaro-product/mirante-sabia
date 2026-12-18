@@ -8,7 +8,7 @@ import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_TEXT } from '../../src/r
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const makeSeat = (opts: { agentId: string; mirante: boolean; seat: number; state: UiState; name?: string }): SceneSeat => {
-  const animal = opts.mirante ? 'maestro' : 'capivara'
+  const animal = opts.mirante ? 'mirante' : 'capivara'
   const member: CastMember = {
     agentId: opts.agentId,
     animal,

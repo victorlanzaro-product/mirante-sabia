@@ -5,10 +5,10 @@ import { officeRoster } from '../office-roster'
 const files = import.meta.glob<string>('../../assets/cerrado/*.png', { eager: true, import: 'default', query: '?url' })
 const asset = (name: string) => files[`../../assets/cerrado/${name}.png`] ?? ''
 
-/** Animais das mesas, na ordem do elenco aprovado. O Mirante é sempre o lobo-guará. */
+/** Animais das mesas, na ordem do elenco aprovado. O Mirante é sempre o sabiá-laranjeira. */
 export const ANIMALS = ['capivara', 'arara-azul', 'onca-pintada', 'tucano', 'tamandua', 'tatu-bola', 'coruja', 'mico-leao-dourado', 'lontra', 'papagaio', 'jabuti'] as const
 
-/** Cinco poses geradas pelo script de arte para os 11 animais e o Mirante. */
+/** Cinco poses geradas por ferramentas/sprites/gerar-sprites.mjs para os 11 animais e o Mirante. */
 export const POSES = ['trabalhando', 'esperando', 'revisando', 'bloqueado', 'ocioso'] as const
 export type AgentPose = (typeof POSES)[number]
 
@@ -35,11 +35,11 @@ export const sceneArt = {
   background: asset('cenario'),
   chair: asset('cadeira'),
   desk: (seat: number) => asset(`mesa-${seat % 6}`),
-  // Reservados: a cena não anda mais com o Mirante, mas a arte segue gerada por scripts/gerar-arte-cerrado.mjs.
-  miranteBody: asset('maestro-corpo'),
-  miranteWalk: asset('maestro-andando')
+  /** Folha 128×64 com dois quadros de voo do sabiá (asas para cima e para baixo). */
+  miranteFlight: asset('mirante-voando')
 }
-export const miranteSprite = asset('maestro')
+/** Sabiá pousado: avatar do Mirante e pose "trabalhando" (orquestrando) na cena. */
+export const miranteSprite = asset('mirante')
 
 /**
  * Quem é quem na lista, na conversa e na cena. Só depende da ordem de criação no Event Log
@@ -49,7 +49,7 @@ export function castFor(events: DomainEvent[], agents: Agent[], projectId?: stri
   const roster = officeRoster(events, projectId ? { projectId } : {})
   const known = new Set(agents.filter((agent) => agent.runtime !== 'human').map((agent) => agent.id))
   const members: CastMember[] = []
-  if (roster.miranteId && known.has(roster.miranteId)) members.push({ agentId: roster.miranteId, animal: 'maestro', sprite: miranteSprite, mirante: true, seat: 0 })
+  if (roster.miranteId && known.has(roster.miranteId)) members.push({ agentId: roster.miranteId, animal: 'mirante', sprite: miranteSprite, mirante: true, seat: 0 })
   for (const entry of roster.agents) {
     if (!known.has(entry.agentId)) continue
     const animal = ANIMALS[entry.seat % ANIMALS.length]
