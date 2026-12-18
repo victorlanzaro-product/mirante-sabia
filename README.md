@@ -117,4 +117,4 @@ Não abra issue pública para vulnerabilidades. [SECURITY.md](SECURITY.md) expli
 
 ## Licença
 
-Código e documentação sob a licença [MIT](LICENSE). Os ícones `src/brand/guara-*.png` são de autoria de Victor Lanzaro e seguem a mesma licença.
+Código e documentação sob a licença [MIT](LICENSE). Os ícones `src/brand/sabia-*` são de autoria de Victor Lanzaro e seguem a mesma licença.

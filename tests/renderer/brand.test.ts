@@ -6,8 +6,8 @@ import { App } from '../../src/renderer/src/App'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
-it.each([16, 32, 512])('distribui o PNG do guará em %i px sem reamostragem', size => {
-  const png = readFileSync(`src/brand/guara-${size}.png`)
+it.each([16, 32, 64, 512])('distribui o PNG do sabiá em %i px sem reamostragem', size => {
+  const png = readFileSync(`src/brand/sabia-${size}.png`)
   expect(png.subarray(1, 4).toString()).toBe('PNG')
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size])
 })

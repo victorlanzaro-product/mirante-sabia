@@ -31,10 +31,11 @@ import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, 
 import { previewSquadTemplate, type SquadTemplate } from './squad-templates'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
-import { castFor, maestroSprite } from './cerrado/cast'
+import { castFor } from './cerrado/cast'
+import brandLogo from '../../brand/sabia-64.png'
 import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
-import { Avatar, Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
+import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
 import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { projectOperational, type OperationalRequest } from './operational-projection'
 import { projectEvents } from '../../core/projector'
@@ -1079,7 +1080,7 @@ export function App() {
   return <OperatorSessionProvider value={session}>
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
     <header className="cz-top" inert={modal || undefined}>
-      <div className="cz-brand"><Avatar src={maestroSprite} size="sm" /><h1>Mirante Sabiá</h1>
+      <div className="cz-brand"><img className="cz-brand-logo" src={brandLogo} alt="" width={40} height={40} draggable={false} /><h1>Mirante Sabiá</h1>
         <button type="button" className="cz-project" title={project?.workspacePath ?? projectGoal} onClick={() => setDrawer('project')}><Icon name="folder" size={24} /><span>{projectName}</span></button></div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} />
       <div className="cz-top-end">

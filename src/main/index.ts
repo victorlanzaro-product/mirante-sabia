@@ -1,6 +1,6 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
-import iconPath from '../brand/guara-512.png?asset'
+import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
