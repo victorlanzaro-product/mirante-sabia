@@ -111,7 +111,7 @@ describe('poses do Escritório', () => {
       for (const file of filesA) {
         expect(readFileSync(join(dirA, file))).toEqual(readFileSync(join(dirB, file)))
         // O que está no repositório é exatamente o que o gerador produz.
-        if (file.startsWith('mirante')) expect(readFileSync(join(assets, file))).toEqual(readFileSync(join(dirA, file)))
+        expect(readFileSync(join(assets, file))).toEqual(readFileSync(join(dirA, file)))
       }
       const poseFile = (animal: string, pose: AgentPose) => join(dirA, pose === 'trabalhando' ? `${animal}.png` : `${animal}-${pose}.png`)
       for (const animal of ['mirante', ...ANIMALS]) {
