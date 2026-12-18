@@ -28,15 +28,15 @@ describe('demonstração Projeto Ipê', () => {
     expect(operational.agents).toHaveLength(12)
     expect([count('running'), count('reviewing'), operational.requests.length]).toEqual([8, 2, 2])
   })
-  it('a fila tem a entrega da Capivara e o plano do Maestro', () => {
+  it('a fila tem a entrega da Capivara e o plano do Mirante', () => {
     expect(operational.requests.map((request) => request.kind).sort()).toEqual(['delivery_approval', 'plan'])
     expect(operational.requests.find((request) => request.kind === 'delivery_approval')?.agentId).toBe(capivara.id)
   })
 })
 
 describe('elenco e mesas', () => {
-  it('Maestro na mesa 0 e um animal diferente para cada agente', () => {
-    expect(cast.find((member) => member.maestro)?.seat).toBe(0)
+  it('Mirante na mesa 0 e um animal diferente para cada agente', () => {
+    expect(cast.find((member) => member.mirante)?.seat).toBe(0)
     expect(new Set(cast.map((member) => member.seat)).size).toBe(12)
     expect(new Set(cast.map((member) => member.animal)).size).toBe(12)
   })

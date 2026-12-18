@@ -278,13 +278,13 @@ describe('Escopo C · trocar de modo não perde o terminal nem expõe terminal o
       files: [],
       terminal: createElement('div', { 'data-testid': 'terminal-slot' }, 'terminal-ficticio'),
       projection: operational,
-      maestroMessages: [],
+      miranteMessages: [],
       draft: '',
       onDraft: () => {},
       onSend: () => {},
       canSend: false,
       busy: false,
-      onMaestroSend: () => {},
+      onMiranteSend: () => {},
       onDrawer: () => {},
       usage: []
     }

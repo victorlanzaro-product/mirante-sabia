@@ -1,11 +1,11 @@
 /// <reference types="electron-vite/node" />
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
-import iconPath from '../brand/guara-512.png?asset'
+import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { createProjectOrchestrators, registerOrchestrationIpc, type ProjectOrchestrators } from './orchestration-service'
-import { bindMaestroRuntime, registerCommandService } from './command-service'
+import { bindMiranteRuntime, registerCommandService } from './command-service'
 import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
@@ -100,7 +100,7 @@ app.whenReady().then(async () => {
   const eventBus = await registerEventService(app.getPath('userData'))
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
-  // Projeto que já abre ativo e foi criado antes do squad padrão também ganha Maestro, Dev e Reviewer.
+  // Projeto que já abre ativo e foi criado antes do squad padrão também ganha Mirante, Dev e Reviewer.
   await ensureDefaultSquad(eventBus, getActiveProjectId())
   registerCommandService(eventBus)
   registerToolDetectionIpc(ipcMain)
@@ -111,7 +111,7 @@ app.whenReady().then(async () => {
   for (const id of openProjects) pool.forProject(id)
   onActiveProjectChange((id) => { pool.forProject(id) })
   registerOrchestrationIpc(() => pool.focused())
-  bindMaestroRuntime({
+  bindMiranteRuntime({
     proposePlan: (goal) => pool.focused().proposePlan(goal),
     cancel: (executionId) => pool.focused().cancel(executionId)
   })

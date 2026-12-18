@@ -114,7 +114,7 @@ describe('G3-1 · par validado e reservado antes de iniciar', () => {
   })
 })
 
-describe('G3-1 · clique duplo e Maestro não duplicam', () => {
+describe('G3-1 · clique duplo e Mirante não duplicam', () => {
   it('duas chamadas simultâneas da mesma tarefa: uma execução e uma recusa', async () => {
     const { service, busca } = await setup()
     const outcomes = await Promise.allSettled([service.start(busca, 'a'), service.start(busca, 'a')])
@@ -132,7 +132,7 @@ describe('G3-1 · clique duplo e Maestro não duplicam', () => {
     await service.shutdown()
   })
 
-  it('lote e despacho do Maestro ao mesmo tempo: cada tarefa inicia uma única vez', async () => {
+  it('lote e despacho do Mirante ao mesmo tempo: cada tarefa inicia uma única vez', async () => {
     const { bus, service, busca, guia, pair } = await setup()
     await configurePolicy(bus, { implementation: 'allow' })
     await Promise.allSettled([service.startBatch(pair), service.coordinate()])
@@ -247,7 +247,7 @@ describe('G3-1 · achados automáticos do #27 após 7544328', () => {
   const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5)) }
   const fail = (spec: FakeSpec) => exits.onExit?.({ runId: spec.runId, taskId: spec.taskId, status: 'failed', code: 1, finishedAt: '2026-12-13T10:05:00.000Z' })
 
-  it('Maestro: segunda tarefa pronta do mesmo agente começa quando a primeira termina', async () => {
+  it('Mirante: segunda tarefa pronta do mesmo agente começa quando a primeira termina', async () => {
     const { bus, service, busca, lia } = await setup()
     const outra = (await createTask(bus, { title: 'Filtro da busca', objective: 'Filtrar', acceptanceCriteria: ['ok'], assigneeId: lia })).taskId
     await configurePolicy(bus, { implementation: 'allow' })
@@ -335,7 +335,7 @@ describe('G3-1 · admissão única: consultas e implementações sob o mesmo lim
     await service.shutdown()
   })
 
-  it('caminho cruzado: consult segurado ocupa 1 vaga; lote de 2 e start + Maestro somam no máximo 2', async () => {
+  it('caminho cruzado: consult segurado ocupa 1 vaga; lote de 2 e start + Mirante somam no máximo 2', async () => {
     const { bus, service, busca, guia, pair } = await setup()
     await limit2(bus)
     const { dora, indice } = await squad(bus)
@@ -407,12 +407,12 @@ describe('G3-1 · admissão única: corrida no preparo do worktree', () => {
   })
 })
 
-describe('G3-1 · admissão única: proposePlan do Maestro sob o mesmo limite (último FAIL do #27 em 5f732e3, limite 2)', () => {
+describe('G3-1 · admissão única: proposePlan do Mirante sob o mesmo limite (último FAIL do #27 em 5f732e3, limite 2)', () => {
   const gate = () => { let open!: () => void; const wait = new Promise<void>((resolve) => { open = resolve }); return { wait, open } }
   const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5)) }
   const isPlan = (spec: FakeSpec) => spec.taskId.startsWith('plan:')
 
-  it('par reservado no preparo (2 vagas, 0 runs registradas) → proposePlan é recusado e o Maestro não inicia', async () => {
+  it('par reservado no preparo (2 vagas, 0 runs registradas) → proposePlan é recusado e o Mirante não inicia', async () => {
     const { bus, service, pair } = await setup()
     await configurePolicy(bus, {}, { maxConcurrentExecutions: 2 })
     const held = gate()

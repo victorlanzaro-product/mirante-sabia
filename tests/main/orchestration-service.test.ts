@@ -396,7 +396,7 @@ describe('Dev -> Reviewer orchestration', () => {
     }
   })
 
-  it('runs the Maestro read-only and persists a proposal without applying it', async () => {
+  it('runs the Mirante read-only and persists a proposal without applying it', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
@@ -515,11 +515,11 @@ describe('Dev -> Reviewer orchestration', () => {
     await selectCodexPersonalProfile(bus)
     await configurePolicy(bus, { implementation: 'allow' })
     const service = registerOrchestrationService(bus, '/fallback')
-    const task = await createTask(bus, { title: 'Missão automática', objective: 'Despachar pelo Maestro', acceptanceCriteria: ['Run iniciado'] })
+    const task = await createTask(bus, { title: 'Missão automática', objective: 'Despachar pelo Mirante', acceptanceCriteria: ['Run iniciado'] })
     await eventually(() => expect(runtimeInstances[0]?.starts).toHaveLength(1))
     expect(runtimeInstances[0].starts).toHaveLength(1)
     expect(runtimeInstances[0].starts[0].taskId).toBe(task.taskId)
-    expect(runtimeInstances[0].starts[0].prompt).toContain('O Maestro delegou esta missão automaticamente')
+    expect(runtimeInstances[0].starts[0].prompt).toContain('O Mirante delegou esta missão automaticamente')
     await service.shutdown()
   })
 

@@ -41,7 +41,7 @@ describe('Main create project command', () => {
     }
   })
 
-  it('gives a freshly opened folder its own Maestro, Dev, Reviewer and a task can be created at once', async () => {
+  it('gives a freshly opened folder its own Mirante, Dev, Reviewer and a task can be created at once', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mirante-project-'))
     try {
       const bus = new EventBus(new MemoryEventRepository())

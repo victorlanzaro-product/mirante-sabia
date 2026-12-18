@@ -69,7 +69,7 @@ function buildWorkspaceProps(agents: Agent[], selectedAgentId: string, events: D
     mode: 'ade', demo: false, agents: workAgents, selectedAgentId, onSelectAgent, onOpenSession: () => {}, onOpenOffice: () => {},
     requests: projection.requests, onOpenRequest: () => {}, nextRequestControl: null,
     timeline: timelineFor(selectedAgentId, { messages, executions: Object.values(state.executions), events: allEvents, evidence: [], tasks: Object.values(state.tasks), agents, now: Date.parse(at(10)) }),
-    files: [], terminal: null, projection, maestroMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+    files: [], terminal: null, projection, miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMiranteSend: () => {}, onDrawer: () => {}, usage: []
   }
 }
 

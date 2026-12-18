@@ -58,7 +58,7 @@ export interface RolePresetPreview {
 }
 
 const ROLE_LABEL: Record<SquadRoleKey, string> = {
-  maestro: 'Maestro',
+  maestro: 'Mirante',
   developer: 'Dev',
   reviewer: 'Reviewer'
 }

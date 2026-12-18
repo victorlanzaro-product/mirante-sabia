@@ -71,9 +71,9 @@
 .eixo.is-still g { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .eixo g { animation: none !important; } .eixo-motion { display: none; } }
 
-/* C13: painéis herdados do natural-theme (chat e posto do Maestro) dentro da ADE. */
-.ade .maestro-chat-heading h3, .ade .maestro-command-header h2 { color: var(--ade-text) !important; }
-.ade .maestro-command-label, .ade .maestro-command-kicker, .ade .maestro-command-header p, .ade .maestro-command-hint, .ade .maestro-chat-heading small, .ade .maestro-chat label, .ade summary { color: var(--ade-text-muted) !important; }
+/* C13: painéis herdados do natural-theme (chat e posto do Mirante) dentro da ADE. */
+.ade .mirante-chat-heading h3, .ade .mirante-command-header h2 { color: var(--ade-text) !important; }
+.ade .mirante-command-label, .ade .mirante-command-kicker, .ade .mirante-command-header p, .ade .mirante-command-hint, .ade .mirante-chat-heading small, .ade .mirante-chat label, .ade summary { color: var(--ade-text-muted) !important; }
 .ade .focused-task h3, .ade .focused-task > div:first-child strong { color: var(--ade-text) !important; }
 .ade .focused-task > div:first-child, .ade .focused-task > p, .ade .message-composer-heading label { color: var(--ade-text-muted) !important; }
 

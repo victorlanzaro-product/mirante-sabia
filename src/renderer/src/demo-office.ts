@@ -15,11 +15,11 @@ function demoAgent(index: number): Agent {
   return { id: `demo-agent-${index}`, projectId, name: `${role === 'reviewer' ? 'Reviewer' : 'Specialist'} ${index}`, role, runtime: index === 1 ? 'claude-code' : 'codex-cli', status, model: index % 2 ? 'modelo-de-exemplo' : undefined, mission: `Responsável pelo eixo ${index}` }
 }
 
-function demoMaestro(): Agent {
+function demoMirante(): Agent {
   return {
     id: 'maestro',
     projectId,
-    name: 'Maestro',
+    name: 'Mirante',
     role: 'maestro',
     runtime: 'codex-cli',
     status: 'working',
@@ -41,7 +41,7 @@ function demoTask(index: number, assigneeId: string): Task {
 
 function demoExecution(index: number, taskId: string, agentId: string, kind: Execution['kind'] = 'implementation'): Execution {
   // Keep the first implementation in "starting" so visual QA can assert the
-  // delegation pulse while the agent is being routed from the Maestro room.
+  // delegation pulse while the agent is being routed from the Mirante room.
   const status: Execution['status'] = index === 1 ? 'starting' : 'running'
   return { id: `demo-run-${index}`, projectId, taskId, kind, agentId, provider: index === 1 ? 'claude-code' : 'codex-cli', model: index % 2 ? 'modelo-de-exemplo' : undefined, status, attempt: 1, startedAt: timestamp(35 + index) }
 }
@@ -50,7 +50,7 @@ function demoExecution(index: number, taskId: string, agentId: string, kind: Exe
 export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[] {
   const count = requestedCount === 12 ? 11 : 5
   const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'claude-code': 'claude-personal' } }
-  const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMaestro() })]
+  const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMirante() })]
   for (let index = 1; index <= count; index += 1) events.push(demoEvent(index + 1, 'agent.created', 'maestro', { agent: demoAgent(index) }))
   const tasks = Array.from({ length: count }, (_, index) => demoTask(index + 1, `demo-agent-${index + 1}`))
   tasks.forEach((task, index) => events.push(demoEvent(20 + index, 'task.created', 'maestro', { task })))

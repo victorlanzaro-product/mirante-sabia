@@ -2,7 +2,7 @@ import type { PolicyAction, PolicyConfig, PolicyEffect } from './domain'
 
 export type AutonomyMode = 'autonomous' | 'approval'
 
-export type MaestroIntentKind =
+export type MiranteIntentKind =
   | 'set_autonomy'
   | 'edit_plan'
   | 'pause_flow'
@@ -11,7 +11,7 @@ export type MaestroIntentKind =
   | 'propose_plan'
   | 'note'
 
-export interface MaestroIntentFacts {
+export interface MiranteIntentFacts {
   hasPendingPlan: boolean
   hasPendingApproval: boolean
   hasActiveExecution: boolean
@@ -20,8 +20,8 @@ export interface MaestroIntentFacts {
   selectedAgentRole?: 'maestro' | 'developer' | 'reviewer' | 'human'
 }
 
-export interface ResolvedMaestroIntent {
-  kind: MaestroIntentKind
+export interface ResolvedMiranteIntent {
+  kind: MiranteIntentKind
   autonomy?: AutonomyMode
   reply: string
 }
@@ -50,7 +50,7 @@ export function formatSquadStatus(summary: { working: number; blocked: number; a
   return `${summary.working} em fluxo, ${summary.blocked} em atenção e ${summary.activeTasks} tarefas visíveis.`
 }
 
-export function resolveMaestroIntent(body: string, facts: MaestroIntentFacts): ResolvedMaestroIntent {
+export function resolveMiranteIntent(body: string, facts: MiranteIntentFacts): ResolvedMiranteIntent {
   const text = body.trim()
   const normalized = normalizeIntentText(text)
   const autonomy = autonomyModeFromMessage(text)
@@ -59,8 +59,8 @@ export function resolveMaestroIntent(body: string, facts: MaestroIntentFacts): R
       kind: 'set_autonomy',
       autonomy,
       reply: autonomy === 'autonomous'
-        ? 'Modo atualizado: o Maestro pode executar sozinho.'
-        : 'Modo atualizado: o Maestro pedirá aprovação antes de avançar.'
+        ? 'Modo atualizado: o Mirante pode executar sozinho.'
+        : 'Modo atualizado: o Mirante pedirá aprovação antes de avançar.'
     }
   }
   if (
@@ -95,5 +95,5 @@ export function resolveMaestroIntent(body: string, facts: MaestroIntentFacts): R
     if (facts.hasPendingPlan) return { kind: 'propose_plan', reply: 'Já existe uma proposta aguardando decisão. Abra o plano em "Precisa de você" para decidir ou peça para editar a proposta.' }
     return { kind: 'propose_plan', reply: 'Entendi a missão. Vou preparar uma proposta de squad e tarefas.' }
   }
-  return { kind: 'note', reply: 'Instrução recebida. O Maestro vai considerar isso no próximo passo seguro.' }
+  return { kind: 'note', reply: 'Instrução recebida. O Mirante vai considerar isso no próximo passo seguro.' }
 }

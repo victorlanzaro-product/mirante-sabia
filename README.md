@@ -1,6 +1,6 @@
 # Mirante Sabiá
 
-App desktop local para coordenar um squad de agentes de IA no seu repositório. O Maestro planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina. Codex CLI e Claude Code são as primeiras, e a arquitetura tem espaço para outras.
+App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina. Codex CLI e Claude Code são as primeiras, e a arquitetura tem espaço para outras.
 
 ![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
@@ -49,18 +49,18 @@ Use `npm run setup` em vez de `npm install`: ele baixa o Electron e compila o `n
 
 ### Primeira tarefa
 
-1. Escolha como o Maestro deve agir: sempre pedir sua aprovação ou executar sozinho. Dá para mudar depois.
+1. Escolha como o Mirante deve agir: sempre pedir sua aprovação ou executar sozinho. Dá para mudar depois.
 2. Clique no nome do projeto, no topo, e abra a raiz de um repositório Git. O app não executa `git init`.
 3. Em **Configurações**, confira se a ferramenta aparece como "Pronto" e declare o perfil pessoal dela.
 4. Se quiser, salve um comando de verificação, como `npm test`. O Dev poderá rodá-lo sem perguntar.
-5. Descreva o resultado que você quer na **Sessão do Maestro** e revise o plano proposto.
+5. Descreva o resultado que você quer na **Sessão do Mirante** e revise o plano proposto.
 6. Quando a entrega passar pelo Reviewer, ela aparece em **Precisa de você**.
 
 O Dev trabalha em uma cópia separada (Git worktree) que parte do último commit. Alterações sem commit não entram nessa cópia.
 
 ### Aprovar e integrar
 
-São duas decisões separadas, e as duas são suas, mesmo quando o Maestro executa sozinho:
+São duas decisões separadas, e as duas são suas, mesmo quando o Mirante executa sozinho:
 
 - **Aprovar entrega** registra sua decisão e não mexe no Git. **Pedir ajustes** devolve a tarefa com o motivo.
 - **Integrar na branch local** mostra origem e destino, pede confirmação e aplica o commit com `cherry-pick`. O app não faz push. Se houver alterações locais sem commit, a integração não começa; se houver conflito, o app tenta desfazer e avisa o resultado.
@@ -69,7 +69,7 @@ São duas decisões separadas, e as duas são suas, mesmo quando o Maestro execu
 
 | Área | Para que serve |
 | --- | --- |
-| **Trabalho** | Arquivos alterados e agentes à esquerda; conversa, terminal e código do agente no centro; pedidos, quadro e Maestro à direita |
+| **Trabalho** | Arquivos alterados e agentes à esquerda; conversa, terminal e código do agente no centro; pedidos, quadro e Mirante à direita |
 | **Escritório** | O mesmo squad em pixel art. A pose de cada bicho mostra o estado do agente; clicar abre a sessão dele |
 | **Dividido** | A sessão do agente com o Escritório ao lado |
 | **Atividade** | Histórico dos eventos registrados |
@@ -117,4 +117,4 @@ Não abra issue pública para vulnerabilidades. [SECURITY.md](SECURITY.md) expli
 
 ## Licença
 
-Código e documentação sob a licença [MIT](LICENSE). Os ícones `src/brand/guara-*.png` são de autoria de Victor Lanzaro e seguem a mesma licença.
+Código e documentação sob a licença [MIT](LICENSE). Os ícones `src/brand/sabia-*` são de autoria de Victor Lanzaro e seguem a mesma licença.

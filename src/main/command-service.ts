@@ -7,8 +7,8 @@ import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
-import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MaestroIntentInput, MaestroIntentResult, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
-import { autonomyRules, formatSquadStatus, resolveMaestroIntent } from '../shared/maestro-intent'
+import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MiranteIntentInput, MiranteIntentResult, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
+import { autonomyRules, formatSquadStatus, resolveMiranteIntent } from '../shared/mirante-intent'
 import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, removeWriterWorkspace, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
 import { cleanupWriterWorkspaces, removableWorkspaces } from './worktree-cleanup'
 import { getNotificationPreferences, saveNotificationPreferences } from './preferences-store'
@@ -278,7 +278,7 @@ export async function createConnection(bus: EventBus, raw: CreateConnectionInput
   if (!source) throw new Error('Connection source agent does not exist.')
   if (!target) throw new Error('Connection target agent does not exist.')
   if (raw.kind === 'reviews' && (source.role !== 'developer' || target.role !== 'reviewer')) throw new Error('Review route must connect a developer to a reviewer.')
-  if (raw.kind === 'delegates' && (source.role !== 'maestro' || target.runtime === 'human' || target.role === 'maestro')) throw new Error('Delegation must connect the Maestro to a runtime specialist.')
+  if (raw.kind === 'delegates' && (source.role !== 'maestro' || target.runtime === 'human' || target.role === 'maestro')) throw new Error('Delegation must connect the Mirante to a runtime specialist.')
   if (raw.kind === 'approves' && (source.role !== 'reviewer' || target.role !== 'human')) throw new Error('Approval route must connect a reviewer to the human operator.')
   const connectionId = raw.kind === 'reviews' ? `review-route:${sourceId}` : `${raw.kind}:${sourceId}:${targetId}`
   // Toda revisão termina na decisão de uma pessoa; sem esta rota o parecer do Reviewer se perderia.
@@ -340,10 +340,10 @@ export async function seedDefaultSquad(bus: EventBus, projectId: string, created
   for (const connection of connections) await seed('connection.created', 'maestro', { connection })
 }
 
-/** Squad inicial: todo projeto nasce com Maestro, Dev, Reviewer e a pessoa, para a primeira tarefa não depender de configuração oculta. */
+/** Squad inicial: todo projeto nasce com Mirante, Dev, Reviewer e a pessoa, para a primeira tarefa não depender de configuração oculta. */
 function defaultSquad(projectId: string, createdAt: string) {
   const agents: Agent[] = [
-    { id: 'maestro', projectId, name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+    { id: 'maestro', projectId, name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
     { id: 'dev', projectId, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:dev', specialistVersion: '1.0.0' },
     { id: 'reviewer', projectId, name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:reviewer', specialistVersion: '1.0.0' },
     { id: 'human', projectId, name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
@@ -742,7 +742,7 @@ function changedKeys(before: string[], after: string[]): boolean {
 
 function planImpactSummary(before: PlanProposal, after: { goal: string; summary: string; specialists: PlanProposal['specialists']; tasks: PlanTask[] }): string[] {
   const impacts: string[] = []
-  if (before.goal !== after.goal) impacts.push('O objetivo da missão mudou; o Maestro deve revalidar o escopo antes de delegar.')
+  if (before.goal !== after.goal) impacts.push('O objetivo da missão mudou; o Mirante deve revalidar o escopo antes de delegar.')
   if (before.summary !== after.summary) impacts.push('O resumo da missão foi atualizado e será o novo contexto de delegação.')
   const oldSpecialists = new Map(before.specialists.map((item) => [item.key, item]))
   const newSpecialists = new Map(after.specialists.map((item) => [item.key, item]))
@@ -763,7 +763,7 @@ function planImpactSummary(before: PlanProposal, after: { goal: string; summary:
     if (changedKeys(previous.dependencyKeys, task.dependencyKeys)) impacts.push(`Dependências de “${task.title}” foram alteradas; tarefas seguintes podem ser adiantadas ou bloqueadas.`)
   }
   for (const task of before.tasks) if (!newTasks.has(task.key)) impacts.push(`A tarefa “${task.title}” foi removida; dependências downstream serão recalculadas.`)
-  if (changedKeys(before.tasks.map((item) => item.key), after.tasks.map((item) => item.key))) impacts.push('A ordem do DAG mudou; o Maestro vai respeitar a nova sequência topológica.')
+  if (changedKeys(before.tasks.map((item) => item.key), after.tasks.map((item) => item.key))) impacts.push('A ordem do DAG mudou; o Mirante vai respeitar a nova sequência topológica.')
   return impacts.length ? impacts : ['Nenhuma alteração estrutural detectada.']
 }
 
@@ -782,7 +782,7 @@ export async function editPlanProposal(bus: EventBus, raw: PlanEditInput): Promi
 
 /**
  * An operator intervention is deliberately an event, not a renderer-side
- * mutation. The Maestro becomes the visible sender, so the office can animate
+ * mutation. The Mirante becomes the visible sender, so the office can animate
  * the pulse leaving his room and the Event Log keeps the command auditable.
  */
 export async function issueAgentInstruction(bus: EventBus, raw: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }> {
@@ -816,27 +816,27 @@ export async function issueAgentInstruction(bus: EventBus, raw: AgentInstruction
   return { instructionId, impacts }
 }
 
-export interface MaestroRuntimeActions {
+export interface MiranteRuntimeActions {
   proposePlan?(goal: string): Promise<unknown>
   cancel?(executionId: string): Promise<void>
 }
 
-let maestroRuntime: MaestroRuntimeActions = {}
+let miranteRuntime: MiranteRuntimeActions = {}
 
-export function bindMaestroRuntime(actions: MaestroRuntimeActions): void {
-  maestroRuntime = actions
+export function bindMiranteRuntime(actions: MiranteRuntimeActions): void {
+  miranteRuntime = actions
 }
 
 /**
- * The chief talks to the Maestro. Main interprets the intent against the
- * current projection, persists the Maestro reply so the office and Activity
+ * The chief talks to the Mirante. Main interprets the intent against the
+ * current projection, persists the Mirante reply so the office and Activity
  * share one trail, and only guides when a plan or delivery needs a decision.
  */
-export async function recordMaestroIntent(
+export async function recordMiranteIntent(
   bus: EventBus,
-  raw: MaestroIntentInput,
-  runtime: MaestroRuntimeActions = maestroRuntime
-): Promise<MaestroIntentResult> {
+  raw: MiranteIntentInput,
+  runtime: MiranteRuntimeActions = miranteRuntime
+): Promise<MiranteIntentResult> {
   const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const body = requireText(raw?.body, 'body')
   const taskIdValue = typeof raw?.taskId === 'string' && raw.taskId.trim() ? raw.taskId.trim() : undefined
@@ -847,7 +847,7 @@ export async function recordMaestroIntent(
   const pendingApproval = Object.values(state.approvals).find((approval) => approval.status === 'pending')
   const activeExecutions = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
   const selectedAgent = selectedAgentId ? state.agents[selectedAgentId] : undefined
-  const resolved = resolveMaestroIntent(body, {
+  const resolved = resolveMiranteIntent(body, {
     hasPendingPlan: Boolean(pendingPlan),
     hasPendingApproval: Boolean(pendingApproval),
     hasActiveExecution: activeExecutions.length > 0,
@@ -938,7 +938,7 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:decide-plan', async (_event, input: PlanDecisionInput) => decidePlanProposal(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:edit-plan', async (_event, input: PlanEditInput) => editPlanProposal(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:issue-agent-instruction', async (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:record-maestro-intent', async (_event, input: MaestroIntentInput) => recordMaestroIntent(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:record-mirante-intent', async (_event, input: MiranteIntentInput) => recordMiranteIntent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
@@ -947,5 +947,5 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:get-notification-preferences', async () => getNotificationPreferences())
   ipcMain.handle('mirante:commands:set-notification-preferences', async (_event, patch: Partial<NotificationPreferences>) => saveNotificationPreferences(patch))
-  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), configureAgent: (input: ConfigureAgentInput) => configureAgent(bus, input), getWorktreeSettings: (projectId?: string) => getWorktreeSettings(bus, projectId), saveWorktreeInclude: (entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, projectId), cleanupWorktrees: (projectId?: string) => cleanupProjectWorktrees(bus, projectId), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMaestroIntent: (input: MaestroIntentInput) => recordMaestroIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
+  return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), configureAgent: (input: ConfigureAgentInput) => configureAgent(bus, input), getWorktreeSettings: (projectId?: string) => getWorktreeSettings(bus, projectId), saveWorktreeInclude: (entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, projectId), cleanupWorktrees: (projectId?: string) => cleanupProjectWorktrees(bus, projectId), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), recordMiranteIntent: (input: MiranteIntentInput) => recordMiranteIntent(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }

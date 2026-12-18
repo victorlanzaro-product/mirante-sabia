@@ -173,21 +173,21 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .squad-now-task, .squad-now-activity { overflow: hidden; color: var(--natural-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
 .squad-now-activity { font-size: var(--text-xs); }
 .squad-now-empty { margin: 0; padding: 10px; font-size: 12px; }
-.maestro-command-center { border: 0 !important; background: transparent !important; }
-.maestro-command-header { border-bottom: 0 !important; padding-bottom: 0 !important; }
-.maestro-command-kicker, .maestro-command-label { color: var(--natural-muted) !important; font-size: var(--text-xs) !important; letter-spacing: 0 !important; text-transform: none !important; }
-.maestro-command-header h2, .maestro-command-next strong { color: var(--natural-ink) !important; }
-.maestro-command-header p, .maestro-command-next p, .maestro-command-hint { color: var(--natural-muted) !important; }
-.maestro-readout { border: 0 !important; background: var(--natural-surface-muted) !important; border-radius: var(--radius-md); overflow: hidden; }
-.maestro-readout > div { border: 0 !important; }
-.maestro-readout strong { color: var(--natural-ink) !important; font: 600 18px/1 var(--ui-font) !important; }
-.maestro-readout > div:first-child strong { color: var(--natural-sage-deep) !important; }
-.maestro-readout .has-alert strong { color: var(--natural-brick) !important; }
-.maestro-readout span { color: var(--natural-muted) !important; font-size: var(--text-xs) !important; text-transform: none !important; }
-.maestro-command-next { border-left: 3px solid var(--natural-blue) !important; background: var(--natural-surface-muted) !important; border-radius: var(--radius-md); }
-.maestro-command-center.has-decision .maestro-command-next { border-left-color: var(--natural-amber) !important; background: var(--color-state-needs-you-bg) !important; }
-.maestro-command-actions button:not(.secondary), .maestro-decision-actions button:not(.secondary) { border: 0 !important; background: var(--color-action-primary) !important; color: var(--color-on-action-primary) !important; }
-.maestro-command-actions button.secondary, .maestro-decision-actions button.secondary { border: 1px solid var(--color-border-strong) !important; background: var(--color-surface) !important; color: var(--natural-ink) !important; }
+.mirante-command-center { border: 0 !important; background: transparent !important; }
+.mirante-command-header { border-bottom: 0 !important; padding-bottom: 0 !important; }
+.mirante-command-kicker, .mirante-command-label { color: var(--natural-muted) !important; font-size: var(--text-xs) !important; letter-spacing: 0 !important; text-transform: none !important; }
+.mirante-command-header h2, .mirante-command-next strong { color: var(--natural-ink) !important; }
+.mirante-command-header p, .mirante-command-next p, .mirante-command-hint { color: var(--natural-muted) !important; }
+.mirante-readout { border: 0 !important; background: var(--natural-surface-muted) !important; border-radius: var(--radius-md); overflow: hidden; }
+.mirante-readout > div { border: 0 !important; }
+.mirante-readout strong { color: var(--natural-ink) !important; font: 600 18px/1 var(--ui-font) !important; }
+.mirante-readout > div:first-child strong { color: var(--natural-sage-deep) !important; }
+.mirante-readout .has-alert strong { color: var(--natural-brick) !important; }
+.mirante-readout span { color: var(--natural-muted) !important; font-size: var(--text-xs) !important; text-transform: none !important; }
+.mirante-command-next { border-left: 3px solid var(--natural-blue) !important; background: var(--natural-surface-muted) !important; border-radius: var(--radius-md); }
+.mirante-command-center.has-decision .mirante-command-next { border-left-color: var(--natural-amber) !important; background: var(--color-state-needs-you-bg) !important; }
+.mirante-command-actions button:not(.secondary), .mirante-decision-actions button:not(.secondary) { border: 0 !important; background: var(--color-action-primary) !important; color: var(--color-on-action-primary) !important; }
+.mirante-command-actions button.secondary, .mirante-decision-actions button.secondary { border: 1px solid var(--color-border-strong) !important; background: var(--color-surface) !important; color: var(--natural-ink) !important; }
 .focused-task button:not(.secondary), .recovery-actions button:not(.secondary) { border: 0 !important; background: var(--color-action-primary) !important; color: var(--color-on-action-primary) !important; }
 .office-selection-empty h2, .office-selected-agent h2 { color: var(--natural-ink) !important; }
 .office-selection-empty p, .office-selection-empty ul, .office-selected-agent small { color: var(--natural-muted) !important; }
@@ -216,7 +216,7 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .office-drawer { filter: drop-shadow(0 16px 32px rgba(0, 0, 0, .5)); }
 .office-hit-target span, .office-task-target span, .office-room-target span { background: var(--color-surface-raised) !important; color: var(--color-text) !important; font: var(--text-xs) var(--ui-font) !important; border-radius: var(--radius-md); }
 .office-hit-target:hover, .office-hit-target:focus-visible, .office-hit-target.selected { border-color: var(--color-text) !important; background: color-mix(in srgb, var(--color-text) 8%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 24%, transparent) !important; }
-.office-hit-target.selected.is-maestro { border-color: var(--natural-amber) !important; background: color-mix(in srgb, var(--color-state-needs-you) 12%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-state-needs-you) 30%, transparent) !important; }
+.office-hit-target.selected.is-mirante { border-color: var(--natural-amber) !important; background: color-mix(in srgb, var(--color-state-needs-you) 12%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-state-needs-you) 30%, transparent) !important; }
 .office-task-target:hover, .office-task-target:focus-visible, .office-task-target.selected { border-color: var(--color-text) !important; background: color-mix(in srgb, var(--color-text) 8%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 24%, transparent) !important; }
 .office-task-target.is-gate:hover, .office-task-target.is-gate:focus-visible, .office-task-target.is-gate.selected { border-color: var(--natural-amber) !important; background: color-mix(in srgb, var(--color-state-needs-you) 12%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-state-needs-you) 30%, transparent) !important; }
 .office-room-target:hover, .office-room-target:focus-visible, .office-room-target[aria-pressed="true"] { border-color: var(--color-text) !important; background: color-mix(in srgb, var(--color-text) 8%, transparent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 24%, transparent) !important; }
@@ -335,24 +335,24 @@ button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
 .instruction-impact-notice strong { display: block; color: var(--natural-ink); }
 .instruction-impact-notice ul { margin: 6px 0 0; padding-left: 16px; color: var(--natural-muted); line-height: 1.45; }
 
-.maestro-chat { display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--natural-line); background: transparent; }
-.maestro-chat-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
-.maestro-chat-heading h3 { margin: 4px 0 0; color: var(--natural-ink); font-size: 15px; }
-.maestro-chat-heading small { max-width: 145px; color: var(--natural-muted); font: 12px var(--ui-font); text-align: right; overflow-wrap: anywhere; }
-.maestro-chat-log { display: grid; gap: 7px; max-height: 190px; overflow: auto; padding: 2px; }
-.maestro-chat-empty { margin: 0; padding: 10px 12px; border: 0; background: var(--natural-surface-muted); color: var(--natural-muted); font-size: 13px; line-height: 1.45; border-radius: var(--radius-md); }
-.maestro-chat-message, .maestro-chat-feedback { display: grid; gap: 4px; max-width: 92%; padding: 8px 12px; border: 0; background: var(--natural-surface-muted); border-radius: var(--radius-md); }
-.maestro-chat-message.from-chief { justify-self: end; background: var(--color-surface); border: 1px solid var(--color-border); }
-.maestro-chat-message.from-maestro, .maestro-chat-feedback { background: var(--natural-surface-muted); }
-.maestro-chat-message span, .maestro-chat-feedback span { color: var(--natural-muted); font: var(--text-xs) var(--ui-font); text-transform: none; }
-.maestro-chat-message p, .maestro-chat-feedback p { margin: 0; color: var(--natural-ink); font-size: 13px; line-height: 1.45; }
-.maestro-chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
-.maestro-chat-quick button { padding: 6px 12px; font-size: 12px; }
-.maestro-chat-form { display: grid; gap: 6px; }
-.maestro-chat-form > label { color: var(--natural-muted); font: 12px var(--ui-font); text-transform: none; }
-.maestro-chat-form > div { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: stretch; }
-.maestro-chat-form textarea { min-width: 0; resize: vertical; }
-.maestro-chat-form button { min-width: 72px; padding: 8px 14px; }
+.mirante-chat { display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--natural-line); background: transparent; }
+.mirante-chat-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+.mirante-chat-heading h3 { margin: 4px 0 0; color: var(--natural-ink); font-size: 15px; }
+.mirante-chat-heading small { max-width: 145px; color: var(--natural-muted); font: 12px var(--ui-font); text-align: right; overflow-wrap: anywhere; }
+.mirante-chat-log { display: grid; gap: 7px; max-height: 190px; overflow: auto; padding: 2px; }
+.mirante-chat-empty { margin: 0; padding: 10px 12px; border: 0; background: var(--natural-surface-muted); color: var(--natural-muted); font-size: 13px; line-height: 1.45; border-radius: var(--radius-md); }
+.mirante-chat-message, .mirante-chat-feedback { display: grid; gap: 4px; max-width: 92%; padding: 8px 12px; border: 0; background: var(--natural-surface-muted); border-radius: var(--radius-md); }
+.mirante-chat-message.from-chief { justify-self: end; background: var(--color-surface); border: 1px solid var(--color-border); }
+.mirante-chat-message.from-mirante, .mirante-chat-feedback { background: var(--natural-surface-muted); }
+.mirante-chat-message span, .mirante-chat-feedback span { color: var(--natural-muted); font: var(--text-xs) var(--ui-font); text-transform: none; }
+.mirante-chat-message p, .mirante-chat-feedback p { margin: 0; color: var(--natural-ink); font-size: 13px; line-height: 1.45; }
+.mirante-chat-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.mirante-chat-quick button { padding: 6px 12px; font-size: 12px; }
+.mirante-chat-form { display: grid; gap: 6px; }
+.mirante-chat-form > label { color: var(--natural-muted); font: 12px var(--ui-font); text-transform: none; }
+.mirante-chat-form > div { display: grid; grid-template-columns: 1fr auto; gap: 7px; align-items: stretch; }
+.mirante-chat-form textarea { min-width: 0; resize: vertical; }
+.mirante-chat-form button { min-width: 72px; padding: 8px 14px; }
 
 @media (max-width: 720px) {
   .plan-editor-basics, .plan-editor-selects { grid-template-columns: 1fr; }

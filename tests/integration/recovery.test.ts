@@ -218,7 +218,7 @@ describe('vertical slice persistence and recovery', () => {
     expect(recovered.events.some((item) => item.type === 'review.completed' && item.payload.approved === false)).toBe(true)
   })
 
-  it('recovers a pending Maestro proposal and applies it after restart', async () => {
+  it('recovers a pending Mirante proposal and applies it after restart', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-plan-recovery-'))
     paths.push(directory)
     const file = join(directory, 'events.db')

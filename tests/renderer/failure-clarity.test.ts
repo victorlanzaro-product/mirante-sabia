@@ -91,13 +91,13 @@ describe('falha clara em português', () => {
       files: [],
       terminal: null,
       projection,
-      maestroMessages: [],
+      miranteMessages: [],
       draft: '',
       onDraft: () => {},
       onSend: () => {},
       canSend: false,
       busy: false,
-      onMaestroSend: () => {},
+      onMiranteSend: () => {},
       onDrawer: () => {},
       usage: []
     }

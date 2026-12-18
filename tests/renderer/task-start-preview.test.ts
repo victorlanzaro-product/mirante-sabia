@@ -11,7 +11,7 @@ const mkAgent = (id: string, name: string, role: Agent['role'], runtime: Agent['
 })
 
 const agents: Agent[] = [
-  mkAgent('maestro', 'Maestro', 'maestro', 'codex-cli'),
+  mkAgent('maestro', 'Mirante', 'maestro', 'codex-cli'),
   mkAgent('dev-1', 'Dev Principal', 'developer', 'claude-code', 'claude-sonnet-4-5'),
   mkAgent('rev-1', 'Reviewer', 'reviewer', 'codex-cli')
 ]
@@ -27,7 +27,7 @@ const bothReady: ToolDetection[] = [
 ]
 
 describe('task-preview-model (Itens 4, 5 e 6)', () => {
-  it('monta prévia curta com Maestro, Dev, Reviewer, ferramenta, modelo, permissões e oferece troca quando ferramenta não está pronta', () => {
+  it('monta prévia curta com Mirante, Dev, Reviewer, ferramenta, modelo, permissões e oferece troca quando ferramenta não está pronta', () => {
     const preview = buildTaskStartPreview({
       agents,
       taskAssigneeId: 'dev-1',
@@ -36,7 +36,7 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     })
 
     expect(preview.roles).toHaveLength(3)
-    expect(preview.roles.map((r) => r.roleLabel)).toEqual(['Maestro', 'Dev', 'Reviewer'])
+    expect(preview.roles.map((r) => r.roleLabel)).toEqual(['Mirante', 'Dev', 'Reviewer'])
     expect(preview.roles[0]).toMatchObject({ provider: 'codex-cli', modelLabel: 'Padrão da ferramenta', toolReady: false })
     expect(preview.roles[0].swapTo).toEqual({ provider: 'claude-code', label: 'Trocar para Claude Code' })
     expect(preview.roles[0].permissions).toContain('não edita')
@@ -97,7 +97,7 @@ describe('TaskStartPreview e RolePresetActions (markup)', () => {
       onApplyPreset: noop,
       onOpenSettings: noop
     }))
-    expect(html).toContain('Maestro')
+    expect(html).toContain('Mirante')
     expect(html).toContain('Dev')
     expect(html).toContain('Reviewer')
     expect(html).toContain('claude-sonnet-4-5')
@@ -123,7 +123,7 @@ describe('TaskStartPreview e RolePresetActions (markup)', () => {
 
   describe('troca de ferramenta que apaga o modelo explícito', () => {
     const codexDevWithModel: Agent[] = [
-      mkAgent('maestro', 'Maestro', 'maestro', 'claude-code'),
+      mkAgent('maestro', 'Mirante', 'maestro', 'claude-code'),
       mkAgent('dev-1', 'Dev Principal', 'developer', 'codex-cli', 'gpt-ficticio-1'),
       mkAgent('rev-1', 'Reviewer', 'reviewer', 'claude-code')
     ]
@@ -140,7 +140,7 @@ describe('TaskStartPreview e RolePresetActions (markup)', () => {
       expect(swapNeedsConfirmation(dev)).toBe(true)
       expect(dev.explicitModel).toBe('gpt-ficticio-1')
       expect(dev.swapTo).toBeDefined()
-      const maestro = buildTaskStartPreview({ agents: [mkAgent('m', 'Maestro', 'maestro', 'codex-cli')], detections: claudeOnly }).roles[0]
+      const maestro = buildTaskStartPreview({ agents: [mkAgent('m', 'Mirante', 'maestro', 'codex-cli')], detections: claudeOnly }).roles[0]
       expect(swapNeedsConfirmation(maestro)).toBe(false)
       expect(swapNeedsConfirmation(reviewer)).toBe(false)
     })

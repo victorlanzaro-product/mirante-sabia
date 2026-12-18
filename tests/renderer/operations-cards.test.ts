@@ -26,7 +26,7 @@ describe('5c · cartões de Operações', () => {
   })
 
   it('despachar a fila usa o Button e, sem workspace, fica desabilitado de forma legível', () => {
-    expect(html).toContain('<button type="button" class="ui-button ui-button--secondary ui-button--sm" disabled="">Maestro: despachar fila</button>')
+    expect(html).toContain('<button type="button" class="ui-button ui-button--secondary ui-button--sm" disabled="">Mirante: despachar fila</button>')
   })
 
   it('corpo do cartão sem mono e sem caixa alta; cantos da escala', () => {

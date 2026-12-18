@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Agent, PolicyAction, PolicyEffect, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
-import { autonomyModeForPolicy, autonomyRules } from '../../shared/maestro-intent'
+import { autonomyModeForPolicy, autonomyRules } from '../../shared/mirante-intent'
 import type { AutonomyMode } from './WelcomeOnboarding'
 import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS, NEXT_REQUEST_SHORTCUTS, TERMINAL_CURSOR_STYLES, TERMINAL_FONT_SIZES, TERMINAL_SCROLLBACK_OPTIONS, type NextRequestShortcut, type TerminalCursorStyle } from './app-preferences'
 import { useOperatorSession, type SettingsSessionData } from './operator-session'
@@ -138,7 +138,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             className="is-full"
             rows={2}
             label="Objetivo do projeto"
-            hint="Resumo de alto nível usado pelo Maestro ao planejar."
+            hint="Resumo de alto nível usado pelo Mirante ao planejar."
             value={goal}
             disabled={busy || !project}
             placeholder="Descreva o propósito principal do projeto"
@@ -603,9 +603,9 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
 
   return <>
     <Panel labelledBy="settings-autonomy-title">
-      <PanelHeader id="settings-autonomy-title" title="Modo de autonomia do Maestro" meta={`${data.policyDecisions.length} decisão(ões) auditada(s)`} />
+      <PanelHeader id="settings-autonomy-title" title="Modo de autonomia do Mirante" meta={`${data.policyDecisions.length} decisão(ões) auditada(s)`} />
       <div className="settings-panel-body">
-        <div className="settings-autonomy-cards" role="group" aria-label="Modo de autonomia do Maestro">
+        <div className="settings-autonomy-cards" role="group" aria-label="Modo de autonomia do Mirante">
           <button
             type="button"
             className={'settings-autonomy-card' + (autonomy === 'approval' ? ' is-selected' : '')}
@@ -614,7 +614,7 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
             onClick={() => chooseAutonomy('approval')}
           >
             <strong>Sempre pedir minha aprovação</strong>
-            <span>O Maestro prepara cada avanço e aguarda sua confirmação antes de executar ou integrar.</span>
+            <span>O Mirante prepara cada avanço e aguarda sua confirmação antes de executar ou integrar.</span>
           </button>
           <button
             type="button"
@@ -624,7 +624,7 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
             onClick={() => chooseAutonomy('autonomous')}
           >
             <strong>Executar sozinho</strong>
-            <span>O Maestro pode planejar e delegar sem interromper o fluxo; aprovar e integrar continuam com você.</span>
+            <span>O Mirante pode planejar e delegar sem interromper o fluxo; aprovar e integrar continuam com você.</span>
           </button>
         </div>
       </div>
@@ -1286,7 +1286,7 @@ function AuditSection({ data, busy, onExport }: { data: SettingsSessionData; bus
           </ul>
         ) : (
           <Notice tone="info" title="Nenhuma decisão de política registrada ainda">
-            Quando o Maestro ou um Dev pedir permissão ou atingir um limite, o registro aparece aqui.
+            Quando o Mirante ou um Dev pedir permissão ou atingir um limite, o registro aparece aqui.
           </Notice>
         )}
       </div>

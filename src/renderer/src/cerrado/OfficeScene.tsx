@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
-import { poseForState, spriteForPose, type AgentPose, type CastMember } from './cast'
-import { findMaestroSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
+import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
+import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
 
@@ -20,8 +20,8 @@ export const SCENE = {
   labelTops: [236, 352, 468, 584]
 } as const
 export const SEATS_PER_PAGE = 16
-/** Posição padrão do Maestro no corredor central (tapete). */
-export const MAESTRO_HOME = { x: 384, y: 276 } as const
+/** Posição padrão do Mirante no corredor central (tapete). */
+export const MIRANTE_HOME = { x: 384, y: 276 } as const
 const MAX_SCENERY_CROP = 0.1
 export const TWO_LINE_MIN_SCALE = 1
 
@@ -30,7 +30,47 @@ export function isCompactPlate(scale: number, compact?: boolean): boolean {
 }
 
 export interface SceneSeat { member: CastMember; name: string; state: UiState; reason?: string }
-export interface OfficeSceneProps { seats: SceneSeat[]; selectedAgentId?: string; compact?: boolean; onSelect: (agentId: string) => void; onStartConversation?: (agentId: string) => void }
+/** Última instrução do Mirante a um agente (pulso do Event Log). Mudança de `id` dispara o voo até a mesa. */
+export interface SceneDelegation { id: string; agentId: string }
+export interface OfficeSceneProps {
+  seats: SceneSeat[]
+  selectedAgentId?: string
+  compact?: boolean
+  onSelect: (agentId: string) => void
+  onStartConversation?: (agentId: string) => void
+  delegation?: SceneDelegation
+  /** Demonstração: voa também para a delegação já presente ao abrir a cena. */
+  replayDelegation?: boolean
+}
+
+/** Abaixo desta largura a grade perde o corredor central e o Mirante não voa sobre as mesas. */
+export const MIRANTE_FLIGHT_MIN_WIDTH = 1081
+/** Quanto tempo o sabiá fica na mesa do agente quando o movimento está reduzido. */
+export const MIRANTE_PERCH_SWAP_MS = 3200
+const FLIGHT_QUERY = `(min-width: ${MIRANTE_FLIGHT_MIN_WIDTH}px)`
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+
+/** O Mirante faz voos curtos sobre o tapete quando orquestra: há gente trabalhando e ele não espera nem está bloqueado. */
+export function shouldMiranteSortie(input: { compact?: boolean; showIdleCta: boolean; workers: number; pose: AgentPose }): boolean {
+  return !input.compact && !input.showIdleCta && input.workers > 0 && input.pose !== 'esperando' && input.pose !== 'bloqueado'
+}
+
+interface MiranteFlight { key: string; dx: number; dy: number; reduced: boolean }
+
+const matches = (query: string) => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+
+/**
+ * Deslocamento do sabiá do poleiro até a borda esquerda da mesa do agente (pousa no tampo,
+ * longe do monitor). `null` quando a mesa não está na tela.
+ */
+function measureFlight(root: HTMLElement | null, bird: HTMLElement | null, agentId: string): { dx: number; dy: number } | null {
+  if (!root || !bird) return null
+  const station = root.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(agentId)}"] .cz-workstation`)
+  if (!station) return null
+  const from = bird.getBoundingClientRect()
+  const to = station.getBoundingClientRect()
+  return { dx: Math.round(to.left + 30 - (from.left + from.width / 2)), dy: Math.round(to.top + 70 - from.bottom) }
+}
 
 export function sceneScale(width: number, height: number, ratio = 1): number {
   const dpr = ratio > 0 ? ratio : 1
@@ -134,7 +174,7 @@ function OfficeBackdrop() {
       <rect y="226" width="1440" height="674" fill="url(#cz-planks)" />
       <line x1="0" y1="226" x2="1440" y2="226" stroke="#533d38" strokeWidth="3" />
 
-      {/* Tapete central do corredor do Maestro */}
+      {/* Tapete central do corredor do Mirante */}
       <rect x="630" y="226" width="180" height="674" fill="url(#cz-carpet)" opacity="0.65" />
       <line x1="642" y1="226" x2="642" y2="900" stroke="#ffd181" strokeWidth="2" strokeDasharray="8 6" opacity="0.38" />
       <line x1="798" y1="226" x2="798" y2="900" stroke="#ffd181" strokeWidth="2" strokeDasharray="8 6" opacity="0.38" />
@@ -203,8 +243,31 @@ function WorkstationDesk({ pose, active, muted }: { pose?: AgentPose; active?: b
   )
 }
 
-export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation, delegation, replayDelegation }: OfficeSceneProps) {
   const [filter, setFilter] = useState<OfficeFilter>('all')
+  const rootRef = useRef<HTMLDivElement>(null)
+  const birdRef = useRef<HTMLSpanElement>(null)
+  const [flight, setFlight] = useState<MiranteFlight | null>(null)
+  const seenDelegation = useRef<string | undefined>(replayDelegation ? undefined : delegation?.id)
+  useEffect(() => {
+    if (!delegation || delegation.id === seenDelegation.current) return
+    seenDelegation.current = delegation.id
+    if (compact || !matches(FLIGHT_QUERY)) return
+    const reduced = matches(REDUCED_MOTION_QUERY)
+    // Espera um quadro para a mesa recém-criada já estar no layout.
+    const frame = window.requestAnimationFrame(() => {
+      const offset = measureFlight(rootRef.current, birdRef.current, delegation.agentId)
+      if (offset) setFlight({ key: delegation.id, ...offset, reduced })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [delegation, compact])
+  // Movimento reduzido: não há animação (o CSS global zera todas); o sabiá só aparece pousado na
+  // mesa do agente por alguns segundos e volta ao poleiro.
+  useEffect(() => {
+    if (!flight?.reduced) return
+    const timer = window.setTimeout(() => setFlight(null), MIRANTE_PERCH_SWAP_MS)
+    return () => window.clearTimeout(timer)
+  }, [flight])
   const pages = Math.max(1, ...seats.map((seat) => seatPosition(seat.member.seat).page + 1))
   const selectedSeat = seats.find((seat) => seat.member.agentId === selectedAgentId)?.member.seat ?? 0
   const [page, setPage] = useState(0)
@@ -215,8 +278,8 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
     [seats, page]
   )
 
-  const maestroSeat = pageSeats.find((seat) => seat.member.maestro)
-  const workerSeats = pageSeats.filter((seat) => !seat.member.maestro)
+  const miranteSeat = pageSeats.find((seat) => seat.member.mirante)
+  const workerSeats = pageSeats.filter((seat) => !seat.member.mirante)
   const totalSlots = Math.max(SEATS_PER_PAGE, Math.ceil(workerSeats.length / 4) * 4)
   const openDesksCount = compact ? 0 : Math.max(0, Math.min(4, totalSlots - workerSeats.length))
 
@@ -236,8 +299,8 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   ), [seats, pages])
 
   const officeIdle = isOfficeIdle(seats)
-  const idleMaestro = !compact && officeIdle ? findMaestroSeat(seats) : undefined
-  const showIdleCta = Boolean(idleMaestro && seatPosition(idleMaestro.member.seat).page === page)
+  const idleMirante = !compact && officeIdle ? findMiranteSeat(seats) : undefined
+  const showIdleCta = Boolean(idleMirante && seatPosition(idleMirante.member.seat).page === page)
 
   const matchesFilter = (state: UiState): boolean => {
     if (filter === 'working') return state === 'running' || state === 'reviewing'
@@ -247,6 +310,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
 
   return (
     <div
+      ref={rootRef}
       className={'cz-office-canvas' + (compact ? ' is-compact' : '')}
       role="group"
       aria-label="Escritório do squad"
@@ -273,33 +337,46 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
         </div>
       )}
 
-      <div className="cz-office-floor cz-plates-layer">
-        {maestroSeat && (() => {
-          const { member, name, state, reason } = maestroSeat
+      <div className="cz-office-floor">
+        {miranteSeat && (() => {
+          const { member, name, state, reason } = miranteSeat
           const meta = stateMeta[state]
           const pose = poseForState[state]
           const sprite = spriteForPose(member.animal, pose) || member.sprite
           const selected = member.agentId === selectedAgentId
-          const shouldPatrol = !compact && workerSeats.length > 0 && pose !== 'esperando' && pose !== 'bloqueado'
+          const sortie = !flight && shouldMiranteSortie({ compact, showIdleCta, workers: workerSeats.length, pose })
+          const flightVars = flight ? ({ '--cz-fly-x': `${flight.dx}px`, '--cz-fly-y': `${flight.dy}px`, '--cz-fly-face': flight.dx < 0 ? -1 : 1 } as CSSProperties) : undefined
+          const birdStyle = flight?.reduced ? { ...flightVars, transform: `translate(${flight.dx}px, ${flight.dy}px)` } : flightVars
           return (
-            <div className={'cz-maestro-zone' + (shouldPatrol ? ' is-patrolling' : '')}>
+            <div className={'cz-mirante-zone' + (sortie ? ' is-sortie' : '') + (flight ? ' is-delegating' : '')}>
               <button
                 key={member.agentId}
                 type="button"
-                className={`cz-maestro-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
+                className={`cz-mirante-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
+                data-agent-id={member.agentId}
                 aria-current={selected ? 'true' : undefined}
                 aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
                 title={reason}
-                style={{ zIndex: MAESTRO_HOME.y }}
+                style={{ zIndex: flight ? 900 : MIRANTE_HOME.y }}
                 onClick={() => onSelect(member.agentId)}
               >
                 {(pose === 'esperando' || pose === 'bloqueado') && (
                   <span className="cz-pod-bubble" aria-hidden="true">{pose === 'bloqueado' ? '× Atenção' : '! Ação'}</span>
                 )}
-                <div className="cz-maestro-stage">
-                  <span className="cz-maestro-rug-glow" aria-hidden="true" />
-                  <img src={sprite} alt="" draggable={false} />
+                <div className="cz-mirante-stage">
+                  <img className="cz-mirante-perch" src={sceneArt.perch} alt="" draggable={false} />
+                  <span className="cz-mirante-shadow" aria-hidden="true" style={flightVars} />
+                  <span
+                    ref={birdRef}
+                    key={flight?.key ?? 'pousado'}
+                    className={'cz-mirante-bird' + (flight ? (flight.reduced ? ' is-perch-swap' : ' is-delegate-flight') : '')}
+                    style={birdStyle}
+                    onAnimationEnd={(event) => { if (event.animationName === 'cz-mirante-delegate') setFlight(null) }}
+                  >
+                    <img className="cz-mirante-perched" src={sprite} alt="" draggable={false} />
+                    <span className="cz-mirante-flier" aria-hidden="true" style={{ backgroundImage: `url("${sceneArt.miranteFlight}")` }} />
+                  </span>
                 </div>
                 <span className="cz-pod-plate">
                   <StateIconGlyph icon={meta.icon} />
@@ -310,15 +387,15 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                 </span>
               </button>
 
-              {showIdleCta && idleMaestro && (
+              {showIdleCta && idleMirante && (
                 <button
                   type="button"
-                  className="cz-maestro-cta"
-                  aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Maestro`}
-                  onClick={() => (onStartConversation ?? onSelect)(idleMaestro.member.agentId)}
+                  className="cz-mirante-cta"
+                  aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Mirante`}
+                  onClick={() => (onStartConversation ?? onSelect)(idleMirante.member.agentId)}
                 >
-                  <span className="cz-maestro-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
-                  <span className="cz-maestro-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
+                  <span className="cz-mirante-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
+                  <span className="cz-mirante-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
                 </button>
               )}
             </div>
@@ -340,6 +417,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
               <button
                 key={member.agentId}
                 type="button"
+                data-agent-id={member.agentId}
                 className={`cz-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${isRightWing ? ' is-right-wing' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
                 aria-current={selected ? 'true' : undefined}

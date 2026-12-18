@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMaestroIntent, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMiranteIntent, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
@@ -84,7 +84,7 @@ describe('command service', () => {
     await expect(createConnection(bus, { sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })).resolves.toEqual({ connectionId: delegation.connectionId })
   })
 
-  it('lets the Maestro delegation choose the developer when a task has no explicit assignee', async () => {
+  it('lets the Mirante delegation choose the developer when a task has no explicit assignee', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     const specialist = await createAgent(bus, { name: 'Delegated Frontend', role: 'developer', mission: 'Construir a interface.' })
@@ -285,7 +285,7 @@ describe('command service', () => {
     expect(Object.values(state.messages)).toContainEqual(expect.objectContaining({ from: 'maestro', to: 'dev', taskId: dependent.taskId, act: 'request' }))
   })
 
-  it('applies a pending Maestro proposal only after the human decision', async () => {
+  it('applies a pending Mirante proposal only after the human decision', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     const plan = parsePlanProposal(JSON.stringify({
@@ -318,7 +318,7 @@ describe('command service', () => {
     ]))
   })
 
-  it('inherits the active squad provider and model per role when applying a Maestro plan', async () => {
+  it('inherits the active squad provider and model per role when applying a Mirante plan', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
     await setAgentRuntime(bus, { agentId: 'maestro', provider: 'claude-code', model: 'claude-haiku-5-5' })
@@ -371,7 +371,7 @@ describe('command service', () => {
     expect((await bus.list(projectId)).some((event) => event.type === 'plan.edited')).toBe(true)
   })
 
-  it('issues a visible Maestro instruction to the affected agent with impact warnings', async () => {
+  it('issues a visible Mirante instruction to the affected agent with impact warnings', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     const result = await issueAgentInstruction(bus, { taskId: 'task-calculator', agentId: 'dev', body: 'Priorize os testes de teclado.' })
@@ -381,24 +381,24 @@ describe('command service', () => {
     expect(Object.values(projectEvents(events).messages)).toContainEqual(expect.objectContaining({ from: 'maestro', to: 'dev', body: 'Priorize os testes de teclado.' }))
   })
 
-  it('persists a Maestro intent even before a task exists', async () => {
+  it('persists a Mirante intent even before a task exists', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
-    const { messageId } = await recordMaestroIntent(bus, { body: 'Quero lançar uma área de membros.' })
+    const { messageId } = await recordMiranteIntent(bus, { body: 'Quero lançar uma área de membros.' })
     expect(projectEvents(await bus.list(projectId)).messages[messageId]).toMatchObject({ from: 'human', to: 'maestro', taskId: '', threadId: 'maestro', act: 'request' })
   })
 
-  it('interprets autonomy in Main and replies as the Maestro', async () => {
+  it('interprets autonomy in Main and replies as the Mirante', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus)
-    const result = await recordMaestroIntent(bus, { body: 'Execute sozinho' })
+    const result = await recordMiranteIntent(bus, { body: 'Execute sozinho' })
     expect(result.kind).toBe('set_autonomy')
     const state = projectEvents(await bus.list(projectId))
     expect(state.messages[result.replyId!]).toMatchObject({ from: 'maestro', to: 'human', body: expect.stringContaining('sozinho') })
     expect(Object.values(state.policies)[0].rules.implementation).toBe('allow')
   })
 
-  it('guides instead of deciding pending plans or approvals from Maestro chat', async () => {
+  it('guides instead of deciding pending plans or approvals from Mirante chat', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true })
     const nowIso = new Date().toISOString()
@@ -422,7 +422,7 @@ describe('command service', () => {
     })
 
     for (const phrase of ['aprovar entrega', 'pode liberar', 'aplicar o plano', 'pedir ajustes']) {
-      const result = await recordMaestroIntent(bus, { body: phrase })
+      const result = await recordMiranteIntent(bus, { body: phrase })
       expect(result.kind).toBe('note')
       expect(result.reply).toContain('Precisa de você')
       expect(result.reply).not.toMatch(/plano aplicado|entrega aprovada|pedi ajustes|devolveu/i)
@@ -447,7 +447,7 @@ describe('command service', () => {
       correlationId: 'workspace', occurredAt: new Date().toISOString(), payload: { workspacePath: '/tmp/workspace' }
     })
     const goals: string[] = []
-    const result = await recordMaestroIntent(bus, { body: 'Crie um dashboard de cobrança' }, {
+    const result = await recordMiranteIntent(bus, { body: 'Crie um dashboard de cobrança' }, {
       proposePlan: async (goal) => { goals.push(goal) }
     })
     expect(result.kind).toBe('propose_plan')

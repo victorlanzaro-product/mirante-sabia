@@ -4,13 +4,13 @@ import type { UsageRow } from '../ade-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import type { Message } from '../../../shared/domain'
 import { renderInlineMarkdown } from '../inline-markdown'
-import { maestroSprite, type CastMember } from './cast'
+import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
-import { OfficeScene, type SceneSeat } from './OfficeScene'
+import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
 import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
 
 export type WorkMode = 'ade' | 'office' | 'split'
-export type DrawerId = 'plan' | 'tasks' | 'agent' | 'maestro' | 'project'
+export type DrawerId = 'plan' | 'tasks' | 'agent' | 'mirante' | 'project'
 export interface WorkAgent { id: string; name: string; state: UiState; reason?: string; member: CastMember; requests: OperationalRequest[] }
 
 export interface WorkspaceProps {
@@ -20,7 +20,9 @@ export interface WorkspaceProps {
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onOpenSession: (id: string) => void
-  onStartMaestroConversation?: (agentId: string) => void
+  onStartMiranteConversation?: (agentId: string) => void
+  /** Última instrução do Mirante a um agente: quando muda, o sabiá voa até a mesa dele. */
+  delegation?: SceneDelegation
   onOpenOffice: () => void
   requests: OperationalRequest[]
   requestPosition?: string
@@ -31,7 +33,7 @@ export interface WorkspaceProps {
   files: ChangedFile[]
   terminal: ReactNode
   projection: OperationalProjection
-  maestroMessages: Pick<Message, 'id' | 'from' | 'body' | 'occurredAt'>[]
+  miranteMessages: Pick<Message, 'id' | 'from' | 'body' | 'occurredAt'>[]
   draft: string
   onDraft: (value: string) => void
   onSend: () => void
@@ -39,13 +41,13 @@ export interface WorkspaceProps {
   /** Aviso honesto do que enviar faz (instrução interrompe execução ativa). */
   sendHint?: string
   busy: boolean
-  onMaestroSend: (text: string) => void
+  onMiranteSend: (text: string) => void
   onDrawer: (drawer: DrawerId) => void
   usage: UsageRow[]
 }
 
 export function Avatar({ src, size }: { src: string; size: 'sm' | 'md' | 'lg' }) {
-  return <span className={`cz-avatar is-${size}${src === maestroSprite ? ' is-maestro' : ''}`} aria-hidden="true"><img src={src} alt="" draggable={false} /></span>
+  return <span className={`cz-avatar is-${size}${src === miranteSprite ? ' is-mirante' : ''}`} aria-hidden="true"><img src={src} alt="" draggable={false} /></span>
 }
 
 function StateText({ state }: { state: UiState }) {
@@ -91,7 +93,7 @@ function Composer({ id, label, placeholder, value, onChange, onSend, disabled, h
   </form>
 }
 
-const MAESTRO_SUGGESTIONS = [
+const MIRANTE_SUGGESTIONS = [
   'Explique a estrutura deste projeto',
   'Planeje uma nova melhoria',
   'Revise o código e sugira ajustes'
@@ -103,12 +105,12 @@ const centerTabs: Array<{ id: CenterTab; label: string; icon: IconName }> = [{ i
 function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: WorkAgent; onOpenFile: (path: string) => void }) {
   const byId = new Map(props.agents.map((item) => [item.id, item]))
   return <div className="cz-timeline">
-    {!props.timeline.length && !agent.requests.length && (agent.member.maestro ? (
+    {!props.timeline.length && !agent.requests.length && (agent.member.mirante ? (
       <section className="cz-start-here" aria-labelledby="cz-start-here-title">
         <h3 id="cz-start-here-title">Me diga o que você precisa</h3>
-        <p>Descreva o resultado esperado. O Maestro organiza o plano e coordena o squad.</p>
+        <p>Descreva o resultado esperado. O Mirante organiza o plano e coordena o squad.</p>
         <div className="cz-start-chips">
-          {MAESTRO_SUGGESTIONS.map((suggestion) => (
+          {MIRANTE_SUGGESTIONS.map((suggestion) => (
             <button
               key={suggestion}
               type="button"
@@ -170,7 +172,7 @@ export function Workspace(props: WorkspaceProps) {
     if (!explorerTouched.current && props.files.length > 0) setExplorerOpen(true)
   }, [props.files.length])
   const [agentsOpen, setAgentsOpen] = useState(true)
-  const [maestroOpen, setMaestroOpen] = useState(true)
+  const [miranteOpen, setMiranteOpen] = useState(true)
   const isOffice = mode === 'office'
   const terminalVisible = !isOffice && tab === 'terminal'
   useEffect(() => { if (tab === 'terminal') setTerminalVisited(true) }, [tab])
@@ -179,11 +181,11 @@ export function Workspace(props: WorkspaceProps) {
     if (terminalVisible || typeof document === 'undefined') return
     if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.cz-terminal')) document.activeElement.blur()
   }, [terminalVisible])
-  const maestroLog = useRef<HTMLDivElement>(null)
-  useEffect(() => { maestroLog.current?.scrollTo({ top: maestroLog.current.scrollHeight }) }, [props.maestroMessages.length, maestroOpen])
-  const [maestroDraft, setMaestroDraft] = useState('')
+  const miranteLog = useRef<HTMLDivElement>(null)
+  useEffect(() => { miranteLog.current?.scrollTo({ top: miranteLog.current.scrollHeight }) }, [props.miranteMessages.length, miranteOpen])
+  const [miranteDraft, setMiranteDraft] = useState('')
   const agent = agents.find((item) => item.id === props.selectedAgentId)
-  const maestro = agents.find((item) => item.member.maestro)
+  const mirante = agents.find((item) => item.member.mirante)
   const tree = useMemo(() => fileTree(props.files), [props.files])
   const agentFile = [...props.timeline].reverse().flatMap((item) => item.kind === 'work' ? item.files.map((file) => file.path) : [])[0]
   const shownPath = filePath ?? agentFile
@@ -237,7 +239,7 @@ export function Workspace(props: WorkspaceProps) {
         <pre tabIndex={0}>{file.lines.filter((line) => !/^(---|\+\+\+|index |new file|deleted file)/.test(line.text)).map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.text || ' '}{'\n'}</span>)}</pre>
       </section> : <p className="cz-empty">Sem alterações registradas para mostrar.</p>)}
     </div>
-    {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.maestro ? 'Mensagem para o Maestro' : `Mensagem para ${agent.name}`} placeholder={agent.member.maestro ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
+    {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
   </section>
 
   const queue = <section className="cz-panel cz-queue" aria-labelledby="cz-queue-title">
@@ -255,26 +257,26 @@ export function Workspace(props: WorkspaceProps) {
     <ul>{projection.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <li key={column.id}><button type="button" data-column={column.id} onClick={() => props.onDrawer('tasks')}><Icon name={columnIcon[column.id]} /><span>{column.title}</span><b>{column.tasks.length}</b></button></li>)}</ul>
   </section>
 
-  const lastMaestro = props.maestroMessages.slice(-6)
-  const maestroSession = <section className={'cz-panel cz-maestro' + (maestroOpen ? '' : ' is-closed')} aria-labelledby="cz-maestro-title">
-    <header><button type="button" className="cz-icon-button" aria-label={maestroOpen ? 'Recolher sessão do Maestro' : 'Mostrar sessão do Maestro'} aria-expanded={maestroOpen} onClick={() => setMaestroOpen(!maestroOpen)}><Icon name={maestroOpen ? 'down' : 'right'} /></button><h2 id="cz-maestro-title">Sessão do Maestro</h2><IconButton icon="more" label="Planejar com o Maestro" onClick={() => props.onDrawer('maestro')} /></header>
-    {maestroOpen && <>
-      {maestro && <div className="cz-maestro-head"><Avatar src={maestro.member.sprite} size="lg" /><div><strong>{maestro.name}</strong><StateText state={maestro.state} /></div></div>}
-      <div ref={maestroLog} className="cz-scroll cz-maestro-log" aria-live="polite">{lastMaestro.length ? lastMaestro.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
-        : <div key={message.id} className="cz-turn">{maestro && <Avatar src={maestro.member.sprite} size="sm" />}<div><strong>Maestro</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><div className="cz-md">{renderInlineMarkdown(message.body)}</div></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Maestro monta o plano.</p>}</div>
-      <Composer id="maestro-message" label="Mensagem para o Maestro" value={maestroDraft} onChange={setMaestroDraft} disabled={props.busy} onSend={() => { props.onMaestroSend(maestroDraft.trim()); setMaestroDraft('') }} />
+  const lastMirante = props.miranteMessages.slice(-6)
+  const miranteSession = <section className={'cz-panel cz-mirante' + (miranteOpen ? '' : ' is-closed')} aria-labelledby="cz-mirante-title">
+    <header><button type="button" className="cz-icon-button" aria-label={miranteOpen ? 'Recolher sessão do Mirante' : 'Mostrar sessão do Mirante'} aria-expanded={miranteOpen} onClick={() => setMiranteOpen(!miranteOpen)}><Icon name={miranteOpen ? 'down' : 'right'} /></button><h2 id="cz-mirante-title">Sessão do Mirante</h2><IconButton icon="more" label="Planejar com o Mirante" onClick={() => props.onDrawer('mirante')} /></header>
+    {miranteOpen && <>
+      {mirante && <div className="cz-mirante-head"><Avatar src={mirante.member.sprite} size="lg" /><div><strong>{mirante.name}</strong><StateText state={mirante.state} /></div></div>}
+      <div ref={miranteLog} className="cz-scroll cz-mirante-log" aria-live="polite">{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
+        : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><div className="cz-md">{renderInlineMarkdown(message.body)}</div></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}</div>
+      <Composer id="mirante-message" label="Mensagem para o Mirante" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy} onSend={() => { props.onMiranteSend(miranteDraft.trim()); setMiranteDraft('') }} />
     </>}
   </section>
 
   const { counters } = projection
   return <div className={`cz-work-area is-${mode}`}>
-    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMaestroConversation ?? props.onOpenSession)(agentId) }} />}
+    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
     {!isOffice && left}
     {center}
-    {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Maestro">
+    {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
       {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
         <OfficeScene compact seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
-      {queue}{board}{mode === 'ade' && !agent?.member.maestro && maestroSession}
+      {queue}{board}{mode === 'ade' && !agent?.member.mirante && miranteSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">
       <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} em execução</span><span className="ui-state--review">{counters.reviewing} em revisão</span><span className="ui-state--needs-you">{counters.awaitingYou} aguardando</span>

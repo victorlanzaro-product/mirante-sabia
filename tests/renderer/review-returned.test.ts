@@ -101,13 +101,13 @@ describe('Reviewer que devolve', () => {
       files: [],
       terminal: null,
       projection,
-      maestroMessages: [],
+      miranteMessages: [],
       draft: '',
       onDraft: () => {},
       onSend: () => {},
       canSend: false,
       busy: false,
-      onMaestroSend: () => {},
+      onMiranteSend: () => {},
       onDrawer: () => {},
       usage: []
     }
@@ -193,7 +193,7 @@ describe('Reviewer que devolve', () => {
         agents: cast.map((member) => ({ id: member.agentId, name: state.agents[member.agentId].name, state: 'idle', member, requests: [] })),
         selectedAgentId: 'dev', onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {}, requests: [], onOpenRequest: () => {},
         nextRequestControl: null, timeline, files: [], terminal: null, projection: projectOperational(state, { now, projectId: 'p1' }),
-        maestroMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+        miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMiranteSend: () => {}, onDrawer: () => {}, usage: []
       }
       const html = renderToStaticMarkup(createElement(Workspace, props))
       expect(html).toContain('O que Dev recebeu')

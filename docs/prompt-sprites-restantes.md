@@ -1,3 +1,8 @@
+> **Atualização (dez/2026):** este plano ficou histórico. O Mirante virou um sabiá-laranjeira e todo o
+> elenco (Mirante + 11 animais) passou a ser desenhado em código por
+> `node ferramentas/sprites/gerar-sprites.mjs`, com a paleta da logo (`src/brand/sabia.svg`). Os scripts
+> Python abaixo não devem mais ser usados para os personagens: sobrescreveriam os sprites gerados.
+
 # Plano e Prompt — Completar os 5 Bichinhos Restantes (Pixel Art Cerrado)
 
 ## Status atual em produção (`src/renderer/assets/cerrado/`)

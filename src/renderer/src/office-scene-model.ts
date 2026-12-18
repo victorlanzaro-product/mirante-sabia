@@ -80,6 +80,15 @@ export interface OfficeRoom {
   remoteParticipantAgentIds: string[]
 }
 
+/** Pulso mais recente: a última instrução do Mirante a um agente, usada para o voo até a mesa. */
+export function latestPulse(pulses: readonly OfficePulse[]): OfficePulse | undefined {
+  let latest: OfficePulse | undefined
+  for (const pulse of pulses) {
+    if (!latest || latest.occurredAt.localeCompare(pulse.occurredAt) < 0 || (latest.occurredAt === pulse.occurredAt && latest.id.localeCompare(pulse.id) < 0)) latest = pulse
+  }
+  return latest
+}
+
 export interface OfficeSceneModel {
   agents: OfficeAgent[]
   stations: OfficeStation[]
@@ -304,7 +313,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
           : ['idle', 'offline'].includes(visualState) ? 'rest-area'
             : 'circulation'
     const destinationId = zone === 'orchestrator-office' ? 'orchestrator-desk'
-      : visualState === 'delegating' && typeof visitorSlot === 'number' ? `maestro-visitor-${visitorSlot}`
+      : visualState === 'delegating' && typeof visitorSlot === 'number' ? `mirante-visitor-${visitorSlot}`
       : zone === 'collaboration-room' ? room!.id
         : zone === 'hot-desk' ? station!.id
           : zone === 'rest-area' ? 'rest-area'

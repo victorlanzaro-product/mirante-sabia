@@ -104,7 +104,7 @@ async function projectOf(bus: EventBus, projectId: string): Promise<Project | un
 const squadInFlight = new Map<string, Promise<void>>()
 
 /**
- * Projetos criados antes do squad padrão (ex.: "Abrir pasta" antigo) ficam sem Maestro, Dev e Reviewer.
+ * Projetos criados antes do squad padrão (ex.: "Abrir pasta" antigo) ficam sem Mirante, Dev e Reviewer.
  * Cria o squad só se o projeto existe e tem ZERO agentes; qualquer agente já presente deixa tudo como está.
  * Chamadas simultâneas para o mesmo projeto compartilham a mesma execução.
  */
