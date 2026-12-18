@@ -16,6 +16,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Modo demonstração sem login e sem executar agentes (`npm run dev:web`, `?demo=ipe|6|12`).
 - Vários projetos, criação de projeto e retomada da execução.
 - CI no GitHub Actions: typecheck, testes e `git diff --check`.
+- Revisão automática dos PRs por IA, em um único comentário do app Mirante Sabiá. Só comenta: não altera código, não aprova e não integra.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, modelos de issue e de PR, e Dependabot.
 
 ### Corrigido
