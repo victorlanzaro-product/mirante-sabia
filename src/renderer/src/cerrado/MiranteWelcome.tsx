@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import { EXPLAIN_PROJECT_SUGGESTION, type WelcomeModel, type WelcomeToolRow } from '../welcome-model'
+
+export type WelcomeDisplay = 'open' | 'done' | 'demo'
+
+export interface MiranteWelcomeProps {
+  model: WelcomeModel
+  display: WelcomeDisplay
+  checking?: boolean
+  onRecheck?: () => void
+  onChooseProject?: () => void
+  /** Presente só quando há terminal embutido (app desktop com projeto aberto). Cola o comando sem executar. */
+  onRunInTerminal?: (command: string) => void
+  /** Link da demonstração, oferecido quando nenhuma ferramenta está pronta. */
+  demoHref?: string
+}
+
+const STATUS_MARK: Record<WelcomeToolRow['status'], { mark: string; label: string; tone: string }> = {
+  ready: { mark: '✓', label: 'pronto', tone: 'is-ok' },
+  missing: { mark: '!', label: 'precisa de ação', tone: 'is-todo' },
+  signed_out: { mark: '!', label: 'precisa de ação', tone: 'is-todo' },
+  incompatible: { mark: '!', label: 'precisa de ação', tone: 'is-todo' },
+  error: { mark: '×', label: 'com erro', tone: 'is-error' },
+  checking: { mark: '…', label: 'verificando', tone: 'is-wait' },
+  desktop_only: { mark: '·', label: 'só no app desktop', tone: 'is-wait' }
+}
+
+function CommandLine({ command, onRunInTerminal }: { command: string; onRunInTerminal?: (command: string) => void }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    void navigator.clipboard?.writeText(command).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    }).catch(() => undefined)
+  }
+  return <span className="cz-welcome-command">
+    <code>{command}</code>
+    <button type="button" onClick={copy}>{copied ? 'Copiado' : 'Copiar'}</button>
+    {onRunInTerminal && <button type="button" onClick={() => onRunInTerminal(command)}>Abrir no terminal</button>}
+  </span>
+}
+
+function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTerminal, demoHref }: Omit<MiranteWelcomeProps, 'display'>) {
+  return <div className="cz-welcome">
+    <p>Oi! Eu sou o Mirante, o sabiá que cuida deste escritório. 🐦</p>
+    <p>Funciona assim: você me conta o que quer fazer no seu projeto e eu organizo o trabalho. Divido em tarefas, distribuo para os agentes do seu squad e te aviso quando algo precisar de você.</p>
+    <p>Para começar, preciso de duas coisas:</p>
+    <ul className="cz-welcome-steps">
+      <li>
+        <strong>Uma ferramenta conectada</strong>
+        <ul className="cz-welcome-tools">
+          {model.tools.map((tool) => {
+            const status = STATUS_MARK[tool.status]
+            return <li key={tool.provider} className={status.tone}>
+              <span className="cz-welcome-mark" aria-hidden="true">{status.mark}</span>
+              <span><b>{tool.label}</b> <span className="sr-only">({status.label})</span>· {tool.detail}</span>
+              {tool.command && <CommandLine command={tool.command} onRunInTerminal={onRunInTerminal} />}
+            </li>
+          })}
+        </ul>
+      </li>
+      <li>
+        <strong>Uma pasta de projeto</strong>
+        {model.hasProject
+          ? <span className="cz-welcome-done"><span aria-hidden="true">✓ </span>pasta escolhida</span>
+          : model.desktop
+            ? <button type="button" className="cz-welcome-primary" onClick={onChooseProject}>Escolher pasta do projeto</button>
+            : <span className="cz-welcome-note">dá para escolher no app desktop</span>}
+      </li>
+    </ul>
+    {model.miranteTool && <p>Vou usar o {model.miranteTool} para pensar.</p>}
+    <p>Depois disso, é só me dizer o que você precisa. Se ainda não tiver agentes, eu te ajudo a pensar em quais fazem sentido.</p>
+    {(onRecheck || (!model.hasReadyTool && demoHref)) && <div className="cz-welcome-actions">
+      {onRecheck && model.desktop && <button type="button" disabled={checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Verificar de novo'}</button>}
+      {!model.hasReadyTool && demoHref && <a href={demoHref}>Ver demonstração</a>}
+    </div>}
+  </div>
+}
+
+/** Primeira mensagem do Mirante: mostra o estado real das ferramentas e do projeto, com o que fazer em cada caso. */
+export function MiranteWelcome({ display, ...props }: MiranteWelcomeProps) {
+  if (display === 'done') {
+    return <details className="cz-welcome-recap">
+      <summary>Boas-vindas do Mirante · rever</summary>
+      <WelcomeBody {...props} />
+    </details>
+  }
+  return <WelcomeBody {...props} />
+}
+
+/** Mensagem curta ao abrir um projeto com a conversa vazia. Clicar só preenche o campo; nada roda sozinho. */
+export function MiranteProjectIntro({ projectName, onSuggest }: { projectName: string; onSuggest: (text: string) => void }) {
+  return <div className="cz-welcome">
+    <p>Abri o projeto <b>{projectName}</b>. Quer que eu te explique como ele está organizado?</p>
+    <div className="cz-welcome-suggestions" role="group" aria-label="Sugestões do Mirante">
+      <button type="button" onClick={() => onSuggest(EXPLAIN_PROJECT_SUGGESTION)}>{EXPLAIN_PROJECT_SUGGESTION}</button>
+    </div>
+  </div>
+}

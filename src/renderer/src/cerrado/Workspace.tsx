@@ -46,6 +46,10 @@ export interface WorkspaceProps {
   sendHint?: string
   busy: boolean
   onMiranteSend: (text: string) => void
+  /** Mensagem do Mirante fixa no topo da conversa (boas-vindas ou abertura de projeto). Recebe como preencher o campo. */
+  miranteIntro?: (fillDraft: (text: string) => void) => ReactNode
+  /** Muda a cada pedido de "Abrir no terminal": a área central passa para a aba Terminal. */
+  terminalRequest?: number
   onDrawer: (drawer: DrawerId) => void
   usage: UsageRow[]
 }
@@ -186,6 +190,7 @@ export function Workspace(props: WorkspaceProps) {
     if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.cz-terminal')) document.activeElement.blur()
   }, [terminalVisible])
   const miranteLog = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (props.terminalRequest) setTab('terminal') }, [props.terminalRequest])
   useEffect(() => { miranteLog.current?.scrollTo({ top: miranteLog.current.scrollHeight }) }, [props.miranteMessages.length, miranteOpen])
   const [miranteDraft, setMiranteDraft] = useState('')
   const agent = agents.find((item) => item.id === props.selectedAgentId)
@@ -262,12 +267,14 @@ export function Workspace(props: WorkspaceProps) {
   </section>
 
   const lastMirante = props.miranteMessages.slice(-6)
+  const introContent = props.miranteIntro?.(setMiranteDraft)
+  const intro = introContent ? <div className="cz-turn cz-turn-intro">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong>{introContent}</div></div> : null
   const miranteSession = <section className={'cz-panel cz-mirante' + (miranteOpen ? '' : ' is-closed')} aria-labelledby="cz-mirante-title">
     <header><button type="button" className="cz-icon-button" aria-label={miranteOpen ? 'Recolher sessão do Mirante' : 'Mostrar sessão do Mirante'} aria-expanded={miranteOpen} onClick={() => setMiranteOpen(!miranteOpen)}><Icon name={miranteOpen ? 'down' : 'right'} /></button><h2 id="cz-mirante-title">Sessão do Mirante</h2><IconButton icon="more" label="Planejar com o Mirante" onClick={() => props.onDrawer('mirante')} /></header>
     {miranteOpen && <>
       {mirante && <div className="cz-mirante-head"><Avatar src={mirante.member.sprite} size="lg" /><div><strong>{mirante.name}</strong><StateText state={mirante.state} /></div></div>}
-      <div ref={miranteLog} className="cz-scroll cz-mirante-log" aria-live="polite">{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
-        : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><div className="cz-md">{renderInlineMarkdown(message.body)}</div></div></div>) : <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}</div>
+      <div ref={miranteLog} className="cz-scroll cz-mirante-log" aria-live="polite">{intro}{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
+        : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><div className="cz-md">{renderInlineMarkdown(message.body)}</div></div></div>) : !intro && <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}</div>
       <Composer id="mirante-message" label="Mensagem para o Mirante" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy} onSend={() => { props.onMiranteSend(miranteDraft.trim()); setMiranteDraft('') }} />
     </>}
   </section>
