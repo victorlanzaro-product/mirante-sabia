@@ -34,7 +34,7 @@ const ISOLATED_CONFIG = ['--setting-sources', 'project,local', '--strict-mcp-con
 export const CLAUDE_COMMAND = 'claude'
 export const CLAUDE_AUTH_ARGS: readonly string[] = ['auth', 'status']
 /** Flags que `argsFor` realmente passa ao `claude`; sua ausência em `claude --help` indica CLI incompatível. */
-export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume']
+export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume', '--include-partial-messages']
 export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
 
 /**
@@ -77,15 +77,31 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
       : [...(verificationTools.length ? ['--allowedTools', ...verificationTools] : []), '--permission-mode', 'acceptEdits']
+    const stream = spec.streamText ? ['--include-partial-messages'] : []
     // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
-      ? ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]
-      : ['-p', '--output-format', 'stream-json', '--verbose', ...modelArgs, ...ISOLATED_CONFIG, ...access, '--', spec.prompt]
+      ? ['-p', '--output-format', 'stream-json', '--verbose', ...stream, ...modelArgs, ...ISOLATED_CONFIG, ...access, '--resume', session, '--', spec.prompt]
+      : ['-p', '--output-format', 'stream-json', '--verbose', ...stream, ...modelArgs, ...ISOLATED_CONFIG, ...access, '--', spec.prompt]
   }
 
   protected translateLine(state: RunState, line: ParsedJsonlLine): void {
     if (!line.value || typeof line.value !== 'object') return
     const record = line.value as Record<string, unknown>
+    if (record.type === 'stream_event') {
+      // Pedaços da mensagem enquanto é escrita (só com --include-partial-messages).
+      const event = record.event && typeof record.event === 'object' ? record.event as Record<string, unknown> : {}
+      const delta = event.delta && typeof event.delta === 'object' ? event.delta as Record<string, unknown> : {}
+      if (event.type === 'message_start') { state.textDeltas = true; this.emitText(state, '', true) }
+      if (event.type === 'content_block_delta' && delta.type === 'text_delta' && typeof delta.text === 'string') { state.textDeltas = true; this.emitText(state, delta.text) }
+      return
+    }
+    if (record.type === 'assistant' && !state.textDeltas) {
+      const message = record.message && typeof record.message === 'object' ? record.message as Record<string, unknown> : record
+      const text = (Array.isArray(message.content) ? message.content : [])
+        .map((block) => block && typeof block === 'object' && (block as Record<string, unknown>).type === 'text' ? String((block as Record<string, unknown>).text ?? '') : '')
+        .filter(Boolean).join('\n\n')
+      if (text) this.emitText(state, text, true)
+    }
     if (record.type === 'assistant' || record.type === 'user') {
       const message = record.message && typeof record.message === 'object' ? record.message as Record<string, unknown> : record
       const content = Array.isArray(message.content) ? message.content : []
