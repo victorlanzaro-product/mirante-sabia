@@ -127,23 +127,6 @@ export function badge(kind) {
 const at = (layer, [dx, dy]) => [layer, dx, dy]
 const finish = (layers, P, withBadge) => compose(64, 64, [...layers, withBadge ? badge(P.badge) : null])
 
-/** Asa de ave na lateral: normal, levantada (esperando) ou pendente (bloqueado). */
-function sideWing(P, col, { x = 0, y = 0, edge, light, dark } = {}) {
-  return part((l) => {
-    if (P.raise) {
-      l.poly([[17 + x, 34 + y], [26 + x, 26 + y], [34 + x, 12 + y], [39 + x, 16 + y], [35 + x, 32 + y], [24 + x, 44 + y], [15 + x, 44 + y]], col)
-      l.shade(col, light, dark)
-      if (edge) { l.line(22 + x, 40 + y, 34 + x, 20 + y, edge); l.line(19 + x, 42 + y, 30 + x, 29 + y, edge) }
-    } else {
-      const d = P.droop ? 4 : 0
-      const r = P.droop ? 3 : 0
-      l.poly([[18 + x, 33 + y + d], [27 + x, 32 + y + d], [32 + x - r, 41 + y + d], [28 + x - r, 51 + y + d], [19 + x - r, 56 + y + d], [15 + x, 46 + y + d]], col)
-      l.shade(col, light, dark)
-      if (edge) { l.line(18 + x, 47 + y + d, 27 + x - r, 44 + y + d, edge); l.line(20 + x - r, 52 + y + d, 28 + x - r, 49 + y + d, edge) }
-    }
-  })
-}
-
 /** Pata/braço de mamífero: apoiado na mesa, levantado (esperando) ou caído (bloqueado). */
 function paw(P, col, light, dark, rest, raised, { rx = 4.5, ry = 3 } = {}) {
   return part((l) => {
@@ -161,21 +144,26 @@ function paw(P, col, light, dark, rest, raised, { rx = 4.5, ry = 3 } = {}) {
 
 // ---------------------------------------------------------------- Mirante (sabiá-laranjeira)
 
-function sabiaHead(P, { cx = 36, cy = 21 } = {}) {
+const sabia = {
+  canela: '#98451e', luz: '#c36531', sombra: '#733418',
+  asa: '#562719', pena: '#803f25', escura: '#381a14', menta: '#86e5cc'
+}
+
+function sabiaHead(P, { cx = 35, cy = 21 } = {}) {
   const head = part((l) => {
-    l.ellipse(cx, cy, 10.5, 9.5, C.back)
-    // garganta clara com estrias, como na logo
-    l.clip((t) => t.ellipse(cx + 5, cy + 9, 6, 5, C.cream))
-    l.shade(C.back, C.backLight, C.backDark)
-    for (const [x, y] of [[cx + 2, cy + 7], [cx + 2, cy + 8], [cx + 5, cy + 7], [cx + 5, cy + 8], [cx + 3, cy + 9], [cx + 8, cy + 6]]) l.set(x, y, C.streak)
-    eye(l, cx + 3, cy - 2, P.eye, { ring: C.gold })
-    if (P.glasses) glasses(l, cx + 3, cy - 2, 7)
-    if (P.sweat) sweat(l, cx - 6, cy - 6)
+    const penas = (pts, cor) => l.poly(pts.map(([x, y]) => [cx + x, cy + y]), cor)
+    l.ellipse(cx, cy, 14, 13, sabia.canela)
+    penas([[-12,-13],[-6,-11],[3,-12],[-7,-5],[-14,-9],[-9,-9]], sabia.canela)
+    l.shade(sabia.canela, sabia.luz, sabia.sombra)
+    penas([[-10,3],[-4,5],[6,5],[13,1],[10,10],[5,14],[-2,14],[-1,11],[-7,9],[-11,6],[-7,7]], C.cream)
+    for (const x of [2, 5, 8]) l.line(cx + x, cy + 7, cx + x - 2, cy + 9, C.streak)
+    olhar(l, cx + 3, cy - 2, P, C.gold, 5)
+    if (P.sweat) sweat(l, cx - 9, cy - 5)
   })
   const beak = part((l) => {
-    l.poly([[cx + 8.5, cy - 2], [cx + 18, cy + 1], [cx + 8.5, cy + 4]], C.goldLight)
-    l.line(cx + 9, cy + 2, cx + 15, cy + 1.5, C.goldDark)
-    l.line(cx + 9, cy - 1, cx + 13, cy, C.white)
+    l.poly([[cx + 10, cy + 1], [cx + 14, cy - 4], [cx + 18, cy - 5],
+      [cx + 22, cy - 4], [cx + 15, cy + 3], [cx + 12, cy + 3]], '#ffc255')
+    l.line(cx + 11, cy + 1, cx + 20, cy - 3, '#a95213')
   })
   return [head, beak]
 }
@@ -184,53 +172,53 @@ function sabiaPousado(pose, withBadge) {
   const P = POSES[pose]
   const b = P.body
   const tail = part((l) => {
-    l.poly([[22, 44 + b], [8, 58], [11, 62], [17, 61], [28, 50 + b]], C.backDark)
-    l.line(11, 60, 22, 49 + b, C.back)
+    l.poly([[22, 44 + b], [8, 58], [11, 62], [17, 61], [28, 50 + b]], sabia.sombra)
+    l.line(11, 60, 22, 49 + b, sabia.canela)
   })
   const feet = part((l) => {
     l.rect(29, 55, 2, 6, C.leg).rect(35, 55, 2, 6, C.leg)
     l.rect(27, 60, 5, 2, C.leg).rect(33, 60, 5, 2, C.leg)
   })
   const body = part((l) => {
-    l.ellipse(31, 41 + b, 14, 15.5 - b / 2, C.back)
-    l.clip((t) => t.ellipse(37, 45 + b, 11, 13, C.orange))
-    l.shade(C.back, C.backLight, C.backDark)
+    l.ellipse(31, 41 + b, 14, 15.5 - b / 2, sabia.canela)
+    l.clip((t) => t.ellipse(36, 43 + b, 12, 15, C.orange))
+    l.shade(sabia.canela, sabia.luz, sabia.sombra)
     l.shade(C.orange, C.orangeLight, C.orangeDark)
   })
-  const wing = sideWing(P, C.wing, { y: b, edge: C.wingEdge, light: C.wingLight, dark: C.wingDark })
-  const [head, beak] = sabiaHead(P)
+  const wing = plumagem(P, 23, 40 + b, sabia.asa, sabia.escura, sabia.pena, sabia.menta)
+  const [head, beak] = sabiaHead(P, P.raise ? { cx: 32, cy: 23 } : undefined)
   return finish([tail, feet, body, wing, at(head, P.head), at(beak, P.head)], P, withBadge)
 }
 
 /** Quadro de voo. `up` = asas para cima; senão, batida para baixo. */
 function sabiaVoando(up) {
   const tail = part((l) => {
-    l.poly([[18, 34], [4, 29], [2, 35], [5, 40], [18, 40]], C.backDark)
-    l.line(4, 35, 16, 37, C.back)
+    l.poly([[18, 34], [4, 29], [2, 35], [5, 40], [18, 40]], sabia.sombra)
+    l.line(4, 35, 16, 37, sabia.canela)
   })
   const farWing = part((l) => {
-    if (up) l.poly([[26, 30], [36, 30], [44, 8], [38, 4], [28, 14]], C.wingDark)
-    else l.poly([[26, 38], [38, 38], [42, 54], [34, 58], [26, 50]], C.wingDark)
+    if (up) l.poly([[26, 30], [36, 30], [44, 8], [38, 4], [28, 14]], sabia.escura)
+    else l.poly([[26, 38], [38, 38], [42, 54], [34, 58], [26, 50]], sabia.escura)
   })
   const body = part((l) => {
-    l.ellipse(30, 36, 15, 9, C.back)
+    l.ellipse(30, 36, 15, 9, sabia.canela)
     l.clip((t) => t.ellipse(36, 41, 12, 6.5, C.orange))
-    l.shade(C.back, C.backLight, C.backDark)
+    l.shade(sabia.canela, sabia.luz, sabia.sombra)
     l.shade(C.orange, C.orangeLight, C.orangeDark)
   })
   const feet = part((l) => { l.rect(25, 44, 4, 2, C.leg).rect(29, 45, 3, 2, C.leg) })
   const nearWing = part((l) => {
     if (up) {
-      l.poly([[18, 32], [32, 32], [34, 20], [30, 4], [22, 1], [14, 10], [14, 24]], C.wing)
-      l.shade(C.wing, C.wingLight, C.wingDark)
-      for (const x of [17, 21, 25]) l.line(x, 8 + (x - 17), x + 3, 26, C.wingEdge)
+      l.poly([[18, 32], [32, 32], [34, 20], [30, 4], [22, 1], [14, 10], [14, 24]], sabia.asa)
+      l.shade(sabia.asa, sabia.pena, sabia.escura)
+      l.poly([[17, 9], [21, 16], [30, 24], [24, 22], [19, 17]], sabia.menta)
     } else {
-      l.poly([[17, 36], [34, 36], [33, 46], [27, 55], [20, 61], [16, 58], [15, 46]], C.wing)
-      l.shade(C.wing, C.wingLight, C.wingDark)
-      l.line(19, 44, 29, 44, C.wingEdge); l.line(18, 49, 27, 49, C.wingEdge); l.line(18, 54, 23, 54, C.wingEdge)
+      l.poly([[17, 36], [34, 36], [33, 46], [27, 55], [20, 61], [16, 58], [15, 46]], sabia.asa)
+      l.shade(sabia.asa, sabia.pena, sabia.escura)
+      l.poly([[29, 41], [26, 48], [18, 55], [21, 49]], sabia.menta)
     }
   })
-  const [head, beak] = sabiaHead({ eye: 'open' }, { cx: 45, cy: 28 })
+  const [head, beak] = sabiaHead({ eye: 'open' }, { cx: 40, cy: 28 })
   return compose(64, 64, [tail, farWing, feet, body, nearWing, head, beak])
 }
 
