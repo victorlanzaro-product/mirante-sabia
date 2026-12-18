@@ -29,10 +29,12 @@ jobs:
           if [ "$TEM_TODOS" != true ]; then
             echo "::warning::Sem comentário: cadastre MIRANTE_APP_PRIVATE_KEY e OPENAI_API_KEY nos segredos do Actions."
           fi
+      # Modelo, instruções e scripts vêm sempre da main, não da branch do PR.
+      # O histórico completo traz também o commit do PR, usado só no diff.
       - uses: actions/checkout@v7
         if: steps.segredos.outputs.ok == 'true'
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
       # A IA recebe só o texto do diff, sem ferramentas e sem o token do app.
