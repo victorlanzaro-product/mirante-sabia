@@ -13,7 +13,21 @@ import type { MiranteChatMessage } from '../mirante-chat-model'
 
 export type WorkMode = 'ade' | 'office' | 'split'
 export type DrawerId = 'plan' | 'tasks' | 'agent' | 'mirante' | 'project'
-export interface WorkAgent { id: string; name: string; state: UiState; reason?: string; member: CastMember; requests: OperationalRequest[] }
+export interface WorkAgent {
+  id: string
+  name: string
+  state: UiState
+  reason?: string
+  member: CastMember
+  requests: OperationalRequest[]
+  /** Frase do balão no Escritório. */
+  line?: string
+  /** Arquivo ou comando no monitor. */
+  screen?: string
+  /** Mesa onde o sprite aparece durante consulta ou revisão. */
+  visitHostId?: string
+  visitKind?: 'consultation' | 'review'
+}
 
 export interface WorkspaceProps {
   mode: WorkMode
@@ -233,7 +247,15 @@ export function Workspace(props: WorkspaceProps) {
     document.getElementById(`cz-tab-${centerTabs[next].id}`)?.focus()
   }
 
-  const seats: SceneSeat[] = agents.map((item) => ({ member: item.member, name: item.name, state: item.state, reason: item.reason }))
+  const seats: SceneSeat[] = agents.map((item) => ({
+    member: item.member,
+    name: item.name,
+    state: item.state,
+    reason: item.reason,
+    ...(item.line ? { line: item.line } : {}),
+    ...(item.screen ? { screen: item.screen } : {}),
+    ...(item.visitHostId ? { visitHostId: item.visitHostId, visitKind: item.visitKind } : {})
+  }))
   const left = <nav className="cz-left" aria-label="Arquivos e agentes">
     <section className={'cz-explorer' + (explorerOpen ? '' : ' is-closed')}>
       <h2><button type="button" aria-expanded={explorerOpen} title="Arquivos alterados pelos agentes neste projeto" onClick={() => { explorerTouched.current = true; setExplorerOpen(!explorerOpen) }}>Explorador<Icon name={explorerOpen ? 'down' : 'right'} size={18} /></button></h2>

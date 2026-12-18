@@ -234,7 +234,7 @@ describe('etiquetas sem sobreposição', () => {
     expect(html).toContain('Sala 2')
     expect(html).toContain('cz-room-attention')
     expect(html).toContain('cz-chair')
-    expect(html).toContain('cz-monitor-glow')
+    expect(html).not.toContain('cz-monitor-glow')
   })
 
   it('CSS limita largura da placa dentro da coluna (sem sobreposição horizontal) e trunca com reticências', () => {
@@ -378,6 +378,62 @@ describe('HUD e filtros do Escritório', () => {
     const selectors = dimmedRules.map((rule) => rule[1]).join(',')
     expect(selectors).toContain('button.cz-pod.is-dimmed')
     expect(selectors).toContain('button.cz-mirante-pod.is-dimmed')
+  })
+})
+
+describe('escritório que reage ao trabalho', () => {
+  it('mostra a frase no balão e o arquivo no monitor, e deixa a tela quieta sem atividade', () => {
+    const working = workerSeat('running', 1)
+    working.line = 'Priorize o caminho crítico.'
+    working.screen = 'calculadora.ts'
+    const quiet = workerSeat('running', 2)
+    const failed = workerSeat('failed', 3)
+    failed.line = 'npm test não passou'
+    const html = renderScene({ seats: [working, quiet, failed] })
+    expect(html).toContain('Priorize o caminho crítico.')
+    expect(html).toContain('class="cz-screen-name"')
+    expect(html).toContain('calculadora.ts')
+    expect(html).toContain('npm test não passou')
+    expect(html).not.toContain('! Revisar')
+    expect(html).not.toContain('! Ação')
+    const quietHtml = html.slice(html.indexOf('data-agent-id="worker-2"'), html.indexOf('data-agent-id="worker-3"'))
+    expect(quietHtml).not.toContain('cz-monitor-glow')
+    expect(quietHtml).not.toContain('cz-screen-name')
+  })
+
+  it('sem sinal para o movimento, apaga o monitor e diz Sem sinal', () => {
+    const seat = workerSeat('no_signal', 1)
+    seat.line = 'Sem sinal'
+    const html = renderScene({ seats: [seat] })
+    expect(html).toContain('data-signal="off"')
+    expect(html).toContain('>Sem sinal<')
+    expect(html).not.toContain('cz-monitor-glow')
+    const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
+    expect(css).toMatch(/\[data-signal='off'\][\s\S]*animation:\s*none/)
+  })
+
+  it('leva o revisor para a mesa do dev e esvazia a cadeira dele', () => {
+    const dev = workerSeat('idle', 1)
+    dev.member = { ...dev.member, agentId: 'dev' }
+    dev.name = 'Dev'
+    const reviewer = workerSeat('reviewing', 2)
+    reviewer.member = { ...reviewer.member, agentId: 'rev' }
+    reviewer.name = 'Revisor'
+    reviewer.line = 'olhando o diff'
+    reviewer.screen = 'Lista.tsx'
+    reviewer.visitHostId = 'dev'
+    reviewer.visitKind = 'review'
+    const html = renderScene({ seats: [dev, reviewer] })
+    expect(html).toContain('data-visit="review"')
+    expect(html).toContain('is-away')
+    expect(html).toContain('na mesa de Dev')
+    expect(html).toContain('com visita de Revisor')
+    expect(html).toContain('Lista.tsx')
+    expect(html).toContain('olhando o diff')
+    const host = html.slice(html.indexOf('data-agent-id="dev"'), html.indexOf('is-away'))
+    expect(host).toContain('Lista.tsx')
+    expect(host).toContain('olhando o diff')
+    expect(host).not.toContain('is-away')
   })
 })
 
