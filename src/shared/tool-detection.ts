@@ -14,3 +14,68 @@ export interface ToolDetection {
   detail?: string
   nextAction: string
 }
+
+/** O que cada ferramenta sabe fazer; a conversa do Mirante e a execução dos agentes consultam isto. */
+export interface ToolCapabilities {
+  /** Continua uma sessão anterior em vez de reenviar o histórico. */
+  resumeSession: boolean
+  /** Entrega a resposta aos poucos, enquanto é escrita. */
+  streaming: boolean
+  /** Roda sem poder gravar arquivos (o Mirante só usa ferramentas assim). */
+  readOnlyMode: boolean
+  /** Aceita escolher o modelo por execução. */
+  modelSelection: boolean
+}
+
+/** Descrição de uma ferramenta conectável. Uma ferramenta nova entra aqui e ganha um adapter em `src/runtimes`. */
+export interface ToolDescriptor {
+  provider: ToolProvider
+  /** Nome curto para frases ("Entre pelo Claude Code…"). */
+  name: string
+  /** Nome completo para listas e cabeçalhos. */
+  label: string
+  /** Executável procurado no PATH. */
+  command: string
+  installCommand: string
+  loginCommand: string
+  capabilities: ToolCapabilities
+}
+
+/** Ordem de preferência: quando mais de uma está pronta, o Mirante usa a primeira desta lista. */
+export const TOOL_CATALOG: readonly ToolDescriptor[] = [
+  {
+    provider: 'claude-code',
+    name: 'Claude Code',
+    label: 'Claude Code',
+    command: 'claude',
+    installCommand: 'npm install -g @anthropic-ai/claude-code',
+    loginCommand: 'claude auth login',
+    capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
+  },
+  {
+    provider: 'codex-cli',
+    name: 'Codex',
+    label: 'Codex CLI',
+    command: 'codex',
+    installCommand: 'npm install -g @openai/codex',
+    loginCommand: 'codex login',
+    capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
+  }
+]
+
+export function toolDescriptor(provider: ToolProvider): ToolDescriptor {
+  const found = TOOL_CATALOG.find((tool) => tool.provider === provider)
+  if (!found) throw new Error(`Ferramenta desconhecida: ${provider}`)
+  return found
+}
+
+/** Primeira ferramenta pronta, na ordem de preferência do catálogo. */
+export function preferredReadyTool(detections: readonly Pick<ToolDetection, 'provider' | 'state'>[]): ToolProvider | undefined {
+  return TOOL_CATALOG.find((tool) => detections.some((detection) => detection.provider === tool.provider && detection.state === 'ready'))?.provider
+}
+
+/** Como a pessoa entra na ferramenta, numa frase acionável. */
+export function signInHint(provider: ToolProvider): string {
+  const tool = toolDescriptor(provider)
+  return `Entre pelo ${tool.name} no terminal (${tool.loginCommand}) e verifique de novo.`
+}

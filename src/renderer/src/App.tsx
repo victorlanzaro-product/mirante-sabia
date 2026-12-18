@@ -13,8 +13,7 @@ import { Operations } from './Operations'
 import { KanbanBoard } from './KanbanBoard'
 import { latestPulse, projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
-import { onboardingPending, onboardingStorageKey, WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
-import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMiranteIntent, type MiranteIntentKind } from '../../shared/mirante-intent'
+import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMiranteIntent, type AutonomyMode, type MiranteIntentKind } from '../../shared/mirante-intent'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
@@ -28,7 +27,6 @@ import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
 import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
 import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile } from './settings-model'
-import { previewSquadTemplate, type SquadTemplate } from './squad-templates'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { castFor } from './cerrado/cast'
@@ -119,12 +117,6 @@ export function App() {
   const [showPolicy, setShowPolicy] = useState(false)
   const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
   const [autonomyDraft, setAutonomyDraft] = useState<AutonomyMode>('approval')
-  const [onboardingOpen, setOnboardingOpen] = useState(() => {
-    if (typeof window === 'undefined') return false
-    let stored: string | null = null
-    try { stored = window.localStorage.getItem(onboardingStorageKey) } catch { /* sem storage: mostra a faixa */ }
-    return onboardingPending(window.location.search, stored)
-  })
   const [limitsDraft, setLimitsDraft] = useState<ResourceLimits>({ timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 })
   const [exportStatus, setExportStatus] = useState<string | null>(null)
   const [codexAvailability, setCodexAvailability] = useState<{ available: boolean; version?: string; error?: string } | null>(null)
@@ -478,99 +470,6 @@ export function App() {
     if (!window.mirante) throw new Error('Alterar rota de revisão requer o app Electron.')
     await window.mirante.commands.createConnection({ sourceId: developerId, targetId: reviewerId, kind: 'reviews' })
   })
-  const applySquadTemplate = (template: SquadTemplate) => void execute(async () => {
-    const preview = previewSquadTemplate(template, agents)
-    const defaultProvider: import('../../shared/domain').ProviderId = toolDetections?.some((item) => item.provider === 'claude-code' && item.state === 'ready')
-      && !toolDetections?.some((item) => item.provider === 'codex-cli' && item.state === 'ready')
-      ? 'claude-code'
-      : 'codex-cli'
-
-    if (isDemo || !window.mirante) {
-      const projectId = project?.id ?? 'demo-ipe'
-      const nowIso = new Date().toISOString()
-      const nextEvents = [...events]
-      const createdByName = new Map<string, string>()
-      for (const item of preview.items) {
-        if (item.action === 'update' && item.existingAgentId) {
-          createdByName.set(item.specialist.name, item.existingAgentId)
-          nextEvents.push({
-            id: `demo-tpl-cfg-${Date.now()}-${item.existingAgentId}`,
-            type: 'agent.configured',
-            projectId,
-            actorId: 'human',
-            correlationId: `agent:${item.existingAgentId}`,
-            occurredAt: nowIso,
-            payload: { agentId: item.existingAgentId, mission: item.specialist.mission }
-          })
-        } else {
-          const agentId = `demo-tpl-${template.id}-${item.specialist.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
-          createdByName.set(item.specialist.name, agentId)
-          nextEvents.push({
-            id: `demo-tpl-add-${Date.now()}-${agentId}`,
-            type: 'agent.created',
-            projectId,
-            actorId: 'human',
-            correlationId: `agent:${agentId}`,
-            occurredAt: nowIso,
-            payload: {
-              agent: {
-                id: agentId,
-                projectId,
-                name: item.specialist.name,
-                role: item.specialist.role,
-                runtime: defaultProvider,
-                status: 'idle',
-                mission: item.specialist.mission
-              }
-            }
-          })
-        }
-      }
-      const reviewerId = createdByName.get(template.defaultReviewerName)
-      if (reviewerId) {
-        for (const item of preview.items) {
-          if (item.specialist.role !== 'developer') continue
-          const devId = createdByName.get(item.specialist.name)
-          if (!devId) continue
-          nextEvents.push({
-            id: `demo-tpl-conn-${Date.now()}-${devId}`,
-            type: 'connection.created',
-            projectId,
-            actorId: 'human',
-            correlationId: `connection:review-route:${devId}`,
-            occurredAt: nowIso,
-            payload: { connection: { id: `review-route:${devId}`, projectId, sourceId: devId, targetId: reviewerId, kind: 'reviews' } }
-          })
-        }
-      }
-      hydrate(nextEvents)
-      return
-    }
-
-    const idsByName = new Map<string, string>()
-    for (const item of preview.items) {
-      if (item.action === 'update' && item.existingAgentId) {
-        await window.mirante.commands.configureAgent({ agentId: item.existingAgentId, mission: item.specialist.mission })
-        idsByName.set(item.specialist.name, item.existingAgentId)
-      } else {
-        const created = await window.mirante.commands.createAgent({
-          name: item.specialist.name,
-          role: item.specialist.role,
-          mission: item.specialist.mission,
-          provider: item.specialist.recommendedProvider ?? defaultProvider
-        })
-        idsByName.set(item.specialist.name, created.agentId)
-      }
-    }
-    const reviewerId = idsByName.get(template.defaultReviewerName)
-    if (reviewerId) {
-      for (const item of preview.items) {
-        if (item.specialist.role !== 'developer') continue
-        const devId = idsByName.get(item.specialist.name)
-        if (devId) await window.mirante.commands.createConnection({ sourceId: devId, targetId: reviewerId, kind: 'reviews' })
-      }
-    }
-  })
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
     setCheckingTools(true)
@@ -722,17 +621,6 @@ export function App() {
     await window.mirante.commands.configurePolicy(rules, limits)
     setPolicyDraft(rules)
     setLimitsDraft(limits)
-  })
-  const completeOnboarding = (mode: AutonomyMode) => execute(async () => {
-    const rules = autonomyRules(mode)
-    if (window.mirante) {
-      await window.mirante.commands.bootstrap()
-      await window.mirante.commands.configurePolicy(rules)
-    }
-    setAutonomyDraft(mode)
-    setPolicyDraft((current) => ({ ...current, ...rules }))
-    try { window.localStorage.setItem(onboardingStorageKey, 'complete') } catch { /* private browsing can still finish this session */ }
-    setOnboardingOpen(false)
   })
   const exportAudit = () => execute(async () => {
     if (!window.mirante) throw new Error('A exportação requer o app Electron.')
@@ -1044,7 +932,6 @@ export function App() {
       onSaveAgent: saveAgentSettings,
       onCreateAgent: createSpecialistAgent,
       onSetReviewRoute: setReviewRoute,
-      onApplySquadTemplate: applySquadTemplate,
       onApplyRolePreset: applyRolePreset,
       onSaveVerificationCommand: saveVerificationCommand,
       onSaveWorktreeInclude: saveWorktreeIncludeSettings,
@@ -1093,7 +980,6 @@ export function App() {
     </header>
     <div className="cz-projects-host" inert={modal || undefined}><ProjectStrip activeId={project?.id} demo={demoStrip} /></div>
     <p className="sr-only" role="status">{requestStatus}</p>
-    {onboardingOpen && <WelcomeOnboarding busy={busy} onComplete={(mode) => void completeOnboarding(mode)} onDismiss={() => setOnboardingOpen(false)} />}
 
     {projectError && <div className="global-error" role="alert">{projectError}</div>}
     {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action" onClick={() => setLaunchError(null)}>Fechar</button></div>}

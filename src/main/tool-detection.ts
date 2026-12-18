@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { accessSync, constants, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import type { ToolDetection, ToolProvider, ToolState } from '../shared/tool-detection'
+import { signInHint, toolDescriptor, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
 import { CLAUDE_AUTH_ARGS, CLAUDE_COMMAND, CLAUDE_HELP_ARGS, CLAUDE_REQUIRED_FLAGS } from '../runtimes/claude/runtime'
 import { CODEX_AUTH_ARGS, CODEX_COMMAND, CODEX_HELP_ARGS, CODEX_REQUIRED_FLAGS } from '../runtimes/codex/runtime'
 
@@ -36,8 +36,8 @@ interface ToolSpec {
 }
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
-  { provider: 'codex-cli', label: 'Codex CLI', command: CODEX_COMMAND, authArgs: CODEX_AUTH_ARGS, helpArgs: CODEX_HELP_ARGS, requiredFlags: CODEX_REQUIRED_FLAGS, signInHint: 'Entre pelo Codex no terminal (codex login) e verifique de novo.' },
-  { provider: 'claude-code', label: 'Claude Code', command: CLAUDE_COMMAND, authArgs: CLAUDE_AUTH_ARGS, helpArgs: CLAUDE_HELP_ARGS, requiredFlags: CLAUDE_REQUIRED_FLAGS, signInHint: 'Entre pelo Claude Code no terminal (claude auth login) e verifique de novo.' }
+  { provider: 'codex-cli', label: toolDescriptor('codex-cli').label, command: CODEX_COMMAND, authArgs: CODEX_AUTH_ARGS, helpArgs: CODEX_HELP_ARGS, requiredFlags: CODEX_REQUIRED_FLAGS, signInHint: signInHint('codex-cli') },
+  { provider: 'claude-code', label: toolDescriptor('claude-code').label, command: CLAUDE_COMMAND, authArgs: CLAUDE_AUTH_ARGS, helpArgs: CLAUDE_HELP_ARGS, requiredFlags: CLAUDE_REQUIRED_FLAGS, signInHint: signInHint('claude-code') }
 ]
 
 export const defaultExec: ToolExec = (file, args, { timeoutMs }) => new Promise((resolve) => {
