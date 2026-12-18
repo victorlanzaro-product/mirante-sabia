@@ -37,7 +37,8 @@ import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
 import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
-import { projectOperational, type OperationalRequest } from './operational-projection'
+import { primaryRequest, projectOperational, type OperationalRequest } from './operational-projection'
+import { collaborationVisits, deskLine, deskScreen } from './cerrado/office-desk'
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
@@ -180,14 +181,29 @@ export function App() {
   const operationalNow = demoMode === 'ipe' ? Date.parse(IPE_NOW) : isDemo ? Date.parse(DEMO_NOW) : sceneNow
   // Lista, fila, quadro, rodapé e cena leem a mesma projeção (P2): os números são sempre os mesmos.
   const operational = useMemo(() => projectOperational(projectEvents(events), { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
+  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const adeRows = useMemo(() => adeAgentRows(agents, attention, project?.id, operational), [agents, attention, project?.id, operational])
   const workAgents = useMemo<WorkAgent[]>(() => {
     const byId = new Map(operational.agents.map((agent) => [agent.id, agent]))
+    const instructionByAgent = new Map(officeScene.pulses.map((pulse) => [pulse.agentId, pulse.body]))
+    const activityByAgent = new Map(officeScene.agents.flatMap((agent) => agent.currentActivity?.target ? [[agent.id, agent.currentActivity.target] as const] : []))
+    const visitByGuest = new Map(collaborationVisits(officeScene, new Map(tasks.map((task) => [task.id, task.assigneeId]))).map((visit) => [visit.guestId, visit]))
     return castFor(events, agents.filter((agent) => !project || agent.projectId === project.id), project?.id).flatMap((member) => {
       const agent = byId.get(member.agentId)
-      return agent ? [{ id: agent.id, name: agent.name, state: agent.state as UiState, reason: agent.reason, member, requests: operational.requests.filter((request) => request.agentId === agent.id) }] : []
+      if (!agent) return []
+      const requests = operational.requests.filter((request) => request.agentId === agent.id)
+      const state = agent.state as UiState
+      const line = deskLine({ state, reason: agent.reason, detail: primaryRequest(requests)?.detail, instruction: instructionByAgent.get(agent.id) })
+      const screen = deskScreen(state, activityByAgent.get(agent.id))
+      const visit = visitByGuest.get(agent.id)
+      return [{
+        id: agent.id, name: agent.name, state, reason: agent.reason, member, requests,
+        ...(line ? { line } : {}),
+        ...(screen ? { screen } : {}),
+        ...(visit ? { visitHostId: visit.hostId, visitKind: visit.kind } : {})
+      }]
     })
-  }, [events, agents, project, operational])
+  }, [events, agents, project, operational, officeScene, tasks])
   const files = useMemo(() => changedFiles(executions, evidence), [executions, evidence])
   const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, contexts, tasks, agents, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, contexts, tasks, agents, operationalNow])
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
@@ -278,7 +294,6 @@ export function App() {
     const miranteId = workAgents.find((item) => item.member.mirante)?.id
     setSelectedAgentId(squadIdle && miranteId && adeRows.some((row) => row.id === miranteId) ? miranteId : adeRows[0].id)
   }, [adeRows, selectedAgentId, operational.requests.length, operational.counters.running, operational.counters.reviewing, workAgents])
-  const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
   const lastDelegation = latestPulse(officeScene.pulses)
   const officeDelegation = useMemo(() => (lastDelegation ? { id: lastDelegation.id, agentId: lastDelegation.agentId } : undefined), [lastDelegation?.id, lastDelegation?.agentId])

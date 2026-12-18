@@ -357,7 +357,10 @@
   z-index: 6;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px 8px;
   border: 1.5px solid var(--color-bg);
   border-radius: 999px;
@@ -367,6 +370,42 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   animation: cz-pod-bob 1.2s ease-in-out infinite;
   animation-delay: var(--cz-delay, 0s);
+}
+
+/* Visita: o sprite sai da própria mesa e fica ao lado da do anfitrião. */
+.cz-visitors {
+  position: absolute;
+  left: 0;
+  bottom: 28px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.cz-visitor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cz-visitor .cz-pod-bubble {
+  position: relative;
+  top: auto;
+  right: auto;
+  margin-bottom: 2px;
+}
+
+.cz-visitor img {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.cz-pod.is-away .cz-workstation-actor {
+  visibility: hidden;
 }
 
 /* Placa limpa da estação (nunca sobrepõe outro bicho!) */
@@ -436,19 +475,6 @@
   animation-delay: var(--cz-delay, 0s);
 }
 
-.cz-screen-line {
-  animation: cz-code-pulse 1.3s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
-}
-
-.cz-screen-line.is-delay-2 {
-  animation-delay: calc(var(--cz-delay, 0s) + 0.35s);
-}
-
-.cz-screen-line.is-delay-3 {
-  animation-delay: calc(var(--cz-delay, 0s) + 0.7s);
-}
-
 @keyframes cz-pod-typing {
   0%, 100% { transform: translate(-50%, 0) rotate(0deg); }
   25% { transform: translate(-50%, -2.5px) rotate(-1.2deg); }
@@ -483,6 +509,17 @@
   animation: cz-mirante-breathe 2.6s ease-in-out infinite;
 }
 
+/* Sem sinal: o balanço para e o monitor fica apagado. O sprite é o mesmo de ocioso. */
+.cz-pod[data-signal='off'] .cz-workstation-actor,
+.cz-mirante-pod[data-signal='off'] .cz-mirante-perched {
+  animation: none;
+  opacity: 0.55;
+}
+
+.cz-screen-name {
+  font-weight: 700;
+}
+
 @keyframes cz-mirante-breathe {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-2px); }
@@ -493,16 +530,10 @@
   50% { transform: translateY(-4px); }
 }
 
-@keyframes cz-code-pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
   .cz-mirante-pod .cz-mirante-perched,
-  .cz-pod-bubble,
-  .cz-screen-line {
+  .cz-pod-bubble {
     animation: none !important;
   }
 }

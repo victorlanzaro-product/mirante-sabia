@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
+import { visibleBubble } from './office-desk'
 import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
@@ -31,7 +32,19 @@ export function isCompactPlate(scale: number, compact?: boolean): boolean {
   return Boolean(compact) || scale < TWO_LINE_MIN_SCALE
 }
 
-export interface SceneSeat { member: CastMember; name: string; state: UiState; reason?: string }
+export interface SceneSeat {
+  member: CastMember
+  name: string
+  state: UiState
+  reason?: string
+  /** Frase do balão: instrução, motivo da falha ou "Sem sinal". */
+  line?: string
+  /** Nome curto do arquivo ou comando no monitor. Sem isto, a tela fica quieta. */
+  screen?: string
+  /** Mesa do anfitrião enquanto a consulta ou a revisão dura. A própria mesa fica vazia. */
+  visitHostId?: string
+  visitKind?: 'consultation' | 'review'
+}
 /** Última instrução do Mirante a um agente (pulso do Event Log). Mudança de `id` dispara o voo até a mesa. */
 export interface SceneDelegation { id: string; agentId: string }
 export interface OfficeSceneProps {
@@ -165,9 +178,10 @@ function WorkstationChair({ muted }: { muted?: boolean }) {
   )
 }
 
-/** Mesa limpa na frente do animal sentado, com monitor animado conforme o estado. */
-function WorkstationDesk({ pose, active, muted }: { pose?: AgentPose; active?: boolean; muted?: boolean }) {
+/** Mesa limpa na frente do animal sentado. O monitor só acende quando há um arquivo ou comando. */
+function WorkstationDesk({ pose, screen, dark, muted }: { pose?: AgentPose; screen?: string; dark?: boolean; muted?: boolean }) {
   const screenColor = pose === 'trabalhando' ? '#86e5cc' : pose === 'revisando' ? '#b89cff' : pose === 'esperando' ? '#ffd181' : pose === 'bloqueado' ? '#ff9db4' : '#64748b'
+  const live = Boolean(screen) && !dark && !muted
   return (
     <svg className="cz-workstation-desk-front" viewBox="0 0 148 112" aria-hidden="true">
       {/* Tampo da mesa de madeira */}
@@ -185,28 +199,59 @@ function WorkstationDesk({ pose, active, muted }: { pose?: AgentPose; active?: b
       <rect x="110" y="68" width="6" height="4" fill="#4c5d82" />
       <rect x="104" y="71" width="18" height="3" rx="1.5" fill="#4c5d82" />
 
-      {/* Conteúdo vivo na tela do monitor */}
-      {!muted && (
+      {/* Conteúdo vivo na tela do monitor: o nome do que está aberto, ou tela apagada. */}
+      {live && (
         <g>
-          {active && (
-            <rect className="cz-monitor-glow" x="96" y="44" width="34" height="22" rx="3" fill={screenColor} opacity="0.22" />
-          )}
-          <rect className={active ? 'cz-screen-line' : undefined} x="101" y="49" width="18" height="2.5" rx="1" fill={screenColor} opacity={active ? 0.95 : 0.4} />
-          <rect className={active ? 'cz-screen-line is-delay-2' : undefined} x="101" y="54" width="24" height="2.5" rx="1" fill={screenColor} opacity={active ? 0.85 : 0.3} />
-          <rect className={active ? 'cz-screen-line is-delay-3' : undefined} x="101" y="59" width="14" height="2.5" rx="1" fill={screenColor} opacity={active ? 0.75 : 0.25} />
+          <rect className="cz-monitor-glow" x="96" y="44" width="34" height="22" rx="3" fill={screenColor} opacity="0.22" />
+          <text className="cz-screen-name" x="113" y="57" textAnchor="middle" fill={screenColor} fontSize="3.6" fontFamily="ui-sans-serif, sans-serif">{screen}</text>
         </g>
       )}
 
-      {/* Teclado + caneca à esquerda (com vapor quando o agente está ativo) */}
+      {/* Teclado + caneca à esquerda (com vapor quando há trabalho na tela) */}
       <rect x="52" y="72" width="32" height="5" rx="2" fill="#232d45" stroke="#4c5d82" strokeWidth="1" />
-      <rect x="22" y="60" width="10" height="10" rx="2" fill={muted ? '#575366' : '#d97b54'} stroke="#2c1d17" strokeWidth="1.5" />
-      {active && !muted && (
+      <rect x="22" y="60" width="10" height="10" rx="2" fill={muted || dark ? '#575366' : '#d97b54'} stroke="#2c1d17" strokeWidth="1.5" />
+      {live && (
         <g className="cz-coffee-steam" stroke="#ffe7c2" strokeWidth="1.4" strokeLinecap="round" fill="none" opacity="0.65">
           <path d="M25 58 Q23 54 26 50" />
           <path d="M29 58 Q31 54 28 50" />
         </g>
       )}
     </svg>
+  )
+}
+
+function visitorsOf(seats: readonly SceneSeat[], hostId: string): SceneSeat[] {
+  return seats.filter((seat) => seat.visitHostId === hostId)
+}
+
+function seatLabel(seat: SceneSeat, seats: readonly SceneSeat[]): string {
+  const meta = stateMeta[seat.state]
+  const parts = [seat.name, meta.label]
+  if (seat.reason) parts.push(seat.reason)
+  if (seat.visitHostId) {
+    const host = seats.find((item) => item.member.agentId === seat.visitHostId)
+    if (host) parts.push(`na mesa de ${host.name}`)
+  }
+  const visitors = visitorsOf(seats, seat.member.agentId)
+  if (visitors.length) parts.push(`com visita de ${visitors.map((item) => item.name).join(' e ')}`)
+  return parts.join(', ')
+}
+
+function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
+  if (!visitors.length) return null
+  return (
+    <span className="cz-visitors">
+      {visitors.map((visitor) => {
+        const pose = poseForState[visitor.state]
+        const sprite = spriteForPose(visitor.member.animal, pose) || visitor.member.sprite
+        return (
+          <span key={visitor.member.agentId} className="cz-visitor" data-visit={visitor.visitKind} data-agent-id={visitor.member.agentId}>
+            {visitor.line && <span className="cz-pod-bubble">{visitor.line}</span>}
+            <img src={sprite} alt="" draggable={false} />
+          </span>
+        )
+      })}
+    </span>
   )
 }
 
@@ -333,11 +378,13 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
 
       <div className="cz-office-floor">
         {miranteSeat && (() => {
-          const { member, name, state, reason } = miranteSeat
+          const { member, name, state, reason, line } = miranteSeat
           const meta = stateMeta[state]
           const pose = poseForState[state]
           const sprite = spriteForPose(member.animal, pose) || member.sprite
           const selected = member.agentId === selectedAgentId
+          const silent = state === 'no_signal'
+          const bubble = visibleBubble(line, false, false)
           const sortie = !flight && shouldMiranteSortie({ compact, showIdleCta, workers: workerSeats.length, pose })
           const flightVars = flight ? ({ '--cz-fly-x': `${flight.dx}px`, '--cz-fly-y': `${flight.dy}px`, '--cz-fly-face': flight.dx < 0 ? -1 : 1 } as CSSProperties) : undefined
           const birdStyle = flight?.reduced ? { ...flightVars, transform: `translate(${flight.dx}px, ${flight.dy}px)` } : flightVars
@@ -349,15 +396,14 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                 className={`cz-mirante-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
                 data-agent-id={member.agentId}
+                data-signal={silent ? 'off' : undefined}
                 aria-current={selected ? 'true' : undefined}
-                aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
+                aria-label={seatLabel(miranteSeat, seats)}
                 title={reason}
                 style={{ zIndex: flight ? 900 : MIRANTE_HOME.y }}
                 onClick={() => onSelect(member.agentId)}
               >
-                {(pose === 'esperando' || pose === 'bloqueado') && (
-                  <span className="cz-pod-bubble" aria-hidden="true">{pose === 'bloqueado' ? '× Atenção' : '! Ação'}</span>
-                )}
+                {bubble && <span className="cz-pod-bubble" aria-hidden="true">{bubble}</span>}
                 <div className="cz-mirante-stage">
                   <img className="cz-mirante-perch" src={sceneArt.perch} alt="" draggable={false} />
                   <span className="cz-mirante-shadow" aria-hidden="true" style={flightVars} />
@@ -412,36 +458,43 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                 ? <button key={`free-${cell.castSeat}`} type="button" className={'cz-pod-empty is-creatable' + (isRightWing ? ' is-right-wing' : '')} aria-label="Criar agente nesta mesa livre" onClick={() => onCreateAgentAtSeat(cell.castSeat - 1)}>{desk}</button>
                 : <div key={`free-${cell.castSeat}`} className={'cz-pod-empty' + (isRightWing ? ' is-right-wing' : '')} aria-hidden="true">{desk}</div>
             }
-            const { member, name, state, reason } = cell.seat
+            const { member, name, state, reason, line, screen, visitHostId } = cell.seat
             const meta = stateMeta[state]
             const pose = poseForState[state]
             const sprite = spriteForPose(member.animal, pose) || member.sprite
             const selected = member.agentId === selectedAgentId
             const pos = seatPosition(member.seat)
-            const active = pose === 'trabalhando' || pose === 'revisando'
             const staggerDelay = `${((member.seat * 0.27) % 1.4).toFixed(2)}s`
             const isRightWing = (index % 4) >= 2
+            const silent = state === 'no_signal'
+            const away = Boolean(visitHostId)
+            const hostOnThisPage = away && pageSeats.some((item) => item.member.agentId === visitHostId)
+            const bubble = visibleBubble(line, away, hostOnThisPage)
+            const visitors = visitorsOf(seats, member.agentId)
+            const borrowed = !away && !silent && !screen ? visitors.find((visitor) => visitor.screen) : undefined
+            const monitor = away || silent ? undefined : screen ?? borrowed?.screen
+            const monitorPose = borrowed ? poseForState[borrowed.state] : pose
 
             return (
               <button
                 key={member.agentId}
                 type="button"
                 data-agent-id={member.agentId}
-                className={`cz-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${isRightWing ? ' is-right-wing' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
+                className={`cz-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${isRightWing ? ' is-right-wing' : ''}${away ? ' is-away' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
+                data-signal={silent ? 'off' : undefined}
                 aria-current={selected ? 'true' : undefined}
-                aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
-                title={reason}
+                aria-label={seatLabel(cell.seat, seats)}
+                title={reason || line}
                 style={{ zIndex: pos.y, ['--cz-delay' as string]: staggerDelay }}
                 onClick={() => onSelect(member.agentId)}
               >
-                {(pose === 'esperando' || pose === 'bloqueado') && (
-                  <span className="cz-pod-bubble" aria-hidden="true">{pose === 'bloqueado' ? '× Atenção' : '! Revisar'}</span>
-                )}
+                {bubble && <span className="cz-pod-bubble" aria-hidden="true">{bubble}</span>}
                 <div className="cz-workstation">
                   <WorkstationChair />
-                  <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} />
-                  <WorkstationDesk pose={pose} active={active} />
+                  {!away && <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} />}
+                  <WorkstationDesk pose={monitorPose} screen={monitor} dark={silent} />
+                  <DeskVisitors visitors={visitors} />
                 </div>
                 <span className="cz-pod-plate">
                   <StateIconGlyph icon={meta.icon} />
