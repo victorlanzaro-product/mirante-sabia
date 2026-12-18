@@ -18,6 +18,33 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[0].usage?.estimatedCostUsd).toBeUndefined()
   })
 
+  it('streams fictional partial text and starts over on each new message', async () => {
+    const child = new FakeChild(); const texts: Array<{ text: string; replace?: boolean }> = []; const spawnImpl = vi.fn(() => child as never)
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl, onText: (item) => texts.push({ text: item.text, ...(item.replace ? { replace: true } : {}) }) })
+    await adapter.start(spec({ streamText: true }))
+    expect((spawnImpl.mock.calls[0] as unknown as [string, string[]])[1]).toContain('--include-partial-messages')
+    const lines = [
+      { type: 'stream_event', event: { type: 'message_start' } },
+      { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Vou ' } } },
+      { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'olhar.' } } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'Vou olhar.' }] } },
+      { type: 'stream_event', event: { type: 'message_start' } },
+      { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Pronto (fictício).' } } }
+    ]
+    child.stdout.emit('data', Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n') + '\n'))
+    child.emit('close', 0, null)
+    expect(texts).toEqual([{ text: '', replace: true }, { text: 'Vou ' }, { text: 'olhar.' }, { text: '', replace: true }, { text: 'Pronto (fictício).' }])
+  })
+
+  it('falls back to whole assistant messages when the stream has no partial chunks', async () => {
+    const child = new FakeChild(); const texts: Array<{ text: string; replace?: boolean }> = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onText: (item) => texts.push({ text: item.text, replace: item.replace }) })
+    await adapter.start(spec())
+    child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Resposta fictícia' }] } }) + '\n'))
+    child.emit('close', 0, null)
+    expect(texts).toEqual([{ text: 'Resposta fictícia', replace: true }])
+  })
+
   it('normalizes fictional Claude tool_use and tool_result stream blocks', async () => {
     const child = new FakeChild(); const activity: any[] = []
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onActivity: (item) => activity.push(item) })

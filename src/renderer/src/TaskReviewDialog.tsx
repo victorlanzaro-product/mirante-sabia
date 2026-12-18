@@ -6,7 +6,7 @@ import { paletteCssVariables } from './palette'
 import { compileAdjustmentReason, diffFileForLine, shortSha, type DiffComment, type TaskReview } from './task-review-model'
 import './task-review-comments.css'
 
-const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento' }
+const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento', conversation: 'conversa' }
 const STATUS_LABEL: Record<Execution['status'], string> = {
   queued: 'Na fila', starting: 'Iniciando', running: 'Em execução', succeeded: 'Concluída', failed: 'Falhou', cancelled: 'Cancelada', timed_out: 'Tempo esgotado'
 }

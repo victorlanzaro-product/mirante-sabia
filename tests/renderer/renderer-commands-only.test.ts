@@ -42,9 +42,11 @@ describe('o renderer só envia comandos, nunca publica evento (borda A1a)', () =
     expect(eventCalls).toEqual(['events.list', 'events.subscribe'])
   })
 
-  it('tudo o que o renderer pede ao Main passa por commands, projects, tools, workspace, events ou runtime', () => {
+  it('tudo o que o renderer pede ao Main passa por commands, projects, tools, workspace, events, runtime ou a conversa do Mirante', () => {
     const groups = new Set(bridgeCalls().map((call) => call.split('.')[0]))
-    expect([...groups].sort()).toEqual(['codex', 'commands', 'events', 'projects', 'tools', 'workspace'])
+    expect([...groups].sort()).toEqual(['chat', 'codex', 'commands', 'events', 'projects', 'tools', 'workspace'])
+    // A conversa só envia, refaz, para e acompanha; nunca grava evento por conta própria.
+    expect(bridgeCalls().filter(call => call.startsWith('chat.'))).toEqual(['chat.current', 'chat.onEvent', 'chat.retry', 'chat.send', 'chat.stop'])
     expect(bridgeCalls().filter(call => call.startsWith('projects.'))).toEqual(['projects.choose', 'projects.inspect', 'projects.list', 'projects.resume'])
     expect(bridgeCalls().filter(call => call.startsWith('tools.'))).toEqual(['tools.detect', 'tools.recheck'])
   })

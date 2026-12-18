@@ -267,3 +267,18 @@
 .cz.cz .cz-agent-create-actions button { min-height: 32px; padding: 4px 14px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface-raised); color: var(--color-text); font: 500 14px/1.2 var(--font-ui); cursor: pointer; }
 .cz.cz .cz-agent-create-actions button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: #fff; }
 .cz.cz .cz-agent-create-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Conversa com o Mirante: resposta sendo escrita, falha e botões de ação. */
+.cz-live-reply { display: flex; flex-direction: column; gap: 6px; }
+.cz-thinking { display: inline-flex; align-items: center; gap: 10px; color: var(--color-text-muted); font-size: 15px; }
+.cz-thinking-dots { display: inline-flex; gap: 4px; }
+.cz-thinking-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-state-running); animation: cz-thinking 1.2s infinite ease-in-out; }
+.cz-thinking-dots i:nth-child(2) { animation-delay: .2s; }
+.cz-thinking-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes cz-thinking { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cz-thinking-dots i { animation: none; opacity: .7; } }
+.cz-live-reply kbd { padding: 0 6px; border: 1px solid var(--color-border-strong); border-radius: 4px; font: 12px/1.6 var(--font-mono, monospace); color: var(--color-text-muted); }
+.cz-reply-outcome { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; color: var(--color-text-muted); font-size: 15px; line-height: 1.4; }
+.cz-reply-outcome.is-failed { color: var(--color-state-blocked); }
+.cz-reply-outcome svg { flex: none; margin-top: 2px; }
+.cz-reply-actions { margin-top: 10px; gap: 10px; }

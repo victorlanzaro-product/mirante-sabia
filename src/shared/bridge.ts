@@ -1,7 +1,13 @@
 import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 export type { IntegrationPreview } from './domain'
-import type { MiranteIntentKind } from './mirante-intent'
 import type { ToolDetection } from './tool-detection'
+import type { MiranteReplyOutcome } from './mirante-chat'
+
+/** Andamento de uma resposta do Mirante. `text` com `replace` recomeça o texto (nova mensagem da ferramenta). */
+export type MiranteChatEvent =
+  | { projectId: string; turnId: string; kind: 'started' }
+  | { projectId: string; turnId: string; kind: 'text'; text: string; replace?: boolean }
+  | { projectId: string; turnId: string; kind: 'finished'; status: 'succeeded' | MiranteReplyOutcome }
 
 export interface MiranteBridge {
   events: {
@@ -30,7 +36,6 @@ export interface MiranteBridge {
     decidePlan(input: PlanDecisionInput): Promise<void>
     editPlan(input: PlanEditInput): Promise<PlanEditResult>
     issueAgentInstruction(input: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }>
-    recordMiranteIntent(input: MiranteIntentInput): Promise<MiranteIntentResult>
     compactMemory(taskId: string, projectId?: string): Promise<void>
     configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string): Promise<void>
     exportAudit(projectId?: string): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
@@ -64,6 +69,18 @@ export interface MiranteBridge {
     close(sessionId: string): Promise<void | { error: string }>
     status(sessionId: string): Promise<TerminalSessionStatus | null | { error: string }>
     subscribe(sessionId: string, listener: (data: string) => void): () => void
+  }
+  /**
+   * Conversa com o Mirante (sempre somente leitura). A resposta chega aos poucos por `onEvent`;
+   * as mensagens finais chegam pelo Event Log como `message.sent`.
+   */
+  chat: {
+    send(input: { body: string; projectId?: string }): Promise<{ turnId: string }>
+    retry(projectId?: string): Promise<{ turnId: string }>
+    stop(projectId?: string): Promise<void>
+    /** Resposta em andamento no projeto ativo (ao abrir a tela no meio dela). */
+    current(projectId?: string): Promise<{ turnId: string; text: string } | null>
+    onEvent(listener: (event: MiranteChatEvent) => void): () => void
   }
   /** Detecção de ferramentas: o renderer só pede; o Main consulta as CLIs sem enviar prompt. */
   tools: {
@@ -117,8 +134,6 @@ export interface PlanEditInput {
 }
 export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts: string[] }
 export interface AgentInstructionInput { taskId: string; agentId: string; body: string; projectId?: string }
-export interface MiranteIntentInput { body: string; taskId?: string; selectedAgentId?: string; projectId?: string }
-export interface MiranteIntentResult { messageId: string; replyId: string; kind: MiranteIntentKind; reply: string; impacts?: string[] }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }

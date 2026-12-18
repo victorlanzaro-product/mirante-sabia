@@ -16,7 +16,8 @@ export const LEGACY_MIRANTE_NAME = 'Maestro'
 export type AgentRole = typeof MIRANTE_ROLE | 'developer' | 'reviewer' | 'human'
 export type AgentStatus = 'idle' | 'working' | 'reviewing' | 'waiting' | 'blocked'
 export type TaskStatus = 'draft' | 'queued' | 'in_progress' | 'in_review' | 'awaiting_human' | 'completed' | 'failed'
-export type ExecutionKind = 'planning' | 'consultation' | 'implementation' | 'review'
+/** `conversation`: uma resposta do Mirante na conversa (somente leitura, fora do quadro de tarefas). */
+export type ExecutionKind = 'planning' | 'consultation' | 'implementation' | 'review' | 'conversation'
 export type ExecutionStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
 export type EvidenceKind = 'file' | 'test' | 'log' | 'summary'
 export type ApprovalStatus = 'pending' | 'granted' | 'rejected' | 'expired'
@@ -234,6 +235,12 @@ export interface Message {
   occurredAt: string
   replyTo?: Id
   executionId?: Id
+  /** Botões de ação de uma resposta do Mirante (já validados contra a lista fechada). */
+  actions?: import('./mirante-chat').MiranteAction[]
+  /** Resposta do Mirante que não terminou bem; o texto já escrito continua em `body`. */
+  outcome?: import('./mirante-chat').MiranteReplyOutcome
+  /** Motivo em linguagem simples quando `outcome` existe. */
+  failureReason?: string
 }
 export interface Artifact { id: Id; projectId: Id; taskId: Id; name: string; uri: string; kind: 'file' | 'text' | 'link' }
 export interface Connection { id: Id; projectId: Id; sourceId: Id; targetId: Id; kind: ConnectionKind }

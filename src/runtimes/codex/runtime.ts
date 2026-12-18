@@ -29,8 +29,10 @@ export class CodexCliAdapter extends CommonCliRuntime {
     const model = spec.model?.trim()
     const modelArgs = model ? ['--model', model] : []
     const session = spec.resumeSessionId?.trim()
+    // `exec resume` não aceita --sandbox: a conversa somente leitura fixa o sandbox pela configuração da execução.
+    const resumeSandbox = spec.mode === 'read-only' ? ['-c', 'sandbox_mode="read-only"'] : []
     return session
-      ? ['exec', 'resume', session, ...modelArgs, '--json', '--skip-git-repo-check', '--', spec.prompt]
+      ? ['exec', 'resume', session, ...resumeSandbox, ...modelArgs, '--json', '--skip-git-repo-check', '--', spec.prompt]
       : ['exec', ...modelArgs, '--json', '--skip-git-repo-check', '--sandbox', spec.mode, '--', spec.prompt]
   }
 
@@ -56,7 +58,11 @@ export class CodexCliAdapter extends CommonCliRuntime {
       }
       if (completed && itemType === 'agent_message') {
         const text = item.text
-        if (typeof text === 'string') state.finalMessage = text
+        if (typeof text === 'string') {
+          state.finalMessage = text
+          // O Codex entrega cada mensagem inteira; cada uma substitui a anterior na tela.
+          this.emitText(state, text, true)
+        }
       }
     }
     const usage = usageFromRecord(record.usage) ?? (record.type === 'usage' || record.type === 'turn.completed' ? usageFromRecord(record) : undefined)

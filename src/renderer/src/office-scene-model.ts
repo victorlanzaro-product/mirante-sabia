@@ -153,7 +153,7 @@ function shortLabel(title: string): string {
 
 function compareExecutions(left: Execution, right: Execution): number {
   const statusRank: Record<Execution['status'], number> = { running: 3, starting: 2, queued: 1, succeeded: 0, failed: 0, cancelled: 0, timed_out: 0 }
-  const kindRank: Record<Execution['kind'], number> = { implementation: 4, review: 3, planning: 2, consultation: 1 }
+  const kindRank: Record<Execution['kind'], number> = { implementation: 4, review: 3, planning: 2, consultation: 1, conversation: 0 }
   return statusRank[right.status] - statusRank[left.status]
     || kindRank[right.kind] - kindRank[left.kind]
     || right.id.localeCompare(left.id)
@@ -216,7 +216,8 @@ function taskForAgent(agent: Agent, principal: Execution | undefined, tasks: Tas
 export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
   const now = Date.parse(input.now ?? new Date().toISOString())
   const sceneAgents = input.agents.filter((agent) => agent.role !== 'human').sort((left, right) => left.id.localeCompare(right.id))
-  const activeExecutions = input.executions.filter((execution) => activeExecutionStatuses.has(execution.status))
+  // Conversa com o Mirante não é trabalho do squad: não move ninguém no Escritório.
+  const activeExecutions = input.executions.filter((execution) => activeExecutionStatuses.has(execution.status) && execution.kind !== 'conversation')
   const principalByAgent = new Map<string, Execution>()
   for (const agent of sceneAgents) {
     const principal = activeExecutions.filter((execution) => execution.agentId === agent.id).sort(compareExecutions)[0]

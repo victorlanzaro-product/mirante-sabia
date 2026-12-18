@@ -92,7 +92,7 @@ describe('IPC de detecção', () => {
   it('detect usa o último resultado e recheck verifica de novo', async () => {
     const handlers = new Map<string, () => unknown>()
     let runs = 0
-    const exec: ToolExec = async (_f, args) => { if (args[0] === '--version') runs++; return ok('1.0.0 --json --skip-git-repo-check --sandbox --model --print --output-format --verbose --tools --allowedTools --setting-sources --strict-mcp-config --permission-mode --resume') }
+    const exec: ToolExec = async (_f, args) => { if (args[0] === '--version') runs++; return ok('1.0.0 --json --skip-git-repo-check --sandbox --model --print --output-format --verbose --tools --allowedTools --setting-sources --strict-mcp-config --permission-mode --resume --include-partial-messages') }
     registerToolDetectionIpc({ handle: (c, h) => void handlers.set(c, h) }, { exec, resolveExecutable: (c) => `/x/${c}`, now })
     await handlers.get('mirante:runtime:detect-tools')!()
     await handlers.get('mirante:runtime:detect-tools')!()
@@ -159,7 +159,7 @@ if [ "$1" = "login" ] && [ "$2" = "status" ]; then echo "SECRET_TOKEN_SHOULD_NEV
 exit 2`)
       const claudeBin = writeCli('claude', `
 if [ "$1" = "--version" ]; then echo "claude-fake 2.1.0"; exit 0; fi
-if [ "$1" = "--help" ]; then echo "--print --output-format --verbose --model --tools --allowedTools --setting-sources --strict-mcp-config --permission-mode --resume"; exit 0; fi
+if [ "$1" = "--help" ]; then echo "--print --output-format --verbose --model --tools --allowedTools --setting-sources --strict-mcp-config --permission-mode --resume --include-partial-messages"; exit 0; fi
 if [ "$1" = "auth" ] && [ "$2" = "status" ]; then echo "SECRET_CLAUDE_SESSION_IGNORED"; exit 0; fi
 exit 2`)
 

@@ -30,7 +30,6 @@ const bridge: MiranteBridge = {
     decidePlan: (input) => ipcRenderer.invoke('mirante:commands:decide-plan', input),
     editPlan: (input) => ipcRenderer.invoke('mirante:commands:edit-plan', input),
     issueAgentInstruction: (input) => ipcRenderer.invoke('mirante:commands:issue-agent-instruction', input),
-    recordMiranteIntent: (input) => ipcRenderer.invoke('mirante:commands:record-mirante-intent', input),
     compactMemory: (taskId, projectId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId, projectId),
     configurePolicy: (rules, limits, projectId) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits, projectId),
     exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId),
@@ -68,6 +67,17 @@ const bridge: MiranteBridge = {
       ipcRenderer.on('mirante:terminal:data', handler)
       void ipcRenderer.invoke('mirante:terminal:subscribe', sessionId)
       return () => ipcRenderer.removeListener('mirante:terminal:data', handler)
+    }
+  },
+  chat: {
+    send: (input) => ipcRenderer.invoke('mirante:chat:send', input),
+    retry: (projectId) => ipcRenderer.invoke('mirante:chat:retry', projectId),
+    stop: (projectId) => ipcRenderer.invoke('mirante:chat:stop', projectId),
+    current: (projectId) => ipcRenderer.invoke('mirante:chat:current', projectId),
+    onEvent: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, chatEvent: Parameters<typeof listener>[0]) => listener(chatEvent)
+      ipcRenderer.on('mirante:chat:event', handler)
+      return () => ipcRenderer.removeListener('mirante:chat:event', handler)
     }
   },
   tools: {

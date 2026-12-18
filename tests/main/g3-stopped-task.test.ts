@@ -127,7 +127,7 @@ vi.mock('../../src/main/git-workspace', async (importOriginal) => {
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { SqliteEventRepository } from '../../src/infrastructure/sqlite/event-repository'
-import { bootstrapProject, createAgent, createConnection, createTask, decidePlanProposal, issueAgentInstruction, recordMiranteIntent, selectCodexPersonalProfile } from '../../src/main/command-service'
+import { bootstrapProject, createAgent, createConnection, createTask, decidePlanProposal, issueAgentInstruction, selectCodexPersonalProfile } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -514,7 +514,7 @@ describe('G3-2 · tarefa parada pelo humano não reinicia sozinha', () => {
     await service.shutdown()
   })
 
-  it('resume(taskId) rejeita revisão parada, mantém falha comum como hoje e reconhece pausa via Mirante', async () => {
+  it('resume(taskId) rejeita revisão parada, mantém falha comum como hoje e reconhece pausa pedida pela pessoa', async () => {
     const { bus, workspace } = await setupAutonomousProject({ git: true })
     await configurePolicy(bus, { implementation: 'ask' })
     const dev = (await createAgent(bus, { name: 'Dev Fictício', role: 'developer', mission: 'Codar.' })).agentId
@@ -529,8 +529,8 @@ describe('G3-2 · tarefa parada pelo humano não reinicia sozinha', () => {
     runtime.options.onExit?.({ runId: implHandle.runId, taskId: tRevStop, code: 0, status: 'succeeded', providerThreadId: 'thread-dev-ok', finalMessage: 'Pronto.' })
     await eventually(() => expect(runtime.starts).toHaveLength(2))
 
-    // Pausa via comando ao Mirante (recordMiranteIntent -> pause_flow -> service.cancel)
-    await recordMiranteIntent(bus, { body: 'pare tudo agora', taskId: tRevStop }, { cancel: (id) => service.cancel(id) })
+    // Pausa pedida pela pessoa: cancela as execuções em andamento da tarefa
+    for (const execution of Object.values(projectEvents(await bus.list(projectId)).executions).filter((item) => item.taskId === tRevStop && ['queued', 'starting', 'running'].includes(item.status))) await service.cancel(execution.id)
     await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[tRevStop].status).toBe('failed'))
 
     await expect(service.resume(tRevStop)).rejects.toThrow(/implementação|nova tentativa/i)

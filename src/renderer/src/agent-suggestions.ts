@@ -1,4 +1,5 @@
 import { OFFICE_ANIMALS, type OfficeAnimal } from '../../shared/animals'
+import type { AgentSuggestionId } from '../../shared/mirante-chat'
 
 /**
  * Agentes sugeridos para a pessoa começar. Cada sugestão só preenche o formulário: o agente
@@ -6,7 +7,8 @@ import { OFFICE_ANIMALS, type OfficeAnimal } from '../../shared/animals'
  * escolhe): o revisor entra nas rotas de revisão; os demais executam tarefas.
  */
 export interface AgentSuggestion {
-  id: 'desenvolvedor' | 'revisor' | 'testes' | 'interface' | 'documentacao'
+  /** Os ids moram em `shared/mirante-chat`: o Mirante pode sugerir um deles num botão de ação. */
+  id: AgentSuggestionId
   name: string
   /** Uma linha para o cartão de escolha. */
   summary: string

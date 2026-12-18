@@ -10,6 +10,7 @@ import type {
   RuntimeOutput,
   RuntimeActivity,
   RuntimeRun,
+  RuntimeText,
   RuntimeStatus,
   RunSpec
 } from './domain'
@@ -29,6 +30,7 @@ export interface CommonCliRuntimeOptions {
   onExit?: (exit: RuntimeExit) => void
   onLifecycle?: (event: RuntimeLifecycleEvent) => void
   onActivity?: (activity: RuntimeActivity) => void
+  onText?: (text: RuntimeText) => void
   /** Dependency injection keeps lifecycle tests independent of a CLI install. */
   spawnImpl?: typeof spawn
   spawnSyncImpl?: typeof spawnSync
@@ -56,6 +58,8 @@ export interface RunState {
   softError?: string
   stderrTail: string
   sequence: number
+  /** O provider já entregou texto em pedaços (deltas); mensagens inteiras não repetem o texto. */
+  textDeltas?: boolean
 }
 
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
@@ -107,6 +111,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   private readonly onExit?: (exit: RuntimeExit) => void
   private readonly onLifecycle?: (event: RuntimeLifecycleEvent) => void
   private readonly onActivity?: (activity: RuntimeActivity) => void
+  private readonly onText?: (text: RuntimeText) => void
   private readonly spawnImpl: typeof spawn
   private readonly spawnSyncImpl: typeof spawnSync
   private readonly idFactory: () => Id
@@ -128,6 +133,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     this.onExit = options.onExit
     this.onLifecycle = options.onLifecycle
     this.onActivity = options.onActivity
+    this.onText = options.onText
     this.spawnImpl = options.spawnImpl ?? spawn
     this.spawnSyncImpl = options.spawnSyncImpl ?? spawnSync
     this.idFactory = options.idFactory ?? randomUUID
@@ -168,6 +174,13 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   protected emitActivity(state: RunState, activity: Omit<RuntimeActivity, 'runId' | 'sequence'>) {
     const event: RuntimeActivity = { ...activity, runId: state.run.id, sequence: ++state.sequence }
     try { this.onActivity?.(event) } catch { /* observers must not break process handling */ }
+  }
+
+  /** Texto da resposta; `replace` abre uma mensagem nova (ver `RuntimeText`). */
+  protected emitText(state: RunState, text: string, replace = false) {
+    if (!text && !replace) return
+    const event: RuntimeText = { runId: state.run.id, text, ...(replace ? { replace: true } : {}), sequence: ++state.sequence }
+    try { this.onText?.(event) } catch { /* observers must not break process handling */ }
   }
 
   /** Provider adapters supply argv; execution invariants remain here. */

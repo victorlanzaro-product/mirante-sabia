@@ -200,4 +200,20 @@ describe('CodexCliAdapter argv safety', () => {
     expect(args.slice(0, 3)).toEqual(['exec', 'resume', 'session-x'])
     expect(args.at(-1)).toBe('continue')
   })
+
+  it('keeps a resumed read-only conversation inside the read-only sandbox', async () => {
+    const [, args] = await argvFor({ resumeSessionId: 'session-x', prompt: 'continue', mode: 'read-only' })
+
+    expect(args.slice(0, 5)).toEqual(['exec', 'resume', 'session-x', '-c', 'sandbox_mode="read-only"'])
+  })
+
+  it('streams each fictional agent message as replacement text', async () => {
+    const child = new FakeChild()
+    const texts: Array<{ text: string; replace?: boolean }> = []
+    const runtime = new CodexCliAdapter({ cwd: '/workspace', idFactory: () => 'run-text', now, spawnImpl: vi.fn(() => child as never), onText: (item) => texts.push(item) })
+    await runtime.start(spec({ mode: 'read-only', streamText: true }))
+    child.stdout.emit('data', Buffer.from('{"type":"item.completed","item":{"type":"agent_message","text":"Primeira (fictícia)"}}\n{"type":"item.completed","item":{"type":"agent_message","text":"Resposta final fictícia"}}\n'))
+    child.emit('close', 0, null)
+    expect(texts.map(({ text, replace }) => ({ text, replace }))).toEqual([{ text: 'Primeira (fictícia)', replace: true }, { text: 'Resposta final fictícia', replace: true }])
+  })
 })

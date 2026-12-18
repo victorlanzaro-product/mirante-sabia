@@ -61,6 +61,23 @@ export interface RunSpec {
   model?: string
   /** Retoma uma sessao anterior do provider em vez de criar uma nova. */
   resumeSessionId?: string
+  /**
+   * Pede o texto da resposta aos poucos, enquanto e escrito (conversa do Mirante).
+   * Quem nao precisa (execucoes de agentes) deixa ausente e o argv nao muda.
+   */
+  streamText?: boolean
+}
+
+/**
+ * Texto da resposta do agente, normalizado entre providers. `replace` marca o
+ * inicio de uma nova mensagem: quem acumula descarta o texto anterior. Assim o
+ * texto acumulado termina igual a `RuntimeExit.finalMessage` (a ultima mensagem).
+ */
+export interface RuntimeText {
+  runId: Id
+  text: string
+  replace?: boolean
+  sequence: number
 }
 
 export type RuntimeOutput = {
@@ -132,6 +149,7 @@ export interface RuntimeAdapterOptions {
   onExit?: (exit: RuntimeExit) => void
   onLifecycle?: (event: RuntimeLifecycleEvent) => void
   onActivity?: (activity: RuntimeActivity) => void
+  onText?: (text: RuntimeText) => void
 }
 
 /**
