@@ -1,3 +1,5 @@
+import { DEFAULT_OFFICE_CITY, isOfficeCityId, type OfficeCityId } from './cerrado/office-cities'
+
 export type AppThemeId = 'cerrado-night' | 'cerrado-morning' | 'high-contrast'
 export type AppFontScale = 'compact' | 'default' | 'comfortable'
 export type DefaultWorkView = 'ade' | 'office' | 'split'
@@ -21,6 +23,8 @@ export interface AppPreferences {
   terminalCursorBlink: boolean
   terminalScrollback: number
   nextRequestShortcut: NextRequestShortcut
+  /** Cidade vista pela janela do Escritório. */
+  officeCity: OfficeCityId
 }
 
 export const APP_PREFERENCES_STORAGE_KEY = 'mirante.preferences.v1'
@@ -34,7 +38,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   terminalCursorStyle: 'block',
   terminalCursorBlink: true,
   terminalScrollback: 5000,
-  nextRequestShortcut: 'F8'
+  nextRequestShortcut: 'F8',
+  officeCity: DEFAULT_OFFICE_CITY
 }
 
 export const TERMINAL_FONT_SIZES: readonly number[] = [12, 13, 14, 15, 16]
@@ -96,7 +101,8 @@ export function normalizeAppPreferences(raw: unknown): AppPreferences {
   const rawScroll = typeof source.terminalScrollback === 'number' ? source.terminalScrollback : 5000
   const terminalScrollback = TERMINAL_SCROLLBACK_OPTIONS.includes(rawScroll) ? rawScroll : 5000
   const nextRequestShortcut: NextRequestShortcut = source.nextRequestShortcut === 'Alt+N' || source.nextRequestShortcut === 'Alt+J' ? source.nextRequestShortcut : 'F8'
-  return { theme, fontScale, defaultView, reducedMotion, terminalFontSize, terminalCursorStyle, terminalCursorBlink, terminalScrollback, nextRequestShortcut }
+  const officeCity: OfficeCityId = isOfficeCityId(source.officeCity) ? source.officeCity : DEFAULT_OFFICE_CITY
+  return { theme, fontScale, defaultView, reducedMotion, terminalFontSize, terminalCursorStyle, terminalCursorBlink, terminalScrollback, nextRequestShortcut, officeCity }
 }
 
 export function terminalPreferencesFrom(prefs: AppPreferences): TerminalPreferences {

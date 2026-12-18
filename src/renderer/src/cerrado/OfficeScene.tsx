@@ -4,6 +4,8 @@ import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember 
 import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
+import { DEFAULT_OFFICE_CITY, OFFICE_CITIES, isOfficeCityId, type OfficeCityId } from './office-cities'
+import { OfficeWindowView } from './OfficeWindowView'
 
 /**
  * Constantes de geometria mantidas para compatibilidade de testes e projeções.
@@ -41,6 +43,10 @@ export interface OfficeSceneProps {
   delegation?: SceneDelegation
   /** Demonstração: voa também para a delegação já presente ao abrir a cena. */
   replayDelegation?: boolean
+  /** Cidade vista pela janela panorâmica. */
+  city?: OfficeCityId
+  /** Quando presente, o painel do topo mostra o seletor de cidade. */
+  onChangeCity?: (city: OfficeCityId) => void
 }
 
 /** Abaixo desta largura a grade perde o corredor central e o Mirante não voa sobre as mesas. */
@@ -92,17 +98,11 @@ type OfficeFilter = 'all' | 'working' | 'attention'
 
 const ATTENTION_STATES = new Set<UiState>(['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'])
 
-/** Fundo arquitetônico vetorial limpo: janela panorâmica de Brasília ao entardecer + piso amadeirado + tapete central. */
-function OfficeBackdrop() {
+/** Fundo arquitetônico vetorial limpo: janela panorâmica da cidade escolhida ao entardecer + piso amadeirado + tapete central. */
+function OfficeBackdrop({ city }: { city: OfficeCityId }) {
   return (
     <svg className="cz-bg cz-office-backdrop" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
       <defs>
-        <linearGradient id="cz-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2c2448" />
-          <stop offset="45%" stopColor="#7a4265" />
-          <stop offset="78%" stopColor="#d97b54" />
-          <stop offset="100%" stopColor="#ffd181" />
-        </linearGradient>
         <linearGradient id="cz-floor" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#3b2b27" />
           <stop offset="100%" stopColor="#261c1d" />
@@ -127,44 +127,9 @@ function OfficeBackdrop() {
         ))}
       </g>
 
-      {/* Janela panorâmica central: Brasília ao pôr do sol */}
+      {/* Janela panorâmica central: a cidade escolhida ao pôr do sol */}
       <rect x="380" y="18" width="680" height="186" rx="10" fill="#151124" stroke="#473b62" strokeWidth="4" />
-      <rect x="388" y="26" width="664" height="170" rx="6" fill="url(#cz-sky)" />
-      {/* Nuvens suaves do entardecer deslizando pela janela */}
-      <g className="cz-clouds" opacity="0.28" fill="#ffe8c2">
-        <rect x="470" y="54" width="84" height="10" rx="5" />
-        <rect x="492" y="46" width="46" height="8" rx="4" />
-        <rect x="750" y="64" width="96" height="10" rx="5" />
-        <rect x="774" y="56" width="52" height="8" rx="4" />
-      </g>
-      {/* Sol do Cerrado com halo suave */}
-      <circle className="cz-sun-glow" cx="885" cy="154" r="52" fill="#ffe7a8" opacity="0.22" />
-      <circle cx="885" cy="154" r="36" fill="#ffe7a8" opacity="0.92" />
-      {/* Horizonte e silhueta do Congresso */}
-      <path d="M388 176 Q540 156 720 168 T1052 170 L1052 196 L388 196 Z" fill="#3a2847" opacity="0.72" />
-      <g fill="#e8e2f0" opacity="0.88">
-        <rect x="700" y="92" width="14" height="78" rx="1" />
-        <rect x="719" y="92" width="14" height="78" rx="1" />
-        <path d="M640 170 Q665 144 690 170 Z" />
-        <path d="M744 150 Q774 176 804 150 Z" />
-        <rect x="632" y="169" width="180" height="7" rx="2" />
-      </g>
-      {/* Copa de ipê amarelo à esquerda + pétalas caindo */}
-      <g fill="#f5be58" opacity="0.86">
-        <circle cx="426" cy="74" r="28" />
-        <circle cx="456" cy="58" r="24" />
-        <circle cx="408" cy="102" r="22" />
-      </g>
-      <g className="cz-ipe-petals" fill="#ffd97d">
-        <circle className="cz-petal is-p1" cx="436" cy="108" r="2.6" />
-        <circle className="cz-petal is-p2" cx="462" cy="96" r="2.2" />
-        <circle className="cz-petal is-p3" cx="418" cy="126" r="2.4" />
-      </g>
-      <g fill="#2e5948" opacity="0.84">
-        <circle cx="1014" cy="72" r="30" />
-        <circle cx="984" cy="56" r="22" />
-        <circle cx="1032" cy="108" r="24" />
-      </g>
+      <OfficeWindowView city={city} />
       {/* Divisórias da janela */}
       <rect x="596" y="24" width="6" height="174" fill="#1b152b" />
       <rect x="838" y="24" width="6" height="174" fill="#1b152b" />
@@ -243,7 +208,7 @@ function WorkstationDesk({ pose, active, muted }: { pose?: AgentPose; active?: b
   )
 }
 
-export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation, delegation, replayDelegation }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity }: OfficeSceneProps) {
   const [filter, setFilter] = useState<OfficeFilter>('all')
   const rootRef = useRef<HTMLDivElement>(null)
   const birdRef = useRef<HTMLSpanElement>(null)
@@ -316,7 +281,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
       aria-label="Escritório do squad"
       style={{ fontSize: '12px' }}
     >
-      <OfficeBackdrop />
+      <OfficeBackdrop city={city} />
 
       {!compact && (
         <div className="cz-office-hud">
@@ -334,6 +299,15 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
             <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>Trabalhando</button>
             <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>Precisa de você</button>
           </div>
+
+          {onChangeCity && (
+            <label className="cz-office-city">
+              <span>Vista</span>
+              <select value={city} aria-label="Cidade vista pela janela do Escritório" onChange={(event) => { if (isOfficeCityId(event.target.value)) onChangeCity(event.target.value) }}>
+                {OFFICE_CITIES.map((option) => <option key={option.id} value={option.id}>{option.name} · {option.uf}</option>)}
+              </select>
+            </label>
+          )}
         </div>
       )}
 

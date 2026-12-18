@@ -7,6 +7,7 @@ import { renderInlineMarkdown } from '../inline-markdown'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
+import type { OfficeCityId } from './office-cities'
 import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
 
 export type WorkMode = 'ade' | 'office' | 'split'
@@ -21,6 +22,9 @@ export interface WorkspaceProps {
   onSelectAgent: (id: string) => void
   onOpenSession: (id: string) => void
   onStartMiranteConversation?: (agentId: string) => void
+  /** Cidade vista pela janela do Escritório e como trocá-la ali mesmo. */
+  officeCity?: OfficeCityId
+  onChangeOfficeCity?: (city: OfficeCityId) => void
   /** Última instrução do Mirante a um agente: quando muda, o sabiá voa até a mesa dele. */
   delegation?: SceneDelegation
   onOpenOffice: () => void
@@ -270,12 +274,12 @@ export function Workspace(props: WorkspaceProps) {
 
   const { counters } = projection
   return <div className={`cz-work-area is-${mode}`}>
-    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
+    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
       {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
-        <OfficeScene compact seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
+        <OfficeScene compact city={props.officeCity} seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
       {queue}{board}{mode === 'ade' && !agent?.member.mirante && miranteSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">
