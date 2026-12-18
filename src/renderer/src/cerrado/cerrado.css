@@ -240,3 +240,30 @@
 .cz-welcome-recap summary { color: var(--color-text-muted); font-size: 14px; cursor: pointer; }
 .cz-welcome-recap[open] summary { margin-bottom: 6px; }
 .cz-turn-intro + .cz-turn-intro { margin-top: 0; }
+
+/* Gaveta "Novo agente" */
+.cz-agent-create { display: flex; flex-direction: column; gap: 14px; font-size: 14px; }
+.cz-agent-create > p { margin: 0; color: var(--color-text-muted); }
+.cz-agent-suggestions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cz.cz .cz-agent-suggestions button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-raised); color: var(--color-text); text-align: left; cursor: pointer; }
+.cz.cz .cz-agent-suggestions button:hover, .cz.cz .cz-agent-suggestions button:focus-visible { border-color: var(--color-action-text); }
+.cz-agent-suggestions img { width: 48px; height: 48px; image-rendering: pixelated; flex: none; }
+.cz-agent-suggestions strong, .cz-agent-suggestions small { display: block; }
+.cz-agent-suggestions small { color: var(--color-text-muted); font-size: 13px; }
+.cz-agent-blank { display: grid; place-items: center; width: 48px; height: 48px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); font-size: 22px; flex: none; }
+.cz-agent-field { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
+.cz-agent-field > span, .cz-agent-field > legend { font-weight: 600; }
+.cz-agent-field > small { color: var(--color-text-muted); font-size: 13px; }
+.cz.cz .cz-agent-field input, .cz.cz .cz-agent-field textarea, .cz.cz .cz-agent-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 14px/1.45 var(--font-ui); }
+.cz.cz .cz-agent-field textarea { resize: vertical; font-family: var(--font-mono); font-size: 13px; }
+.cz-agent-animals [role='radiogroup'] { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; margin-top: 4px; }
+.cz.cz .cz-agent-animals button { display: grid; place-items: center; padding: 4px; border: 2px solid transparent; border-radius: var(--radius-sm); background: var(--color-surface-raised); cursor: pointer; }
+.cz.cz .cz-agent-animals button.is-selected { border-color: var(--color-action-text); }
+.cz.cz .cz-agent-animals button:focus-visible { outline: 2px solid var(--color-state-needs-you); outline-offset: 1px; }
+.cz-agent-animals img { width: 40px; height: 40px; image-rendering: pixelated; }
+.cz-agent-advanced summary { color: var(--color-text-muted); cursor: pointer; }
+.cz-agent-advanced[open] summary { margin-bottom: 8px; }
+.cz-agent-create-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cz.cz .cz-agent-create-actions button { min-height: 32px; padding: 4px 14px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface-raised); color: var(--color-text); font: 500 14px/1.2 var(--font-ui); cursor: pointer; }
+.cz.cz .cz-agent-create-actions button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: #fff; }
+.cz.cz .cz-agent-create-actions button:disabled { opacity: 0.5; cursor: not-allowed; }

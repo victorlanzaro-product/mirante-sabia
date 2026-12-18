@@ -97,3 +97,14 @@ export function MiranteProjectIntro({ projectName, onSuggest }: { projectName: s
     </div>
   </div>
 }
+
+/** Quando o projeto ainda não tem agentes: o Mirante só organiza; quem executa são os agentes que a pessoa cria. */
+export function MiranteAgentPrompt({ onCreate }: { onCreate: (suggestionId?: 'desenvolvedor') => void }) {
+  return <div className="cz-welcome">
+    <p>Para trabalhar, preciso de pelo menos um agente no squad. Quer criar um agora? Dá para começar de uma sugestão e ajustar do seu jeito.</p>
+    <div className="cz-welcome-suggestions" role="group" aria-label="Criar agente">
+      <button type="button" className="cz-welcome-primary" onClick={() => onCreate('desenvolvedor')}>Criar um Desenvolvedor</button>
+      <button type="button" onClick={() => onCreate()}>Ver todas as sugestões</button>
+    </div>
+  </div>
+}

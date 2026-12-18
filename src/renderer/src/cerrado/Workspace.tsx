@@ -50,6 +50,8 @@ export interface WorkspaceProps {
   miranteIntro?: (fillDraft: (text: string) => void) => ReactNode
   /** Muda a cada pedido de "Abrir no terminal": a área central passa para a aba Terminal. */
   terminalRequest?: number
+  /** Abre a criação de agente; com `seat`, o agente senta naquela mesa livre. */
+  onCreateAgent?: (seat?: number) => void
   onDrawer: (drawer: DrawerId) => void
   usage: UsageRow[]
 }
@@ -281,7 +283,7 @@ export function Workspace(props: WorkspaceProps) {
 
   const { counters } = projection
   return <div className={`cz-work-area is-${mode}`}>
-    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
+    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">

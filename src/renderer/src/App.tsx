@@ -38,7 +38,9 @@ import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { projectOperational, type OperationalRequest } from './operational-projection'
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
-import { MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
+import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
+import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
+import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
 import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
@@ -129,6 +131,8 @@ export function App() {
   /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
+  /** Gaveta "Novo agente": aberta pela mesa livre (com a mesa), pelo Mirante (com sugestão) ou por Configurações. */
+  const [agentCreator, setAgentCreator] = useState<{ seat?: number; suggestionId?: AgentSuggestion['id'] } | null>(null)
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
   const [sceneNow, setSceneNow] = useState(() => Date.now())
@@ -468,9 +472,20 @@ export function App() {
     if (!window.mirante) throw new Error('Configurar agente requer o app Electron.')
     await window.mirante.commands.configureAgent(input)
   })
-  const createSpecialistAgent = (input: CreateAgentInput) => void execute(async () => {
-    if (!window.mirante) throw new Error('Criar especialista requer o app Electron.')
-    await window.mirante.commands.createAgent(input)
+  const createAgentFromForm = (form: AgentCreateSubmit) => void execute(async () => {
+    const seat = agentCreator?.seat
+    const input: CreateAgentInput = { ...form, autoReviewRoute: true, ...(seat !== undefined ? { seat } : {}) }
+    if (isDemo) {
+      // Demonstração: o agente vive só nesta janela, como o resto dos dados fictícios.
+      const id = `demo-agent-new-${Date.now()}`
+      const occurredAt = new Date().toISOString()
+      const projectId = project?.id ?? 'demo-ipe'
+      hydrate([...events, { id: `demo-created-${id}`, type: 'agent.created', projectId, actorId: 'human', correlationId: `agent:${id}`, occurredAt, payload: { agent: { id, projectId, name: input.name, role: input.role, runtime: input.provider, status: 'idle', mission: input.mission, animal: input.animal, ...(seat !== undefined ? { seat } : {}), ...(input.model ? { model: input.model } : {}) } } }])
+    } else {
+      if (!window.mirante) throw new Error('Criar agentes requer o app desktop.')
+      await window.mirante.commands.createAgent(input)
+    }
+    setAgentCreator(null)
   })
   const setReviewRoute = (developerId: string, reviewerId: string) => void execute(async () => {
     if (!window.mirante) throw new Error('Alterar rota de revisão requer o app Electron.')
@@ -809,10 +824,14 @@ export function App() {
     const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
       ? <MiranteProjectIntro projectName={project.name} onSuggest={fillDraft} />
       : null
-    if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}</>
+    const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
+    const agentPrompt = project && (isDemo || workspacePath) && workers.length === 0
+      ? <MiranteAgentPrompt onCreate={(suggestionId) => setAgentCreator(suggestionId ? { suggestionId } : {})} />
+      : null
+    if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>
     if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
-    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}</>
-    return projectIntro
+    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{agentPrompt}</>
+    return <>{projectIntro}{agentPrompt}</>
   }
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
@@ -967,7 +986,7 @@ export function App() {
       onSaveProject: saveProjectSettings,
       onChooseWorkspace: () => void chooseWorkspace(),
       onSaveAgent: saveAgentSettings,
-      onCreateAgent: createSpecialistAgent,
+      onOpenAgentCreator: () => setAgentCreator({}),
       onSetReviewRoute: setReviewRoute,
       onApplyRolePreset: applyRolePreset,
       onSaveVerificationCommand: saveVerificationCommand,
@@ -1035,7 +1054,7 @@ export function App() {
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
-        miranteIntro={miranteIntro} terminalRequest={terminalPrefill?.id}
+        miranteIntro={miranteIntro} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
@@ -1045,6 +1064,17 @@ export function App() {
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
+    {agentCreator && <Drawer key="new-agent" title="Novo agente" onClose={() => setAgentCreator(null)}>
+      <AgentCreateForm
+        key={`${agentCreator.seat ?? 'any'}-${agentCreator.suggestionId ?? 'choose'}`}
+        usedAnimals={workAgents.filter((agent) => !agent.member.mirante).map((agent) => agent.member.animal)}
+        detections={toolDetections}
+        busy={busy}
+        initialSuggestionId={agentCreator.suggestionId}
+        onSubmit={createAgentFromForm}
+        onCancel={() => setAgentCreator(null)}
+      />
+    </Drawer>}
     {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} wide={drawer === 'tasks'} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
       {(drawer === 'plan' || drawer === 'mirante') && (mirantePanel || <p className="cz-empty">Nenhum plano aguardando decisão.</p>)}
       {drawer === 'agent' && <>{recoveryPanel}{agentTools}</>}
