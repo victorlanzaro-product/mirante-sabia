@@ -33,7 +33,8 @@ export const C = {
   // Coruja-buraqueira
   owl: '#9a6e3a', owlLight: '#c09056', owlDark: '#6b4a24', owlLeg: '#d9c3a0',
   // Mico-leão-dourado
-  mane: '#f7a32c', maneLight: '#ffd060', maneDark: '#d9781c', maneDeep: '#a8540f', face: '#3a2418', faceLight: '#5c3a28', tamarinIris: '#ffd27a',
+  mane: '#ffb238', maneLight: '#ffd768', maneDark: '#d9781c', maneDeep: '#a8540f', face: '#3a2418', faceLight: '#5c3a28', tamarinIris: '#ffd27a',
+  micoBody: '#e08a26', micoBodyLight: '#f4b048', micoBodyDark: '#a85a14',
   // Lontra
   otter: '#7c4a26', otterLight: '#a8683a', otterDark: '#55321a', otterCream: '#f0d6b0',
   // Papagaio-verdadeiro
@@ -554,56 +555,67 @@ function micoLeao(pose, withBadge) {
   const b = P.body
   // cauda longa e fina, em curva, com a ponta mais escura
   const tail = part((l) => {
-    let prev = [21, 57]
+    let prev = [22, 56]
     for (let i = 1; i <= 24; i++) {
       const t = i / 24
-      const pt = [21 - 17 * t, 57 + 5 * Math.sin(t * Math.PI) - 22 * t * t]
-      const col = t > 0.82 ? C.maneDark : C.mane
+      const pt = [22 - 18 * t, 56 + 5 * Math.sin(t * Math.PI) - 20 * t * t]
+      const col = t > 0.82 ? C.micoBodyDark : C.micoBody
       l.line(prev[0], prev[1], pt[0], pt[1], col)
       l.line(prev[0], prev[1] + 1, pt[0], pt[1] + 1, col)
       prev = pt
     }
   }, { tidy: false })
-  // corpo pequeno e esguio, sentado
+  // corpo pequeno e esguio, sentado, em dourado mais quente que a juba; ombros aparecem
   const body = part((l) => {
-    l.ellipse(31, 47 + b, 7.5, 10.5 - b / 2, C.mane)
-    l.ellipse(28, 57, 8, 4, C.mane) // coxas
-    l.shade(C.mane, C.maneLight, C.maneDark, { k: 2 })
-    l.line(24, 56, 33, 56, C.maneDark)
+    l.ellipse(31, 45 + b, 8, 10.5 - b / 2, C.micoBody)
+    l.ellipse(31, 37 + b, 8, 3.5, C.micoBody) // ombros
+    l.ellipse(28, 56, 9, 5, C.micoBody) // coxas
+    l.ellipse(37, 59, 3.5, 2, C.face) // pé
+    l.shade(C.micoBody, C.micoBodyLight, C.micoBodyDark, { k: 2 })
+    l.line(23, 55, 33, 55, C.micoBodyDark)
   })
-  // braço fino com a mão escura
+  // braço com volume (braço, antebraço) e mão escura com dedos
   const arm = part((l) => {
-    const limb = (x0, y0, x1, y1) => { for (let i = 0; i <= 8; i++) { const t = i / 8; l.ellipse(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 1.6, 1.6, C.mane) } }
-    const lift = Math.max(0, b)
-    if (P.raise) { limb(37, 43, 43, 32); l.ellipse(43.5, 30, 2.2, 2.2, C.face) }
-    else if (P.droop) { limb(36, 44, 35, 54); l.ellipse(35, 56, 2.2, 1.8, C.face) }
-    else { limb(36, 44, 43, 52 + lift); l.ellipse(44.5, 53.5 + lift, 2.4, 1.9, C.face) }
-    l.shade(C.mane, C.maneLight, C.maneDark, { k: 1 })
-  })
-  // juba: moldura dourada lisa em volta do rosto, caindo sobre os ombros, com franja de pelos e três tons
-  const head = part((l) => {
-    const cx = 37, cy = 23
-    l.ellipse(cx - 1, cy, 14, 13, C.mane)
-    l.poly([[cx - 14, cy + 2], [cx - 11, cy + 17], [cx - 3, cy + 21], [cx + 7, cy + 14], [cx + 11, cy + 6]], C.mane) // cai nos ombros
-    // franja: pelos curtos na borda de cima e de trás
-    for (let a = 150; a <= 330; a += 15) {
-      const r = (a * Math.PI) / 180
-      const x0 = cx - 1 + Math.cos(r) * 12.5, y0 = cy + Math.sin(r) * 11.5
-      l.line(x0, y0, x0 + Math.cos(r) * 3.5, y0 + Math.sin(r) * 3.5, C.mane)
+    const limb = (pts, r) => {
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [x0, y0] = pts[k], [x1, y1] = pts[k + 1]
+        for (let i = 0; i <= 6; i++) { const t = i / 6; l.ellipse(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, r, C.micoBody) }
+      }
     }
-    l.shade(C.mane, C.maneLight, C.maneDark, { k: 3 })
-    // volume: poucas mechas claras no topo e escuras atrás
-    for (const [x0, y0, x1, y1, c] of [[cx - 6, cy - 9, cx - 2, cy - 6, C.maneLight], [cx - 1, cy - 11, cx + 1, cy - 8, C.maneLight], [cx - 10, cy - 4, cx - 7, cy - 1, C.maneDark], [cx - 11, cy + 5, cx - 7, cy + 6, C.maneDark], [cx - 8, cy + 12, cx - 4, cy + 11, C.maneDeep]]) l.line(x0, y0, x1, y1, c)
+    const lift = Math.max(0, b)
+    let hand
+    if (P.raise) { limb([[36, 38], [42, 34], [47, 29]], 2.6); hand = [48.5, 26] }
+    else if (P.droop) { limb([[35, 39], [37, 46], [37, 53]], 2.6); hand = [37, 56] }
+    else { limb([[35, 39], [37, 46], [43, 50 + lift]], 2.6); hand = [46, 51 + lift] }
+    l.shade(C.micoBody, C.micoBodyLight, C.micoBodyDark, { k: 1 })
+    l.ellipse(hand[0], hand[1], 2.8, 2.3, C.face)
+    l.set(hand[0] + 2, hand[1] + 1, C.faceLight); l.set(hand[0] + 1, hand[1] + 2, C.faceLight)
+  })
+  // juba curta: auréola de pelos em volta do rosto, sem descer pelo corpo
+  const head = part((l) => {
+    const cx = 37, cy = 21
+    l.ellipse(cx, cy, 12.5, 12, C.mane)
+    // franja: mechas curtas em volta de toda a cara
+    for (let a = 0; a < 360; a += 20) {
+      const r = (a * Math.PI) / 180
+      const x0 = cx + Math.cos(r) * 11.5, y0 = cy + Math.sin(r) * 11
+      const len = a % 40 ? 2.5 : 4
+      const nx = -Math.sin(r) * 1.4, ny = Math.cos(r) * 1.4
+      l.poly([[x0 + nx, y0 + ny], [x0 + Math.cos(r) * len, y0 + Math.sin(r) * len], [x0 - nx, y0 - ny]], C.mane)
+    }
+    l.shade(C.mane, C.maneLight, C.maneDark, { k: 2 })
+    // anel interno mais escuro, que separa a juba da cara
+    l.ellipse(cx + 2, cy + 1, 7, 8, C.maneDark)
     // rosto escuro, sem pelo, no centro da juba
-    l.ellipse(cx + 3, cy + 1, 6.5, 7.5, C.face)
-    l.ellipse(cx + 3, cy - 4.5, 4, 1.6, C.faceLight) // testa
-    l.ellipse(cx + 5, cy + 5, 3.5, 2.6, C.faceLight) // focinho
-    l.rect(cx + 6, cy + 3.6, 2, 1, C.pupil)
-    l.line(cx + 4, cy + 7, cx + 7, cy + 7, C.pupil)
-    tamarinEye(l, cx + 0.5, cy - 1.5, P)
-    tamarinEye(l, cx + 5, cy - 1.5, P)
-    if (P.glasses) { glasses(l, cx + 0.5, cy - 1.5, 3); glasses(l, cx + 5, cy - 1.5, 0) }
-    if (P.sweat) sweat(l, cx - 6, cy - 7)
+    l.ellipse(cx + 2, cy + 1, 5.8, 6.8, C.face)
+    l.ellipse(cx + 2, cy - 4.2, 3.8, 1.5, C.faceLight) // testa
+    l.ellipse(cx + 4, cy + 4.5, 3.3, 2.5, C.faceLight) // focinho
+    l.rect(cx + 5, cy + 3.3, 2, 1, C.pupil)
+    l.line(cx + 3, cy + 6.5, cx + 6, cy + 6.5, C.pupil)
+    tamarinEye(l, cx - 0.5, cy - 1.5, P)
+    tamarinEye(l, cx + 4, cy - 1.5, P)
+    if (P.glasses) { glasses(l, cx - 0.5, cy - 1.5, 3); glasses(l, cx + 4, cy - 1.5, 0) }
+    if (P.sweat) sweat(l, cx - 8, cy - 8)
   })
   return finish([tail, body, at(head, P.head), arm], P, withBadge)
 }
@@ -722,20 +734,20 @@ function jabuti(pose, withBadge) {
       l.rect(47, 47, 3, 2, C.jabutiOrange); eye(l, 50, 50, 'closed')
     })
     : part((l) => {
-      // pescoço liso que sai do casco, erguido (a cabeça fica acima do monitor da mesa)
-      for (let i = 0; i <= 12; i++) { const t = i / 12; l.ellipse(46 + 4 * t, 46 - 18 * t, 4.4, 4.4, C.scale) }
-      l.ellipse(53, 24, 7.5, 6.5, C.scale)
-      l.ellipse(59, 27, 3.5, 3, C.scale) // bico
+      // pescoço curto e grosso saindo da borda do casco, cabeça um pouco à frente e para cima
+      for (let i = 0; i <= 6; i++) { const t = i / 6; l.ellipse(45 + 6 * t, 43 - 8 * t, 5, 5, C.scale) }
+      l.ellipse(54, 30, 7.5, 6.5, C.scale)
+      l.ellipse(60, 33, 3.5, 3, C.scale) // bico
       l.shade(C.scale, C.scaleLight, null, { k: 2 })
       // manchas vermelho-alaranjadas, poucas e bem marcadas
-      l.ellipse(51, 19.5, 2.6, 1.6, C.jabutiOrange)
-      l.ellipse(49, 26, 1.8, 1.6, C.jabutiRed)
-      l.ellipse(48, 38, 1.6, 1.4, C.jabutiOrange)
+      l.ellipse(52, 25.5, 2.6, 1.6, C.jabutiOrange)
+      l.ellipse(50, 32, 1.8, 1.6, C.jabutiRed)
+      l.ellipse(46, 40, 1.6, 1.4, C.jabutiOrange)
       // boca em bico: linha com gancho na ponta
-      l.line(54, 27, 60, 28, C.pupil); l.set(61, 27, C.pupil); l.set(61, 28, C.scaleLight)
-      eye(l, 54, 22, P.eye, { ring: P.eye === 'closed' ? null : C.cream })
-      if (P.glasses) glasses(l, 54, 22, 5)
-      if (P.sweat) sweat(l, 45, 15)
+      l.line(55, 33, 61, 34, C.pupil); l.set(62, 33, C.pupil); l.set(62, 34, C.scaleLight)
+      eye(l, 55, 28, P.eye, { ring: P.eye === 'closed' ? null : C.cream })
+      if (P.glasses) glasses(l, 55, 28, 5)
+      if (P.sweat) sweat(l, 46, 21)
     })
   return finish([legs, shell, tucked ? head : at(head, P.head), arm], P, withBadge)
 }
@@ -756,8 +768,14 @@ export const ANIMAIS = {
 }
 
 /** Todas as poses de um animal, já ampliadas para o quadro. */
+/**
+ * Ajustes de enquadramento por animal. O jabuti sobe no quadro para a cabeça ficar acima do
+ * monitor da mesa (que cobre o canto direito do sprite); a base do casco fica atrás do tampo.
+ */
+const FIT = { jabuti: { lift: 9 } }
+
 export function renderAnimal(name) {
-  return fitAll(POSE_NAMES, ANIMAIS[name])
+  return fitAll(POSE_NAMES, ANIMAIS[name], FIT[name])
 }
 
 /** Poses do Mirante (pousado = trabalhando) e a folha de voo 128×64 na mesma escala. */

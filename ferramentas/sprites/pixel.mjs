@@ -172,8 +172,9 @@ export function part(draw, { outline = true, tidy = true, w = 64, h = 64 } = {})
  * Desenha todas as poses de um personagem com a mesma escala, escolhida para que a união das
  * poses preencha o quadro (`w`×`h`, menos `margin`), apoiada no chão e centrada.
  * `draw(pose, withBadge)` deve devolver uma Layer; os selos ficam fora da medida.
+ * `lift` sobe o personagem no quadro (a base fica escondida atrás da mesa na cena).
  */
-export function fitAll(poses, draw, { w = 64, h = 64, margin = 1, maxScale = 3, fixedScale } = {}) {
+export function fitAll(poses, draw, { w = 64, h = 64, margin = 1, maxScale = 3, fixedScale, lift = 0 } = {}) {
   let box = null
   for (const pose of poses) {
     const b = withTransform({ s: 1, dx: 0, dy: 0 }, () => draw(pose, false)).bbox()
@@ -181,7 +182,7 @@ export function fitAll(poses, draw, { w = 64, h = 64, margin = 1, maxScale = 3, 
   }
   const bw = box[2] - box[0] + 1, bh = box[3] - box[1] + 1
   const s = fixedScale ?? Math.min((w - 2 * margin) / bw, (h - 2 * margin) / bh, maxScale)
-  const t = { s, dx: Math.round((w - bw * s) / 2 - box[0] * s), dy: Math.round(h - margin - (box[3] + 1) * s) }
+  const t = { s, dx: Math.round((w - bw * s) / 2 - box[0] * s), dy: Math.round(h - margin - (box[3] + 1) * s) - lift }
   const layers = Object.fromEntries(poses.map((pose) => [pose, withTransform(t, () => draw(pose, true))]))
   return Object.defineProperty(layers, 'scale', { value: s, enumerable: false })
 }
