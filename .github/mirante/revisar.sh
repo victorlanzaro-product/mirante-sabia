@@ -2,7 +2,7 @@
 # Escreve a revisão do PR na saída padrão. Variáveis: BASE, HEAD, TITULO, DESCRICAO, OPENAI_API_KEY.
 set -euo pipefail
 LIMITE=400000   # bytes de diff enviados à IA
-MODELO=${MODELO:-gpt-6.2-sol}
+MODELO=${MODELO:-gpt-6-luna}
 pasta=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
@@ -32,6 +32,8 @@ if [ "$codigo" != 200 ]; then
   echo "A OpenAI respondeu $codigo: $(jq -r '.error.code // .error.type // "sem detalhe"' "$tmp/resposta.json" 2>/dev/null)" >&2
   exit 1
 fi
+# Aparece no log do Actions, para acompanhar o custo.
+jq -r '"Uso: \(.model), \(.usage.input_tokens) tokens de entrada, \(.usage.output_tokens) de saída"' "$tmp/resposta.json" >&2
 situacao=$(jq -r '.status' "$tmp/resposta.json")
 if [ "$situacao" != completed ]; then
   echo "A revisão não terminou: $situacao ($(jq -r '.incomplete_details.reason // .error.code // "sem detalhe"' "$tmp/resposta.json"))" >&2
