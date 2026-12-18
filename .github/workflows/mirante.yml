@@ -2,8 +2,10 @@ name: Mirante Sabiá
 
 # Revisa cada PR com IA e mantém um único comentário, assinado por mirante-sabia[bot].
 # Só comenta: não altera código, não aprova e não faz merge.
+# pull_request_target usa sempre este arquivo como está na main: um PR não muda o que roda com as chaves.
+# Por isso, nunca faça checkout nem execute código do PR aqui.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -15,9 +17,13 @@ concurrency:
 
 jobs:
   comentario:
-    # PR de fork não recebe os segredos do repositório; rascunho espera ficar pronto.
+    # PR de fork fica de fora: só esta condição impede que gaste créditos. Rascunho espera ficar pronto.
     if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    # As chaves ficam neste ambiente, que só aceita a main. Outras branches não conseguem lê-las.
+    environment:
+      name: mirante
+      deployment: false
     timeout-minutes: 15
     steps:
       - name: Confere os segredos
@@ -27,7 +33,7 @@ jobs:
         run: |
           echo "ok=$TEM_TODOS" >> "$GITHUB_OUTPUT"
           if [ "$TEM_TODOS" != true ]; then
-            echo "::warning::Sem comentário: cadastre MIRANTE_APP_PRIVATE_KEY e OPENAI_API_KEY nos segredos do Actions."
+            echo "::warning::Sem comentário: cadastre MIRANTE_APP_PRIVATE_KEY e OPENAI_API_KEY nos segredos do ambiente mirante."
           fi
       # Modelo, instruções e scripts vêm sempre da main, não da branch do PR.
       # O histórico completo traz também o commit do PR, usado só no diff.
