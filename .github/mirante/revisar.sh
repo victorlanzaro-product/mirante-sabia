@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Escreve a revisão do PR na saída padrão. Variáveis: BASE, HEAD, TITULO, DESCRICAO.
+# Escreve a revisão do PR na saída padrão. Variáveis: BASE, HEAD, TITULO, DESCRICAO, OPENAI_API_KEY.
 set -euo pipefail
 LIMITE=400000   # bytes de diff enviados à IA
-MODELO=${MODELO:-sonnet}
+MODELO=${MODELO:-gpt-6.2-sol}
 pasta=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
@@ -19,11 +19,26 @@ tamanho=$(wc -c < "$tmp/diff")
   fi
 } > "$tmp/entrada"
 
-# Pasta vazia e sem configurações: nada que venha no PR muda o comportamento da IA.
-mkdir "$tmp/vazia"; cd "$tmp/vazia"
-claude -p --model "$MODELO" --tools "" --strict-mcp-config --setting-sources "" \
-  --no-session-persistence --system-prompt "$(cat "$pasta/instrucoes.md")" \
-  < "$tmp/entrada" > "$tmp/saida" || { cat "$tmp/saida" >&2; exit 1; }
+# A IA só recebe texto e devolve texto: sem ferramentas e sem acesso ao repositório.
+jq -n --arg modelo "$MODELO" --rawfile instrucoes "$pasta/instrucoes.md" --rawfile entrada "$tmp/entrada" \
+  '{model: $modelo, instructions: $instrucoes, input: $entrada, reasoning: {effort: "medium"}, max_output_tokens: 25000, store: false}' \
+  > "$tmp/pedido.json"
+# A chave vai por arquivo de configuração na entrada padrão, para não aparecer na lista de processos.
+codigo=$(printf 'header = "Authorization: Bearer %s"\n' "$OPENAI_API_KEY" | curl -sS --config - \
+  --max-time 600 -H 'Content-Type: application/json' --data-binary @"$tmp/pedido.json" \
+  -o "$tmp/resposta.json" -w '%{http_code}' "${OPENAI_URL:-https://api.openai.com/v1/responses}")
+if [ "$codigo" != 200 ]; then
+  # Só o código do erro: a mensagem da OpenAI pode trazer parte da chave, e este log é público.
+  echo "A OpenAI respondeu $codigo: $(jq -r '.error.code // .error.type // "sem detalhe"' "$tmp/resposta.json" 2>/dev/null)" >&2
+  exit 1
+fi
+situacao=$(jq -r '.status' "$tmp/resposta.json")
+if [ "$situacao" != completed ]; then
+  echo "A revisão não terminou: $situacao ($(jq -r '.incomplete_details.reason // .error.code // "sem detalhe"' "$tmp/resposta.json"))" >&2
+  exit 1
+fi
+jq -r '[.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text] | join("\n")' \
+  "$tmp/resposta.json" > "$tmp/saida"
 grep -q '[^[:space:]]' "$tmp/saida" || { echo "A IA não devolveu texto." >&2; exit 1; }
 cat "$tmp/saida"
 if [ "$tamanho" -gt "$LIMITE" ]; then

@@ -23,11 +23,11 @@ jobs:
       - name: Confere os segredos
         id: segredos
         env:
-          TEM_TODOS: ${{ secrets.MIRANTE_APP_PRIVATE_KEY != '' && secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          TEM_TODOS: ${{ secrets.MIRANTE_APP_PRIVATE_KEY != '' && secrets.OPENAI_API_KEY != '' }}
         run: |
           echo "ok=$TEM_TODOS" >> "$GITHUB_OUTPUT"
           if [ "$TEM_TODOS" != true ]; then
-            echo "::warning::Sem comentário: cadastre MIRANTE_APP_PRIVATE_KEY e CLAUDE_CODE_OAUTH_TOKEN nos segredos do Actions."
+            echo "::warning::Sem comentário: cadastre MIRANTE_APP_PRIVATE_KEY e OPENAI_API_KEY nos segredos do Actions."
           fi
       - uses: actions/checkout@v7
         if: steps.segredos.outputs.ok == 'true'
@@ -35,18 +35,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        if: steps.segredos.outputs.ok == 'true'
-        with:
-          node-version: 22
-      - name: Instala o Claude Code
-        if: steps.segredos.outputs.ok == 'true'
-        run: npm install --global @anthropic-ai/claude-code@2.1.353
       # A IA recebe só o texto do diff, sem ferramentas e sem o token do app.
       - name: Escreve a revisão
         if: steps.segredos.outputs.ok == 'true'
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TITULO: ${{ github.event.pull_request.title }}
           DESCRICAO: ${{ github.event.pull_request.body }}
           BASE: ${{ github.event.pull_request.base.sha }}
