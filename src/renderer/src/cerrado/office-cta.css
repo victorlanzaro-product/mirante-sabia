@@ -87,3 +87,34 @@
   font-weight: 400;
   line-height: 1.25;
 }
+
+/* No piso do Escritório o balão fica no fluxo, logo abaixo do pódio, com a seta apontando para cima. */
+.cz.cz .cz-maestro-zone button.cz-maestro-cta {
+  position: relative;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 48px));
+  margin-top: 10px;
+}
+
+.cz.cz .cz-maestro-zone button.cz-maestro-cta::before {
+  left: 50%;
+  top: -10px;
+  transform: translateX(-50%);
+  border-top: 0;
+  border-bottom: 9px solid var(--color-state-running);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+}
+
+.cz.cz .cz-maestro-zone button.cz-maestro-cta::after {
+  left: 50%;
+  top: -7px;
+  transform: translateX(-50%);
+  border-top: 0;
+  border-bottom: 7px solid var(--color-surface);
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+}
+
+.cz.cz .cz-maestro-zone button.cz-maestro-cta:hover::before { border-right-color: transparent; border-bottom-color: var(--color-state-needs-you); }
+.cz.cz .cz-maestro-zone button.cz-maestro-cta:hover::after { border-right-color: transparent; border-bottom-color: var(--color-surface-raised); }

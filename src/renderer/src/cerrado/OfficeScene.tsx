@@ -280,7 +280,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
           const pose = poseForState[state]
           const sprite = spriteForPose(member.animal, pose) || member.sprite
           const selected = member.agentId === selectedAgentId
-          const shouldPatrol = !compact && workerSeats.length > 0 && pose !== 'esperando' && pose !== 'bloqueado'
+          const shouldPatrol = !compact && !showIdleCta && workerSeats.length > 0 && pose !== 'esperando' && pose !== 'bloqueado'
           return (
             <div className={'cz-maestro-zone' + (shouldPatrol ? ' is-patrolling' : '')}>
               <button

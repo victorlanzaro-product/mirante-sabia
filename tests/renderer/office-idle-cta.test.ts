@@ -58,6 +58,8 @@ describe('office-idle-cta', () => {
     expect(html).toContain('class="cz-maestro-cta"')
     expect(html).toContain(OFFICE_IDLE_CTA_TEXT)
     expect(html).toContain('aria-label="Me diga o que você precisa — iniciar conversa com o Maestro"')
+    // Com o balão aberto o Maestro fica parado: a patrulha o levaria para cima do próprio balão.
+    expect(html).not.toContain('is-patrolling')
     expect(html).toContain('cz-maestro-zone')
   })
 
