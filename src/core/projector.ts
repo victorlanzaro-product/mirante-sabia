@@ -1,5 +1,6 @@
 import { isVerificationCommand } from '../shared/verification-command'
 import { isOfficeAnimal, isOfficeSeat } from '../shared/animals'
+import { sanitizeMiranteActions } from '../shared/mirante-chat'
 import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
@@ -159,7 +160,7 @@ function createExecution(event: DomainEvent): Execution | undefined {
     id,
     projectId: event.projectId,
     taskId,
-    kind: source.kind === 'planning' ? 'planning' : source.kind === 'review' ? 'review' : source.kind === 'consultation' ? 'consultation' : 'implementation',
+    kind: source.kind === 'planning' ? 'planning' : source.kind === 'conversation' ? 'conversation' : source.kind === 'review' ? 'review' : source.kind === 'consultation' ? 'consultation' : 'implementation',
     agentId,
     provider: providerValue(source.provider),
     runtimeProfile: source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' ? source.runtimeProfile : undefined,
@@ -610,14 +611,19 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
     case 'message.sent': {
       const from = stringValue(payload.from)
       const to = stringValue(payload.to)
-      const body = stringValue(payload.body)
-      if (!from || !to || !body) return next
+      const outcome = payload.outcome === 'failed' || payload.outcome === 'stopped' ? payload.outcome : undefined
+      // Resposta que falhou antes de escrever qualquer coisa ainda é registrada: tem motivo e "Tentar de novo".
+      const body = stringValue(payload.body) ?? (outcome && typeof payload.body === 'string' ? '' : undefined)
+      if (!from || !to || body === undefined) return next
       const act = payload.act === 'request' || payload.act === 'query' || payload.act === 'propose' || payload.act === 'done' ? payload.act : 'inform'
+      const actions = sanitizeMiranteActions(payload.actions, { allowSystem: true })
+      const failureReason = outcome ? stringValue(payload.failureReason) : undefined
       return { ...next, messages: { ...next.messages, [event.id]: {
         id: event.id, projectId: event.projectId, taskId: stringValue(payload.taskId) ?? '',
         threadId: stringValue(payload.threadId) ?? event.correlationId, from, to, act, body,
         occurredAt: event.occurredAt, replyTo: stringValue(payload.replyTo),
-        executionId: stringValue(payload.executionId) ?? stringValue(payload.runId)
+        executionId: stringValue(payload.executionId) ?? stringValue(payload.runId),
+        ...(actions.length ? { actions } : {}), ...(outcome ? { outcome } : {}), ...(failureReason ? { failureReason } : {})
       } } }
     }
     default:

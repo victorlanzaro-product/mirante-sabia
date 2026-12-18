@@ -211,7 +211,8 @@ export function timelineFor(agentId: string, input: {
     if ((message.from === agentId || message.to === agentId) && !isProtocolLine(message.body)) items.push({ kind: 'message', id: message.id, at: message.occurredAt, from: message.from, body: message.body })
   }
   for (const execution of input.executions) {
-    if (execution.agentId !== agentId) continue
+    // Cada resposta da conversa do Mirante já aparece como mensagem; não vira cartão de trabalho.
+    if (execution.agentId !== agentId || execution.kind === 'conversation') continue
     const lastAction = lastActionOf(execution, input.events, input.now, agentById.get(agentId))
     items.push({
       kind: 'work', id: execution.id, at: execution.finishedAt ?? execution.startedAt ?? '', title: workTitle(execution, input.now), running: ACTIVE.includes(execution.status),
