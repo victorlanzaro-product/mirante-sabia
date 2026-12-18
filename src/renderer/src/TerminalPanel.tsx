@@ -17,7 +17,11 @@ export interface TerminalPanelProps {
   executions: Execution[]
   projectPath?: string
   preferences?: TerminalPreferences
+  /** Texto colado no terminal sem Enter (ex.: comando de login). Muda o `id` a cada pedido; abre a sessão se preciso. */
+  prefill?: TerminalPrefill
 }
+
+export interface TerminalPrefill { id: number; text: string }
 
 export const WEB_ONLY_MESSAGE = 'Terminal só no app desktop.'
 export const DEMO_MESSAGE = 'Terminal desligado na demonstração.'
@@ -59,11 +63,11 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
   else if (!target) body = <p className="ade-empty">Carregando worktrees…</p>
   else if (target.kind === 'none') body = <p className="ade-empty">Escolha um workspace para abrir o terminal.</p>
   else if (target.kind === 'missing') body = <p className="ade-empty" role="alert">worktree não encontrado</p>
-  else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} preferences={props.preferences} />
+  else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} preferences={props.preferences} prefill={props.prefill} />
   return <section className="ade-terminal" aria-label="Terminal"><h3>Terminal</h3>{body}</section>
 }
 
-function TerminalView({ bridge, worktree, agentName, preferences }: { bridge: TerminalBridge; worktree: KnownWorktree; agentName?: string; preferences?: TerminalPreferences }) {
+function TerminalView({ bridge, worktree, agentName, preferences, prefill }: { bridge: TerminalBridge; worktree: KnownWorktree; agentName?: string; preferences?: TerminalPreferences; prefill?: TerminalPrefill }) {
   const host = useRef<HTMLDivElement>(null)
   const controller = useRef<TerminalController | null>(null)
   const term = useRef<Terminal | null>(null)
@@ -132,6 +136,22 @@ function TerminalView({ bridge, worktree, agentName, preferences }: { bridge: Te
   useEffect(() => { if (phase.phase === 'open' && isTerminalInteractive(host.current)) term.current?.focus() }, [phase])
 
   const open = () => { void controller.current?.open() }
+  // Comando pedido pela pessoa (ex.: "Abrir no terminal" das boas-vindas): abre a sessão e cola, sem executar.
+  const pendingPrefill = useRef<TerminalPrefill | undefined>(undefined)
+  const appliedPrefill = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!prefill || appliedPrefill.current === prefill.id) return
+    pendingPrefill.current = prefill
+    if (controller.current?.current.phase !== 'open') void controller.current?.open()
+  }, [prefill])
+  useEffect(() => {
+    const pending = pendingPrefill.current
+    if (phase.phase !== 'open' || !pending || appliedPrefill.current === pending.id) return
+    appliedPrefill.current = pending.id
+    pendingPrefill.current = undefined
+    controller.current?.send(pending.text, 'paste')
+    term.current?.focus()
+  }, [phase, prefill])
   // Ctrl+` de qualquer lugar da ADE: abre o terminal do agente selecionado ou foca a sessão aberta (1 tecla).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

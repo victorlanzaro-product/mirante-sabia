@@ -37,7 +37,10 @@ import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Work
 import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { projectOperational, type OperationalRequest } from './operational-projection'
 import { projectEvents } from '../../core/projector'
-import { TerminalPanel } from './TerminalPanel'
+import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
+import { MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
+import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
+import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
 import { demoProjectStrip } from './project-strip-model'
 import { TaskReviewDialog } from './TaskReviewDialog'
@@ -123,6 +126,9 @@ export function App() {
   const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
   const [toolDetections, setToolDetections] = useState<ToolDetection[] | null>(null)
   const [checkingTools, setCheckingTools] = useState(false)
+  /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
+  const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
+  const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
   const [sceneNow, setSceneNow] = useState(() => Date.now())
@@ -774,9 +780,40 @@ export function App() {
     const stamp = (offset: number) => new Date(operationalNow + offset).toISOString()
     setLocalTurns((turns) => [...turns, { id: `local-${turns.length}`, from: 'human', to: 'maestro', body: text, occurredAt: stamp(turns.length) }, { id: `local-${turns.length + 1}`, from: 'maestro', to: 'human', body: reply, occurredAt: stamp(turns.length + 1) }])
   }
+  const desktop = typeof window !== 'undefined' && Boolean(window.mirante)
+  const welcomeModel = isDemo ? demoWelcome() : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop })
+  // Sem ponte (versão web) não há log para carregar; no desktop, espera o primeiro carregamento do Event Log.
+  const welcomeDataReady = !desktop || events.length > 0 || Boolean(projectError)
+  useEffect(() => {
+    if (isDemo || welcomeStage !== null || !welcomeDataReady) return
+    const hasExistingWork = projects.some((item) => Boolean(item.workspacePath)) || tasks.length > 0 || messages.some((message) => message.from === 'human')
+    const stage = resolveWelcomeStage({ ...readWelcomeStorage(), hasExistingWork })
+    setWelcomeStage(stage)
+    writeWelcomeStage(stage)
+  }, [isDemo, welcomeStage, welcomeDataReady, projects, tasks.length, messages])
+  useEffect(() => {
+    if (!welcomeStage) return
+    const next = nextWelcomeStage(welcomeStage, welcomeModel.setupComplete)
+    if (next !== welcomeStage) { setWelcomeStage(next); writeWelcomeStage(next) }
+  }, [welcomeStage, welcomeModel.setupComplete])
+  const chooseProjectFolder = () => void execute(async () => {
+    if (!window.mirante) throw new Error('Escolher a pasta do projeto requer o app desktop.')
+    await window.mirante.projects.choose()
+  })
+  const runInTerminal = desktop && workspacePath ? (command: string) => setTerminalPrefill((current) => ({ id: (current?.id ?? 0) + 1, text: command })) : undefined
+  const welcomeProps = { model: welcomeModel, checking: checkingTools, onRecheck: recheckTools, onChooseProject: chooseProjectFolder, onRunInTerminal: runInTerminal, demoHref: '?demo=ipe' }
   const miranteLog = [...messages.filter((message) => (message.from === 'human' && message.to === 'maestro') || (message.from === 'maestro' && message.to === 'human')), ...localTurns].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   // Com a ponte, a resposta chega como retorno do comando e nem sempre vira mensagem no log.
   if (miranteChatFeedback && miranteChatFeedback !== miranteLog.at(-1)?.body) miranteLog.push({ id: 'mirante-feedback', from: 'maestro', to: 'human', body: miranteChatFeedback, occurredAt: new Date(sceneNow).toISOString() })
+  const miranteIntro = (fillDraft: (text: string) => void) => {
+    const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
+      ? <MiranteProjectIntro projectName={project.name} onSuggest={fillDraft} />
+      : null
+    if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}</>
+    if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
+    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}</>
+    return projectIntro
+  }
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
     <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
@@ -998,7 +1035,8 @@ export function App() {
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
-        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo}
+        miranteIntro={miranteIntro} terminalRequest={terminalPrefill?.id}
+        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}

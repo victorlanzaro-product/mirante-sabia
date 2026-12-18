@@ -216,3 +216,27 @@
 .cz-start-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .cz.cz .cz-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font-size: 14px; font-weight: 400; text-align: left; box-shadow: none; }
 .cz.cz .cz-chip:hover { border-color: var(--color-state-running); background: var(--color-state-running-bg); }
+
+/* Boas-vindas do Mirante e abertura de projeto (onboarding) */
+.cz-welcome { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; font-size: 14px; line-height: 1.45; }
+.cz-welcome p { margin: 0; }
+.cz-welcome-steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 18px; }
+.cz-welcome-steps > li > strong { display: block; margin-bottom: 4px; font-weight: 600; }
+.cz-welcome-tools { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cz-welcome-tools > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cz-welcome-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 12px; font-weight: 700; }
+.cz-welcome-tools .is-ok .cz-welcome-mark { background: var(--color-action-primary); color: #fff; }
+.cz-welcome-tools .is-todo .cz-welcome-mark { background: var(--color-state-needs-you); color: var(--color-bg); }
+.cz-welcome-tools .is-error .cz-welcome-mark { background: var(--color-state-failed, #ff8a8a); color: var(--color-bg); }
+.cz-welcome-tools .is-wait .cz-welcome-mark { border: 1px solid var(--color-border-strong); color: var(--color-text-muted); }
+.cz-welcome-command { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; margin-left: 26px; }
+.cz-welcome-command code { padding: 2px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); font-family: var(--font-mono); font-size: 13px; }
+.cz.cz .cz-welcome button, .cz.cz .cz-welcome-actions a { min-height: 28px; padding: 3px 10px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface-raised); color: var(--color-text); font: 500 13px/1.2 var(--font-ui); text-decoration: none; cursor: pointer; }
+.cz.cz .cz-welcome button:hover, .cz.cz .cz-welcome-actions a:hover { border-color: var(--color-action-text); }
+.cz.cz .cz-welcome button.cz-welcome-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: #fff; }
+.cz-welcome-done { color: var(--color-action-text); }
+.cz-welcome-note { color: var(--color-text-muted); }
+.cz-welcome-actions, .cz-welcome-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cz-welcome-recap summary { color: var(--color-text-muted); font-size: 14px; cursor: pointer; }
+.cz-welcome-recap[open] summary { margin-bottom: 6px; }
+.cz-turn-intro + .cz-turn-intro { margin-top: 0; }
