@@ -73,7 +73,7 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
   onSaveProject: noop,
   onChooseWorkspace: noop,
   onSaveAgent: noop,
-  onCreateAgent: noop,
+  onOpenAgentCreator: noop,
   onSetReviewRoute: noop,
   onApplyRolePreset: noop,
   onSaveVerificationCommand: noop,
@@ -137,7 +137,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Agentes do projeto')
     expect(html).not.toContain('Templates de squad')
     expect(html).not.toContain('Web Full-Stack')
-    expect(html).toContain('+ Novo especialista')
+    expect(html).toContain('+ Novo agente')
     expect(html).toContain('Configuração de Mirante')
     expect(html).toContain('Configuração de Dev')
     expect(html).toContain('Configuração de Reviewer')

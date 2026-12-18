@@ -47,6 +47,8 @@ export interface OfficeSceneProps {
   city?: OfficeCityId
   /** Quando presente, o painel do topo mostra o seletor de cidade. */
   onChangeCity?: (city: OfficeCityId) => void
+  /** Quando presente, cada mesa livre vira "+ Criar agente" e o agente senta nela. */
+  onCreateAgentAtSeat?: (seat: number) => void
 }
 
 /** Abaixo desta largura a grade perde o corredor central e o Mirante não voa sobre as mesas. */
@@ -208,7 +210,7 @@ function WorkstationDesk({ pose, active, muted }: { pose?: AgentPose; active?: b
   )
 }
 
-export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity, onCreateAgentAtSeat }: OfficeSceneProps) {
   const [filter, setFilter] = useState<OfficeFilter>('all')
   const rootRef = useRef<HTMLDivElement>(null)
   const birdRef = useRef<HTMLSpanElement>(null)
@@ -245,8 +247,24 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
 
   const miranteSeat = pageSeats.find((seat) => seat.member.mirante)
   const workerSeats = pageSeats.filter((seat) => !seat.member.mirante)
-  const totalSlots = Math.max(SEATS_PER_PAGE, Math.ceil(workerSeats.length / 4) * 4)
-  const openDesksCount = compact ? 0 : Math.max(0, Math.min(4, totalSlots - workerSeats.length))
+  /**
+   * Mesas na ordem do número delas: uma vaga no meio (agente removido ou mesa escolhida mais
+   * à frente) aparece como mesa livre no lugar certo. No modo compacto só aparecem agentes.
+   */
+  const cells = useMemo(() => {
+    const result: Array<{ kind: 'worker'; seat: SceneSeat } | { kind: 'free'; castSeat: number }> = []
+    let cursor = page * SEATS_PER_PAGE + 1
+    for (const seat of [...workerSeats].sort((a, b) => a.member.seat - b.member.seat)) {
+      while (!compact && cursor < seat.member.seat) result.push({ kind: 'free', castSeat: cursor++ })
+      result.push({ kind: 'worker', seat })
+      cursor = seat.member.seat + 1
+    }
+    const capacity = Math.max(SEATS_PER_PAGE, Math.ceil(result.length / 4) * 4)
+    const trailing = compact ? 0 : Math.max(0, Math.min(4, capacity - result.length))
+    for (let i = 0; i < trailing; i++) result.push({ kind: 'free', castSeat: cursor++ })
+    return result
+  }, [workerSeats, page, compact])
+  const freeDesksCount = cells.filter((cell) => cell.kind === 'free').length
 
   const workingCount = seats.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length
   const attentionCount = seats.filter((seat) => ATTENTION_STATES.has(seat.state)).length
@@ -286,12 +304,14 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
       {!compact && (
         <div className="cz-office-hud">
           <div className="cz-office-hud-stats">
-            <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>
+            {workerSeats.length === 0
+              ? <span className="cz-office-stat"><strong>0</strong> agentes · converse com o Mirante para começar</span>
+              : <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>}
             <span className="cz-office-stat"><strong>{workingCount}</strong> ativos</span>
             <span className={'cz-office-stat' + (attentionCount > 0 ? ' is-attention' : '')}>
               <strong>{attentionCount}</strong> precisando de você
             </span>
-            {openDesksCount > 0 && <span className="cz-office-stat"><strong>+{openDesksCount}</strong> mesas livres</span>}
+            {freeDesksCount > 0 && <span className="cz-office-stat"><strong>+{freeDesksCount}</strong> mesas livres</span>}
           </div>
 
           <div className="cz-office-filters" role="group" aria-label="Filtrar mesas do Escritório">
@@ -377,7 +397,22 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
         })()}
 
         <div className="cz-office-wings">
-          {workerSeats.map(({ member, name, state, reason }, index) => {
+          {cells.map((cell, index) => {
+            if (cell.kind === 'free') {
+              const isRightWing = (index % 4) >= 2
+              const desk = <>
+                <div className="cz-workstation">
+                  <WorkstationChair muted />
+                  <WorkstationDesk muted />
+                </div>
+                <small>{onCreateAgentAtSeat ? <><span className="cz-pod-empty-idle">Mesa livre</span><span className="cz-pod-empty-create" aria-hidden="true">+ Criar agente</span></> : 'Mesa livre'}</small>
+              </>
+              // A cena numera a partir de 1 (0 é o Mirante); o pedido de criação usa a mesa da grade (0 = primeira).
+              return onCreateAgentAtSeat
+                ? <button key={`free-${cell.castSeat}`} type="button" className={'cz-pod-empty is-creatable' + (isRightWing ? ' is-right-wing' : '')} aria-label="Criar agente nesta mesa livre" onClick={() => onCreateAgentAtSeat(cell.castSeat - 1)}>{desk}</button>
+                : <div key={`free-${cell.castSeat}`} className={'cz-pod-empty' + (isRightWing ? ' is-right-wing' : '')} aria-hidden="true">{desk}</div>
+            }
+            const { member, name, state, reason } = cell.seat
             const meta = stateMeta[state]
             const pose = poseForState[state]
             const sprite = spriteForPose(member.animal, pose) || member.sprite
@@ -416,20 +451,6 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                   </span>
                 </span>
               </button>
-            )
-          })}
-
-          {Array.from({ length: openDesksCount }, (_, index) => {
-            const slotIndex = workerSeats.length + index
-            const isRightWing = (slotIndex % 4) >= 2
-            return (
-              <div key={`open-${index}`} className={'cz-pod-empty' + (isRightWing ? ' is-right-wing' : '')} aria-hidden="true">
-                <div className="cz-workstation">
-                  <WorkstationChair muted />
-                  <WorkstationDesk muted />
-                </div>
-                <small>Mesa livre</small>
-              </div>
             )
           })}
         </div>

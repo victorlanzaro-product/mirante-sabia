@@ -165,7 +165,7 @@ async function setupAutonomousProject(options: { git?: boolean; dbPath?: string 
     ? new EventBus(await SqliteEventRepository.open(options.dbPath))
     : new EventBus(new MemoryEventRepository())
   const workspace = options.git ? createFakeGitRepo() : '/workspace-ficticio'
-  await bootstrapProject(bus)
+  await bootstrapProject(bus, { squad: 'example' })
   await recordWorkspaceSelection(bus, workspace)
   await selectCodexPersonalProfile(bus)
   await configurePolicy(bus, { implementation: 'allow', plan_apply: 'allow' })
@@ -805,7 +805,7 @@ describe('G3-2 · tarefa parada pelo humano não reinicia sozinha', () => {
     const sharedDir = mkdtempSync(join(tmpdir(), 'mirante-g3-2-shared-'))
     tempDirs.push(sharedDir)
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await recordWorkspaceSelection(bus, sharedDir)
     await selectCodexPersonalProfile(bus)
     const ana = (await createAgent(bus, { name: 'Ana Shared', role: 'developer', mission: 'Codar.' })).agentId

@@ -28,7 +28,7 @@ describe('command service', () => {
 
   it('starts a fresh installation without a demo task and accepts project configuration', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     let state = projectEvents(await bus.list(projectId))
     expect(Object.values(state.tasks)).toHaveLength(0)
     expect(state.projects[projectId].name).toBe('Meu projeto')
@@ -39,7 +39,7 @@ describe('command service', () => {
 
   it('creates a real queued task from operator input', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const result = await createTask(bus, {
       title: 'Criar autenticação', objective: 'Permitir login seguro', scope: 'src/auth',
       acceptanceCriteria: ['Login válido funciona', 'Testes passam']
@@ -50,7 +50,7 @@ describe('command service', () => {
 
   it('changes runtime for executable agents and rejects humans, unregistered providers, and active runs', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await expect(setAgentRuntime(bus, { agentId: 'human', provider: 'claude-code' })).rejects.toThrow('humano')
     await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'openai-compatible' })).rejects.toThrow('não registrado')
     await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code', model: 'modelo-ficticio' })
@@ -62,7 +62,7 @@ describe('command service', () => {
 
   it('creates specialists and uses a configurable review route', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const frontend = await createAgent(bus, { name: 'Frontend', role: 'developer', mission: 'Construir interfaces acessíveis.', model: 'modelo-de-exemplo' })
     const uxReviewer = await createAgent(bus, { name: 'UX Reviewer', role: 'reviewer', mission: 'Validar acessibilidade e clareza.' })
     const route = await createConnection(bus, { sourceId: frontend.agentId, targetId: uxReviewer.agentId, kind: 'reviews' })
@@ -86,7 +86,7 @@ describe('command service', () => {
 
   it('lets the Mirante delegation choose the developer when a task has no explicit assignee', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const specialist = await createAgent(bus, { name: 'Delegated Frontend', role: 'developer', mission: 'Construir a interface.' })
     await createConnection(bus, { sourceId: 'maestro', targetId: specialist.agentId, kind: 'delegates' })
     const task = await createTask(bus, { title: 'Missão delegada', objective: 'Usar a rota do Canvas', acceptanceCriteria: ['Rota aplicada'] })
@@ -95,14 +95,14 @@ describe('command service', () => {
 
   it('rejects unsafe or oversized model identifiers', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await expect(createAgent(bus, { name: 'Invalid', role: 'developer', mission: 'test', model: 'model with spaces' })).rejects.toThrow('model must not contain whitespace')
     await expect(createAgent(bus, { name: 'Too long', role: 'developer', mission: 'test', model: 'x'.repeat(121) })).rejects.toThrow('at most 120')
   })
 
   it('persists validated context for an explicit agent audience', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const context = await shareTaskContext(bus, {
       taskId: 'task-calculator', content: 'Use TypeScript estrito.', audienceIds: ['dev', 'reviewer']
     })
@@ -118,14 +118,14 @@ describe('command service', () => {
 
   it('derives the developer and connected reviewer as Context Pack recipients', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const context = await shareTaskContext(bus, { taskId: 'task-calculator', content: 'Decisão de arquitetura.', audienceIds: [] })
     expect(context.audienceIds).toEqual(['dev', 'reviewer'])
   })
 
   it('sends a validated operator message to an agent inbox', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const { messageId } = await sendOperatorMessage(bus, {
       taskId: 'task-calculator', to: 'dev', act: 'request', body: 'Inclua testes de teclado.'
     })
@@ -139,9 +139,9 @@ describe('command service', () => {
 
   it('bootstraps the operational entities exactly once', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const first = await bus.list(projectId)
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const second = await bus.list(projectId)
     const projection = projectEvents(second)
 
@@ -154,13 +154,13 @@ describe('command service', () => {
 
   it('rejects a decision when no approval is pending', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     await expect(decideHumanApproval(bus, { approvalId: 'missing', approved: true })).rejects.toThrow('Approval is not pending')
   })
 
   it('accepts review only for a succeeded reviewer execution linked to the implementation', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const occurredAt = new Date().toISOString()
     const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
     const implementation: Execution = { id: 'implementation-a', projectId, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1 }
@@ -185,7 +185,7 @@ describe('command service', () => {
 
   it('does not open an approval gate when the reviewer has no human approval route', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const reviewer = await createAgent(bus, { name: 'Unrouted Reviewer', role: 'reviewer', mission: 'Revisar sem rota de aprovação.' })
     // Histórico antigo: hoje createConnection já cria a rota de aprovação junto.
     await emit(bus, { id: 'legacy-route', type: 'connection.created', projectId, actorId: 'human', correlationId: 'unrouted', occurredAt: new Date().toISOString(), payload: { connection: { id: 'review-route:dev', projectId, sourceId: 'dev', targetId: reviewer.agentId, kind: 'reviews' } } })
@@ -206,7 +206,7 @@ describe('command service', () => {
 
   it('shares rejected review feedback back to the developer', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const occurredAt = new Date().toISOString()
     const task = { ...projectEvents(await bus.list(projectId)).tasks['task-calculator'], status: 'in_review' as const }
     const implementation: Execution = { id: 'implementation-b', projectId, taskId: task.id, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1 }
@@ -221,7 +221,7 @@ describe('command service', () => {
 
   it('completes only a task with a matching pending approval', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const occurredAt = new Date().toISOString()
     const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
     task.status = 'in_review'
@@ -240,7 +240,7 @@ describe('command service', () => {
 
   it('blocks approving when the approval points to an execution missing from the projection', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const occurredAt = new Date().toISOString()
     const task = projectEvents(await bus.list(projectId)).tasks['task-calculator']
     task.status = 'in_review'
@@ -256,7 +256,7 @@ describe('command service', () => {
 
   it('keeps dependent tasks blocked and unlocks them with prerequisite context after approval', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const prerequisite = await createTask(bus, { title: 'Definir API', objective: 'Definir contrato', acceptanceCriteria: ['Contrato aprovado'] })
     const dependent = await createTask(bus, {
       title: 'Construir UI', objective: 'Consumir o contrato', acceptanceCriteria: ['Tela integrada'], dependencyIds: [prerequisite.taskId]
@@ -287,7 +287,7 @@ describe('command service', () => {
 
   it('applies a pending Mirante proposal only after the human decision', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'API antes da interface.',
       specialists: [
@@ -320,7 +320,7 @@ describe('command service', () => {
 
   it('inherits the active squad provider and model per role when applying a Mirante plan', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await setAgentRuntime(bus, { agentId: 'maestro', provider: 'claude-code', model: 'claude-haiku-5-5' })
     await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code', model: 'claude-sonnet-4-5' })
     await setAgentRuntime(bus, { agentId: 'reviewer', provider: 'codex-cli', model: 'gpt-5-codex' })
@@ -348,7 +348,7 @@ describe('command service', () => {
 
   it('edits a proposed plan and records dependency impacts before application', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'Base e interface.',
       specialists: [
@@ -373,7 +373,7 @@ describe('command service', () => {
 
   it('issues a visible Mirante instruction to the affected agent with impact warnings', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const result = await issueAgentInstruction(bus, { taskId: 'task-calculator', agentId: 'dev', body: 'Priorize os testes de teclado.' })
     expect(result.impacts).toEqual(expect.arrayContaining([expect.stringContaining('próxima ação')]))
     const events = await bus.list(projectId)
@@ -383,14 +383,14 @@ describe('command service', () => {
 
   it('persists a Mirante intent even before a task exists', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const { messageId } = await recordMiranteIntent(bus, { body: 'Quero lançar uma área de membros.' })
     expect(projectEvents(await bus.list(projectId)).messages[messageId]).toMatchObject({ from: 'human', to: 'maestro', taskId: '', threadId: 'maestro', act: 'request' })
   })
 
   it('interprets autonomy in Main and replies as the Mirante', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const result = await recordMiranteIntent(bus, { body: 'Execute sozinho' })
     expect(result.kind).toBe('set_autonomy')
     const state = projectEvents(await bus.list(projectId))
@@ -400,7 +400,7 @@ describe('command service', () => {
 
   it('guides instead of deciding pending plans or approvals from Mirante chat', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const nowIso = new Date().toISOString()
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'Squad mínimo.',
@@ -441,7 +441,7 @@ describe('command service', () => {
 
   it('asks the runtime to plan a mission instead of leaving interpretation in the renderer', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await emit(bus, {
       id: 'workspace-selected', type: 'project.workspace.selected', projectId, actorId: 'human',
       correlationId: 'workspace', occurredAt: new Date().toISOString(), payload: { workspacePath: '/tmp/workspace' }
@@ -458,7 +458,7 @@ describe('command service', () => {
 
   it('rejects human approval denial without a reason and publishes no events, while approval needs no reason', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     const nowIso = new Date().toISOString()
     const task = { ...projectEvents(await bus.list(projectId)).tasks['task-calculator'], status: 'in_review' as const }
     await emit(bus, { id: 'task-reason-review', type: 'task.created', projectId, actorId: 'maestro', correlationId: 'exec-reason', occurredAt: nowIso, payload: { task } })
@@ -482,7 +482,7 @@ describe('command service', () => {
 
   it('rejects plan denial without a reason and publishes no events, while applying needs no reason', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const nowIso = new Date().toISOString()
     const makePlan = (id: string) => parsePlanProposal(JSON.stringify({
       summary: `Resumo ${id}`,
@@ -513,7 +513,7 @@ describe('command service', () => {
 
   it('keeps a proposed plan untouched when project policy denies application', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'Plano bloqueado.',
       specialists: [{ key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' }, { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }],

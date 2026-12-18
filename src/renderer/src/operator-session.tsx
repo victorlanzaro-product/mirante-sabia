@@ -34,7 +34,8 @@ export interface SettingsSessionData {
   onSaveProject: (input: ConfigureProjectInput) => void
   onChooseWorkspace: () => void
   onSaveAgent: (input: ConfigureAgentInput) => void
-  onCreateAgent: (input: CreateAgentInput) => void
+  /** Abre a gaveta de criação de agente (a mesma do Escritório e do Mirante). */
+  onOpenAgentCreator: () => void
   onSetReviewRoute: (developerId: string, reviewerId: string) => void
   onApplyRolePreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
   onSaveVerificationCommand: (command: string) => void

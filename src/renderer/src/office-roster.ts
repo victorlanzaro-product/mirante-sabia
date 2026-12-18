@@ -1,4 +1,5 @@
 import type { AgentRole, DomainEvent } from '../../shared/domain'
+import { isOfficeSeat } from '../../shared/animals'
 
 /** Papéis que ocupam mesa na grade. Mirante e humano ficam de fora. */
 export type SeatRole = Extract<AgentRole, 'developer' | 'reviewer'>
@@ -29,14 +30,14 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined)
 
 /** Mesma leitura do projetor: papel desconhecido vira Mirante; runtime `human` é o operador ("Você"). */
-function classify(event: DomainEvent): { id: string; kind: SeatRole | 'mirante' | 'human' } | undefined {
+function classify(event: DomainEvent): { id: string; kind: SeatRole | 'mirante' | 'human'; seat?: number } | undefined {
   const payload = record(event.payload)
   const source = record(payload.agent)
   const id = text(source.id) ?? text(payload.agentId)
   if (!id) return undefined
   const role = source.role ?? payload.role
   if (role === 'human' || source.runtime === 'human' || payload.runtime === 'human') return { id, kind: 'human' }
-  if (role === 'developer' || role === 'reviewer') return { id, kind: role }
+  if (role === 'developer' || role === 'reviewer') return { id, kind: role, ...(isOfficeSeat(source.seat) ? { seat: source.seat } : {}) }
   return { id, kind: 'mirante' }
 }
 
@@ -52,6 +53,7 @@ export function officeRoster(events: readonly DomainEvent[], options: RosterOpti
   const agents: RosterEntry[] = []
   let miranteId: string | undefined
   let next = 0
+  const taken = new Set<number>()
   for (const event of events) {
     if (event.type !== 'agent.created') continue
     if (options.projectId && event.projectId !== options.projectId) continue
@@ -60,7 +62,11 @@ export function officeRoster(events: readonly DomainEvent[], options: RosterOpti
     seen.add(found.id)
     if (found.kind === 'human') continue
     if (found.kind === 'mirante') { if (!miranteId && !options.removedIds?.has(found.id)) miranteId = found.id; continue }
-    const seat = next++
+    // Mesa livre escolhida na criação, se ainda vaga; senão a próxima vaga. Lugar dado nunca muda.
+    let seat = found.seat !== undefined && !taken.has(found.seat) ? found.seat : next
+    while (taken.has(seat)) seat++
+    taken.add(seat)
+    next = Math.max(next, seat + 1)
     if (!options.removedIds?.has(found.id)) agents.push({ agentId: found.id, seat, role: found.kind })
   }
   return { agents, ...(miranteId ? { miranteId } : {}), seatCount: next }

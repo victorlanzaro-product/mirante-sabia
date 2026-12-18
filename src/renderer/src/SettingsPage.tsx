@@ -325,32 +325,6 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
   const operationalAgents = data.agents.filter((agent) => agent.role !== 'human')
   const developers = operationalAgents.filter((agent) => agent.role === 'developer')
   const reviewers = operationalAgents.filter((agent) => agent.role === 'reviewer')
-  const [showNewForm, setShowNewForm] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newRole, setNewRole] = useState<'developer' | 'reviewer'>('developer')
-  const [newProvider, setNewProvider] = useState<ProviderId>('codex-cli')
-  const [newModel, setNewModel] = useState('')
-  const [newMission, setNewMission] = useState('')
-  const options = runtimeSelectorOptions([...data.runtimeProviders])
-
-
-  const canCreate = !busy && Boolean(newName.trim()) && Boolean(newMission.trim()) && !/\s/.test(newModel.trim())
-
-  const submitNewAgent = () => {
-    if (!canCreate) return
-    data.onCreateAgent({
-      name: newName.trim(),
-      role: newRole,
-      provider: newProvider,
-      model: newModel.trim() || undefined,
-      mission: newMission.trim()
-    })
-    setNewName('')
-    setNewModel('')
-    setNewMission('')
-    setShowNewForm(false)
-  }
-
   return <>
     <Panel labelledBy="role-presets-title" className="role-presets-panel">
       <PanelHeader
@@ -373,78 +347,9 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
         id="settings-agents-list-title"
         title="Agentes do projeto"
         meta="Edite nome, ferramenta, modelo e missão"
-        actions={<Button variant="secondary" size="sm" disabled={busy} onClick={() => setShowNewForm((value) => !value)}>{showNewForm ? 'Fechar formulário' : '+ Novo especialista'}</Button>}
+        actions={<Button variant="secondary" size="sm" disabled={busy} onClick={data.onOpenAgentCreator}>+ Novo agente</Button>}
       />
       <div className="settings-panel-body">
-        {showNewForm && (
-          <div className="settings-agent-card" role="region" aria-label="Novo especialista">
-            <div className="settings-agent-card-head">
-              <strong>Adicionar especialista ao squad</strong>
-              <span className="settings-agent-status">Novo agente operacional</span>
-            </div>
-            <div className="settings-agent-fields">
-              <Field
-                id="new-agent-name"
-                label="Nome"
-                value={newName}
-                disabled={busy}
-                placeholder="Ex.: Dev Frontend"
-                onChange={(event) => setNewName(event.target.value)}
-              />
-              <Field
-                id="new-agent-role"
-                control="select"
-                label="Papel"
-                value={newRole}
-                disabled={busy}
-                onChange={(event) => setNewRole(event.target.value as 'developer' | 'reviewer')}
-              >
-                <option value="developer">Dev (implementação)</option>
-                <option value="reviewer">Reviewer (revisão)</option>
-              </Field>
-              <Field
-                id="new-agent-provider"
-                control="select"
-                label="Ferramenta"
-                value={newProvider}
-                disabled={busy}
-                onChange={(event) => setNewProvider(event.target.value as ProviderId)}
-              >
-                {options.map((item) => (
-                  <option key={item.provider} value={item.provider} disabled={item.disabled}>
-                    {item.label}
-                  </option>
-                ))}
-              </Field>
-              <Field
-                id="new-agent-model"
-                label="Modelo (opcional)"
-                value={newModel}
-                disabled={busy}
-                placeholder="Padrão da ferramenta"
-                onChange={(event) => setNewModel(event.target.value)}
-              />
-              <Field
-                id="new-agent-mission"
-                control="textarea"
-                className="is-full"
-                rows={2}
-                label="Missão do especialista"
-                value={newMission}
-                disabled={busy}
-                placeholder="Ex.: Focar em acessibilidade, CSS e testes de interface."
-                onChange={(event) => setNewMission(event.target.value)}
-              />
-            </div>
-            <div className="settings-actions-bar">
-              <small>O especialista entra imediatamente no squad deste projeto.</small>
-              <div className="settings-actions-buttons">
-                <Button variant="secondary" size="sm" disabled={busy} onClick={() => setShowNewForm(false)}>Cancelar</Button>
-                <Button variant="primary" size="sm" disabled={!canCreate} onClick={submitNewAgent}>Criar especialista</Button>
-              </div>
-            </div>
-          </div>
-        )}
 
         <div className="settings-agent-list">
           {operationalAgents.map((agent) => (

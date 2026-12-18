@@ -122,7 +122,7 @@ export interface MiranteIntentResult { messageId: string; replyId: string; kind:
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
-export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; projectId?: string }
+export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }
 export interface NotificationPreferences { enabled: boolean; showBadge: boolean; mutedProjectIds: string[] }
 export interface ProjectSummary {
@@ -144,7 +144,15 @@ export interface ProjectInspection {
 }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
-export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
+export interface CreateAgentInput {
+  name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string
+  /** Bicho do Escritório (ver shared/animals). */
+  animal?: string
+  /** Mesa livre escolhida no Escritório. */
+  seat?: number
+  /** Liga as rotas de revisão sozinho: o revisor recebe os agentes sem rota; um agente novo vai para o revisor existente. */
+  autoReviewRoute?: boolean
+}
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 export type CodexStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'completed' | 'failed' | 'cancelled' | 'timed_out'

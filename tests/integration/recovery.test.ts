@@ -103,7 +103,7 @@ describe('vertical slice persistence and recovery', () => {
     paths.push(directory)
     const file = join(directory, 'events.db')
     const bus = new EventBus(await SqliteEventRepository.open(file))
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     await recordWorkspaceSelection(bus, '/workspace/customer-project')
     const created = await createTask(bus, {
       title: 'Integrar pagamentos', objective: 'Cobrar uma assinatura mensal', scope: 'src/billing',
@@ -131,7 +131,7 @@ describe('vertical slice persistence and recovery', () => {
 
     const firstRepository = await SqliteEventRepository.open(file)
     const firstBus = new EventBus(firstRepository)
-    await bootstrapProject(firstBus, { includeExampleTask: true })
+    await bootstrapProject(firstBus, { includeExampleTask: true, squad: 'example' })
 
     const implementationExecution = implementation('implementation-recovery')
     await publishSuccessfulExecution(firstBus, implementationExecution, evidence('evidence-implementation', implementationExecution.id))
@@ -187,7 +187,7 @@ describe('vertical slice persistence and recovery', () => {
     const file = join(directory, 'events.db')
     const repository = await SqliteEventRepository.open(file)
     const bus = new EventBus(repository)
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
 
     const implementationExecution = implementation('implementation-rework')
     await publishSuccessfulExecution(bus, implementationExecution, evidence('evidence-rework-implementation', implementationExecution.id))
@@ -223,7 +223,7 @@ describe('vertical slice persistence and recovery', () => {
     paths.push(directory)
     const file = join(directory, 'events.db')
     const firstBus = new EventBus(await SqliteEventRepository.open(file))
-    await bootstrapProject(firstBus)
+    await bootstrapProject(firstBus, { squad: 'example' })
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'Plano recuperável.',
       specialists: [
@@ -248,7 +248,7 @@ describe('vertical slice persistence and recovery', () => {
     const file = join(directory, 'events.db')
     const bus = new EventBus(await SqliteEventRepository.open(file))
     const otherProjectId = 'project-secondary-ficticio'
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await publish(bus, {
       id: 'sec-proj', type: 'project.created', projectId: otherProjectId, actorId: 'human',
       correlationId: 'sec', occurredAt: '2026-12-16T10:00:00.000Z',

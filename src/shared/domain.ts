@@ -89,6 +89,10 @@ export interface Agent {
   specialistVersion?: string
   status: AgentStatus
   mission?: string
+  /** Bicho escolhido pela pessoa; ausente nos agentes antigos, que seguem a ordem das mesas. */
+  animal?: string
+  /** Mesa pedida na criação (mesa livre clicada); ausente segue a próxima livre. */
+  seat?: number
 }
 export interface Task {
   id: Id

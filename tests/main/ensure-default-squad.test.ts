@@ -40,13 +40,13 @@ beforeEach(async () => {
 afterEach(async () => { resetActiveProjectForTests(); await rm(root, { recursive: true, force: true }) })
 
 describe('squad padrão para projeto sem agentes', () => {
-  it('cria Mirante, Dev, Reviewer e Você, com especialistas e conexões', async () => {
+  it('cria só o Mirante e Você: os agentes que trabalham são criados pela pessoa', async () => {
     expect(await agentsOf()).toHaveLength(0)
     await ensureDefaultSquad(bus, OLD)
     const state = projectEvents(await bus.list(OLD))
-    expect((await agentsOf()).map((agent) => agent.id).sort()).toEqual(['dev', 'human', 'maestro', 'reviewer'])
-    expect(Object.values(state.specialists).filter((item) => item.projectId === OLD)).toHaveLength(2)
-    expect(Object.values(state.connections).filter((item) => item.projectId === OLD)).toHaveLength(3)
+    expect((await agentsOf()).map((agent) => agent.id).sort()).toEqual(['human', 'maestro'])
+    expect(Object.values(state.specialists).filter((item) => item.projectId === OLD)).toHaveLength(0)
+    expect(Object.values(state.connections).filter((item) => item.projectId === OLD)).toHaveLength(0)
   })
 
   it('é idempotente: a segunda chamada não publica nada', async () => {
@@ -58,8 +58,8 @@ describe('squad padrão para projeto sem agentes', () => {
 
   it('chamadas simultâneas criam um único squad', async () => {
     await Promise.all(Array.from({ length: 8 }, () => ensureDefaultSquad(bus, OLD)))
-    expect(await agentsOf()).toHaveLength(4)
-    expect(await countEvents('agent.created')).toBe(4)
+    expect(await agentsOf()).toHaveLength(2)
+    expect(await countEvents('agent.created')).toBe(2)
   })
 
   it('nunca mexe em projeto que já tem algum agente', async () => {
@@ -81,8 +81,8 @@ describe('squad padrão para projeto sem agentes', () => {
     await loadProjectRegistry(path)
     const service = createProjectService({ bus, pickFolder: async () => null })
     await Promise.all([service.resume(OLD), service.resume(OLD), ensureDefaultSquad(bus, getActiveProjectId())])
-    expect(await agentsOf()).toHaveLength(4)
-    expect(await countEvents('agent.created')).toBe(4)
+    expect(await agentsOf()).toHaveLength(2)
+    expect(await countEvents('agent.created')).toBe(2)
   })
 
   it('abrir de novo a pasta de um projeto antigo sem agentes também completa o squad', async () => {
@@ -90,6 +90,6 @@ describe('squad padrão para projeto sem agentes', () => {
     await writeFile(path, JSON.stringify({ activeId: 'legacy', recent: [OLD] }))
     await loadProjectRegistry(path)
     await createProjectService({ bus, pickFolder: async () => null }).openFolder(folder)
-    expect(await agentsOf()).toHaveLength(4)
+    expect(await agentsOf()).toHaveLength(2)
   })
 })

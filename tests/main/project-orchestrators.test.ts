@@ -38,8 +38,8 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 async function projectWithTask(bus: EventBus, name: string) {
   const workspacePath = join(root, name)
   await mkdir(workspacePath)
-  const { projectId } = await createProject(bus, { name, workspacePath })
-  await seedDefaultSquad(bus, projectId, '2026-12-16T10:00:00.000Z')
+  const { projectId } = await createProject(bus, { name, workspacePath }, { squad: 'example' })
+  await seedDefaultSquad(bus, projectId, '2026-12-16T10:00:00.000Z', 'example')
   await selectCodexPersonalProfile(bus, projectId)
   const { taskId } = await createTask(bus, { projectId, title: `Tarefa ${name}`, objective: 'Objetivo fictício', acceptanceCriteria: ['ok'] })
   return { projectId, taskId }

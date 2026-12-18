@@ -812,3 +812,13 @@
     animation: cz-mirante-breathe 2.6s ease-in-out infinite;
   }
 }
+
+/* Mesa livre que cria agente (onboarding): mostra "+ Criar agente" no hover e no foco */
+.cz.cz button.cz-pod-empty.is-creatable { border: 1px dashed transparent; border-radius: var(--radius-md); background: transparent; color: inherit; font: inherit; cursor: pointer; box-shadow: none; }
+.cz.cz button.cz-pod-empty.is-creatable:hover,
+.cz.cz button.cz-pod-empty.is-creatable:focus-visible { border-color: var(--color-action-text); background: color-mix(in srgb, var(--color-action-text) 8%, transparent); }
+.cz-pod-empty .cz-pod-empty-create { display: none; color: var(--color-action-text); font-weight: 600; }
+.cz-pod-empty.is-creatable:hover .cz-pod-empty-idle,
+.cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-idle { display: none; }
+.cz-pod-empty.is-creatable:hover .cz-pod-empty-create,
+.cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-create { display: inline; }

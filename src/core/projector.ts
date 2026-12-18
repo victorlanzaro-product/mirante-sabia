@@ -1,4 +1,5 @@
 import { isVerificationCommand } from '../shared/verification-command'
+import { isOfficeAnimal, isOfficeSeat } from '../shared/animals'
 import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
@@ -348,7 +349,9 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         specialistId: stringValue(source.specialistId) ?? stringValue(payload.specialistId),
         specialistVersion: stringValue(source.specialistVersion) ?? stringValue(payload.specialistVersion),
         status: source.status === 'working' || source.status === 'reviewing' || source.status === 'waiting' || source.status === 'blocked' ? source.status : 'idle',
-        mission: stringValue(source.mission) ?? stringValue(payload.mission)
+        mission: stringValue(source.mission) ?? stringValue(payload.mission),
+        ...(isOfficeAnimal(source.animal) ? { animal: source.animal } : {}),
+        ...(isOfficeSeat(source.seat) ? { seat: source.seat } : {})
       }
       return { ...next, agents: { ...next.agents, [id]: agent } }
     }
@@ -544,6 +547,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       if ('mission' in payload) updated.mission = stringValue(payload.mission)
       if (isProviderId(payload.provider)) updated.runtime = payload.provider
       if ('model' in payload) updated.model = stringValue(payload.model)
+      if (isOfficeAnimal(payload.animal)) updated.animal = payload.animal
       return { ...next, agents: { ...next.agents, [agent.id]: updated } }
     }
     case 'agent.status.changed': {

@@ -30,7 +30,7 @@ describe('project policy engine', () => {
 
   it('enforces allow, ask and deny while persisting every decision', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const policy = await configurePolicy(bus, { implementation: 'deny', consultation: 'allow', integration: 'ask' })
     expect(policy.rules).toMatchObject({ implementation: 'deny', consultation: 'allow', integration: 'ask' })
     expect(policy.limits).toEqual({ timeoutMinutes: 30, maxConcurrentExecutions: 4, consecutiveFailureLimit: 3 })
@@ -45,7 +45,7 @@ describe('project policy engine', () => {
 
   it('blocks excess concurrency and opens the breaker after consecutive failures', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await configurePolicy(bus, {}, { timeoutMinutes: 5, maxConcurrentExecutions: 1, consecutiveFailureLimit: 2 })
     const execution = (id: string, status: Execution['status'], finishedAt?: string): Execution => ({
       id, projectId, taskId: `task-${id}`, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status, attempt: 1, finishedAt
@@ -68,7 +68,7 @@ describe('project policy engine', () => {
 
   it('validates supported resource limits', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await expect(configurePolicy(bus, {}, { timeoutMinutes: 0 })).rejects.toThrow('Invalid resource limit')
     await expect(configurePolicy(bus, {}, { maxConcurrentExecutions: 21 })).rejects.toThrow('supported maximum')
   })

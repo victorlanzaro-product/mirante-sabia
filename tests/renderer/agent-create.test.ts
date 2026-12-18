@@ -1,0 +1,88 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { AGENT_SUGGESTIONS, suggestAnimal } from '../../src/renderer/src/agent-suggestions'
+import { AgentCreateForm } from '../../src/renderer/src/cerrado/AgentCreateForm'
+import { miranteSprite, spriteForPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
+import { MiranteAgentPrompt } from '../../src/renderer/src/cerrado/MiranteWelcome'
+import { OfficeScene, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import type { ToolDetection } from '../../src/shared/tool-detection'
+
+const noop = () => {}
+const ready = (provider: ToolDetection['provider']): ToolDetection => ({ provider, state: 'ready', checkedAt: '2026-12-18T10:00:00.000Z', nextAction: 'Nada a fazer.' })
+const seat = (agentId: string, castSeat: number, mirante = false): SceneSeat => {
+  const animal = mirante ? 'mirante' : 'capivara'
+  const member: CastMember = { agentId, animal, sprite: mirante ? miranteSprite : spriteForPose(animal, 'trabalhando'), mirante, seat: castSeat }
+  return { member, name: mirante ? 'Mirante' : `Agente ${castSeat}`, state: 'idle' }
+}
+
+describe('agentes sugeridos', () => {
+  it('são os 5 combinados, cada um com instruções completas e bicho próprio', () => {
+    expect(AGENT_SUGGESTIONS.map((item) => [item.name, item.animal, item.role])).toEqual([
+      ['Desenvolvedor', 'onca-pintada', 'developer'],
+      ['Revisor de código', 'coruja', 'reviewer'],
+      ['Testes', 'tatu-bola', 'developer'],
+      ['Interface', 'arara-azul', 'developer'],
+      ['Documentação', 'tamandua', 'developer']
+    ])
+    for (const item of AGENT_SUGGESTIONS) expect(item.instructions.split('\n').length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('sugere um bicho livre, preferindo o da sugestão', () => {
+    expect(suggestAnimal([], 'coruja')).toBe('coruja')
+    expect(suggestAnimal(['coruja'], 'coruja')).toBe('capivara')
+    expect(suggestAnimal(['capivara', 'arara-azul'])).toBe('onca-pintada')
+  })
+})
+
+describe('gaveta Novo agente', () => {
+  it('começa oferecendo as sugestões ou em branco', () => {
+    const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: null, busy: false, onSubmit: noop, onCancel: noop }))
+    for (const item of AGENT_SUGGESTIONS) expect(html).toContain(`<strong>${item.name}</strong>`)
+    expect(html).toContain('<strong>Em branco</strong>')
+    expect(html).not.toContain('Instruções')
+  })
+
+  it('aberta com uma sugestão, vem preenchida e editável, sem perguntar papel', () => {
+    const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: [ready('codex-cli')], busy: false, initialSuggestionId: 'revisor', onSubmit: noop, onCancel: noop }))
+    expect(html).toContain('value="Revisor de código"')
+    expect(html).toContain('Você é o revisor de código do squad.')
+    expect(html).toContain('aria-checked="true" class="is-selected" title="Coruja"')
+    expect(html).toMatch(/<option value="codex-cli" selected="">Codex<\/option>/)
+    expect(html).toContain('Claude Code (não conectada)')
+    expect(html).not.toMatch(/papel|reviewer|developer/i)
+  })
+
+  it('sem nenhuma ferramenta conectada, avisa que o agente espera a conexão', () => {
+    const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: [], busy: false, initialSuggestionId: 'desenvolvedor', onSubmit: noop, onCancel: noop }))
+    expect(html).toContain('Nenhuma ferramenta conectada ainda')
+  })
+})
+
+describe('criar agente pelo Escritório e pelo Mirante', () => {
+  it('cada mesa livre vira "Criar agente", inclusive a vaga entre dois agentes, na posição certa', () => {
+    const seats = [seat('m', 0, true), seat('a', 1), seat('b', 3)]
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: noop, onCreateAgentAtSeat: noop }))
+    const wing = html.slice(html.indexOf('cz-office-wings'))
+    const order = [...wing.matchAll(/aria-label="(Agente \d|Criar agente nesta mesa livre)[^"]*"/g)].map((match) => match[1])
+    expect(order.slice(0, 4)).toEqual(['Agente 1', 'Criar agente nesta mesa livre', 'Agente 3', 'Criar agente nesta mesa livre'])
+  })
+
+  it('sem quem crie, a mesa livre continua só decorativa', () => {
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [seat('m', 0, true), seat('a', 1)], onSelect: noop }))
+    expect(html).not.toContain('Criar agente nesta mesa livre')
+    expect(html).toContain('Mesa livre')
+  })
+
+  it('Escritório vazio convida a conversar com o Mirante', () => {
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [seat('m', 0, true)], onSelect: noop, onCreateAgentAtSeat: noop }))
+    expect(html).toContain('<strong>0</strong> agentes · converse com o Mirante para começar')
+  })
+
+  it('o Mirante pede um agente quando o squad está vazio', () => {
+    const html = renderToStaticMarkup(createElement(MiranteAgentPrompt, { onCreate: noop }))
+    expect(html).toContain('preciso de pelo menos um agente')
+    expect(html).toContain('Criar um Desenvolvedor')
+    expect(html).toContain('Ver todas as sugestões')
+  })
+})
