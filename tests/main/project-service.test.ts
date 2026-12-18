@@ -41,7 +41,7 @@ beforeEach(async () => {
   resetActiveProjectForTests()
   root = await realpath(await mkdtemp(join(tmpdir(), 'mirante-gpaui-')))
   bus = new EventBus(new MemoryEventRepository())
-  await bootstrapProject(bus)
+  await bootstrapProject(bus, { squad: 'example' })
   events = []
   bus.subscribe((event) => { events.push(event) })
   picked = []

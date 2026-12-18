@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isProjectBadgeColor, isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
+import { isOfficeAnimal, isOfficeSeat } from '../shared/animals'
 import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
-import type { AgentInstructionInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MiranteIntentInput, MiranteIntentResult, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
+import type { AgentInstructionInput, CreateAgentInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, MiranteIntentInput, MiranteIntentResult, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
 import { autonomyRules, formatSquadStatus, resolveMiranteIntent } from '../shared/mirante-intent'
 import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, removeWriterWorkspace, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
 import { cleanupWriterWorkspaces, removableWorkspaces } from './worktree-cleanup'
@@ -61,10 +62,10 @@ export interface CreateTaskInput {
 }
 
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
-export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; projectId?: string }
+export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
-export interface CreateAgentInput { name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string }
+export type { CreateAgentInput } from '../shared/bridge'
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 const requireText = (value: unknown, name: string): string => {
@@ -218,7 +219,7 @@ export async function configureAgent(bus: EventBus, raw: ConfigureAgentInput): P
   if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
   if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar o agente humano.')
 
-  const payload: { agentId: string; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null } = { agentId }
+  const payload: { agentId: string; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null; animal?: string } = { agentId }
   const hasRuntimeChange = raw.provider !== undefined || 'model' in raw
   if (hasRuntimeChange && Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) {
     throw new Error(`O agente ${agent.name} tem uma execução ativa; aguarde o término para trocar ferramenta ou modelo.`)
@@ -242,6 +243,10 @@ export async function configureAgent(bus: EventBus, raw: ConfigureAgentInput): P
   if ('model' in raw && raw.model !== undefined) {
     payload.model = optionalModel(raw.model) ?? null
   }
+  if (raw.animal !== undefined) {
+    if (!isOfficeAnimal(raw.animal)) throw new Error(`Bicho desconhecido: ${String(raw.animal)}.`)
+    payload.animal = raw.animal
+  }
   await emit(bus, 'agent.configured', 'human', payload, `agent:${agentId}`)
 }
 
@@ -256,15 +261,37 @@ export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise
   if (raw?.provider !== undefined && !isProviderId(raw.provider)) throw new Error(`Provider desconhecido: ${String(raw.provider)}.`)
   const provider: ProviderId = raw?.provider ?? 'codex-cli'
   if (raw?.role !== 'developer' && raw?.role !== 'reviewer') throw new Error('Agent role must be developer or reviewer.')
+  if (raw.animal !== undefined && !isOfficeAnimal(raw.animal)) throw new Error(`Bicho desconhecido: ${String(raw.animal)}.`)
+  if (raw.seat !== undefined && !isOfficeSeat(raw.seat)) throw new Error('Mesa inválida.')
   const state = await projection(bus)
   if (!state.projects[projectId]) throw new Error('Project does not exist.')
   const agentId = randomUUID()
   const specialistId = `specialist:${agentId}`
   const specialist: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name, role: raw.role, mission, provider, ...(model ? { model } : {}), createdAt: now() }
   await emit(bus, 'specialist.registered', 'human', { specialist }, `specialist:${specialistId}`)
-  const agent: Agent = { id: agentId, projectId, name, role: raw.role, runtime: provider, status: 'idle', mission, specialistId, specialistVersion: specialist.version, ...(model ? { model } : {}) }
+  const agent: Agent = { id: agentId, projectId, name, role: raw.role, runtime: provider, status: 'idle', mission, specialistId, specialistVersion: specialist.version, ...(model ? { model } : {}), ...(raw.animal !== undefined ? { animal: raw.animal } : {}), ...(raw.seat !== undefined ? { seat: raw.seat } : {}) }
   await emit(bus, 'agent.created', 'human', { agent }, `agent:${agentId}`)
+  if (raw.autoReviewRoute) await linkReviewRoutes(bus, projectId, agentId, raw.role)
   return { agentId }
+}
+
+/**
+ * Sem papéis na tela: a revisão continua por rotas "reviews" ligadas sozinhas.
+ * Um revisor novo recebe os agentes ainda sem rota; um agente novo vai para o revisor mais recente.
+ */
+async function linkReviewRoutes(bus: EventBus, projectId: string, agentId: string, role: 'developer' | 'reviewer'): Promise<void> {
+  const { projection } = projectScope(bus, projectId)
+  const state = await projection(bus)
+  const agents = Object.values(state.agents).filter((agent) => agent.runtime !== 'human')
+  const routed = new Set(Object.values(state.connections).filter((connection) => connection.kind === 'reviews').map((connection) => connection.sourceId))
+  if (role === 'reviewer') {
+    for (const developer of agents.filter((agent) => agent.role === 'developer' && !routed.has(agent.id))) {
+      await createConnection(bus, { projectId, sourceId: developer.id, targetId: agentId, kind: 'reviews' })
+    }
+    return
+  }
+  const reviewer = agents.filter((agent) => agent.role === 'reviewer').at(-1)
+  if (reviewer) await createConnection(bus, { projectId, sourceId: agentId, targetId: reviewer.id, kind: 'reviews' })
 }
 
 export async function createConnection(bus: EventBus, raw: CreateConnectionInput): Promise<{ connectionId: string }> {
@@ -311,7 +338,7 @@ export async function sendOperatorMessage(bus: EventBus, raw: SendMessageInput):
   return { messageId }
 }
 
-export async function createProject(bus: EventBus, raw: CreateProjectInput): Promise<{ projectId: string }> {
+export async function createProject(bus: EventBus, raw: CreateProjectInput, options: { squad?: SquadKind } = {}): Promise<{ projectId: string }> {
   const name = requireText(raw?.name, 'name')
   const requestedPath = requireText(raw?.workspacePath, 'workspacePath')
   if (!isAbsolute(requestedPath)) throw new Error('Project folder must be an absolute path.')
@@ -327,26 +354,36 @@ export async function createProject(bus: EventBus, raw: CreateProjectInput): Pro
   const createdAt = now()
   const project: Project = { id: projectId, name, goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt, workspacePath }
   await bus.publish({ id: randomUUID(), type: 'project.created', projectId, actorId: 'human', correlationId: `project:${projectId}`, occurredAt: createdAt, payload: { project } })
-  await seedDefaultSquad(bus, projectId, createdAt)
+  await seedDefaultSquad(bus, projectId, createdAt, options.squad)
   return { projectId }
 }
 
 /** Publica o squad padrão de um projeto. Quem chama garante que o projeto ainda não tem agentes. */
-export async function seedDefaultSquad(bus: EventBus, projectId: string, createdAt: string): Promise<void> {
-  const { agents, specialists, connections } = defaultSquad(projectId, createdAt)
+export async function seedDefaultSquad(bus: EventBus, projectId: string, createdAt: string, squad: SquadKind = 'starter'): Promise<void> {
+  const { agents, specialists, connections } = defaultSquad(projectId, createdAt, squad)
   const seed = (type: EventType, actorId: string, payload: Record<string, unknown>) => bus.publish({ id: randomUUID(), type, projectId, actorId, correlationId: `project:${projectId}`, occurredAt: createdAt, payload })
   for (const specialist of specialists) await seed('specialist.registered', 'maestro', { specialist })
   for (const agent of agents) await seed('agent.created', 'maestro', { agent })
   for (const connection of connections) await seed('connection.created', 'maestro', { connection })
 }
 
-/** Squad inicial: todo projeto nasce com Mirante, Dev, Reviewer e a pessoa, para a primeira tarefa não depender de configuração oculta. */
-function defaultSquad(projectId: string, createdAt: string) {
+/**
+ * `starter`: como todo projeto nasce no app, só com o Mirante e a pessoa. Os agentes que
+ * trabalham são criados por quem usa o app (a partir de sugestões ou em branco).
+ * `example`: Mirante, Dev, Reviewer e a pessoa, com rotas de revisão; cenário pronto para
+ * testes e demonstrações de tarefas, revisão e integração.
+ */
+export type SquadKind = 'starter' | 'example'
+
+function defaultSquad(projectId: string, createdAt: string, squad: SquadKind = 'starter') {
+  const mirante: Agent = { id: 'maestro', projectId, name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' }
+  const human: Agent = { id: 'human', projectId, name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
+  if (squad === 'starter') return { agents: [mirante, human], specialists: [] as SpecialistDefinition[], connections: [] as Connection[] }
   const agents: Agent[] = [
-    { id: 'maestro', projectId, name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+    mirante,
     { id: 'dev', projectId, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:dev', specialistVersion: '1.0.0' },
     { id: 'reviewer', projectId, name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:reviewer', specialistVersion: '1.0.0' },
-    { id: 'human', projectId, name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
+    human
   ]
   const specialists: SpecialistDefinition[] = [
     { id: 'specialist:dev', projectId, version: '1.0.0', name: 'Dev', role: 'developer', mission: 'Implementar a missão com evidências verificáveis.', provider: 'codex-cli', createdAt },
@@ -360,7 +397,7 @@ function defaultSquad(projectId: string, createdAt: string) {
   return { agents, specialists, connections }
 }
 
-export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean } = {}): Promise<void> {
+export async function bootstrapProject(bus: EventBus, options: { includeExampleTask?: boolean; squad?: SquadKind } = {}): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, LEGACY_PROJECT_ID, true)
   const state = await projection(bus)
   if (state.projects[projectId]) return
@@ -371,7 +408,7 @@ export async function bootstrapProject(bus: EventBus, options: { includeExampleT
     acceptanceCriteria: ['Interface funcional', 'Operações básicas cobertas', 'Build e testes passam'],
     dependencyIds: [], assigneeId: 'dev', status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
   }
-  const { agents, specialists, connections } = defaultSquad(projectId, createdAt)
+  const { agents, specialists, connections } = defaultSquad(projectId, createdAt, options.squad)
   await emit(bus, 'project.created', 'human', { project })
   for (const specialist of specialists) await emit(bus, 'specialist.registered', 'maestro', { specialist })
   for (const agent of agents) await emit(bus, 'agent.created', 'maestro', { agent })

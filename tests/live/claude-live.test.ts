@@ -33,7 +33,7 @@ describe.skipIf(!enabled)('Claude real: do pedido à entrega', () => {
     const head = git('rev-parse', 'HEAD')
 
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await configureProject(bus, { name: 'Calculadora fictícia', goal: 'Corrigir a soma de negativos' })
     await recordWorkspaceSelection(bus, workspace)
     await selectRuntimePersonalProfile(bus, provider)

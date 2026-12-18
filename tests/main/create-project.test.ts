@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { createProject, createTask, registerCommandService, type CreateProjectInput } from '../../src/main/command-service'
+import { createAgent, createProject, createTask, registerCommandService, type CreateProjectInput } from '../../src/main/command-service'
 
 // GP-a-UI: o renderer não cria projeto por caminho cru; createProject só é chamado pelo ProjectService no Main.
 const createThroughMain = (bus: EventBus, input: CreateProjectInput) => createProject(bus, input)
@@ -41,18 +41,20 @@ describe('Main create project command', () => {
     }
   })
 
-  it('gives a freshly opened folder its own Mirante, Dev, Reviewer and a task can be created at once', async () => {
+  it('gives a freshly opened folder only the Mirante and the person; work starts after the person creates an agent', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mirante-project-'))
     try {
       const bus = new EventBus(new MemoryEventRepository())
       const { projectId } = await createThroughMain(bus, { name: 'Pasta nova', workspacePath: root })
       const state = projectEvents(await bus.list(projectId))
-      expect(Object.values(state.agents).map((agent) => `${agent.role}:${agent.runtime}`).sort()).toEqual(['developer:codex-cli', 'human:human', 'maestro:codex-cli', 'reviewer:codex-cli'])
+      expect(Object.values(state.agents).map((agent) => `${agent.role}:${agent.runtime}`).sort()).toEqual(['human:human', 'maestro:codex-cli'])
       expect(Object.values(state.agents).every((agent) => agent.projectId === projectId)).toBe(true)
-      expect(Object.values(state.connections).map((item) => item.kind).sort()).toEqual(['approves', 'delegates', 'reviews'])
+      expect(Object.values(state.connections)).toEqual([])
       expect(Object.keys(state.tasks)).toEqual([])
+      await expect(createTask(bus, { projectId, title: 'Primeira tarefa', objective: 'Fazer algo verificável', acceptanceCriteria: ['Passa'] })).rejects.toThrow('Developer agent does not exist.')
+      const { agentId } = await createAgent(bus, { projectId, name: 'Desenvolvedor', role: 'developer', mission: 'Implementar com testes.', animal: 'onca-pintada', autoReviewRoute: true })
       const { taskId } = await createTask(bus, { projectId, title: 'Primeira tarefa', objective: 'Fazer algo verificável', acceptanceCriteria: ['Passa'] })
-      expect(projectEvents(await bus.list(projectId)).tasks[taskId]).toMatchObject({ assigneeId: 'dev', status: 'queued' })
+      expect(projectEvents(await bus.list(projectId)).tasks[taskId]).toMatchObject({ assigneeId: agentId, status: 'queued' })
     } finally {
       await rm(root, { recursive: true, force: true })
     }

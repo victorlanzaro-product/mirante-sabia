@@ -72,7 +72,7 @@ async function setup(options: { sameAgent?: boolean } = {}) {
   const repo = fakeRepo()
   current.repoName = basename(repo)
   const bus = new EventBus(new MemoryEventRepository())
-  await bootstrapProject(bus)
+  await bootstrapProject(bus, { squad: 'example' })
   await recordWorkspaceSelection(bus, repo)
   await selectCodexPersonalProfile(bus)
   const lia = await createAgent(bus, { name: 'Lia', role: 'developer', mission: 'Corrigir a busca.' })

@@ -28,7 +28,7 @@ describe('operational memory', () => {
 
   it('condenses long task history into one idempotent, audience-scoped Context Pack', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     for (let index = 0; index < 7; index += 1) {
       await shareTaskContext(bus, { taskId, content: `Decisão ${index}`, audienceIds: ['dev', 'reviewer'] })
       await sendOperatorMessage(bus, { taskId, to: 'dev', act: 'request', body: `Solicitação ${index}` })

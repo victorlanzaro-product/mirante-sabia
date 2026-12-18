@@ -51,7 +51,7 @@ describe('comando de verificação do projeto', () => {
 
   it('começa vazio, só muda por decisão humana, pode ser retirado e não passa para outra pasta', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const current = async () => projectEvents(await bus.list(projectId)).projects[projectId].verificationCommand
     await expect(setVerificationCommand(bus, 'npm test')).rejects.toThrow('Escolha um workspace')
     await recordWorkspaceSelection(bus, '/workspace')
@@ -71,7 +71,7 @@ describe('comando de verificação do projeto', () => {
 
   it('entrada que não é texto dá erro e não retira a permissão em silêncio', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     await recordWorkspaceSelection(bus, '/workspace')
     await setVerificationCommand(bus, 'npm test')
     const current = async () => projectEvents(await bus.list(projectId)).projects[projectId].verificationCommand
@@ -87,7 +87,7 @@ describe('comando de verificação do projeto', () => {
 describe('rota de revisão', () => {
   it('ligar um Reviewer também leva a decisão dele até a pessoa', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
     const dev = await createAgent(bus, { name: 'Dev', role: 'developer', mission: 'Implementar.' })
     const reviewer = await createAgent(bus, { name: 'Reviewer', role: 'reviewer', mission: 'Conferir.' })
     await createConnection(bus, { sourceId: dev.agentId, targetId: reviewer.agentId, kind: 'reviews' })

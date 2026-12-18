@@ -61,10 +61,10 @@ async function setupPendingGitDelivery(options: {
   const bus = new EventBus(new MemoryEventRepository())
   const projectId = options.projectId ?? LEGACY_PROJECT_ID
   if (projectId === LEGACY_PROJECT_ID) {
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
   } else {
-    await bootstrapProject(bus)
-    await createProject(bus, { name: 'Projeto Fictício B', workspacePath: repo })
+    await bootstrapProject(bus, { squad: 'example' })
+    await createProject(bus, { name: 'Projeto Fictício B', workspacePath: repo }, { squad: 'example' })
   }
   const { taskId } = await createTask(bus, {
     projectId,

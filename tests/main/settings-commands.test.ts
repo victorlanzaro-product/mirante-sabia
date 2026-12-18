@@ -23,7 +23,7 @@ function memoryBus() {
 describe('Configurações do projeto e do squad (Fase 1)', () => {
   it('configureProject persiste cor, sigla e instruções permanentes e permite limpá-las', async () => {
     const bus = memoryBus()
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
 
     await configureProject(bus, {
       projectId: LEGACY_PROJECT_ID,
@@ -60,7 +60,7 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
 
   it('configureProject rejeita cor inválida ou sigla acima de 3 caracteres', async () => {
     const bus = memoryBus()
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
 
     await expect(configureProject(bus, {
       projectId: LEGACY_PROJECT_ID,
@@ -79,7 +79,7 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
 
   it('assembleAgentPrompt injeta instruções permanentes do projeto no contexto do agente', async () => {
     const bus = memoryBus()
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     await configureProject(bus, {
       projectId: LEGACY_PROJECT_ID,
       name: 'Mirante Fictício',
@@ -93,7 +93,7 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
 
   it('configureAgent atualiza nome, missão, provider e modelo e bloqueia agente humano ou em execução', async () => {
     const bus = memoryBus()
-    await bootstrapProject(bus, { includeExampleTask: true })
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
 
     await configureAgent(bus, {
       projectId: LEGACY_PROJECT_ID,
@@ -160,7 +160,7 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
     try {
       execFileSync('git', ['init', repoDir], { stdio: 'ignore' })
       const bus = memoryBus()
-      await bootstrapProject(bus)
+      await bootstrapProject(bus, { squad: 'example' })
       await bus.publish({
         id: 'ws-select-1',
         type: 'project.workspace.selected',
@@ -251,7 +251,7 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
 
   it('configureProject persiste prefixo de commit e autoCleanupWorktree (Onda 3)', async () => {
     const bus = memoryBus()
-    await bootstrapProject(bus)
+    await bootstrapProject(bus, { squad: 'example' })
 
     await configureProject(bus, {
       projectId: LEGACY_PROJECT_ID,
