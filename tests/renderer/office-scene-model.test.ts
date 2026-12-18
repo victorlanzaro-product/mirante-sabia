@@ -123,7 +123,7 @@ describe('Pixel Office scene projection', () => {
     expect(assignment('maestro')?.enabled).toBe(false)
   })
 
-  it('projects the latest Maestro instruction as a single office pulse per agent', () => {
+  it('projects the latest Mirante instruction as a single office pulse per agent', () => {
     const dev = agent('dev', 'developer', 'working')
     const activeTask = task('pulse', dev.id)
     const messages: Message[] = [
@@ -143,14 +143,14 @@ describe('Pixel Office scene projection', () => {
     expect(replay).toEqual(first)
   })
 
-  it('places queued agents in a three-slot Maestro queue and keeps overflow waiting', () => {
+  it('places queued agents in a three-slot Mirante queue and keeps overflow waiting', () => {
     const workers = [agent('a'), agent('b'), agent('c'), agent('d')]
     const tasks = workers.map((worker) => task(worker.id, worker.id, 'queued'))
     const executions = workers.map((worker) => execution(`run-${worker.id}`, worker.id, worker.id, 'implementation', 'queued'))
     const scene = projectOfficeScene({ agents: [agent('maestro', 'maestro', 'working'), ...workers], tasks, executions })
     const destinations = workers.map((worker) => scene.agents.find((item) => item.id === worker.id))
     expect(destinations.map((item) => item?.visualState)).toEqual(['delegating', 'delegating', 'delegating', 'starting'])
-    expect(destinations.slice(0, 3).map((item) => item?.destinationId)).toEqual(['maestro-visitor-0', 'maestro-visitor-1', 'maestro-visitor-2'])
+    expect(destinations.slice(0, 3).map((item) => item?.destinationId)).toEqual(['mirante-visitor-0', 'mirante-visitor-1', 'mirante-visitor-2'])
     expect(destinations[3]).toMatchObject({ visualState: 'starting', zone: 'hot-desk' })
   })
 })

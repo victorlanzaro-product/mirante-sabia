@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
 import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
-import { MaestroCommandCenter } from '../../src/renderer/src/MaestroCommandCenter'
+import { MiranteCommandCenter } from '../../src/renderer/src/MiranteCommandCenter'
 import { TaskReviewDialog } from '../../src/renderer/src/TaskReviewDialog'
 import { taskReview } from '../../src/renderer/src/task-review-model'
 
@@ -16,14 +16,14 @@ describe('textos honestos sobre status, posto de comando e aprovação', () => {
     expect(appSource).toContain('taskStatusText[candidate.status]')
   })
 
-  it('MaestroCommandCenter não afirma mais que as decisões saem deste posto', () => {
-    const html = renderToStaticMarkup(createElement(MaestroCommandCenter, {
+  it('MiranteCommandCenter não afirma mais que as decisões saem deste posto', () => {
+    const html = renderToStaticMarkup(createElement(MiranteCommandCenter, {
       summary: { working: 1, blocked: 0, activeTasks: 1 },
       projectGoal: 'Objetivo fictício',
       planning: false,
       busy: false,
       workspaceReady: true,
-      onSelectMaestro: () => {},
+      onSelectMirante: () => {},
       onOpenPlanner: () => {},
       onOpenTask: () => {},
       onDecidePlan: () => {},

@@ -63,8 +63,8 @@ export interface OperatorSessionValue {
   navigate: (view: AppView) => void
   openSettings: () => void
   recoveryPanel: ReactNode
-  maestroPanel: ReactNode
-  maestroChat: ReactNode
+  mirantePanel: ReactNode
+  miranteChat: ReactNode
   taskForm: ReactNode
   projectConfiguration: ReactNode
   policyConfiguration: ReactNode

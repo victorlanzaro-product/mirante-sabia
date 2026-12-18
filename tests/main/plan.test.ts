@@ -3,7 +3,7 @@ import { parsePlanProposal, topologicalTasks } from '../../src/main/plan'
 
 const input = { id: 'plan-a', projectId: 'project-calculator', goal: 'Criar portal', createdAt: '2026-08-23T00:00:00.000Z' }
 
-describe('Maestro plan contract', () => {
+describe('Mirante plan contract', () => {
   it('validates specialists, review routing and topologically ordered tasks', () => {
     const planJson = JSON.stringify({
       summary: 'Portal dividido em fundação e interface.',

@@ -122,8 +122,8 @@ describe('T2: trocar do agente A para o B no Workspace não deixa resto de A no 
         messages: Object.values(state.messages), executions: Object.values(state.executions),
         events, evidence: Object.values(state.evidence), tasks: Object.values(state.tasks), agents, now
       }),
-      files: [], terminal: null, projection: operational, maestroMessages: [],
-      draft: '', onDraft: noop, onSend: noop, canSend: false, busy: false, onMaestroSend: noop, onDrawer: noop, usage: []
+      files: [], terminal: null, projection: operational, miranteMessages: [],
+      draft: '', onDraft: noop, onSend: noop, canSend: false, busy: false, onMiranteSend: noop, onDrawer: noop, usage: []
     }))
     return html.slice(html.indexOf('<section class="cz-center"'), html.indexOf('<aside class="cz-right"'))
   }

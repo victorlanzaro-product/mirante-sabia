@@ -5,10 +5,10 @@ import { officeRoster } from '../office-roster'
 const files = import.meta.glob<string>('../../assets/cerrado/*.png', { eager: true, import: 'default', query: '?url' })
 const asset = (name: string) => files[`../../assets/cerrado/${name}.png`] ?? ''
 
-/** Animais das mesas, na ordem do elenco aprovado. O Maestro é sempre o lobo-guará. */
+/** Animais das mesas, na ordem do elenco aprovado. O Mirante é sempre o lobo-guará. */
 export const ANIMALS = ['capivara', 'arara-azul', 'onca-pintada', 'tucano', 'tamandua', 'tatu-bola', 'coruja', 'mico-leao-dourado', 'lontra', 'papagaio', 'jabuti'] as const
 
-/** Cinco poses geradas pelo script de arte para os 11 animais e o Maestro. */
+/** Cinco poses geradas pelo script de arte para os 11 animais e o Mirante. */
 export const POSES = ['trabalhando', 'esperando', 'revisando', 'bloqueado', 'ocioso'] as const
 export type AgentPose = (typeof POSES)[number]
 
@@ -29,17 +29,17 @@ export const poseForState: Record<UiState, AgentPose> = {
 export const spriteForPose = (animal: string, pose: AgentPose): string =>
   asset(pose === 'trabalhando' ? animal : `${animal}-${pose}`)
 
-export interface CastMember { agentId: string; animal: string; sprite: string; maestro: boolean; seat: number }
+export interface CastMember { agentId: string; animal: string; sprite: string; mirante: boolean; seat: number }
 
 export const sceneArt = {
   background: asset('cenario'),
   chair: asset('cadeira'),
   desk: (seat: number) => asset(`mesa-${seat % 6}`),
-  // Reservados: a cena não anda mais com o Maestro, mas a arte segue gerada por scripts/gerar-arte-cerrado.mjs.
-  maestroBody: asset('maestro-corpo'),
-  maestroWalk: asset('maestro-andando')
+  // Reservados: a cena não anda mais com o Mirante, mas a arte segue gerada por scripts/gerar-arte-cerrado.mjs.
+  miranteBody: asset('maestro-corpo'),
+  miranteWalk: asset('maestro-andando')
 }
-export const maestroSprite = asset('maestro')
+export const miranteSprite = asset('maestro')
 
 /**
  * Quem é quem na lista, na conversa e na cena. Só depende da ordem de criação no Event Log
@@ -49,18 +49,18 @@ export function castFor(events: DomainEvent[], agents: Agent[], projectId?: stri
   const roster = officeRoster(events, projectId ? { projectId } : {})
   const known = new Set(agents.filter((agent) => agent.runtime !== 'human').map((agent) => agent.id))
   const members: CastMember[] = []
-  if (roster.maestroId && known.has(roster.maestroId)) members.push({ agentId: roster.maestroId, animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 })
+  if (roster.miranteId && known.has(roster.miranteId)) members.push({ agentId: roster.miranteId, animal: 'maestro', sprite: miranteSprite, mirante: true, seat: 0 })
   for (const entry of roster.agents) {
     if (!known.has(entry.agentId)) continue
     const animal = ANIMALS[entry.seat % ANIMALS.length]
-    members.push({ agentId: entry.agentId, animal, sprite: asset(animal), maestro: false, seat: entry.seat + 1 })
+    members.push({ agentId: entry.agentId, animal, sprite: asset(animal), mirante: false, seat: entry.seat + 1 })
   }
   // Agente fora do elenco (papel antigo) ainda aparece na lista, nas mesas seguintes.
   const placed = new Set(members.map((member) => member.agentId))
   for (const id of known) if (!placed.has(id)) {
     const seat = Math.max(0, ...members.map((member) => member.seat)) + 1
     const animal = ANIMALS[(seat - 1) % ANIMALS.length]
-    members.push({ agentId: id, animal, sprite: asset(animal), maestro: false, seat })
+    members.push({ agentId: id, animal, sprite: asset(animal), mirante: false, seat })
   }
   return members
 }

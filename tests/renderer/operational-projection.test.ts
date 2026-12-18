@@ -108,7 +108,7 @@ describe('P2 · vários pedidos do mesmo agente', () => {
     expect(run(events).counters.awaitingYou).toBe(2)
   })
 
-  it('Maestro com plano pendente E entrega pronta ao mesmo tempo: dois pedidos, estado pela prioridade', () => {
+  it('Mirante com plano pendente E entrega pronta ao mesmo tempo: dois pedidos, estado pela prioridade', () => {
     const events = [agent('maestro', 'idle', 'maestro'), task('tm', 'maestro', 'awaiting_human'), plan(3, 'pl-1'), gate(4, 'ap-m', 'tm')]
     const result = run(events)
     expect(result.requests.map((item) => [item.kind, item.target])).toEqual([

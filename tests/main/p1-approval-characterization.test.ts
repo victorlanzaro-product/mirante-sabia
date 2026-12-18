@@ -23,10 +23,10 @@ vi.mock('../../src/main/git-workspace', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { decideHumanApproval, recordMaestroIntent } from '../../src/main/command-service'
+import { decideHumanApproval, recordMiranteIntent } from '../../src/main/command-service'
 import { activateProject, resetActiveProjectForTests } from '../../src/main/active-project'
 import { configurePolicy } from '../../src/main/policy-service'
-import { resolveMaestroIntent } from '../../src/shared/maestro-intent'
+import { resolveMiranteIntent } from '../../src/shared/mirante-intent'
 import { LEGACY_PROJECT_ID, type Approval, type DomainEvent, type Execution, type Task } from '../../src/shared/domain'
 
 const CERRADO = 'projeto-cerrado-ficticio'
@@ -269,13 +269,13 @@ describe('G4a · aprovar não altera Git nem depende da política de integraçã
   })
 })
 
-describe('P1 · chat do Maestro só orienta (não decide aprovação nem plano)', () => {
+describe('P1 · chat do Mirante só orienta (não decide aprovação nem plano)', () => {
   beforeEach(async () => { await activateProject(CERRADO) })
 
   it('"Aprovar entrega" orienta para a revisão sem aprovar nem integrar', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('chat0001'))
     const before = (await bus.list(CERRADO)).length
-    const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
+    const result = await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
     expect(result.kind).toBe('note')
     expect(result.reply).toContain('Precisa de você')
     expect(git.log).toEqual([])
@@ -286,7 +286,7 @@ describe('P1 · chat do Maestro só orienta (não decide aprovação nem plano)'
   it('"Pode liberar" com duas aprovações pendentes mantém ambas pendentes', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' })
     await seedPendingApproval(bus, CERRADO, { task: 't-caio', execution: 'run-caio', approval: 'ap-caio' })
-    const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Pode liberar' })
+    const result = await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Pode liberar' })
     expect(result.kind).toBe('note')
     const s = await state(bus, CERRADO)
     expect(s.approvals['ap-lia'].status).toBe('pending')
@@ -295,7 +295,7 @@ describe('P1 · chat do Maestro só orienta (não decide aprovação nem plano)'
 
   it('"Peça ajustes" orienta sem reprovar nem integrar', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('chat0002'))
-    const result = await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Peça ajustes nessa entrega' })
+    const result = await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Peça ajustes nessa entrega' })
     expect(result.kind).toBe('note')
     expect(result.reply).toContain('Precisa de você')
     expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('pending')
@@ -303,20 +303,20 @@ describe('P1 · chat do Maestro só orienta (não decide aprovação nem plano)'
   })
 
   it('sem aprovação pendente, "Aprovar entrega" não decide nada', async () => {
-    await recordMaestroIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
+    await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
     expect(await types(bus, CERRADO)).not.toContain('approval.granted')
     expect(await types(bus, CERRADO)).not.toContain('approval.rejected')
   })
 
   it('"Não aprove ainda" com aprovação pendente não aprova', () => {
     const facts = { hasPendingPlan: false, hasPendingApproval: true, hasActiveExecution: false, hasWorkspace: true, hasTask: false }
-    expect(resolveMaestroIntent('Não aprove ainda', facts).kind).toBe('note')
+    expect(resolveMiranteIntent('Não aprove ainda', facts).kind).toBe('note')
   })
 
   it('intenção em outro projeto apenas orienta e grava fala e resposta no projeto pedido', async () => {
     await seedProject(bus, OUTRO)
     await seedPendingApproval(bus, OUTRO, { task: 't-outro', execution: 'run-outro', approval: 'ap-outro' })
-    const result = await recordMaestroIntent(bus, { projectId: OUTRO, body: 'Aprovar entrega' })
+    const result = await recordMiranteIntent(bus, { projectId: OUTRO, body: 'Aprovar entrega' })
     expect(result.kind).toBe('note')
     const outro = await bus.list(OUTRO)
     expect(projectEvents(outro).approvals['ap-outro'].status).toBe('pending')

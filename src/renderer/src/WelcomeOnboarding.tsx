@@ -1,4 +1,4 @@
-import type { AutonomyMode } from '../../shared/maestro-intent'
+import type { AutonomyMode } from '../../shared/mirante-intent'
 
 export type { AutonomyMode }
 
@@ -20,7 +20,7 @@ export interface WelcomeOnboardingProps {
 export function WelcomeOnboarding({ busy, onComplete, onDismiss }: WelcomeOnboardingProps) {
   return <section className="welcome-strip" role="region" aria-labelledby="welcome-title">
     <div className="welcome-strip-copy">
-      <h2 id="welcome-title">Você está no comando. Como o Maestro deve agir?</h2>
+      <h2 id="welcome-title">Você está no comando. Como o Mirante deve agir?</h2>
       <p>Você pode mudar isso depois em Configurações.</p>
     </div>
     <div className="welcome-strip-actions">

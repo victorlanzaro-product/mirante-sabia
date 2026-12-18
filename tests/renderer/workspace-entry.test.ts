@@ -1,5 +1,5 @@
-// Testes de entrada da tela Trabalho (Melhoria 1): estado inicial do Maestro, deduplicação do composer e Explorador.
-// Fixtures fictícias: projeto "Cerrado (fictício)", agentes "Maestro" e "Capivara".
+// Testes de entrada da tela Trabalho (Melhoria 1): estado inicial do Mirante, deduplicação do composer e Explorador.
+// Fixtures fictícias: projeto "Cerrado (fictício)", agentes "Mirante" e "Capivara".
 import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -15,7 +15,7 @@ const PROJECT_ID = 'projeto-entrada-ficticio'
 const AT = '2026-12-16T10:00:00.000Z'
 
 const fixtureAgents: Agent[] = [
-  { id: 'maestro', projectId: PROJECT_ID, name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+  { id: 'maestro', projectId: PROJECT_ID, name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
   { id: 'capivara', projectId: PROJECT_ID, name: 'Capivara', role: 'developer', runtime: 'codex-cli', status: 'idle' }
 ]
 
@@ -59,7 +59,7 @@ function buildProps(overrides: Partial<WorkspaceProps> = {}): WorkspaceProps {
     selectedAgentId: 'maestro',
     onSelectAgent: noop,
     onOpenSession: noop,
-    onStartMaestroConversation: noop,
+    onStartMiranteConversation: noop,
     onOpenOffice: noop,
     requests: [],
     onOpenRequest: noop,
@@ -68,13 +68,13 @@ function buildProps(overrides: Partial<WorkspaceProps> = {}): WorkspaceProps {
     files: [],
     terminal: null,
     projection,
-    maestroMessages: [],
+    miranteMessages: [],
     draft: '',
     onDraft: noop,
     onSend: noop,
     canSend: true,
     busy: false,
-    onMaestroSend: noop,
+    onMiranteSend: noop,
     onDrawer: noop,
     usage: [],
     ...overrides
@@ -106,13 +106,13 @@ function expandWorkspace(props: WorkspaceProps): ReactElement<Record<string, unk
 }
 
 describe('ponto de entrada na tela Trabalho', () => {
-  it('exibe bloco de boas-vindas do Maestro, 3 sugestões clicáveis e placeholder convidativo quando a conversa está vazia', () => {
+  it('exibe bloco de boas-vindas do Mirante, 3 sugestões clicáveis e placeholder convidativo quando a conversa está vazia', () => {
     const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'maestro' })))
     expect(html).toContain('class="cz-start-here"')
     expect(html).toContain('Me diga o que você precisa')
-    expect(html).toContain('Descreva o resultado esperado. O Maestro organiza o plano e coordena o squad.')
+    expect(html).toContain('Descreva o resultado esperado. O Mirante organiza o plano e coordena o squad.')
     expect(html).toContain('placeholder="Me diga o que você precisa..."')
-    expect(html).not.toContain('Nada registrado para Maestro ainda.')
+    expect(html).not.toContain('Nada registrado para Mirante ainda.')
 
     const onDraft = vi.fn()
     const elements = expandWorkspace(buildProps({ selectedAgentId: 'maestro', onDraft }))
@@ -129,17 +129,17 @@ describe('ponto de entrada na tela Trabalho', () => {
     expect(html).toContain('placeholder="Mensagem para Capivara..."')
   })
 
-  it('oculta o painel duplicado Sessão do Maestro quando o Maestro já está selecionado no centro', () => {
+  it('oculta o painel duplicado Sessão do Mirante quando o Mirante já está selecionado no centro', () => {
     const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'maestro' })))
-    expect(html).not.toContain('Sessão do Maestro')
-    expect(html).not.toContain('id="maestro-message"')
+    expect(html).not.toContain('Sessão do Mirante')
+    expect(html).not.toContain('id="mirante-message"')
     expect(html).toContain('id="agent-message"')
   })
 
-  it('mantém o painel Sessão do Maestro na coluna direita quando outro agente está selecionado', () => {
+  it('mantém o painel Sessão do Mirante na coluna direita quando outro agente está selecionado', () => {
     const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'capivara' })))
-    expect(html).toContain('Sessão do Maestro')
-    expect(html).toContain('id="maestro-message"')
+    expect(html).toContain('Sessão do Mirante')
+    expect(html).toContain('id="mirante-message"')
     expect(html).toContain('id="agent-message"')
   })
 

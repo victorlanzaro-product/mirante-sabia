@@ -211,8 +211,8 @@ describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
     onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
     requests: operational.requests, requestPosition, onOpenRequest: () => {},
     nextRequestControl: null, timeline: [], files: [], terminal: null, projection: operational,
-    maestroMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false,
-    onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+    miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false,
+    onMiranteSend: () => {}, onDrawer: () => {}, usage: []
   }))
 
   it('Workspace expõe #ade-request-title e #ade-session-title com tabindex="-1", e mostra "Pedido {pos}" só quando requestPosition existe', () => {

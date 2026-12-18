@@ -35,7 +35,7 @@ export function createIpeEvents(): DomainEvent[] {
   const project: Project = { id: projectId, name: 'Projeto Ipê', goal: 'Painel de entregas (dados fictícios)', status: 'active', createdAt: at(-600), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
   add(-600, 'project.created', 'human', { project })
   const agent = (id: string, name: string, role: Agent['role'], status: Agent['status'], index: number): Agent => ({ id, projectId, name, role, runtime: index % 2 ? 'codex-cli' : 'claude-code', status, mission: 'Papel fictício da demonstração' })
-  add(-599, 'agent.created', 'human', { agent: agent('maestro', 'Maestro', 'maestro', 'waiting', 0) })
+  add(-599, 'agent.created', 'human', { agent: agent('maestro', 'Mirante', 'maestro', 'waiting', 0) })
   const idOf = (name: string) => `ipe-agent-${squad.indexOf(name) + 1}`
   squad.forEach((name, index) => add(-598, 'agent.created', 'maestro', { agent: agent(idOf(name), name, reviewers.has(name) ? 'reviewer' : 'developer', name === 'Capivara' ? 'waiting' : reviewers.has(name) ? 'reviewing' : 'working', index + 1) }))
 
@@ -86,10 +86,10 @@ export function createIdleDemoEvents(): DomainEvent[] {
   const add = (second: number, type: DomainEvent['type'], actorId: string, payload: unknown) => {
     events.push({ id: `idle-${events.length}`, type, projectId: idleProjectId, actorId, correlationId: `idle-${events.length}`, occurredAt: at(second), payload: payload as Record<string, unknown> })
   }
-  const project: Project = { id: idleProjectId, name: 'Projeto Cerrado (demo)', goal: 'Projeto fictício recém-aberto para validar o início da conversa com o Maestro', status: 'active', createdAt: at(-60), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
+  const project: Project = { id: idleProjectId, name: 'Projeto Cerrado (demo)', goal: 'Projeto fictício recém-aberto para validar o início da conversa com o Mirante', status: 'active', createdAt: at(-60), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
   add(-60, 'project.created', 'human', { project })
   const agent = (id: string, name: string, role: Agent['role'], runtime: Agent['runtime']): Agent => ({ id, projectId: idleProjectId, name, role, runtime, status: 'idle', mission: 'Papel fictício da demonstração ociosa' })
-  add(-59, 'agent.created', 'human', { agent: agent('maestro', 'Maestro', 'maestro', 'claude-code') })
+  add(-59, 'agent.created', 'human', { agent: agent('maestro', 'Mirante', 'maestro', 'claude-code') })
   add(-58, 'agent.created', 'maestro', { agent: agent('idle-dev-1', 'Capivara', 'developer', 'codex-cli') })
   add(-57, 'agent.created', 'maestro', { agent: agent('idle-rev-1', 'Tatu-bola', 'reviewer', 'claude-code') })
   return events

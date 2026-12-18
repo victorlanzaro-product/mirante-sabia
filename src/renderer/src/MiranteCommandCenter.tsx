@@ -2,7 +2,7 @@ import type { PlanProposal } from '../../shared/domain'
 import type { OfficeSceneModel } from './office-scene-model'
 import { resolveOperatorActionRow, type NextOperatorAction } from './operator-next-action'
 
-export interface MaestroCommandCenterProps {
+export interface MiranteCommandCenterProps {
   summary: OfficeSceneModel['summary']
   projectGoal: string
   pendingPlan?: PlanProposal
@@ -10,7 +10,7 @@ export interface MaestroCommandCenterProps {
   pendingApproval?: { title: string; count: number }
   busy: boolean
   workspaceReady: boolean
-  onSelectMaestro: () => void
+  onSelectMirante: () => void
   onOpenPlanner: () => void
   onOpenTask: () => void
   onDecidePlan: (approved: boolean) => void
@@ -26,7 +26,7 @@ export interface MaestroCommandCenterProps {
  * It stays visible while the selected character changes so the chief's next
  * decision never gets buried beneath an individual agent inspector.
  */
-export function MaestroCommandCenter({
+export function MiranteCommandCenter({
   summary,
   projectGoal,
   pendingPlan,
@@ -34,7 +34,7 @@ export function MaestroCommandCenter({
   pendingApproval,
   busy,
   workspaceReady,
-  onSelectMaestro,
+  onSelectMirante,
   onOpenPlanner,
   onOpenTask,
   onDecidePlan,
@@ -43,7 +43,7 @@ export function MaestroCommandCenter({
   onChooseWorkspace,
   onStartDev,
   onOpenSettings
-}: MaestroCommandCenterProps) {
+}: MiranteCommandCenterProps) {
   const attention = Boolean(pendingPlan || pendingApproval)
   const idle = !pendingPlan && !pendingApproval && !planning
   const plannerDisabled = busy || planning || !workspaceReady
@@ -60,57 +60,57 @@ export function MaestroCommandCenter({
         : onOpenPlanner
   const secondaryOnClick = setupAction?.kind === 'start_dev' ? onOpenPlanner : setupAction?.kind === 'install_codex' ? onChooseWorkspace : onOpenTask
 
-  return <section className={`maestro-command-center${attention ? ' has-decision' : ''}`} aria-label="Posto de comando do Maestro">
-    <header className="maestro-command-header">
+  return <section className={`mirante-command-center${attention ? ' has-decision' : ''}`} aria-label="Posto de comando do Mirante">
+    <header className="mirante-command-header">
       <div>
-        <span className="maestro-command-kicker">Maestro</span>
+        <span className="mirante-command-kicker">Mirante</span>
         <h2>Posto de comando</h2>
-        <p>Você define a missão. O Maestro coordena o squad.</p>
+        <p>Você define a missão. O Mirante coordena o squad.</p>
       </div>
-      <button type="button" className="secondary maestro-room-button" onClick={onSelectMaestro}>Ver sala</button>
+      <button type="button" className="secondary mirante-room-button" onClick={onSelectMirante}>Ver sala</button>
     </header>
 
-    <div className="maestro-readout" aria-label="Resumo do squad">
+    <div className="mirante-readout" aria-label="Resumo do squad">
       <div><strong>{summary.working}</strong><span>em fluxo</span></div>
       <div className={summary.blocked ? 'has-alert' : ''}><strong>{summary.blocked}</strong><span>atenção</span></div>
       <div><strong>{summary.activeTasks}</strong><span>tarefas</span></div>
     </div>
 
-    <div className="maestro-command-next" aria-live="polite">
+    <div className="mirante-command-next" aria-live="polite">
       {pendingPlan && <>
-        <span className="maestro-command-label">Decisão necessária</span>
+        <span className="mirante-command-label">Decisão necessária</span>
         <strong>{pendingPlan.summary}</strong>
-        <p>{pendingPlan.specialists.length} especialistas · {pendingPlan.tasks.length} tarefas na proposta do Maestro.</p>
-        <div className="maestro-decision-actions">
+        <p>{pendingPlan.specialists.length} especialistas · {pendingPlan.tasks.length} tarefas na proposta do Mirante.</p>
+        <div className="mirante-decision-actions">
           <button type="button" className="secondary" disabled={busy} onClick={() => onDecidePlan(false)}>Rejeitar plano</button>
           <button type="button" disabled={busy} onClick={() => onDecidePlan(true)}>Aplicar plano</button>
         </div>
       </>}
       {!pendingPlan && pendingApproval && <>
-        <span className="maestro-command-label">Gate humano</span>
+        <span className="mirante-command-label">Gate humano</span>
         <strong>{pendingApproval.title}</strong>
         <p>{pendingApproval.count > 1 ? `${pendingApproval.count} entregas aguardam sua decisão.` : 'Uma entrega aguarda sua decisão.'}</p>
-        <div className="maestro-decision-actions">
+        <div className="mirante-decision-actions">
           <button type="button" className="secondary" disabled={busy} onClick={() => onDecideApproval(false)}>Solicitar ajustes</button>
           <button type="button" disabled={busy} onClick={() => onDecideApproval(true)}>Aprovar entrega</button>
         </div>
       </>}
       {!pendingPlan && !pendingApproval && planning && <>
-        <span className="maestro-command-label">Maestro em análise</span>
+        <span className="mirante-command-label">Mirante em análise</span>
         <strong>Lendo o workspace</strong>
         <p>A proposta de squad e tarefas aparecerá aqui quando estiver pronta.</p>
       </>}
       {!pendingPlan && !pendingApproval && !planning && <>
-        <span className="maestro-command-label">Próxima ação</span>
+        <span className="mirante-command-label">Próxima ação</span>
         <strong>{setupAction?.label ?? 'Descrever o resultado desejado'}</strong>
-        <p>{setupAction?.detail ?? (workspaceReady ? projectGoal : 'Escolha um workspace para o Maestro poder planejar.')}</p>
+        <p>{setupAction?.detail ?? (workspaceReady ? projectGoal : 'Escolha um workspace para o Mirante poder planejar.')}</p>
       </>}
     </div>
 
-    <div className="maestro-command-actions">
+    <div className="mirante-command-actions">
       <button type="button" disabled={idle ? actionRow.primary.disabled : plannerDisabled} onClick={idle ? primaryOnClick : onOpenPlanner}>{idle ? actionRow.primary.label : planning ? 'Planejando…' : 'Planejar missão'}</button>
       <button type="button" className="secondary" disabled={idle ? actionRow.secondary.disabled : busy} onClick={idle ? secondaryOnClick : onOpenTask}>{idle ? actionRow.secondary.label : 'Nova tarefa'}</button>
     </div>
-    <small className="maestro-command-hint">O Maestro permanece na sala; planos e entregas são decididos dentro da revisão.</small>
+    <small className="mirante-command-hint">O Mirante permanece na sala; planos e entregas são decididos dentro da revisão.</small>
   </section>
 }

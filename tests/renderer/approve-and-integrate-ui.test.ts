@@ -16,7 +16,7 @@ const at = (m: number) => `2026-12-15T10:${String(m).padStart(2, '0')}:00.000Z`
 function baseEvents(): DomainEvent[] {
   return [
     { id: '1', type: 'project.created', projectId: P, actorId: 'human', correlationId: 'c', occurredAt: at(0), payload: { project: { id: P, name: 'Fictício', goal: 'Testar G4', status: 'active', createdAt: at(0) } } },
-    { id: '2', type: 'agent.created', projectId: P, actorId: 'maestro', correlationId: 'c', occurredAt: at(0), payload: { agent: { id: 'maestro', projectId: P, name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' } } },
+    { id: '2', type: 'agent.created', projectId: P, actorId: 'maestro', correlationId: 'c', occurredAt: at(0), payload: { agent: { id: 'maestro', projectId: P, name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' } } },
     { id: '3', type: 'agent.created', projectId: P, actorId: 'maestro', correlationId: 'c', occurredAt: at(0), payload: { agent: { id: 'dev', projectId: P, name: 'Dev', role: 'developer', runtime: 'codex-cli', status: 'idle' } } },
     { id: '4', type: 'task.created', projectId: P, actorId: 'maestro', correlationId: 'c', occurredAt: at(1), payload: { task: { id: 't1', projectId: P, title: 'Entrega isolada', objective: 'o', acceptanceCriteria: ['ok'], dependencyIds: [], assigneeId: 'dev', status: 'in_review', artifactIds: [], executionIds: [], createdAt: at(1), updatedAt: at(1) } } },
     { id: '5', type: 'execution.created', projectId: P, actorId: 'dev', correlationId: 'c', occurredAt: at(2), payload: { execution: { id: 'e1', projectId: P, taskId: 't1', kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'succeeded', attempt: 1, isolation: 'git_worktree', isolationBaseSha: '1'.repeat(40), commitSha: 'a'.repeat(40), workspacePath: '/ficticio/wt/e1', baseWorkspacePath: '/ficticio/repo', result: { summary: 'Implementação fictícia.', evidenceIds: ['evidence:e1:git-diff'] } } } },
@@ -76,9 +76,9 @@ describe('G4b · projeção operacional e tela de integração', () => {
       mode: 'ade', demo: true, agents: workAgents, selectedAgentId: 'dev',
       onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
       requests: projection.requests, onOpenRequest: () => {},
-      timeline: [], files: [], projection, maestroMessages: [],
+      timeline: [], files: [], projection, miranteMessages: [],
       terminal: null, draft: '', onDraft: () => {}, busy: false, canSend: false,
-      onSend: () => {}, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+      onSend: () => {}, onMiranteSend: () => {}, onDrawer: () => {}, usage: []
     }))
     expect(html).toContain('Integrar')
   })
@@ -194,7 +194,7 @@ describe('G4b · projeção operacional e tela de integração', () => {
     expect(html).toContain('git status')
   })
 
-  it('a fala do Maestro no Workspace não mostra ** nem crases e não cria HTML bruto', () => {
+  it('a fala do Mirante no Workspace não mostra ** nem crases e não cria HTML bruto', () => {
     const state = projectEvents(baseEvents())
     const projection = projectOperational(state, { now: Date.parse(at(6)), projectId: P })
     const cast = castFor(baseEvents(), Object.values(state.agents), P)
@@ -206,9 +206,9 @@ describe('G4b · projeção operacional e tela de integração', () => {
     const html = renderToStaticMarkup(createElement(Workspace, {
       mode: 'ade', demo: true, agents: workAgents, selectedAgentId: 'dev',
       onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
-      requests: [], onOpenRequest: () => {}, timeline: [], files: [], projection, maestroMessages: [message],
+      requests: [], onOpenRequest: () => {}, timeline: [], files: [], projection, miranteMessages: [message],
       terminal: null, draft: '', onDraft: () => {}, busy: false, canSend: false,
-      onSend: () => {}, onMaestroSend: () => {}, onDrawer: () => {}, usage: []
+      onSend: () => {}, onMiranteSend: () => {}, onDrawer: () => {}, usage: []
     }))
     expect(html).toContain('<strong>Verificação:</strong>')
     expect(html).toContain('<code>npm test</code>')

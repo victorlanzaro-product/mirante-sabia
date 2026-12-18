@@ -304,7 +304,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
           : ['idle', 'offline'].includes(visualState) ? 'rest-area'
             : 'circulation'
     const destinationId = zone === 'orchestrator-office' ? 'orchestrator-desk'
-      : visualState === 'delegating' && typeof visitorSlot === 'number' ? `maestro-visitor-${visitorSlot}`
+      : visualState === 'delegating' && typeof visitorSlot === 'number' ? `mirante-visitor-${visitorSlot}`
       : zone === 'collaboration-room' ? room!.id
         : zone === 'hot-desk' ? station!.id
           : zone === 'rest-area' ? 'rest-area'

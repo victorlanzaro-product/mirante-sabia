@@ -27,8 +27,8 @@ const workspaceProps = (overrides: Partial<WorkspaceProps> = {}): WorkspaceProps
   mode: 'ade', demo: true, agents: workAgents, selectedAgentId: workAgents[0].id,
   onSelectAgent: noop, onOpenSession: noop, onOpenOffice: noop,
   requests: operational.requests, onOpenRequest: noop, nextRequestControl: null,
-  timeline: [], files: [], terminal: null, projection: operational, maestroMessages: [],
-  draft: '', onDraft: noop, onSend: noop, canSend: false, busy: false, onMaestroSend: noop, onDrawer: noop,
+  timeline: [], files: [], terminal: null, projection: operational, miranteMessages: [],
+  draft: '', onDraft: noop, onSend: noop, canSend: false, busy: false, onMiranteSend: noop, onDrawer: noop,
   usage: usageRows([]), ...overrides
 })
 
@@ -63,8 +63,8 @@ describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => 
 
   it('tem os marcos de região principais na ordem esquerda → centro → direita → rodapé', () => {
     const landmarks = [...markup.matchAll(/<(nav|section|aside|footer)[^>]*aria-label="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`)
-    const main = landmarks.filter((item) => ['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Maestro', 'footer:Resumo do squad'].includes(item))
-    expect(main).toEqual(['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Maestro', 'footer:Resumo do squad'])
+    const main = landmarks.filter((item) => ['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Mirante', 'footer:Resumo do squad'].includes(item))
+    expect(main).toEqual(['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Mirante', 'footer:Resumo do squad'])
   })
 
   it('não muda a ordem natural de foco com tabindex positivo', () => {
@@ -87,18 +87,18 @@ describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => 
     }
   })
 
-  it('cada agente na lista, o cabeçalho da sessão e o painel do Maestro mostram o estado em texto, não só cor', () => {
-    const nonMaestro = workAgents.find((item) => !item.member.maestro)!
-    const withMaestroPanel = renderToStaticMarkup(createElement(Workspace, workspaceProps({ selectedAgentId: nonMaestro.id })))
-    const states = [...withMaestroPanel.matchAll(/<span class="cz-state ui-state--([a-z-]+)"><svg[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/span>/g)]
-    // Um selo por agente na lista, um no cabeçalho da sessão e um no cabeçalho da sessão do Maestro.
+  it('cada agente na lista, o cabeçalho da sessão e o painel do Mirante mostram o estado em texto, não só cor', () => {
+    const nonMirante = workAgents.find((item) => !item.member.mirante)!
+    const withMirantePanel = renderToStaticMarkup(createElement(Workspace, workspaceProps({ selectedAgentId: nonMirante.id })))
+    const states = [...withMirantePanel.matchAll(/<span class="cz-state ui-state--([a-z-]+)"><svg[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/span>/g)]
+    // Um selo por agente na lista, um no cabeçalho da sessão e um no cabeçalho da sessão do Mirante.
     expect(states).toHaveLength(workAgents.length + 2)
     const validLabels = new Set(Object.values(stateMeta).map((meta) => `${meta.tone}:${meta.label}`))
     for (const [, tone, label] of states) expect(validLabels.has(`${tone}:${label}`)).toBe(true)
-    const listPart = withMaestroPanel.slice(withMaestroPanel.indexOf('class="cz-agents"'), withMaestroPanel.indexOf('<section class="cz-center"'))
+    const listPart = withMirantePanel.slice(withMirantePanel.indexOf('class="cz-agents"'), withMirantePanel.indexOf('<section class="cz-center"'))
     const listLabels = [...listPart.matchAll(/<span class="cz-state ui-state--[a-z-]+"><svg[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/span>/g)].map((m) => m[1])
     expect(listLabels).toEqual(workAgents.map((item) => stateMeta[item.state].label))
-    expect(withMaestroPanel).not.toMatch(/style="color:/)
+    expect(withMirantePanel).not.toMatch(/style="color:/)
   })
 
   it('a barra "Uso" mostra "sem dado" por provider quando não há uso registrado', () => {

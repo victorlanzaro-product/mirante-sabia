@@ -73,26 +73,26 @@ body { min-width:920px; }
 .office-legend small { margin-left:auto; color:var(--color-text-muted); font-size:12px; }
 
 .office-sidebar { position:sticky; top:12px; max-height:calc(100vh - 120px); overflow:auto; border-color:var(--color-border); background:var(--color-surface); box-shadow:5px 5px 0 var(--color-bg); }
-.maestro-command-center { display:grid; gap:12px; padding:14px; border-bottom:1px solid var(--color-border); background:var(--color-surface); }
-.maestro-command-header { display:flex; justify-content:space-between; gap:12px; align-items:start; }
-.maestro-command-header > div { min-width:0; }
-.maestro-command-kicker,.maestro-command-label { color:var(--color-text-muted); font-size:var(--text-xs); }
-.maestro-command-header h2 { margin:4px 0 4px; color:var(--color-text); font:650 17px/1.2 var(--font-ui); }
-.maestro-command-header p { color:var(--color-text-muted); font-size:13px; line-height:1.45; }
-.maestro-room-button { flex:0 0 auto; padding:8px 9px; font-size:var(--text-xs); }
-.maestro-readout { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--color-border); }
-.maestro-readout > div { display:grid; gap:3px; padding:8px 9px; border-right:1px solid var(--color-border); }
-.maestro-readout > div:last-child { border-right:0; }
-.maestro-readout strong { color:var(--work-teal); font:600 18px/1 var(--font-ui); }
-.maestro-readout span { color:var(--color-text-muted); font-size:var(--text-xs); }
-.maestro-readout .has-alert strong { color:var(--blocked-red); }
-.maestro-command-next { display:grid; gap:5px; padding:11px; border-left:3px solid var(--work-teal); background:var(--color-bg); }
-.maestro-command-center.has-decision .maestro-command-next { border-left-color:var(--gate-amber); }
-.maestro-command-next strong { overflow-wrap:anywhere; color:var(--color-text); font-size:14px; line-height:1.3; }
-.maestro-command-next p { color:var(--color-text-muted); font-size:13px; line-height:1.45; }
-.maestro-decision-actions,.maestro-command-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.maestro-decision-actions button,.maestro-command-actions button { min-width:0; padding:9px 10px; font-size:13px; }
-.maestro-command-hint { color:var(--color-text-muted); font-size:12px; line-height:1.4; }
+.mirante-command-center { display:grid; gap:12px; padding:14px; border-bottom:1px solid var(--color-border); background:var(--color-surface); }
+.mirante-command-header { display:flex; justify-content:space-between; gap:12px; align-items:start; }
+.mirante-command-header > div { min-width:0; }
+.mirante-command-kicker,.mirante-command-label { color:var(--color-text-muted); font-size:var(--text-xs); }
+.mirante-command-header h2 { margin:4px 0 4px; color:var(--color-text); font:650 17px/1.2 var(--font-ui); }
+.mirante-command-header p { color:var(--color-text-muted); font-size:13px; line-height:1.45; }
+.mirante-room-button { flex:0 0 auto; padding:8px 9px; font-size:var(--text-xs); }
+.mirante-readout { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--color-border); }
+.mirante-readout > div { display:grid; gap:3px; padding:8px 9px; border-right:1px solid var(--color-border); }
+.mirante-readout > div:last-child { border-right:0; }
+.mirante-readout strong { color:var(--work-teal); font:600 18px/1 var(--font-ui); }
+.mirante-readout span { color:var(--color-text-muted); font-size:var(--text-xs); }
+.mirante-readout .has-alert strong { color:var(--blocked-red); }
+.mirante-command-next { display:grid; gap:5px; padding:11px; border-left:3px solid var(--work-teal); background:var(--color-bg); }
+.mirante-command-center.has-decision .mirante-command-next { border-left-color:var(--gate-amber); }
+.mirante-command-next strong { overflow-wrap:anywhere; color:var(--color-text); font-size:14px; line-height:1.3; }
+.mirante-command-next p { color:var(--color-text-muted); font-size:13px; line-height:1.45; }
+.mirante-decision-actions,.mirante-command-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.mirante-decision-actions button,.mirante-command-actions button { min-width:0; padding:9px 10px; font-size:13px; }
+.mirante-command-hint { color:var(--color-text-muted); font-size:12px; line-height:1.4; }
 .office-selection-empty { display:grid; gap:10px; min-height:215px; align-content:center; padding:24px; }
 .office-selection-kicker { color:var(--work-teal) !important; font-size:var(--text-xs); letter-spacing:.12em; text-transform:uppercase; }
 .office-selection-empty h2,.office-selected-agent h2 { margin:0; color:var(--color-text); font:650 15px/1.2 var(--font-ui); }

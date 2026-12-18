@@ -40,7 +40,7 @@ beforeEach(async () => {
 afterEach(async () => { resetActiveProjectForTests(); await rm(root, { recursive: true, force: true }) })
 
 describe('squad padrão para projeto sem agentes', () => {
-  it('cria Maestro, Dev, Reviewer e Você, com especialistas e conexões', async () => {
+  it('cria Mirante, Dev, Reviewer e Você, com especialistas e conexões', async () => {
     expect(await agentsOf()).toHaveLength(0)
     await ensureDefaultSquad(bus, OLD)
     const state = projectEvents(await bus.list(OLD))

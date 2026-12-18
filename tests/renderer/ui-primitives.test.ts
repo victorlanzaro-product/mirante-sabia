@@ -78,9 +78,9 @@ describe('Panel e PanelHeader', () => {
   })
 
   it('aceita rótulo direto, elevado e nível de título', () => {
-    const markup = html(createElement(Panel, { label: 'Sessão', as: 'div', tone: 'raised' }, createElement(PanelHeader, { title: 'Maestro', level: 3 })))
+    const markup = html(createElement(Panel, { label: 'Sessão', as: 'div', tone: 'raised' }, createElement(PanelHeader, { title: 'Mirante', level: 3 })))
     expect(markup).toContain('<div class="ui-panel ui-panel--raised" aria-label="Sessão">')
-    expect(markup).toContain('<h3 class="ui-panel-title">Maestro</h3>')
+    expect(markup).toContain('<h3 class="ui-panel-title">Mirante</h3>')
   })
 })
 

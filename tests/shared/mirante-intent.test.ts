@@ -4,11 +4,11 @@ import {
   autonomyModeFromMessage,
   autonomyRules,
   formatSquadStatus,
-  resolveMaestroIntent,
-  type MaestroIntentFacts
-} from '../../src/shared/maestro-intent'
+  resolveMiranteIntent,
+  type MiranteIntentFacts
+} from '../../src/shared/mirante-intent'
 
-const idle: MaestroIntentFacts = {
+const idle: MiranteIntentFacts = {
   hasPendingPlan: false,
   hasPendingApproval: false,
   hasActiveExecution: false,
@@ -17,7 +17,7 @@ const idle: MaestroIntentFacts = {
   selectedAgentRole: 'maestro'
 }
 
-describe('Maestro intent router', () => {
+describe('Mirante intent router', () => {
   it('maps autonomy phrases to policy effects without touching other rules', () => {
     expect(autonomyRules('autonomous')).toEqual({
       implementation: 'allow', batch_dispatch: 'allow', integration: 'allow', plan_apply: 'allow'
@@ -31,7 +31,7 @@ describe('Maestro intent router', () => {
   it('guides the chief to "Precisa de você" instead of applying a pending plan from chat', () => {
     const facts = { ...idle, hasPendingPlan: true }
     for (const phrase of ['Aplique o plano atual', 'Aplicar o plano', 'Aplicar este plano']) {
-      const resolved = resolveMaestroIntent(phrase, facts)
+      const resolved = resolveMiranteIntent(phrase, facts)
       expect(resolved.kind).toBe('note')
       expect(resolved.reply).toContain('Precisa de você')
       expect(resolved.reply).not.toMatch(/plano aplicado|delegação/i)
@@ -39,13 +39,13 @@ describe('Maestro intent router', () => {
   })
 
   it('opens plan editing when the chief asks to adjust a pending proposal', () => {
-    expect(resolveMaestroIntent('Quero ajustar o plano', { ...idle, hasPendingPlan: true }).kind).toBe('edit_plan')
+    expect(resolveMiranteIntent('Quero ajustar o plano', { ...idle, hasPendingPlan: true }).kind).toBe('edit_plan')
   })
 
   it('guides the chief to delivery review instead of approving or requesting adjustments from chat', () => {
     const facts = { ...idle, hasPendingApproval: true }
     for (const phrase of ['Aprovar entrega', 'Pode liberar', 'Pedir ajustes', 'Peça ajustes nessa entrega', 'Não aprove ainda']) {
-      const resolved = resolveMaestroIntent(phrase, facts)
+      const resolved = resolveMiranteIntent(phrase, facts)
       expect(resolved.kind).toBe('note')
       expect(resolved.reply).toContain('Precisa de você')
       expect(resolved.reply).toMatch(/revisão da entrega/i)
@@ -54,21 +54,21 @@ describe('Maestro intent router', () => {
   })
 
   it('pauses active work and shouts only at a focused operational agent', () => {
-    expect(resolveMaestroIntent('Pause o fluxo atual', { ...idle, hasActiveExecution: true }).kind).toBe('pause_flow')
-    expect(resolveMaestroIntent('Priorize autenticação', {
+    expect(resolveMiranteIntent('Pause o fluxo atual', { ...idle, hasActiveExecution: true }).kind).toBe('pause_flow')
+    expect(resolveMiranteIntent('Priorize autenticação', {
       ...idle, selectedAgentRole: 'developer', hasTask: true
     }).kind).toBe('shout')
-    expect(resolveMaestroIntent('Priorize autenticação', { ...idle, selectedAgentRole: 'maestro' }).kind).not.toBe('shout')
+    expect(resolveMiranteIntent('Priorize autenticação', { ...idle, selectedAgentRole: 'maestro' }).kind).not.toBe('shout')
   })
 
   it('reports squad status and otherwise proposes a mission', () => {
-    expect(resolveMaestroIntent('Como está o fluxo?', idle).kind).toBe('status')
+    expect(resolveMiranteIntent('Como está o fluxo?', idle).kind).toBe('status')
     expect(formatSquadStatus({ working: 2, blocked: 1, activeTasks: 3 })).toBe('2 em fluxo, 1 em atenção e 3 tarefas visíveis.')
-    expect(resolveMaestroIntent('Crie uma área de membros', { ...idle, hasTask: false }).kind).toBe('propose_plan')
-    expect(resolveMaestroIntent('Crie uma área de membros', { ...idle, hasWorkspace: false, hasTask: false }).reply).toContain('workspace')
+    expect(resolveMiranteIntent('Crie uma área de membros', { ...idle, hasTask: false }).kind).toBe('propose_plan')
+    expect(resolveMiranteIntent('Crie uma área de membros', { ...idle, hasWorkspace: false, hasTask: false }).reply).toContain('workspace')
   })
 
   it('records a note when no operational command matches', () => {
-    expect(resolveMaestroIntent('Considere o prazo da sprint no próximo passo', idle).kind).toBe('note')
+    expect(resolveMiranteIntent('Considere o prazo da sprint no próximo passo', idle).kind).toBe('note')
   })
 })

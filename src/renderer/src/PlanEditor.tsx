@@ -47,9 +47,9 @@ export function PlanEditor({ plan, busy, onCancel, onSave }: PlanEditorProps) {
     return { ...current, tasks }
   })
 
-  return <section className="plan-editor" aria-label="Editar proposta do Maestro">
+  return <section className="plan-editor" aria-label="Editar proposta do Mirante">
     <div className="plan-editor-heading">
-      <div><span className="maestro-command-label">Revisão antes da delegação</span><h3>Editar proposta</h3><p>Você pode ajustar o plano. O Maestro avisará o impacto antes de aplicar.</p></div>
+      <div><span className="mirante-command-label">Revisão antes da delegação</span><h3>Editar proposta</h3><p>Você pode ajustar o plano. O Mirante avisará o impacto antes de aplicar.</p></div>
       <button type="button" className="text-action" disabled={busy} onClick={onCancel}>Fechar edição</button>
     </div>
     <div className="plan-editor-basics">

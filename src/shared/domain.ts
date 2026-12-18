@@ -1,7 +1,19 @@
 export type Id = string
 /** Project id used when replaying event logs written before project scoping. */
 export const LEGACY_PROJECT_ID = 'project-calculator'
-export type AgentRole = 'maestro' | 'developer' | 'reviewer' | 'human'
+/**
+ * Papel do orquestrador (o Mirante). O valor gravado continua 'maestro', nome antigo do papel:
+ * ele está em eventos persistidos (Event Log/SQLite) como papel, id do agente, actorId, remetente
+ * de mensagens e ids de conexão. Trocar o valor exigiria reescrever logs append-only; por isso só
+ * o nome visível e o código mudaram. Use estas constantes em código novo.
+ */
+export const MIRANTE_ROLE = 'maestro' as const
+/** Id do agente orquestrador no squad padrão (mesmo valor persistido; ver MIRANTE_ROLE). */
+export const MIRANTE_AGENT_ID = 'maestro' as const
+/** Nome visível do orquestrador. Logs antigos gravaram 'Maestro'; o projetor troca na leitura. */
+export const MIRANTE_NAME = 'Mirante'
+export const LEGACY_MIRANTE_NAME = 'Maestro'
+export type AgentRole = typeof MIRANTE_ROLE | 'developer' | 'reviewer' | 'human'
 export type AgentStatus = 'idle' | 'working' | 'reviewing' | 'waiting' | 'blocked'
 export type TaskStatus = 'draft' | 'queued' | 'in_progress' | 'in_review' | 'awaiting_human' | 'completed' | 'failed'
 export type ExecutionKind = 'planning' | 'consultation' | 'implementation' | 'review'

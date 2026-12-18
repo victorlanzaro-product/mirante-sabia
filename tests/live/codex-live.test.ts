@@ -59,15 +59,15 @@ async function waitForPlan(bus: EventBus, timeoutMs = 90_000) {
     const plan = Object.values(state.plans).find((item) => item.status === 'proposed')
     if (plan) return { state, plan }
     const planning = Object.values(state.executions).find((execution) => execution.kind === 'planning')
-    if (planning?.status === 'failed') throw new Error(`Live Maestro failed: ${planning.error ?? planning.id}`)
+    if (planning?.status === 'failed') throw new Error(`Live Mirante failed: ${planning.error ?? planning.id}`)
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
-  throw new Error('Timed out waiting for the live Maestro proposal.')
+  throw new Error('Timed out waiting for the live Mirante proposal.')
 }
 
 describe.skipIf(!enabled)('live Codex operational slice', () => {
-  it('has a real Maestro propose a squad and DAG before human application', async () => {
-    const workspace = mkdtempSync(join(tmpdir(), 'mirante-sabia-maestro-live-'))
+  it('has a real Mirante propose a squad and DAG before human application', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'mirante-sabia-mirante-live-'))
     workspaces.push(workspace)
     writeFileSync(join(workspace, 'README.md'), '# Empty product workspace\n')
     const bus = new EventBus(new MemoryEventRepository())

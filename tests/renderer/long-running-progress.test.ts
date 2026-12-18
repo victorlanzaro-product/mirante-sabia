@@ -81,13 +81,13 @@ describe('andamento durante execução longa', () => {
       files: [],
       terminal: null,
       projection,
-      maestroMessages: [],
+      miranteMessages: [],
       draft: '',
       onDraft: () => {},
       onSend: () => {},
       canSend: false,
       busy: false,
-      onMaestroSend: () => {},
+      onMiranteSend: () => {},
       onDrawer: () => {},
       usage: []
     }

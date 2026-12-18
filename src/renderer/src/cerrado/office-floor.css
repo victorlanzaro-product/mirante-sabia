@@ -121,8 +121,8 @@
   padding: 58px 10px 16px;
 }
 
-/* Pódio do Maestro no início do tapete central, abaixo da janela */
-.cz-maestro-zone {
+/* Pódio do Mirante no início do tapete central, abaixo da janela */
+.cz-mirante-zone {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -131,7 +131,7 @@
   margin-bottom: 4px;
 }
 
-.cz.cz button.cz-maestro-pod {
+.cz.cz button.cz-mirante-pod {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -148,18 +148,18 @@
   transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
-.cz.cz button.cz-maestro-pod:hover {
+.cz.cz button.cz-mirante-pod:hover {
   transform: translateY(-2px);
   border-color: rgba(255, 209, 129, 0.45);
   background: rgba(16, 24, 43, 0.45);
 }
 
-.cz.cz button.cz-maestro-pod.is-selected {
+.cz.cz button.cz-mirante-pod.is-selected {
   border-color: var(--color-state-running);
   background: rgba(40, 62, 78, 0.72);
 }
 
-.cz-maestro-stage {
+.cz-mirante-stage {
   position: relative;
   width: 72px;
   height: 72px;
@@ -167,14 +167,14 @@
   place-items: center;
 }
 
-.cz-maestro-stage img {
+.cz-mirante-stage img {
   width: 68px;
   height: 68px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
-.cz-maestro-rug-glow {
+.cz-mirante-rug-glow {
   position: absolute;
   bottom: 2px;
   width: 48px;
@@ -243,7 +243,7 @@
 }
 
 .cz.cz button.cz-pod.is-dimmed,
-.cz.cz button.cz-maestro-pod.is-dimmed {
+.cz.cz button.cz-mirante-pod.is-dimmed {
   opacity: 0.25;
 }
 
@@ -393,13 +393,13 @@
 }
 
 .cz-pod[data-pose='esperando'] .cz-workstation-actor,
-.cz-maestro-pod[data-pose='esperando'] .cz-maestro-stage img {
+.cz-mirante-pod[data-pose='esperando'] .cz-mirante-stage img {
   animation: cz-pod-wait 1.15s ease-in-out infinite;
   animation-delay: var(--cz-delay, 0s);
 }
 
 .cz-pod[data-pose='ocioso'] .cz-workstation-actor,
-.cz-maestro-pod .cz-maestro-stage img {
+.cz-mirante-pod .cz-mirante-stage img {
   animation: cz-pod-breathe 3s ease-in-out infinite;
   animation-delay: var(--cz-delay, 0s);
 }
@@ -433,11 +433,11 @@
   35% { transform: translate(-50%, -5px); }
 }
 
-.cz-maestro-pod[data-pose='esperando'] .cz-maestro-stage img {
-  animation: cz-maestro-wait 1.15s ease-in-out infinite;
+.cz-mirante-pod[data-pose='esperando'] .cz-mirante-stage img {
+  animation: cz-mirante-wait 1.15s ease-in-out infinite;
 }
 
-@keyframes cz-maestro-wait {
+@keyframes cz-mirante-wait {
   0%, 100% { transform: translateY(0); }
   35% { transform: translateY(-5px); }
 }
@@ -447,11 +447,11 @@
   50% { transform: translate(-50%, -1px) scaleY(1.02); }
 }
 
-.cz-maestro-pod .cz-maestro-stage img {
-  animation: cz-maestro-breathe 2.6s ease-in-out infinite;
+.cz-mirante-pod .cz-mirante-stage img {
+  animation: cz-mirante-breathe 2.6s ease-in-out infinite;
 }
 
-@keyframes cz-maestro-breathe {
+@keyframes cz-mirante-breathe {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-2px); }
 }
@@ -468,7 +468,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
-  .cz-maestro-pod .cz-maestro-stage img,
+  .cz-mirante-pod .cz-mirante-stage img,
   .cz-pod-bubble,
   .cz-screen-line {
     animation: none !important;
@@ -492,7 +492,7 @@
   }
 }
 
-/* Animações vivas da cena: patrulha do Maestro no tapete, nuvens, ipê e vapor do café */
+/* Animações vivas da cena: patrulha do Mirante no tapete, nuvens, ipê e vapor do café */
 .cz-clouds {
   animation: cz-cloud-drift 26s ease-in-out infinite alternate;
 }
@@ -513,16 +513,16 @@
   animation-delay: var(--cz-delay, 0s);
 }
 
-.cz-maestro-zone.is-patrolling .cz-maestro-pod {
-  animation: cz-maestro-corridor 16s ease-in-out infinite;
+.cz-mirante-zone.is-patrolling .cz-mirante-pod {
+  animation: cz-mirante-corridor 16s ease-in-out infinite;
 }
 
-.cz-maestro-zone.is-patrolling .cz-maestro-pod:hover {
+.cz-mirante-zone.is-patrolling .cz-mirante-pod:hover {
   animation-play-state: paused;
 }
 
-.cz-maestro-zone.is-patrolling .cz-maestro-stage img {
-  animation: cz-maestro-step 0.55s ease-in-out infinite;
+.cz-mirante-zone.is-patrolling .cz-mirante-stage img {
+  animation: cz-mirante-step 0.55s ease-in-out infinite;
 }
 
 @keyframes cz-cloud-drift {
@@ -548,7 +548,7 @@
   100% { transform: translateY(-9px); opacity: 0; }
 }
 
-@keyframes cz-maestro-corridor {
+@keyframes cz-mirante-corridor {
   0%, 100% { transform: translate(0, 0); }
   20% { transform: translate(-18px, 68px); }
   45% { transform: translate(16px, 148px); }
@@ -556,7 +556,7 @@
   88% { transform: translate(8px, 16px); }
 }
 
-@keyframes cz-maestro-step {
+@keyframes cz-mirante-step {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   25% { transform: translateY(-3px) rotate(-2.5deg); }
   75% { transform: translateY(-3px) rotate(2.5deg); }
@@ -567,8 +567,8 @@
   .cz-sun-glow,
   .cz-petal,
   .cz-coffee-steam,
-  .cz-maestro-zone.is-patrolling .cz-maestro-pod,
-  .cz-maestro-zone.is-patrolling .cz-maestro-stage img {
+  .cz-mirante-zone.is-patrolling .cz-mirante-pod,
+  .cz-mirante-zone.is-patrolling .cz-mirante-stage img {
     animation: none !important;
   }
 }
@@ -638,8 +638,8 @@
 
 /* Abaixo de 1080px a grade perde o corredor central: a patrulha (definida acima) passaria por cima das mesas. Fica no fim para vencer a regra da animação. */
 @media (max-width: 1080px) {
-  .cz-maestro-zone.is-patrolling .cz-maestro-pod,
-  .cz-maestro-zone.is-patrolling .cz-maestro-stage img {
+  .cz-mirante-zone.is-patrolling .cz-mirante-pod,
+  .cz-mirante-zone.is-patrolling .cz-mirante-stage img {
     animation: none;
   }
 }

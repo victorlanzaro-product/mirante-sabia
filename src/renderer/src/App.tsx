@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MaestroCommandCenter } from './MaestroCommandCenter'
+import { MiranteCommandCenter } from './MiranteCommandCenter'
 import { PlanEditor } from './PlanEditor'
 import { PlanProposalPanel, selectPendingPlan } from './PlanProposalPanel'
 import { useAppStore } from './store'
@@ -14,7 +14,7 @@ import { KanbanBoard } from './KanbanBoard'
 import { projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { onboardingPending, onboardingStorageKey, WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
-import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMaestroIntent, type MaestroIntentKind } from '../../shared/maestro-intent'
+import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMiranteIntent, type MiranteIntentKind } from '../../shared/mirante-intent'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
@@ -59,7 +59,7 @@ const labels: Record<string, string> = {
   'human.approval.granted': 'Entrega aprovada', 'approval.requested': 'Gate humano aberto', 'approval.granted': 'Entrega aprovada',
   'approval.rejected': 'Aprovação rejeitada', 'execution.created': 'Execução criada', 'execution.started': 'Execução iniciada',
   'execution.succeeded': 'Execução concluída', 'execution.failed': 'Execução falhou', 'execution.cancelled': 'Execução cancelada',
-  'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Maestro', 'plan.proposed': 'Plano proposto',
+  'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Mirante', 'plan.proposed': 'Plano proposto',
   'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada', 'execution.integration.failed': 'Integração abortada'
 }
 export function App() {
@@ -73,12 +73,12 @@ export function App() {
   const [contextDraft, setContextDraft] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
-  const [maestroChatFeedback, setMaestroChatFeedback] = useState<string | null>(null)
+  const [miranteChatFeedback, setMiranteChatFeedback] = useState<string | null>(null)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
   const [busy, setBusy] = useState(false)
   const [returnView, setReturnView] = useState<AppView>('ade')
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
-  /** Respostas do Maestro sem ponte (web e demo): vivem só nesta janela. */
+  /** Respostas do Mirante sem ponte (web e demo): vivem só nesta janela. */
   const [localTurns, setLocalTurns] = useState<Array<{ id: string; from: string; to: string; body: string; occurredAt: string }>>([])
   const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
@@ -112,10 +112,10 @@ export function App() {
   const [projectNameDraft, setProjectNameDraft] = useState('')
   const [projectGoalDraft, setProjectGoalDraft] = useState('')
   const [consultantIds, setConsultantIds] = useState<string[]>([])
-  const [showMaestro, setShowMaestro] = useState(false)
+  const [showMirante, setShowMirante] = useState(false)
   const [planEditorOpen, setPlanEditorOpen] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
-  const [maestroGoal, setMaestroGoal] = useState('')
+  const [miranteGoal, setMiranteGoal] = useState('')
   const [showPolicy, setShowPolicy] = useState(false)
   const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
   const [autonomyDraft, setAutonomyDraft] = useState<AutonomyMode>('approval')
@@ -261,12 +261,12 @@ export function App() {
     if (reviewTarget && (reviewTarget.projectId !== project?.id || reviewTarget.taskId !== selectedTaskId || reviewTarget.agentId !== selectedAgentId)) closeReview()
   })
   const usage = useMemo(() => usageRows(executions), [executions])
-  // Abrir o app já mostra quem precisa de você; se o squad estiver ocioso, prioriza o Maestro.
+  // Abrir o app já mostra quem precisa de você; se o squad estiver ocioso, prioriza o Mirante.
   useEffect(() => {
     if (!adeRows.length || adeRows.some((row) => row.id === selectedAgentId)) return
     const squadIdle = operational.requests.length === 0 && operational.counters.running === 0 && operational.counters.reviewing === 0
-    const maestroId = workAgents.find((item) => item.member.maestro)?.id
-    setSelectedAgentId(squadIdle && maestroId && adeRows.some((row) => row.id === maestroId) ? maestroId : adeRows[0].id)
+    const miranteId = workAgents.find((item) => item.member.mirante)?.id
+    setSelectedAgentId(squadIdle && miranteId && adeRows.some((row) => row.id === miranteId) ? miranteId : adeRows[0].id)
   }, [adeRows, selectedAgentId, operational.requests.length, operational.counters.running, operational.counters.reviewing, workAgents])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
@@ -344,8 +344,8 @@ export function App() {
   const selectTab = (tab: AppTab) => { if (tab === 'office') openOffice(false); else navigate(tab) }
   const backFromOffice = () => { navigate(returnView); if (returnView === 'ade' || returnView === 'split') focusSelectedAgent() }
   const openSessionFromOffice = (agentId: string) => { selectAgent(agentId); navigate('ade'); focusSelectedAgent() }
-  const startMaestroConversation = (maestroId?: string) => {
-    const targetId = maestroId ?? workAgents.find((item) => item.member.maestro)?.id ?? agents.find((item) => item.role === 'maestro')?.id
+  const startMiranteConversation = (miranteId?: string) => {
+    const targetId = miranteId ?? workAgents.find((item) => item.member.mirante)?.id ?? agents.find((item) => item.role === 'maestro')?.id
     if (targetId) selectAgent(targetId)
     navigate('ade')
     requestAnimationFrame(() => document.getElementById('agent-message')?.focus())
@@ -686,17 +686,17 @@ export function App() {
     if (failed.length) throw new Error(`Não iniciou: ${failed.join(' · ')}`)
   })
   const proposePlanFor = (goal: string) => execute(async () => {
-    if (!window.mirante) throw new Error('O Maestro requer o app Electron.')
+    if (!window.mirante) throw new Error('O Mirante requer o app Electron.')
     await window.mirante.codex.proposePlan(goal)
-    setMaestroChatFeedback('O Maestro está analisando o workspace. A proposta aparecerá no Posto de comando.')
+    setMiranteChatFeedback('O Mirante está analisando o workspace. A proposta aparecerá no Posto de comando.')
   })
-  const proposePlan = () => proposePlanFor(maestroGoal)
+  const proposePlan = () => proposePlanFor(miranteGoal)
   const decidePlan = (approved: boolean, reason?: string) => pendingPlan && execute(async () => {
     if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
     await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : reason?.trim() })
     // Fecha após decidir: senão o próximo plano pendente apareceria sob o mesmo botão.
     setDrawer(null); setSelectedPlanId(null)
-    if (!approved) setMaestroGoal(pendingPlan.goal)
+    if (!approved) setMiranteGoal(pendingPlan.goal)
   })
   const editPlan = (draft: PlanProposal) => execute(async () => {
     if (!window.mirante) throw new Error('A edição do plano requer o app Electron.')
@@ -776,7 +776,7 @@ export function App() {
       setDrafts(current => current[draftKey] === messageDraft ? { ...current, [draftKey]: '' } : current)
     })
   }
-  const handleMaestroIntent = (value: string) => {
+  const handleMiranteIntent = (value: string) => {
     const body = value.trim()
     if (!body) return
     const facts = {
@@ -787,7 +787,7 @@ export function App() {
       hasTask: Boolean(task),
       selectedAgentRole: selectedAgent?.role
     }
-    const applyUi = (kind: MaestroIntentKind, reply: string, impacts?: string[]) => {
+    const applyUi = (kind: MiranteIntentKind, reply: string, impacts?: string[]) => {
       if (kind === 'set_autonomy') {
         const autonomy = autonomyModeFromMessage(body)
         if (autonomy) {
@@ -797,25 +797,25 @@ export function App() {
       }
       if (kind === 'edit_plan') {
         setPlanEditorOpen(true)
-        setShowMaestro(true)
+        setShowMirante(true)
       }
       if (kind === 'propose_plan') {
-        setMaestroGoal(body)
-        setShowMaestro(true)
+        setMiranteGoal(body)
+        setShowMirante(true)
       }
       if (kind === 'shout' && selectedAgent && impacts) {
         setInstructionNotice({ agentName: selectedAgent.name, impacts })
       }
-      setMaestroChatFeedback(reply)
+      setMiranteChatFeedback(reply)
     }
     if (!window.mirante) {
-      const resolved = resolveMaestroIntent(body, facts)
+      const resolved = resolveMiranteIntent(body, facts)
       const reply = resolved.kind === 'status' ? formatSquadStatus(officeScene.summary) : resolved.reply
       applyUi(resolved.kind, reply)
       return reply
     }
     return execute(async () => {
-      const result = await window.mirante!.commands.recordMaestroIntent({
+      const result = await window.mirante!.commands.recordMiranteIntent({
         body, taskId: task?.id, selectedAgentId: selectedAgent && selectedAgent.role !== 'human' ? selectedAgent.id : undefined
       })
       applyUi(result.kind, result.reply, result.impacts)
@@ -870,7 +870,7 @@ export function App() {
     <div className="task-form-grid">
       <label>Título<input value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Ex.: Criar página de login" /></label>
       <label>Objetivo<textarea value={taskObjective} onChange={(event) => setTaskObjective(event.target.value)} rows={2} placeholder="Descreva o resultado esperado" /></label>
-      <label>Responsável<select value={taskAssigneeId} onChange={(event) => setTaskAssigneeId(event.target.value)}><option value="">Maestro delega via Canvas</option>{developers.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
+      <label>Responsável<select value={taskAssigneeId} onChange={(event) => setTaskAssigneeId(event.target.value)}><option value="">Mirante delega via Canvas</option>{developers.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
       <label>Escopo opcional<input value={taskScope} onChange={(event) => setTaskScope(event.target.value)} placeholder="Pastas, arquivos ou limites" /></label>
       <label className="wide-field">Critérios de aceite<textarea value={taskCriteria} onChange={(event) => setTaskCriteria(event.target.value)} rows={3} placeholder={'Um critério por linha\nBuild passa\nFluxo principal testado'} /></label>
       {tasks.length > 0 && <fieldset className="dependency-picker wide-field"><legend>Depende de</legend><p>A missão ficará bloqueada até todas as selecionadas serem aprovadas.</p><div>{tasks.map((candidate) => <label key={candidate.id} className={taskDependencyIds.includes(candidate.id) ? 'selected' : ''}><input type="checkbox" checked={taskDependencyIds.includes(candidate.id)} onChange={() => toggleTaskDependency(candidate.id)} /><span>{candidate.title}</span><small>{taskStatusText[candidate.status]}</small></label>)}</div></fieldset>}
@@ -878,19 +878,19 @@ export function App() {
     </div>
   </section>
 
-  const sendToMaestro = (text: string) => {
-    const reply = handleMaestroIntent(text)
+  const sendToMirante = (text: string) => {
+    const reply = handleMiranteIntent(text)
     if (typeof reply !== 'string') return
     const stamp = (offset: number) => new Date(operationalNow + offset).toISOString()
     setLocalTurns((turns) => [...turns, { id: `local-${turns.length}`, from: 'human', to: 'maestro', body: text, occurredAt: stamp(turns.length) }, { id: `local-${turns.length + 1}`, from: 'maestro', to: 'human', body: reply, occurredAt: stamp(turns.length + 1) }])
   }
-  const maestroLog = [...messages.filter((message) => (message.from === 'human' && message.to === 'maestro') || (message.from === 'maestro' && message.to === 'human')), ...localTurns].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+  const miranteLog = [...messages.filter((message) => (message.from === 'human' && message.to === 'maestro') || (message.from === 'maestro' && message.to === 'human')), ...localTurns].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   // Com a ponte, a resposta chega como retorno do comando e nem sempre vira mensagem no log.
-  if (maestroChatFeedback && maestroChatFeedback !== maestroLog.at(-1)?.body) maestroLog.push({ id: 'maestro-feedback', from: 'maestro', to: 'human', body: maestroChatFeedback, occurredAt: new Date(sceneNow).toISOString() })
+  if (miranteChatFeedback && miranteChatFeedback !== miranteLog.at(-1)?.body) miranteLog.push({ id: 'mirante-feedback', from: 'maestro', to: 'human', body: miranteChatFeedback, occurredAt: new Date(sceneNow).toISOString() })
 
-  const maestroPanel = (showMaestro || pendingPlan || planningExecution) && <section className="maestro-planner panel">
-    <div className="panel-title"><span>Maestro / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
-    {!pendingPlan && <div className="maestro-prompt"><label>Objetivo para decompor<textarea rows={3} value={maestroGoal} onChange={(event) => setMaestroGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !maestroGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Maestro planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
+  const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
+    <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
+    {!pendingPlan && <div className="mirante-prompt"><label>Objetivo para decompor<textarea rows={3} value={miranteGoal} onChange={(event) => setMiranteGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !miranteGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Mirante planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
     {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel plan={pendingPlan} busy={busy} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
 
@@ -898,8 +898,8 @@ export function App() {
 
   const policyConfiguration = showPolicy && <section className="policy-panel panel">
     <div className="panel-title"><span>Governança do projeto</span><small>{policyDecisions.length} decisões auditadas</small></div>
-    <div className="autonomy-setting"><label htmlFor="autonomy-mode"><span>Modo de autonomia do Maestro</span><select id="autonomy-mode" value={autonomyDraft} onChange={(event) => { const mode = event.target.value as AutonomyMode; setAutonomyDraft(mode); setPolicyDraft((current) => ({ ...current, ...autonomyRules(mode) })) }}><option value="autonomous">Executar sozinho</option><option value="approval">Sempre pedir minha aprovação</option></select></label><p>{autonomyDraft === 'autonomous' ? 'O Maestro pode planejar, delegar e integrar sem interromper o fluxo.' : 'O Maestro prepara cada avanço e aguarda sua confirmação antes de executar.'}</p></div>
-    <div className="policy-grid">{([['planning', 'Planejamento do Maestro'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Dispatch em lote'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => { const effect = event.target.value as PolicyEffect; setPolicyDraft((current) => ({ ...current, [action]: effect })); if (action === 'implementation') setAutonomyDraft(effect === 'allow' ? 'autonomous' : 'approval') }}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
+    <div className="autonomy-setting"><label htmlFor="autonomy-mode"><span>Modo de autonomia do Mirante</span><select id="autonomy-mode" value={autonomyDraft} onChange={(event) => { const mode = event.target.value as AutonomyMode; setAutonomyDraft(mode); setPolicyDraft((current) => ({ ...current, ...autonomyRules(mode) })) }}><option value="autonomous">Executar sozinho</option><option value="approval">Sempre pedir minha aprovação</option></select></label><p>{autonomyDraft === 'autonomous' ? 'O Mirante pode planejar, delegar e integrar sem interromper o fluxo.' : 'O Mirante prepara cada avanço e aguarda sua confirmação antes de executar.'}</p></div>
+    <div className="policy-grid">{([['planning', 'Planejamento do Mirante'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Dispatch em lote'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => { const effect = event.target.value as PolicyEffect; setPolicyDraft((current) => ({ ...current, [action]: effect })); if (action === 'implementation') setAutonomyDraft(effect === 'allow' ? 'autonomous' : 'approval') }}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
     <div className="resource-limits"><div><span>Limites de execução</span><small>aplicados antes de iniciar agentes</small></div><label>Timeout (min)<input type="number" min="1" max="240" value={limitsDraft.timeoutMinutes} onChange={(event) => setLimitsDraft((current) => ({ ...current, timeoutMinutes: Number(event.target.value) }))} /></label><label>Execuções simultâneas<input type="number" min="1" max="20" value={limitsDraft.maxConcurrentExecutions} onChange={(event) => setLimitsDraft((current) => ({ ...current, maxConcurrentExecutions: Number(event.target.value) }))} /></label><label>Falhas para abrir breaker<input type="number" min="1" max="20" value={limitsDraft.consecutiveFailureLimit} onChange={(event) => setLimitsDraft((current) => ({ ...current, consecutiveFailureLimit: Number(event.target.value) }))} /></label></div>
     {policyDecisions.some((decision) => !decision.allowed && decision.reason.includes('Circuit breaker')) && <p className="breaker-status">Circuit breaker aberto — corrija a causa antes de aumentar o limite.</p>}
     <div className="plan-actions"><button className="secondary" onClick={() => setShowPolicy(false)}>Fechar</button><button disabled={busy} onClick={() => void savePolicy()}>Salvar política</button></div>
@@ -918,7 +918,7 @@ export function App() {
   />
 
   const commandCenter = <div className="ade-command">
-      <MaestroCommandCenter
+      <MiranteCommandCenter
         summary={officeScene.summary}
         projectGoal={projectGoal}
         planning={Boolean(planningExecution)}
@@ -928,8 +928,8 @@ export function App() {
         onChooseWorkspace={() => void chooseWorkspace()}
         onStartDev={() => void startCommandCenterDev()}
         onOpenSettings={() => navigate('settings')}
-        onSelectMaestro={() => setSelectedAgentId('maestro')}
-        onOpenPlanner={() => { setSelectedAgentId('maestro'); setMaestroGoal(projectGoal); setShowMaestro(true); setSelectedPlanId(null); setDrawer('maestro') }}
+        onSelectMirante={() => setSelectedAgentId('maestro')}
+        onOpenPlanner={() => { setSelectedAgentId('maestro'); setMiranteGoal(projectGoal); setShowMirante(true); setSelectedPlanId(null); setDrawer('mirante') }}
         onOpenTask={() => { setSelectedAgentId('maestro'); setShowTaskForm(true) }}
         onDecidePlan={() => { setSelectedPlanId(null); setDrawer('plan') }}
         onDecideApproval={() => setDrawer(null)}
@@ -982,7 +982,7 @@ export function App() {
       onDeclareProfile={declarePersonalProfile}
     />
     <Panel labelledBy="role-presets-title" className="role-presets-panel">
-      <PanelHeader id="role-presets-title" title="Papéis do squad" meta="Maestro, Dev e Reviewer" />
+      <PanelHeader id="role-presets-title" title="Papéis do squad" meta="Mirante, Dev e Reviewer" />
       <RolePresetActions
         agents={agents}
         detections={toolDetections}
@@ -1012,7 +1012,7 @@ export function App() {
     busy, launchError, clearLaunchError: () => setLaunchError(null),
     projectName, projectGoal, tasks, selectedTaskId, setSelectedTaskId, navigate,
     openSettings: () => { if (policy) { setPolicyDraft(policy.rules); if (policy.limits) setLimitsDraft(policy.limits) }; setShowPolicy(true); navigate('settings') },
-    recoveryPanel, maestroPanel, maestroChat: null, taskForm, projectConfiguration, policyConfiguration,
+    recoveryPanel, mirantePanel, miranteChat: null, taskForm, projectConfiguration, policyConfiguration,
     operationsBoard, activityTimeline, settingsSummary,
     settings: {
       project,
@@ -1070,12 +1070,12 @@ export function App() {
   }, [workMode])
   const pendingCount = operational.requests.length
   const agentRunning = executions.some((execution) => execution.agentId === selectedAgentId && ['queued', 'starting', 'running'].includes(execution.status))
-  const isMaestro = selectedAgent?.role === 'maestro'
-  const sendHint = !window.mirante && !isMaestro ? (isDemo ? 'Envio desligado na demonstração.' : 'Enviar mensagem requer o app desktop.')
-    : isMaestro ? undefined : !task ? 'Escolha uma tarefa no Quadro antes de enviar.'
+  const isMirante = selectedAgent?.role === 'maestro'
+  const sendHint = !window.mirante && !isMirante ? (isDemo ? 'Envio desligado na demonstração.' : 'Enviar mensagem requer o app desktop.')
+    : isMirante ? undefined : !task ? 'Escolha uma tarefa no Quadro antes de enviar.'
     : agentRunning ? `Enviar interrompe a execução atual de ${selectedAgent?.name ?? 'agente'}.` : undefined
-  const drawerTitle: Record<DrawerId, string> = { plan: 'Plano do projeto', tasks: 'Quadro', agent: selectedAgent ? `Detalhes de ${selectedAgent.name}` : 'Detalhes', maestro: 'Planejar com o Maestro', project: 'Projeto' }
-  const openDrawer = (id: DrawerId) => { if (id === 'maestro') setShowMaestro(true); if (id === 'plan' || id === 'maestro') setSelectedPlanId(null); setDrawer(id) }
+  const drawerTitle: Record<DrawerId, string> = { plan: 'Plano do projeto', tasks: 'Quadro', agent: selectedAgent ? `Detalhes de ${selectedAgent.name}` : 'Detalhes', mirante: 'Planejar com o Mirante', project: 'Projeto' }
+  const openDrawer = (id: DrawerId) => { if (id === 'mirante') setShowMirante(true); if (id === 'plan' || id === 'mirante') setSelectedPlanId(null); setDrawer(id) }
 
   return <OperatorSessionProvider value={session}>
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
@@ -1105,22 +1105,22 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMaestroConversation={startMaestroConversation} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMiranteConversation={startMiranteConversation} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
-        timeline={timeline} files={files} projection={operational} maestroMessages={maestroLog}
+        timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo}
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
-        canSend={isMaestro || Boolean(window.mirante && selectedAgent && task)}
-        onSend={() => { if (isMaestro) { sendToMaestro(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}
-        onMaestroSend={sendToMaestro} onDrawer={openDrawer} usage={usage} />
+        canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}
+        onSend={() => { if (isMirante) { sendToMirante(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}
+        onMiranteSend={sendToMirante} onDrawer={openDrawer} usage={usage} />
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
     {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} wide={drawer === 'tasks'} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
-      {(drawer === 'plan' || drawer === 'maestro') && (maestroPanel || <p className="cz-empty">Nenhum plano aguardando decisão.</p>)}
+      {(drawer === 'plan' || drawer === 'mirante') && (mirantePanel || <p className="cz-empty">Nenhum plano aguardando decisão.</p>)}
       {drawer === 'agent' && <>{recoveryPanel}{agentTools}</>}
       {drawer === 'project' && <>
         <ProjectPreparationPanel

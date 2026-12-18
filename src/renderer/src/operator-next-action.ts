@@ -44,12 +44,12 @@ const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail'
   },
   choose_workspace: {
     label: 'Escolha um workspace',
-    detail: 'O Maestro só planeja e o Dev só escreve depois que uma pasta absoluta estiver selecionada.',
+    detail: 'O Mirante só planeja e o Dev só escreve depois que uma pasta absoluta estiver selecionada.',
     primaryCta: 'choose_workspace'
   },
   create_mission: {
     label: 'Crie a primeira missão',
-    detail: 'O bootstrap não cria tarefa. Descreva o resultado no chat, planeje com o Maestro ou abra Nova tarefa.',
+    detail: 'O bootstrap não cria tarefa. Descreva o resultado no chat, planeje com o Mirante ou abra Nova tarefa.',
     primaryCta: 'open_planner'
   },
   start_dev: {

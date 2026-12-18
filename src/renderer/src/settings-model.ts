@@ -31,7 +31,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     group: 'project',
     title: 'Squad e agentes',
     subtitle: 'Configure nome, ferramenta, modelo e missão de cada agente ou adicione especialistas.',
-    keywords: ['agentes', 'squad', 'maestro', 'dev', 'reviewer', 'especialista', 'modelo', 'missao', 'provider', 'claude', 'codex']
+    keywords: ['agentes', 'squad', 'mirante', 'maestro', 'dev', 'reviewer', 'especialista', 'modelo', 'missao', 'provider', 'claude', 'codex']
   },
   {
     id: 'verification',
@@ -51,7 +51,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: 'governance',
     group: 'project',
     title: 'Governança e limites',
-    subtitle: 'Autonomia do Maestro, permissões por ação e limites de execução.',
+    subtitle: 'Autonomia do Mirante, permissões por ação e limites de execução.',
     keywords: ['governanca', 'autonomia', 'politica', 'permissao', 'timeout', 'concorrencia', 'circuit breaker', 'limites']
   },
   {
@@ -97,7 +97,7 @@ export function filterSettingsSections(query: string): readonly SettingsSectionM
 }
 
 export const POLICY_ACTION_META: ReadonlyArray<{ action: PolicyAction; label: string; description: string }> = [
-  { action: 'planning', label: 'Planejamento do Maestro', description: 'Analisar o workspace e propor planos de tarefas.' },
+  { action: 'planning', label: 'Planejamento do Mirante', description: 'Analisar o workspace e propor planos de tarefas.' },
   { action: 'consultation', label: 'Consultas somente leitura', description: 'Consultar especialistas sem alterar arquivos.' },
   { action: 'implementation', label: 'Implementação individual', description: 'Executar um Dev em uma tarefa isolada.' },
   { action: 'batch_dispatch', label: 'Dispatch em lote', description: 'Iniciar várias tarefas prontas simultaneamente.' },
@@ -106,7 +106,7 @@ export const POLICY_ACTION_META: ReadonlyArray<{ action: PolicyAction; label: st
 ]
 
 export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
-  maestro: 'Maestro',
+  maestro: 'Mirante',
   developer: 'Dev',
   reviewer: 'Reviewer',
   human: 'Operador'

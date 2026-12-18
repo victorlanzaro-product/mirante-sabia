@@ -31,7 +31,7 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
     suggestedVerificationCommand: 'npm test'
   },
   agents: [
-    { id: 'maestro', projectId: 'proj-ficticio', name: 'Maestro', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
+    { id: 'maestro', projectId: 'proj-ficticio', name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
     { id: 'dev', projectId: 'proj-ficticio', name: 'Dev', role: 'developer', runtime: 'claude-code', model: 'sonnet', status: 'idle', mission: 'Implementar com testes.' },
     { id: 'reviewer', projectId: 'proj-ficticio', name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle' },
     { id: 'human', projectId: 'proj-ficticio', name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
@@ -92,7 +92,7 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
 
 const session = (overrides: Partial<OperatorSessionValue> = {}, settingsOverrides?: Partial<SettingsSessionData>) => ({
   busy: false, launchError: null, clearLaunchError: noop, projectName: 'Projeto Fictício', projectGoal: '', tasks: [], selectedTaskId: '',
-  setSelectedTaskId: noop, navigate: noop, openSettings: noop, recoveryPanel: null, maestroPanel: null, maestroChat: null, taskForm: null,
+  setSelectedTaskId: noop, navigate: noop, openSettings: noop, recoveryPanel: null, mirantePanel: null, miranteChat: null, taskForm: null,
   projectConfiguration: null, policyConfiguration: null, operationsBoard: null, activityTimeline: null, settingsSummary: null,
   settings: settingsData(settingsOverrides),
   showTaskForm: false, showPolicy: false, openPolicy: noop, openProjectForm: noop, exportAudit: noop, toggleTaskForm: noop, ...overrides
@@ -139,7 +139,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Templates de squad')
     expect(html).toContain('Web Full-Stack')
     expect(html).toContain('+ Novo especialista')
-    expect(html).toContain('Configuração de Maestro')
+    expect(html).toContain('Configuração de Mirante')
     expect(html).toContain('Configuração de Dev')
     expect(html).toContain('Configuração de Reviewer')
     expect(html).not.toContain('Configuração de Você')

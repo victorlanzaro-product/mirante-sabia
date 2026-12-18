@@ -9,10 +9,10 @@ const log = (): DomainEvent[] => [created('voce', 'human', 'human'), created('ma
 const seats = (events: DomainEvent[]) => officeRoster(events).agents.map((a) => [a.agentId, a.seat])
 
 describe('elenco estável do Escritório', () => {
-  it('ordem = criação; humano e Maestro ficam fora da grade', () => {
+  it('ordem = criação; humano e Mirante ficam fora da grade', () => {
     const roster = officeRoster(log())
     expect(roster.agents).toEqual([{ agentId: 'a', seat: 0, role: 'developer' }, { agentId: 'b', seat: 1, role: 'reviewer' }, { agentId: 'c', seat: 2, role: 'developer' }])
-    expect(roster.maestroId).toBe('maestro')
+    expect(roster.miranteId).toBe('maestro')
     expect(roster.seatCount).toBe(3)
   })
   it('a fila de atenção não entra na conta: eventos de atenção/atividade não mexem nos lugares', () => {

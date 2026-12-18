@@ -32,7 +32,7 @@ export function parsePlanProposal(output: string, input: { id: string; projectId
       if (depth === 0 && start >= 0) { candidates.push(output.slice(start, index + 1)); start = -1 }
     }
   }
-  if (!candidates.length) throw new Error('O Maestro não retornou JSON estruturado.')
+  if (!candidates.length) throw new Error('O Mirante não retornou JSON estruturado.')
   let raw: Record<string, unknown> | undefined
   for (const candidate of candidates.reverse()) {
     try {
@@ -40,7 +40,7 @@ export function parsePlanProposal(output: string, input: { id: string; projectId
       if (Array.isArray(parsed.specialists) && Array.isArray(parsed.tasks)) { raw = parsed; break }
     } catch { /* try the next balanced object */ }
   }
-  if (!raw) throw new Error('O Maestro retornou JSON inválido.')
+  if (!raw) throw new Error('O Mirante retornou JSON inválido.')
   if (!Array.isArray(raw.specialists) || raw.specialists.length < 2 || raw.specialists.length > 12) throw new Error('O plano deve propor entre 2 e 12 especialistas.')
   if (!Array.isArray(raw.tasks) || raw.tasks.length < 1 || raw.tasks.length > 20) throw new Error('O plano deve propor entre 1 e 20 tarefas.')
   const specialists: PlanSpecialist[] = raw.specialists.map((item, index) => {

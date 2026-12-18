@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, spriteForPose, type AgentPose, type CastMember } from './cast'
-import { findMaestroSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
+import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
 
@@ -20,8 +20,8 @@ export const SCENE = {
   labelTops: [236, 352, 468, 584]
 } as const
 export const SEATS_PER_PAGE = 16
-/** Posição padrão do Maestro no corredor central (tapete). */
-export const MAESTRO_HOME = { x: 384, y: 276 } as const
+/** Posição padrão do Mirante no corredor central (tapete). */
+export const MIRANTE_HOME = { x: 384, y: 276 } as const
 const MAX_SCENERY_CROP = 0.1
 export const TWO_LINE_MIN_SCALE = 1
 
@@ -134,7 +134,7 @@ function OfficeBackdrop() {
       <rect y="226" width="1440" height="674" fill="url(#cz-planks)" />
       <line x1="0" y1="226" x2="1440" y2="226" stroke="#533d38" strokeWidth="3" />
 
-      {/* Tapete central do corredor do Maestro */}
+      {/* Tapete central do corredor do Mirante */}
       <rect x="630" y="226" width="180" height="674" fill="url(#cz-carpet)" opacity="0.65" />
       <line x1="642" y1="226" x2="642" y2="900" stroke="#ffd181" strokeWidth="2" strokeDasharray="8 6" opacity="0.38" />
       <line x1="798" y1="226" x2="798" y2="900" stroke="#ffd181" strokeWidth="2" strokeDasharray="8 6" opacity="0.38" />
@@ -215,8 +215,8 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
     [seats, page]
   )
 
-  const maestroSeat = pageSeats.find((seat) => seat.member.maestro)
-  const workerSeats = pageSeats.filter((seat) => !seat.member.maestro)
+  const miranteSeat = pageSeats.find((seat) => seat.member.mirante)
+  const workerSeats = pageSeats.filter((seat) => !seat.member.mirante)
   const totalSlots = Math.max(SEATS_PER_PAGE, Math.ceil(workerSeats.length / 4) * 4)
   const openDesksCount = compact ? 0 : Math.max(0, Math.min(4, totalSlots - workerSeats.length))
 
@@ -236,8 +236,8 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   ), [seats, pages])
 
   const officeIdle = isOfficeIdle(seats)
-  const idleMaestro = !compact && officeIdle ? findMaestroSeat(seats) : undefined
-  const showIdleCta = Boolean(idleMaestro && seatPosition(idleMaestro.member.seat).page === page)
+  const idleMirante = !compact && officeIdle ? findMiranteSeat(seats) : undefined
+  const showIdleCta = Boolean(idleMirante && seatPosition(idleMirante.member.seat).page === page)
 
   const matchesFilter = (state: UiState): boolean => {
     if (filter === 'working') return state === 'running' || state === 'reviewing'
@@ -274,31 +274,31 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
       )}
 
       <div className="cz-office-floor">
-        {maestroSeat && (() => {
-          const { member, name, state, reason } = maestroSeat
+        {miranteSeat && (() => {
+          const { member, name, state, reason } = miranteSeat
           const meta = stateMeta[state]
           const pose = poseForState[state]
           const sprite = spriteForPose(member.animal, pose) || member.sprite
           const selected = member.agentId === selectedAgentId
           const shouldPatrol = !compact && !showIdleCta && workerSeats.length > 0 && pose !== 'esperando' && pose !== 'bloqueado'
           return (
-            <div className={'cz-maestro-zone' + (shouldPatrol ? ' is-patrolling' : '')}>
+            <div className={'cz-mirante-zone' + (shouldPatrol ? ' is-patrolling' : '')}>
               <button
                 key={member.agentId}
                 type="button"
-                className={`cz-maestro-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
+                className={`cz-mirante-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
                 aria-current={selected ? 'true' : undefined}
                 aria-label={`${name}, ${meta.label}${reason ? `, ${reason}` : ''}`}
                 title={reason}
-                style={{ zIndex: MAESTRO_HOME.y }}
+                style={{ zIndex: MIRANTE_HOME.y }}
                 onClick={() => onSelect(member.agentId)}
               >
                 {(pose === 'esperando' || pose === 'bloqueado') && (
                   <span className="cz-pod-bubble" aria-hidden="true">{pose === 'bloqueado' ? '× Atenção' : '! Ação'}</span>
                 )}
-                <div className="cz-maestro-stage">
-                  <span className="cz-maestro-rug-glow" aria-hidden="true" />
+                <div className="cz-mirante-stage">
+                  <span className="cz-mirante-rug-glow" aria-hidden="true" />
                   <img src={sprite} alt="" draggable={false} />
                 </div>
                 <span className="cz-pod-plate">
@@ -310,15 +310,15 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                 </span>
               </button>
 
-              {showIdleCta && idleMaestro && (
+              {showIdleCta && idleMirante && (
                 <button
                   type="button"
-                  className="cz-maestro-cta"
-                  aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Maestro`}
-                  onClick={() => (onStartConversation ?? onSelect)(idleMaestro.member.agentId)}
+                  className="cz-mirante-cta"
+                  aria-label={`${OFFICE_IDLE_CTA_TEXT} — iniciar conversa com o Mirante`}
+                  onClick={() => (onStartConversation ?? onSelect)(idleMirante.member.agentId)}
                 >
-                  <span className="cz-maestro-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
-                  <span className="cz-maestro-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
+                  <span className="cz-mirante-cta-title">{OFFICE_IDLE_CTA_TEXT}</span>
+                  <span className="cz-mirante-cta-sub">{OFFICE_IDLE_CTA_SUBTITLE}</span>
                 </button>
               )}
             </div>

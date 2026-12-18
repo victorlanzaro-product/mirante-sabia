@@ -1,5 +1,5 @@
 import { isVerificationCommand } from '../shared/verification-command'
-import { isProjectBadgeColor, isProviderId, normalizeEventProjectId } from '../shared/domain'
+import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
   PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
@@ -336,10 +336,13 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const source = record(payload.agent)
       const id = stringValue(source.id) ?? stringValue(payload.agentId)
       if (!id) return next
+      // Papel desconhecido (e o 'maestro' gravado) é o orquestrador. Logs antigos o chamavam de "Maestro".
+      const role = source.role === 'developer' || source.role === 'reviewer' || source.role === 'human' ? source.role : MIRANTE_ROLE
+      const storedName = stringValue(source.name) ?? stringValue(payload.name) ?? id
       const agent: Agent = {
         id, projectId: event.projectId,
-        name: stringValue(source.name) ?? stringValue(payload.name) ?? id,
-        role: source.role === 'developer' || source.role === 'reviewer' || source.role === 'human' ? source.role : 'maestro',
+        name: role === MIRANTE_ROLE && storedName === LEGACY_MIRANTE_NAME ? MIRANTE_NAME : storedName,
+        role,
         runtime: source.runtime === 'human' ? 'human' : source.runtime === undefined ? 'codex-cli' : isProviderId(source.runtime) ? source.runtime : 'unsupported',
         model: stringValue(source.model) ?? stringValue(payload.model),
         specialistId: stringValue(source.specialistId) ?? stringValue(payload.specialistId),

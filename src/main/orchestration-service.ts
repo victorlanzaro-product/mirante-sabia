@@ -406,7 +406,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
           try {
             const plan = parsePlanProposal(summary, { id: run.planId, projectId, goal: run.planGoal, createdAt: finishedAt })
             const evidenceId = `evidence:${exit.runId}:plan`
-            await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: { id: evidenceId, projectId, taskId: `plan:${plan.id}`, executionId: exit.runId, kind: 'summary', label: 'Proposta do Maestro', content: summary, createdAt: finishedAt } })
+            await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: { id: evidenceId, projectId, taskId: `plan:${plan.id}`, executionId: exit.runId, kind: 'summary', label: 'Proposta do Mirante', content: summary, createdAt: finishedAt } })
             await emitForRun(exit.runId, 'execution.succeeded', agentId, { taskId: `plan:${plan.id}`, summary: plan.summary, evidenceIds: [evidenceId], finishedAt, ...telemetry })
             await emitForRun(exit.runId, 'plan.proposed', agentId, { plan })
             await emitForRun(exit.runId, 'message.sent', agentId, { from: 'maestro', to: 'human', body: plan.summary, taskId: '', threadId: `plan:${plan.id}`, act: 'propose', executionId: exit.runId })
@@ -559,7 +559,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   }
   const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> } | undefined> }): RuntimeProfileId => selectedProfileFor(provider, state.projects[projectId])
   /**
-   * A directed Maestro instruction is a real flow intervention. If the target
+   * A directed Mirante instruction is a real flow intervention. If the target
    * is already running, stop that provider run so the next safe start/resume
    * picks up the new inbox direction instead of silently continuing the old
    * objective. The event remains the source of truth; this listener only
@@ -575,7 +575,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   /**
    * Admissão: único ponto que decide se uma execução de implementação ou consulta pode começar.
    * Checa tarefa, agente e vaga global e reserva tudo no mesmo passo síncrono (sem await),
-   * para `start`, `startBatch`, `coordinate`/Maestro e `consult`. Cada pedido aceito recebe um
+   * para `start`, `startBatch`, `coordinate`/Mirante e `consult`. Cada pedido aceito recebe um
    * ticket de vaga que vira run em `startExecution`; `releaseAdmission` devolve o que sobrou.
    */
   const reservedTasks = new Set<string>()
@@ -756,7 +756,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
         const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
         const prompt = [
-          'O Maestro delegou esta missão automaticamente conforme a policy do projeto.',
+          'O Mirante delegou esta missão automaticamente conforme a policy do projeto.',
           `Tarefa: ${candidate.title}`,
           `Objetivo: ${candidate.objective}`,
           candidate.scope ? `Escopo: ${candidate.scope}` : undefined,
@@ -783,13 +783,13 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const proposePlan = async (rawGoal: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const goal = typeof rawGoal === 'string' ? rawGoal.trim() : ''
-    if (!goal) throw new Error('Descreva o objetivo que o Maestro deve decompor.')
+    if (!goal) throw new Error('Descreva o objetivo que o Mirante deve decompor.')
     await evaluatePolicy(bus, { action: 'planning', actorId: 'human', resourceId: projectId, humanConfirmed: true }, projectId)
     await enforceResourceLimits(bus, { action: 'planning', actorId: 'human', resourceId: projectId }, projectId)
     const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
     const state = projectEvents(await bus.list(projectId))
-    if (Object.values(state.plans).some((plan) => plan.status === 'proposed')) throw new Error('Já existe uma proposta do Maestro aguardando sua decisão.')
-    // Mesma admissão de start/lote/consult: a vaga do Maestro é reservada no mesmo passo síncrono da checagem.
+    if (Object.values(state.plans).some((plan) => plan.status === 'proposed')) throw new Error('Já existe uma proposta do Mirante aguardando sua decisão.')
+    // Mesma admissão de start/lote/consult: a vaga do Mirante é reservada no mesmo passo síncrono da checagem.
     const [admission] = admit(state, maxConcurrentExecutions, [{ agentId: 'maestro' }])
     try {
       return await runPlanning(goal, state, admission)
@@ -797,11 +797,11 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   }
   const runPlanning = async (goal: string, state: ReturnType<typeof projectEvents>, admission: Admission): Promise<RunHandle> => {
     const persistedWorkspace = state.projects[projectId]?.workspacePath
-    if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Maestro.')
+    if (!persistedWorkspace) throw new Error('Escolha um workspace antes de pedir o plano ao Mirante.')
     await restoreWorkspace()
     const planProvider = providerOf('maestro', state)
     let runtimeProfile: RuntimeProfileId
-    try { runtimeProfile = profileFor(planProvider, state) } catch (error) { throw new Error(`O agente Maestro usa ${planProvider}; dispatch bloqueado. ${error instanceof Error ? error.message : String(error)}`) }
+    try { runtimeProfile = profileFor(planProvider, state) } catch (error) { throw new Error(`O agente Mirante usa ${planProvider}; dispatch bloqueado. ${error instanceof Error ? error.message : String(error)}`) }
     const planAdapter = adapterFor(planProvider)
     if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()
@@ -828,7 +828,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
       const project = state.projects[projectId]
       const prompt = [
-        'Você é o Maestro de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
+        'Você é o Mirante de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
         `Projeto: ${project?.name ?? projectId}`,
         `Objetivo do projeto: ${project?.goal ?? ''}`,
         `Objetivo desta operação: ${goal}`,

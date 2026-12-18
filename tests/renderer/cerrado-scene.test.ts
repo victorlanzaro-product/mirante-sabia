@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { ANIMALS, POSES, maestroSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { isCompactPlate, MAESTRO_HOME, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { ANIMALS, POSES, miranteSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
+import { isCompactPlate, MIRANTE_HOME, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -35,16 +35,16 @@ describe('poses do Escritório', () => {
     expect(poseForState.unknown).toBe('ocioso')
   })
 
-  it('resolve sprites para os 11 animais e o Maestro nas 5 poses, mantendo trabalhando igual ao avatar', () => {
+  it('resolve sprites para os 11 animais e o Mirante nas 5 poses, mantendo trabalhando igual ao avatar', () => {
     const characters = ['maestro', ...ANIMALS]
     for (const animal of characters) {
       const urls = POSES.map((pose) => spriteForPose(animal, pose))
       for (const url of urls) expect(url).toBeTruthy()
       expect(new Set(urls).size).toBe(5)
     }
-    expect(spriteForPose('maestro', 'trabalhando')).toBe(maestroSprite)
-    expect(sceneArt.maestroBody).toBeTruthy()
-    expect(sceneArt.maestroWalk).toBeTruthy()
+    expect(spriteForPose('maestro', 'trabalhando')).toBe(miranteSprite)
+    expect(sceneArt.miranteBody).toBeTruthy()
+    expect(sceneArt.miranteWalk).toBeTruthy()
   })
 
   it('OfficeScene aplica a pose correspondente ao UiState de cada mesa e usa Y-sorting (Z = Y)', () => {
@@ -55,7 +55,7 @@ describe('poses do Escritório', () => {
         agentId: `agent-${seat}`,
         animal,
         sprite: spriteForPose(animal, 'trabalhando'),
-        maestro: animal === 'maestro',
+        mirante: animal === 'maestro',
         seat
       }
       return { member, name: animal, state: states[seat] }
@@ -66,7 +66,7 @@ describe('poses do Escritório', () => {
       expect(html).toContain(`data-pose="${expectedPose}"`)
       if (characters[i] === 'maestro') {
         expect(html).toContain(`src="${spriteForPose('maestro', expectedPose)}"`)
-        expect(html).toContain(`z-index:${MAESTRO_HOME.y}`)
+        expect(html).toContain(`z-index:${MIRANTE_HOME.y}`)
       } else {
         expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
         expect(html).toContain(`z-index:${seatPosition(i).y}`)
@@ -82,7 +82,7 @@ describe('poses do Escritório', () => {
     expect(seatFacing(3)).toBe(-1)
   })
 
-  it('gera todas as poses de forma determinística no grid travado (64x64, Maestro corpo 64x80 e andando 256x80)', () => {
+  it('gera todas as poses de forma determinística no grid travado (64x64, Mirante corpo 64x80 e andando 256x80)', () => {
     const dirA = mkdtempSync(join(tmpdir(), 'cerrado-art-a-'))
     const dirB = mkdtempSync(join(tmpdir(), 'cerrado-art-b-'))
     try {
@@ -172,15 +172,15 @@ describe('cenário estendido sem faixa lisa', () => {
     }
   })
 
-  it('OfficeScene posiciona o Maestro no corredor central com Y-sort real e pose conforme o estado (sem patrulha sintética)', () => {
-    const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }
-    const runningHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'running' }], onSelect: () => {} }))
+  it('OfficeScene posiciona o Mirante no corredor central com Y-sort real e pose conforme o estado (sem patrulha sintética)', () => {
+    const member: CastMember = { agentId: 'm1', animal: 'maestro', sprite: miranteSprite, mirante: true, seat: 0 }
+    const runningHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Mirante', state: 'running' }], onSelect: () => {} }))
     expect(runningHtml).toContain('class="cz-bg cz-office-backdrop"')
-    expect(runningHtml).toContain(`z-index:${MAESTRO_HOME.y}`)
+    expect(runningHtml).toContain(`z-index:${MIRANTE_HOME.y}`)
     expect(runningHtml).toContain(`src="${spriteForPose('maestro', 'trabalhando')}"`)
-    expect(runningHtml).not.toContain('cz-maestro-walk')
+    expect(runningHtml).not.toContain('cz-mirante-walk')
 
-    const idleHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Maestro', state: 'idle' }], onSelect: () => {} }))
+    const idleHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Mirante', state: 'idle' }], onSelect: () => {} }))
     expect(idleHtml).toContain('data-pose="ocioso"')
     expect(idleHtml).toContain(`src="${spriteForPose('maestro', 'ocioso')}"`)
   })
@@ -205,7 +205,7 @@ describe('etiquetas sem sobreposição', () => {
 
   it('com mais de 16 agentes cria seletor de salas com indicadores de trabalho e atenção e renderiza cadeiras', () => {
     const seats: SceneSeat[] = Array.from({ length: 18 }, (_, seat) => ({
-      member: { agentId: `agent-${seat}`, animal: ANIMALS[seat % ANIMALS.length], sprite: spriteForPose(ANIMALS[seat % ANIMALS.length], 'trabalhando'), maestro: false, seat },
+      member: { agentId: `agent-${seat}`, animal: ANIMALS[seat % ANIMALS.length], sprite: spriteForPose(ANIMALS[seat % ANIMALS.length], 'trabalhando'), mirante: false, seat },
       name: `Agente ${seat + 1}`,
       state: seat === 17 ? 'needs_you' : 'running'
     }))
@@ -230,7 +230,7 @@ describe('etiquetas sem sobreposição', () => {
 
   it('preserva nome completo no aria-label e mantém fonte mínima de 12px', () => {
     const longName = 'Mico-leão-dourado do Cerrado'
-    const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), maestro: false, seat: 7 }
+    const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), mirante: false, seat: 7 }
     const html = renderToStaticMarkup(createElement(OfficeScene, { compact: true, seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
     expect(html).toContain(`aria-label="${longName}, Aguardando você, Aguarda revisão"`)
     expect(html).not.toContain('<small>')
@@ -281,7 +281,7 @@ function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
     },
     pressed: () => filters().filter((element) => element.props['aria-pressed'] === true).map((element) => element.props.children),
     active: () => filters().filter((element) => classes(element).includes('is-active')).map((element) => element.props.children),
-    /** Nomes (início do aria-label) das mesas esmaecidas, incluindo o Maestro. */
+    /** Nomes (início do aria-label) das mesas esmaecidas, incluindo o Mirante. */
     dimmed: () => elements().filter((element) => classes(element).includes('is-dimmed')).map((element) => String(element.props['aria-label']).split(',')[0])
   }
 }
@@ -289,35 +289,35 @@ function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
 // Agentes fictícios: o nome de cada worker é o próprio estado.
 const workerSeat = (state: UiState, seat: number): SceneSeat => {
   const animal = ANIMALS[seat % ANIMALS.length]
-  return { member: { agentId: `worker-${seat}`, animal, sprite: spriteForPose(animal, 'trabalhando'), maestro: false, seat }, name: state, state }
+  return { member: { agentId: `worker-${seat}`, animal, sprite: spriteForPose(animal, 'trabalhando'), mirante: false, seat }, name: state, state }
 }
-const maestroSeat = (state: UiState): SceneSeat => ({
-  member: { agentId: 'maestro', animal: 'maestro', sprite: maestroSprite, maestro: true, seat: 0 }, name: 'Maestro', state
+const miranteSeat = (state: UiState): SceneSeat => ({
+  member: { agentId: 'maestro', animal: 'maestro', sprite: miranteSprite, mirante: true, seat: 0 }, name: 'Mirante', state
 })
 const renderScene = (props: Omit<OfficeSceneProps, 'onSelect'>) => renderToStaticMarkup(createElement(OfficeScene, { ...props, onSelect: () => {} }))
 
 describe('HUD e filtros do Escritório', () => {
   const working: UiState[] = ['running', 'reviewing']
   const attention: UiState[] = ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed']
-  const squad = [maestroSeat('running'), ...uiStates.map((state, index) => workerSeat(state, index + 1))]
+  const squad = [miranteSeat('running'), ...uiStates.map((state, index) => workerSeat(state, index + 1))]
 
-  it('conta agentes, ativos e quem precisa de você, incluindo o Maestro', () => {
+  it('conta agentes, ativos e quem precisa de você, incluindo o Mirante', () => {
     const html = renderScene({ seats: squad })
     expect(html).toContain(`<strong>${uiStates.length + 1}</strong> agentes`)
     expect(html).toContain('<strong>3</strong> ativos')
     expect(html).toContain('<span class="cz-office-stat is-attention"><strong>5</strong> precisando de você')
   })
 
-  it('soma as outras salas e o Maestro nas contagens', () => {
+  it('soma as outras salas e o Mirante nas contagens', () => {
     const otherRoom = [workerSeat('running', 16), workerSeat('failed', 17)]
-    const html = renderScene({ seats: [maestroSeat('needs_you'), workerSeat('reviewing', 1), ...otherRoom] })
+    const html = renderScene({ seats: [miranteSeat('needs_you'), workerSeat('reviewing', 1), ...otherRoom] })
     expect(html).toContain('<strong>4</strong> agentes')
     expect(html).toContain('<strong>2</strong> ativos')
     expect(html).toContain('<strong>2</strong> precisando de você')
   })
 
   it('não destaca a contagem de atenção quando ninguém precisa de você', () => {
-    const html = renderScene({ seats: [maestroSeat('running'), workerSeat('idle', 1)] })
+    const html = renderScene({ seats: [miranteSeat('running'), workerSeat('idle', 1)] })
     expect(html).toContain('<span class="cz-office-stat"><strong>0</strong> precisando de você')
   })
 
@@ -341,39 +341,39 @@ describe('HUD e filtros do Escritório', () => {
     scene.click('Precisa de você')
     expect(scene.pressed()).toEqual(['Precisa de você'])
     expect(scene.active()).toEqual(['Precisa de você'])
-    expect(scene.dimmed()).toEqual(['Maestro', ...uiStates.filter((state) => !attention.includes(state))])
+    expect(scene.dimmed()).toEqual(['Mirante', ...uiStates.filter((state) => !attention.includes(state))])
 
     scene.click('Todos')
     expect(scene.pressed()).toEqual(['Todos'])
     expect(scene.dimmed()).toEqual([])
   })
 
-  it('o CSS esmaece tanto as mesas quanto o Maestro quando recebem is-dimmed', () => {
+  it('o CSS esmaece tanto as mesas quanto o Mirante quando recebem is-dimmed', () => {
     const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
     const dimmedRules = [...css.matchAll(/([^{}]*\.is-dimmed[^{}]*)\{([^}]*)\}/g)].filter((rule) => /opacity:\s*0?\.\d+/.test(rule[2]))
     const selectors = dimmedRules.map((rule) => rule[1]).join(',')
     expect(selectors).toContain('button.cz-pod.is-dimmed')
-    expect(selectors).toContain('button.cz-maestro-pod.is-dimmed')
+    expect(selectors).toContain('button.cz-mirante-pod.is-dimmed')
   })
 })
 
-describe('patrulha do Maestro', () => {
+describe('patrulha do Mirante', () => {
   const workers = [workerSeat('running', 1), workerSeat('reviewing', 2)]
 
   it('patrulha quando há workers ativos e ele não está esperando nem bloqueado', () => {
     for (const state of uiStates.filter((item) => !['esperando', 'bloqueado'].includes(poseForState[item]))) {
-      expect(renderScene({ seats: [maestroSeat(state), ...workers] }), state).toContain('class="cz-maestro-zone is-patrolling"')
+      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-patrolling"')
     }
   })
 
   it('fica parado quando está esperando ou bloqueado, mesmo com workers ativos', () => {
     for (const state of ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'] as const) {
-      expect(renderScene({ seats: [maestroSeat(state), ...workers] }), state).toContain('class="cz-maestro-zone"')
+      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone"')
     }
   })
 
   it('fica parado sem workers na sala e no modo compacto', () => {
-    expect(renderScene({ seats: [maestroSeat('running')] })).toContain('class="cz-maestro-zone"')
-    expect(renderScene({ seats: [maestroSeat('running'), ...workers], compact: true })).toContain('class="cz-maestro-zone"')
+    expect(renderScene({ seats: [miranteSeat('running')] })).toContain('class="cz-mirante-zone"')
+    expect(renderScene({ seats: [miranteSeat('running'), ...workers], compact: true })).toContain('class="cz-mirante-zone"')
   })
 })
