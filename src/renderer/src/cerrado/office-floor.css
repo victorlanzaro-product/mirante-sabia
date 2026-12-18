@@ -635,3 +635,11 @@
   color: var(--color-state-needs-you);
   font: 700 11px/1.2 var(--font-mono);
 }
+
+/* Abaixo de 1080px a grade perde o corredor central: a patrulha (definida acima) passaria por cima das mesas. Fica no fim para vencer a regra da animação. */
+@media (max-width: 1080px) {
+  .cz-maestro-zone.is-patrolling .cz-maestro-pod,
+  .cz-maestro-zone.is-patrolling .cz-maestro-stage img {
+    animation: none;
+  }
+}
