@@ -13,7 +13,9 @@ import { Operations } from './Operations'
 import { KanbanBoard } from './KanbanBoard'
 import { latestPulse, projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
-import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMiranteIntent, type AutonomyMode, type MiranteIntentKind } from '../../shared/mirante-intent'
+import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, type AutonomyMode } from '../../shared/mirante-intent'
+import { applyMiranteChatEvent, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage, type MiranteLive } from './mirante-chat-model'
+import type { MiranteAction } from '../../shared/mirante-chat'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
@@ -76,13 +78,19 @@ export function App() {
   const [contextDraft, setContextDraft] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
-  const [miranteChatFeedback, setMiranteChatFeedback] = useState<string | null>(null)
+  /** Resposta do Mirante sendo escrita agora (desktop pela ponte; demonstração por roteiro). */
+  const [miranteLive, setMiranteLive] = useState<MiranteLive | null>(null)
+  const [miranteAnnounce, setMiranteAnnounce] = useState('')
+  /** Resposta terminada cujo texto final ainda vai chegar pelo Event Log; o anúncio sai quando chegar. */
+  const [pendingAnnouncement, setPendingAnnouncement] = useState<{ status: 'succeeded' | 'failed' | 'stopped'; since: number } | null>(null)
+  const demoTimer = useRef<number | undefined>(undefined)
+  const demoStop = useRef<(() => void) | undefined>(undefined)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
   const [busy, setBusy] = useState(false)
   const [returnView, setReturnView] = useState<AppView>('ade')
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
-  /** Respostas do Mirante sem ponte (web e demo): vivem só nesta janela. */
-  const [localTurns, setLocalTurns] = useState<Array<{ id: string; from: string; to: string; body: string; occurredAt: string }>>([])
+  /** Respostas do Mirante sem ponte (web e demo): vivem só nesta janela, nada é gravado. */
+  const [localTurns, setLocalTurns] = useState<Array<MiranteChatMessage & { to: string }>>([])
   const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
   const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
@@ -323,6 +331,36 @@ export function App() {
     }
   }, [isDemo])
 
+  // Resposta do Mirante chegando aos poucos; ao trocar de projeto, retoma a que estiver em andamento.
+  const miranteStartedAt = useRef(0)
+  useEffect(() => {
+    setMiranteLive(null)
+    if (isDemo || !window.mirante?.chat || !project?.id) return
+    const projectId = project.id
+    let alive = true
+    void window.mirante.chat.current(projectId).then((current) => {
+      if (alive && current) setMiranteLive((live) => live ?? { projectId, turnId: current.turnId, raw: current.text })
+    }).catch(() => undefined)
+    const off = window.mirante.chat.onEvent((event) => {
+      if (event.projectId !== projectId) return
+      if (event.kind === 'started') { miranteStartedAt.current = Date.now(); setMiranteAnnounce('') }
+      if (event.kind === 'finished') setPendingAnnouncement({ status: event.status, since: miranteStartedAt.current || Date.now() })
+      setMiranteLive((live) => applyMiranteChatEvent(live, event, projectId))
+    })
+    return () => { alive = false; off() }
+  }, [isDemo, project?.id])
+  useEffect(() => () => window.clearInterval(demoTimer.current), [])
+  // Esc para a resposta em andamento (fora de janelas modais e do Escritório, onde Esc volta).
+  useEffect(() => {
+    if (!miranteLive) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || activeView === 'office' || document.querySelector('[aria-modal="true"]')) return
+      event.preventDefault()
+      stopMirante()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   useEffect(() => {
     if (isDemo || !window.mirante?.projects?.inspect) return
     let mounted = true
@@ -610,7 +648,6 @@ export function App() {
   const proposePlanFor = (goal: string) => execute(async () => {
     if (!window.mirante) throw new Error('O Mirante requer o app Electron.')
     await window.mirante.codex.proposePlan(goal)
-    setMiranteChatFeedback('O Mirante está analisando o workspace. A proposta aparecerá no Posto de comando.')
   })
   const proposePlan = () => proposePlanFor(miranteGoal)
   const decidePlan = (approved: boolean, reason?: string) => pendingPlan && execute(async () => {
@@ -687,51 +724,6 @@ export function App() {
       setDrafts(current => current[draftKey] === messageDraft ? { ...current, [draftKey]: '' } : current)
     })
   }
-  const handleMiranteIntent = (value: string) => {
-    const body = value.trim()
-    if (!body) return
-    const facts = {
-      hasPendingPlan: Boolean(pendingPlan),
-      hasPendingApproval: Boolean(commandApproval),
-      hasActiveExecution: allActiveExecutions.length > 0,
-      hasWorkspace: Boolean(workspace ?? project?.workspacePath),
-      hasTask: Boolean(task),
-      selectedAgentRole: selectedAgent?.role
-    }
-    const applyUi = (kind: MiranteIntentKind, reply: string, impacts?: string[]) => {
-      if (kind === 'set_autonomy') {
-        const autonomy = autonomyModeFromMessage(body)
-        if (autonomy) {
-          setAutonomyDraft(autonomy)
-          setPolicyDraft((current) => ({ ...current, ...autonomyRules(autonomy) }))
-        }
-      }
-      if (kind === 'edit_plan') {
-        setPlanEditorOpen(true)
-        setShowMirante(true)
-      }
-      if (kind === 'propose_plan') {
-        setMiranteGoal(body)
-        setShowMirante(true)
-      }
-      if (kind === 'shout' && selectedAgent && impacts) {
-        setInstructionNotice({ agentName: selectedAgent.name, impacts })
-      }
-      setMiranteChatFeedback(reply)
-    }
-    if (!window.mirante) {
-      const resolved = resolveMiranteIntent(body, facts)
-      const reply = resolved.kind === 'status' ? formatSquadStatus(officeScene.summary) : resolved.reply
-      applyUi(resolved.kind, reply)
-      return reply
-    }
-    return execute(async () => {
-      const result = await window.mirante!.commands.recordMiranteIntent({
-        body, taskId: task?.id, selectedAgentId: selectedAgent && selectedAgent.role !== 'human' ? selectedAgent.id : undefined
-      })
-      applyUi(result.kind, result.reply, result.impacts)
-    })
-  }
   const cancelRun = () => activeExecutions.length && execute(async () => {
     if (!window.mirante) throw new Error('A execução requer o app Electron.')
     await Promise.all(activeExecutions.map((execution) => window.mirante!.codex.cancel(execution.id)))
@@ -789,11 +781,85 @@ export function App() {
     </div>
   </section>
 
+  const stampNow = () => new Date(isDemo ? operationalNow + Date.now() % 100_000 : Date.now()).toISOString()
+  /** Demonstração: resposta roteirizada e fictícia, escrita aos poucos, sem gravar nada. */
+  const runDemoReply = (body: string) => {
+    const projectId = project?.id ?? 'demo'
+    const turnId = `demo-turn-${Date.now()}`
+    const reply = demoMiranteReply(body, { agentCount: agents.filter((agent) => agent.role === 'developer' || agent.role === 'reviewer').length })
+    const chunks = demoChunks(reply.text)
+    setMiranteLive({ projectId, turnId, raw: '' })
+    let index = 0
+    const finish = (status: 'succeeded' | 'stopped', written: string) => {
+      window.clearInterval(demoTimer.current)
+      demoTimer.current = undefined
+      const message: MiranteChatMessage & { to: string } = status === 'succeeded'
+        ? { id: `local-${turnId}`, from: 'maestro', to: 'human', body: reply.text, occurredAt: stampNow(), ...(reply.actions.length ? { actions: reply.actions } : {}) }
+        : { id: `local-${turnId}`, from: 'maestro', to: 'human', body: written, occurredAt: stampNow(), outcome: 'stopped', failureReason: 'Você interrompeu a resposta.' }
+      setLocalTurns((turns) => [...turns, message])
+      setMiranteLive(null)
+      setMiranteAnnounce(miranteAnnouncement(status, message))
+    }
+    demoStop.current = () => finish('stopped', chunks.slice(0, index).join('').trim())
+    window.clearInterval(demoTimer.current)
+    demoTimer.current = window.setInterval(() => {
+      if (index >= chunks.length) { finish('succeeded', reply.text); return }
+      const chunk = chunks[index++]
+      setMiranteLive((live) => live && live.turnId === turnId ? { ...live, raw: live.raw + chunk } : live)
+    }, 60)
+  }
   const sendToMirante = (text: string) => {
-    const reply = handleMiranteIntent(text)
-    if (typeof reply !== 'string') return
-    const stamp = (offset: number) => new Date(operationalNow + offset).toISOString()
-    setLocalTurns((turns) => [...turns, { id: `local-${turns.length}`, from: 'human', to: 'maestro', body: text, occurredAt: stamp(turns.length) }, { id: `local-${turns.length + 1}`, from: 'maestro', to: 'human', body: reply, occurredAt: stamp(turns.length + 1) }])
+    const body = text.trim()
+    if (!body || miranteLive) return
+    if (isDemo || !window.mirante?.chat) {
+      const human = { id: `local-human-${Date.now()}`, from: 'human', to: 'maestro', body, occurredAt: stampNow() }
+      if (isDemo) {
+        setLocalTurns((turns) => [...turns, human])
+        runDemoReply(body)
+        return
+      }
+      // Versão web sem ponte: diz com honestidade que a conversa precisa do app desktop.
+      const reply = { id: `local-reply-${Date.now()}`, from: 'maestro', to: 'human', body: NO_BRIDGE_REPLY, occurredAt: stampNow() }
+      setLocalTurns((turns) => [...turns, human, reply])
+      setMiranteAnnounce(miranteAnnouncement('succeeded', reply))
+      return
+    }
+    void execute(async () => { await window.mirante!.chat.send({ body }) })
+  }
+  const stopMirante = () => {
+    if (!miranteLive) return
+    if (isDemo || !window.mirante?.chat) { demoStop.current?.(); return }
+    void window.mirante.chat.stop().catch(() => undefined)
+  }
+  const retryMirante = () => {
+    if (miranteLive) return
+    if (isDemo || !window.mirante?.chat) {
+      const lastHuman = [...localTurns].reverse().find((turn) => turn.from === 'human')
+      if (isDemo && lastHuman) runDemoReply(lastHuman.body)
+      return
+    }
+    void execute(async () => { await window.mirante!.chat.retry() })
+  }
+  const miranteAgentId = agents.find((agent) => agent.role === 'maestro')?.id ?? 'maestro'
+  /** Botões de ação do Mirante: só a pessoa aciona; nada acontece sem o clique. */
+  const runMiranteAction = (action: MiranteAction) => {
+    switch (action.type) {
+      case 'open_office': openOffice(); return
+      case 'open_settings': navigate('settings'); return
+      case 'create_agent': setAgentCreator(action.suggestion ? { suggestionId: action.suggestion } : {}); return
+      case 'propose_plan':
+        setMiranteGoal(action.goal)
+        if (isDemo || !window.mirante) { openDrawer('mirante'); return }
+        if (!workspacePath) { setLaunchError('Abra a pasta de um projeto para o Mirante propor um plano.'); return }
+        void proposePlanFor(action.goal).then(() => openDrawer('mirante'))
+        return
+      case 'switch_tool':
+        if (isDemo || !window.mirante) return
+        void execute(async () => {
+          await window.mirante!.commands.setAgentRuntime({ agentId: miranteAgentId, provider: action.provider })
+          setMiranteAnnounce(`O Mirante passa a conversar pelo ${action.provider === 'claude-code' ? 'Claude Code' : 'Codex'}. Toque em Tentar de novo para repetir a mensagem.`)
+        })
+    }
   }
   const desktop = typeof window !== 'undefined' && Boolean(window.mirante)
   const welcomeModel = isDemo ? demoWelcome() : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop })
@@ -818,8 +884,19 @@ export function App() {
   const runInTerminal = desktop && workspacePath ? (command: string) => setTerminalPrefill((current) => ({ id: (current?.id ?? 0) + 1, text: command })) : undefined
   const welcomeProps = { model: welcomeModel, checking: checkingTools, onRecheck: recheckTools, onChooseProject: chooseProjectFolder, onRunInTerminal: runInTerminal, demoHref: '?demo=ipe' }
   const miranteLog = [...messages.filter((message) => (message.from === 'human' && message.to === 'maestro') || (message.from === 'maestro' && message.to === 'human')), ...localTurns].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
-  // Com a ponte, a resposta chega como retorno do comando e nem sempre vira mensagem no log.
-  if (miranteChatFeedback && miranteChatFeedback !== miranteLog.at(-1)?.body) miranteLog.push({ id: 'mirante-feedback', from: 'maestro', to: 'human', body: miranteChatFeedback, occurredAt: new Date(sceneNow).toISOString() })
+  const lastMiranteReply = [...miranteLog].reverse().find((message) => message.from === 'maestro')
+  // Anuncia uma vez, quando a resposta final chega pelo Event Log (nunca enquanto é escrita).
+  useEffect(() => {
+    const pending = pendingAnnouncement
+    if (!pending) return
+    const arrived = lastMiranteReply && Date.parse(lastMiranteReply.occurredAt) >= pending.since - 1_000
+    const announce = () => { setPendingAnnouncement(null); setMiranteAnnounce(miranteAnnouncement(pending.status, arrived ? lastMiranteReply : undefined)) }
+    if (arrived) { announce(); return }
+    // A mensagem final deveria chegar logo; se não chegar, ainda avisa que terminou.
+    const timer = window.setTimeout(announce, 3_000)
+    return () => window.clearTimeout(timer)
+  }, [lastMiranteReply?.id, pendingAnnouncement])
+  const miranteControls = { onAction: runMiranteAction, onRetry: retryMirante, onStop: stopMirante, retryableId: retryableMessageId(miranteLog) }
   const miranteIntro = (fillDraft: (text: string) => void) => {
     const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
       ? <MiranteProjectIntro projectName={project.name} onSuggest={fillDraft} />
@@ -1054,6 +1131,7 @@ export function App() {
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
+        miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
         miranteIntro={miranteIntro} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
