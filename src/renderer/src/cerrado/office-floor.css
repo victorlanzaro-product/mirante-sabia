@@ -530,7 +530,8 @@
 }
 
 .cz-sun-glow {
-  transform-origin: 885px 154px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: cz-sun-pulse 5.5s ease-in-out infinite;
 }
 
@@ -665,9 +666,78 @@
   .cz-sun-glow,
   .cz-petal,
   .cz-coffee-steam,
+  .cz-waves,
+  .cz-glint,
+  .cz-bondinho,
+  .cz-drizzle,
+  .cz-city-light,
+  .cz-farol-light,
   .cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-perched, .cz-mirante-flier, .cz-mirante-shadow) {
     animation: none !important;
   }
+}
+
+/* Vista da janela: animações próprias de cada cidade */
+.cz-waves { animation: cz-waves-slide 7s linear infinite; }
+.cz-glint { animation: cz-glint-shimmer 3.2s ease-in-out infinite; }
+.cz-bondinho { animation: cz-bondinho-ride 14s ease-in-out infinite alternate; }
+.cz-drizzle { animation: cz-drizzle-fall 1.6s linear infinite; }
+.cz-city-light { opacity: 0.35; animation: cz-city-light 7s ease-in-out infinite; }
+.cz-farol-light { animation: cz-farol-blink 3s ease-in-out infinite; }
+
+@keyframes cz-waves-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-32px); }
+}
+
+@keyframes cz-glint-shimmer {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+@keyframes cz-bondinho-ride {
+  0%, 8% { transform: translate(0, 0); }
+  92%, 100% { transform: translate(60px, -38px); }
+}
+
+@keyframes cz-drizzle-fall {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-8px, 20px); }
+}
+
+@keyframes cz-city-light {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.95; }
+}
+
+@keyframes cz-farol-blink {
+  0%, 55%, 100% { opacity: 1; }
+  70%, 85% { opacity: 0.15; }
+}
+
+/* Seletor da cidade vista pela janela, no painel do topo */
+.cz-office-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(16, 24, 43, 0.72);
+  backdrop-filter: blur(8px);
+  color: var(--color-text-muted);
+  font: 500 var(--text-xs)/1.2 var(--font-ui);
+}
+
+.cz.cz .cz-office-city select {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: 500 var(--text-xs)/1.2 var(--font-ui);
+  cursor: pointer;
 }
 
 /* Seletor de salas quando há mais de 16 agentes */
