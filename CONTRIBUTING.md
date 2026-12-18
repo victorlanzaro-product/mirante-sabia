@@ -38,6 +38,8 @@ Para rodar o app completo, com Electron e terminal embutido, use `npm run setup`
    `npm run test:pty` testa o terminal real dentro do Electron. Rode-o se mexer em `src/main` no que toca o terminal.
 4. Abra o PR contra a `main` e preencha o modelo. Mudanças visíveis ganham print ou GIF.
 
+Nos PRs abertos a partir de uma branch deste repositório, o `mirante-sabia[bot]` deixa um comentário com a revisão feita por IA e o atualiza a cada commit. Ele pode errar e não decide nada. PRs de forks não recebem esse comentário.
+
 O CI precisa passar para o PR ser integrado. Se a `main` avançar, atualize a sua branch antes da revisão final.
 
 ## Regras do projeto
