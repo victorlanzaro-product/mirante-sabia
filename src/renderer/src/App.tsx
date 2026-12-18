@@ -11,7 +11,7 @@ import { formatFailureReason } from './failure-message'
 import { getRecoverySummary, RecoveryPanel } from './recovery'
 import { Operations } from './Operations'
 import { KanbanBoard } from './KanbanBoard'
-import { projectOfficeScene } from './office-scene-model'
+import { latestPulse, projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { onboardingPending, onboardingStorageKey, WelcomeOnboarding, type AutonomyMode } from './WelcomeOnboarding'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, formatSquadStatus, resolveMiranteIntent, type MiranteIntentKind } from '../../shared/mirante-intent'
@@ -270,6 +270,8 @@ export function App() {
   }, [adeRows, selectedAgentId, operational.requests.length, operational.counters.running, operational.counters.reviewing, workAgents])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
+  const lastDelegation = latestPulse(officeScene.pulses)
+  const officeDelegation = useMemo(() => (lastDelegation ? { id: lastDelegation.id, agentId: lastDelegation.agentId } : undefined), [lastDelegation?.id, lastDelegation?.agentId])
 
   useEffect(() => {
     if (!tasks.length) return
@@ -1105,7 +1107,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMiranteConversation={startMiranteConversation} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appearanceForAgent, projectOfficeScene } from '../../src/renderer/src/office-scene-model'
+import { appearanceForAgent, latestPulse, projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 import type { Agent, Execution, Message, PolicyConfig, Task } from '../../src/shared/domain'
 
 const agent = (id: string, role: Agent['role'] = 'developer', status: Agent['status'] = 'idle'): Agent => ({
@@ -152,5 +152,14 @@ describe('Pixel Office scene projection', () => {
     expect(destinations.map((item) => item?.visualState)).toEqual(['delegating', 'delegating', 'delegating', 'starting'])
     expect(destinations.slice(0, 3).map((item) => item?.destinationId)).toEqual(['mirante-visitor-0', 'mirante-visitor-1', 'mirante-visitor-2'])
     expect(destinations[3]).toMatchObject({ visualState: 'starting', zone: 'hot-desk' })
+  })
+})
+
+describe('latestPulse', () => {
+  it('escolhe a instrução mais recente do Mirante (desempate estável pelo id) para o voo até a mesa', () => {
+    const pulse = (id: string, agentId: string, occurredAt: string) => ({ id, agentId, body: 'instrução fictícia', occurredAt })
+    expect(latestPulse([])).toBeUndefined()
+    expect(latestPulse([pulse('a', 'dev', '2026-12-18T10:00:00.000Z'), pulse('b', 'rev', '2026-12-18T10:05:00.000Z'), pulse('c', 'dev', '2026-12-18T10:01:00.000Z')])?.id).toBe('b')
+    expect(latestPulse([pulse('b', 'dev', '2026-12-18T10:00:00.000Z'), pulse('a', 'rev', '2026-12-18T10:00:00.000Z')])?.id).toBe('b')
   })
 })

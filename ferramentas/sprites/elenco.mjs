@@ -668,4 +668,21 @@ export function renderMirante() {
   return { poses, voando: compose(128, 64, [[frames.up, 0, 0], [frames.down, 64, 0]]) }
 }
 
+/** Poleiro do Mirante: galho de ipê amarelo florido, 72×18, desenhado em 1:1. */
+export function renderPoleiro() {
+  return withTransform({ s: 1, dx: 0, dy: 0 }, () => {
+    const branch = part((l) => {
+      l.poly([[2, 9], [20, 7], [44, 8], [70, 6], [70, 9], [46, 11], [20, 11], [2, 12]], C.backDark)
+      l.poly([[50, 9], [60, 13], [64, 16], [61, 16], [56, 13], [48, 11]], C.backDark)
+      l.shade(C.backDark, C.back, C.wingDark, { k: 1, lx: 0, ly: -1 })
+    }, { tidy: false, w: 72, h: 18 })
+    const flowers = part((l) => {
+      for (const [x, y, r] of [[6, 6, 3.2], [11, 4, 2.6], [64, 4, 3.2], [69, 6, 2.4], [58, 3, 2.4], [62, 14, 2.2]]) l.ellipse(x, y, r, r, C.goldLight)
+      l.shade(C.goldLight, C.cream, C.gold, { k: 1 })
+      for (const [x, y] of [[6, 6], [64, 4], [11, 4]]) l.px(x, y, C.goldDark)
+    }, { w: 72, h: 18 })
+    return compose(72, 18, [branch, flowers])
+  })
+}
+
 export { Layer }

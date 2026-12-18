@@ -6,7 +6,7 @@ import React, { createElement, isValidElement, type ReactElement, type ReactNode
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ANIMALS, POSES, miranteSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { isCompactPlate, MIRANTE_HOME, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, shouldMiranteSortie, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -275,7 +275,12 @@ function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
         return [slots[slot], (next: unknown) => { slots[slot] = next }]
       },
       useEffect: () => {},
-      useMemo: (fn: () => unknown) => fn()
+      useMemo: (fn: () => unknown) => fn(),
+      useRef: (init: unknown) => {
+        const slot = cursor++
+        if (!(slot in slots)) slots[slot] = { current: init }
+        return slots[slot]
+      }
     }
     const collect = (node: ReactNode): SceneElement[] => {
       if (Array.isArray(node)) return node.flatMap(collect)
@@ -376,12 +381,12 @@ describe('HUD e filtros do Escritório', () => {
   })
 })
 
-describe('patrulha do Mirante', () => {
+describe('voo do Mirante', () => {
   const workers = [workerSeat('running', 1), workerSeat('reviewing', 2)]
 
-  it('patrulha quando há workers ativos e ele não está esperando nem bloqueado', () => {
+  it('faz voos curtos quando há workers ativos e ele não está esperando nem bloqueado', () => {
     for (const state of uiStates.filter((item) => !['esperando', 'bloqueado'].includes(poseForState[item]))) {
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-patrolling"')
+      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-sortie"')
     }
   })
 
@@ -394,5 +399,45 @@ describe('patrulha do Mirante', () => {
   it('fica parado sem workers na sala e no modo compacto', () => {
     expect(renderScene({ seats: [miranteSeat('running')] })).toContain('class="cz-mirante-zone"')
     expect(renderScene({ seats: [miranteSeat('running'), ...workers], compact: true })).toContain('class="cz-mirante-zone"')
+  })
+})
+
+describe('poleiro e voo do sabiá', () => {
+  const workers = [workerSeat('running', 1), workerSeat('reviewing', 2)]
+
+  it('pousa no galho de ipê, com sprite pousado, folha de voo e sombra, e marca as mesas para o destino do voo', () => {
+    const html = renderScene({ seats: [miranteSeat('running'), ...workers] })
+    expect(html).toContain(`class="cz-mirante-perch" src="${sceneArt.perch}"`)
+    expect(html).toContain(`class="cz-mirante-perched" src="${spriteForPose('mirante', 'trabalhando')}"`)
+    expect(html).toContain('class="cz-mirante-flier"')
+    expect(html).toContain(sceneArt.miranteFlight)
+    expect(html).toContain('class="cz-mirante-shadow"')
+    expect(html).toContain('data-agent-id="maestro"')
+    expect(html).not.toContain('is-delegating')
+  })
+
+  it('a regra do voo curto segue a pose, os workers, o balão ocioso e o modo compacto', () => {
+    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(true)
+    expect(shouldMiranteSortie({ showIdleCta: false, workers: 0, pose: 'trabalhando' })).toBe(false)
+    expect(shouldMiranteSortie({ showIdleCta: true, workers: 2, pose: 'ocioso' })).toBe(false)
+    expect(shouldMiranteSortie({ compact: true, showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(false)
+    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'esperando' })).toBe(false)
+    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'bloqueado' })).toBe(false)
+    expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
+  })
+
+  it('o CSS pausa o voo no hover, troca de poleiro sem voar com movimento reduzido e não voa abaixo de 1080px', () => {
+    const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
+    expect(css).not.toMatch(/patrol|cz-mirante-corridor/)
+    expect(css).toMatch(/\.cz-mirante-pod:hover :is\([^)]*\.cz-mirante-bird[^)]*\)\s*\{\s*animation-play-state: paused;/)
+    // Movimento reduzido: a troca de poleiro é um transform fixo feito pelo componente, não uma animação.
+    expect(css).not.toContain('cz-mirante-perch-swap')
+    expect(MIRANTE_PERCH_SWAP_MS).toBeGreaterThan(1000)
+    const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map((match) => match[1]).join('\n')
+    expect(reduced).toContain('.cz-mirante-zone.is-sortie :is(.cz-mirante-bird')
+    expect(reduced).not.toContain('is-perch-swap')
+    const narrow = css.slice(css.lastIndexOf('@media (max-width: 1080px)'))
+    expect(narrow).toContain('.cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-flier, .cz-mirante-shadow)')
+    expect(narrow).toContain('animation: none')
   })
 })

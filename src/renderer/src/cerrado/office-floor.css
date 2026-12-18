@@ -161,26 +161,58 @@
 
 .cz-mirante-stage {
   position: relative;
-  width: 72px;
-  height: 72px;
-  display: grid;
-  place-items: center;
+  width: 76px;
+  height: 80px;
 }
 
-.cz-mirante-stage img {
+/* Poleiro: galho de ipê amarelo. O sabiá pousa nele em repouso. */
+.cz-mirante-perch {
+  position: absolute;
+  left: 2px;
+  bottom: 0;
+  width: 72px;
+  height: 18px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.cz-mirante-bird {
+  position: absolute;
+  left: 4px;
+  bottom: 8px;
+  width: 68px;
+  height: 68px;
+}
+
+.cz-mirante-perched,
+.cz-mirante-flier {
+  position: absolute;
+  inset: 0;
   width: 68px;
   height: 68px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
-.cz-mirante-rug-glow {
+/* Folha 128×64 com dois quadros de voo; só aparece em voo. */
+.cz-mirante-flier {
+  background-size: 200% 100%;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  opacity: 0;
+}
+
+/* Sombra no chão, visível só quando o sabiá está no ar. */
+.cz-mirante-shadow {
   position: absolute;
-  bottom: 2px;
-  width: 48px;
-  height: 12px;
+  left: 18px;
+  bottom: -6px;
+  width: 40px;
+  height: 9px;
   border-radius: 50%;
-  background: rgba(10, 8, 16, 0.52);
+  background: rgba(10, 8, 16, 0.5);
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Grade lado a lado em 2 alas (2 mesas à esquerda | corredor do tapete | 2 mesas à direita) */
@@ -393,13 +425,13 @@
 }
 
 .cz-pod[data-pose='esperando'] .cz-workstation-actor,
-.cz-mirante-pod[data-pose='esperando'] .cz-mirante-stage img {
+.cz-mirante-pod[data-pose='esperando'] .cz-mirante-perched {
   animation: cz-pod-wait 1.15s ease-in-out infinite;
   animation-delay: var(--cz-delay, 0s);
 }
 
 .cz-pod[data-pose='ocioso'] .cz-workstation-actor,
-.cz-mirante-pod .cz-mirante-stage img {
+.cz-mirante-pod .cz-mirante-perched {
   animation: cz-pod-breathe 3s ease-in-out infinite;
   animation-delay: var(--cz-delay, 0s);
 }
@@ -433,7 +465,7 @@
   35% { transform: translate(-50%, -5px); }
 }
 
-.cz-mirante-pod[data-pose='esperando'] .cz-mirante-stage img {
+.cz-mirante-pod[data-pose='esperando'] .cz-mirante-perched {
   animation: cz-mirante-wait 1.15s ease-in-out infinite;
 }
 
@@ -447,7 +479,7 @@
   50% { transform: translate(-50%, -1px) scaleY(1.02); }
 }
 
-.cz-mirante-pod .cz-mirante-stage img {
+.cz-mirante-pod .cz-mirante-perched {
   animation: cz-mirante-breathe 2.6s ease-in-out infinite;
 }
 
@@ -468,7 +500,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
-  .cz-mirante-pod .cz-mirante-stage img,
+  .cz-mirante-pod .cz-mirante-perched,
   .cz-pod-bubble,
   .cz-screen-line {
     animation: none !important;
@@ -492,7 +524,7 @@
   }
 }
 
-/* Animações vivas da cena: patrulha do Mirante no tapete, nuvens, ipê e vapor do café */
+/* Animações vivas da cena: voo do Mirante, nuvens, ipê e vapor do café */
 .cz-clouds {
   animation: cz-cloud-drift 26s ease-in-out infinite alternate;
 }
@@ -511,18 +543,6 @@
 .cz-coffee-steam {
   animation: cz-steam-rise 2.4s ease-in-out infinite;
   animation-delay: var(--cz-delay, 0s);
-}
-
-.cz-mirante-zone.is-patrolling .cz-mirante-pod {
-  animation: cz-mirante-corridor 16s ease-in-out infinite;
-}
-
-.cz-mirante-zone.is-patrolling .cz-mirante-pod:hover {
-  animation-play-state: paused;
-}
-
-.cz-mirante-zone.is-patrolling .cz-mirante-stage img {
-  animation: cz-mirante-step 0.55s ease-in-out infinite;
 }
 
 @keyframes cz-cloud-drift {
@@ -548,18 +568,96 @@
   100% { transform: translateY(-9px); opacity: 0; }
 }
 
-@keyframes cz-mirante-corridor {
-  0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(-18px, 68px); }
-  45% { transform: translate(16px, 148px); }
-  70% { transform: translate(-14px, 84px); }
-  88% { transform: translate(8px, 16px); }
+/*
+ * Voo do Mirante. Só o sabiá se move; o pódio (botão, poleiro e placa) fica no lugar, então
+ * ele continua clicável em voo, e passar o mouse pausa tudo para facilitar o clique.
+ * is-sortie: voos curtos sobre o tapete enquanto orquestra (14 s, a maior parte pousado).
+ */
+.cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 14s ease-in-out infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-perched { animation: cz-mirante-sortie-perched 14s step-end infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.32s step-end infinite, cz-mirante-sortie-flier 14s step-end infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 14s ease-in-out infinite; }
+
+/* Delegação: voa até a mesa do agente (--cz-fly-x/y medidos na tela), pousa e volta. */
+.cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both; }
+.cz-mirante-bird.is-delegate-flight .cz-mirante-perched { animation: cz-mirante-delegate-perched 5.2s step-end 1 both; }
+.cz-mirante-bird.is-delegate-flight .cz-mirante-flier { animation: cz-mirante-flap 0.32s step-end infinite, cz-mirante-delegate-flier 5.2s step-end 1 both; }
+.cz-mirante-zone.is-delegating .cz-mirante-shadow { animation: cz-mirante-delegate-shadow 5.2s ease-in-out 1 both; }
+
+/* Movimento reduzido: sem voo. O OfficeScene só troca de poleiro (transform fixo na mesa por alguns segundos). */
+
+.cz-mirante-pod:hover :is(.cz-mirante-bird, .cz-mirante-perched, .cz-mirante-flier, .cz-mirante-shadow) {
+  animation-play-state: paused;
 }
 
-@keyframes cz-mirante-step {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  25% { transform: translateY(-3px) rotate(-2.5deg); }
-  75% { transform: translateY(-3px) rotate(2.5deg); }
+@keyframes cz-mirante-flap {
+  0% { background-position: 0 0; }
+  50% { background-position: 100% 0; }
+}
+
+@keyframes cz-mirante-sortie {
+  0%, 34% { transform: translate(0, 0); }
+  40% { transform: translate(-24px, -18px); }
+  52% { transform: translate(-34px, 64px); }
+  64% { transform: translate(30px, 112px); }
+  75% { transform: translate(34px, 36px); }
+  84%, 100% { transform: translate(0, 0); }
+}
+
+@keyframes cz-mirante-sortie-perched {
+  0% { opacity: 1; }
+  35% { opacity: 0; }
+  84% { opacity: 1; }
+}
+
+@keyframes cz-mirante-sortie-flier {
+  0% { opacity: 0; transform: scaleX(1); }
+  35% { opacity: 1; transform: scaleX(-1); }
+  53% { transform: scaleX(1); }
+  70% { transform: scaleX(-1); }
+  84% { opacity: 0; transform: scaleX(1); }
+}
+
+@keyframes cz-mirante-sortie-shadow {
+  0%, 35% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  40% { opacity: 0.35; transform: translate(-24px, 30px) scale(0.6); }
+  52% { opacity: 0.45; transform: translate(-34px, 96px) scale(0.8); }
+  64% { opacity: 0.5; transform: translate(30px, 132px) scale(0.9); }
+  75% { opacity: 0.4; transform: translate(34px, 70px) scale(0.7); }
+  83%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+}
+
+@keyframes cz-mirante-delegate {
+  0% { transform: translate(0, 0); }
+  8% { transform: translate(calc(var(--cz-fly-x) * 0.1), -26px); }
+  40% { transform: translate(var(--cz-fly-x), calc(var(--cz-fly-y) - 26px)); }
+  47%, 76% { transform: translate(var(--cz-fly-x), var(--cz-fly-y)); }
+  86% { transform: translate(calc(var(--cz-fly-x) * 0.5), calc(var(--cz-fly-y) * 0.5 - 40px)); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes cz-mirante-delegate-perched {
+  0% { opacity: 1; }
+  5% { opacity: 0; }
+  47% { opacity: 1; }
+  77% { opacity: 0; }
+  99% { opacity: 1; }
+}
+
+@keyframes cz-mirante-delegate-flier {
+  0% { opacity: 0; transform: scaleX(var(--cz-fly-face, 1)); }
+  5% { opacity: 1; }
+  47% { opacity: 0; }
+  77% { opacity: 1; transform: scaleX(calc(var(--cz-fly-face, 1) * -1)); }
+  99% { opacity: 0; }
+}
+
+@keyframes cz-mirante-delegate-shadow {
+  0%, 5% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  40% { opacity: 0.45; transform: translate(var(--cz-fly-x), calc(var(--cz-fly-y) + 10px)) scale(0.8); }
+  46%, 78% { opacity: 0; transform: translate(var(--cz-fly-x), var(--cz-fly-y)) scale(0.8); }
+  86% { opacity: 0.4; transform: translate(calc(var(--cz-fly-x) * 0.5), calc(var(--cz-fly-y) * 0.5)) scale(0.7); }
+  99%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -567,8 +665,7 @@
   .cz-sun-glow,
   .cz-petal,
   .cz-coffee-steam,
-  .cz-mirante-zone.is-patrolling .cz-mirante-pod,
-  .cz-mirante-zone.is-patrolling .cz-mirante-stage img {
+  .cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-perched, .cz-mirante-flier, .cz-mirante-shadow) {
     animation: none !important;
   }
 }
@@ -636,10 +733,12 @@
   font: 700 11px/1.2 var(--font-mono);
 }
 
-/* Abaixo de 1080px a grade perde o corredor central: a patrulha (definida acima) passaria por cima das mesas. Fica no fim para vencer a regra da animação. */
+/* Abaixo de 1080px a grade perde o corredor central: sem voo sobre as mesas, o sabiá fica no poleiro. Fica no fim para vencer as regras de animação. */
 @media (max-width: 1080px) {
-  .cz-mirante-zone.is-patrolling .cz-mirante-pod,
-  .cz-mirante-zone.is-patrolling .cz-mirante-stage img {
+  .cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-flier, .cz-mirante-shadow) {
     animation: none;
+  }
+  .cz-mirante-zone.is-sortie .cz-mirante-perched {
+    animation: cz-mirante-breathe 2.6s ease-in-out infinite;
   }
 }

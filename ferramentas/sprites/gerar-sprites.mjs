@@ -5,7 +5,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ANIMAIS, renderAnimal, renderMirante } from './elenco.mjs'
+import { ANIMAIS, renderAnimal, renderMirante, renderPoleiro } from './elenco.mjs'
 import { encodePng } from './pixel.mjs'
 
 const args = process.argv.slice(2)
@@ -23,6 +23,7 @@ if (!so || so.has('mirante')) {
   const { poses, voando } = renderMirante()
   for (const [pose, layer] of Object.entries(poses)) save(fileFor('mirante', pose), layer)
   save('mirante-voando', voando)
+  save('poleiro-ipe', renderPoleiro())
 }
 for (const animal of Object.keys(ANIMAIS)) {
   if (so && !so.has(animal)) continue

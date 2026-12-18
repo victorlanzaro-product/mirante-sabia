@@ -6,7 +6,7 @@ import type { Message } from '../../../shared/domain'
 import { renderInlineMarkdown } from '../inline-markdown'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
-import { OfficeScene, type SceneSeat } from './OfficeScene'
+import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
 import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
 
 export type WorkMode = 'ade' | 'office' | 'split'
@@ -21,6 +21,8 @@ export interface WorkspaceProps {
   onSelectAgent: (id: string) => void
   onOpenSession: (id: string) => void
   onStartMiranteConversation?: (agentId: string) => void
+  /** Última instrução do Mirante a um agente: quando muda, o sabiá voa até a mesa dele. */
+  delegation?: SceneDelegation
   onOpenOffice: () => void
   requests: OperationalRequest[]
   requestPosition?: string
@@ -268,7 +270,7 @@ export function Workspace(props: WorkspaceProps) {
 
   const { counters } = projection
   return <div className={`cz-work-area is-${mode}`}>
-    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
+    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">

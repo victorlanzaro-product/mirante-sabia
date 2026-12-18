@@ -36,7 +36,9 @@ export const sceneArt = {
   chair: asset('cadeira'),
   desk: (seat: number) => asset(`mesa-${seat % 6}`),
   /** Folha 128×64 com dois quadros de voo do sabiá (asas para cima e para baixo). */
-  miranteFlight: asset('mirante-voando')
+  miranteFlight: asset('mirante-voando'),
+  /** Galho de ipê amarelo onde o Mirante pousa no pódio. */
+  perch: asset('poleiro-ipe')
 }
 /** Sabiá pousado: avatar do Mirante e pose "trabalhando" (orquestrando) na cena. */
 export const miranteSprite = asset('mirante')

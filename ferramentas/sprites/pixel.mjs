@@ -160,8 +160,8 @@ export class Layer {
 }
 
 /** Parte do corpo: desenha, sombreia e contorna numa camada própria antes de compor. */
-export function part(draw, { outline = true, tidy = true } = {}) {
-  const layer = new Layer()
+export function part(draw, { outline = true, tidy = true, w = 64, h = 64 } = {}) {
+  const layer = new Layer(w, h)
   draw(layer)
   if (tidy) layer.tidy()
   if (outline) layer.outline()

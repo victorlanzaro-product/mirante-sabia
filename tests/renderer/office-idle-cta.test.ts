@@ -58,8 +58,8 @@ describe('office-idle-cta', () => {
     expect(html).toContain('class="cz-mirante-cta"')
     expect(html).toContain(OFFICE_IDLE_CTA_TEXT)
     expect(html).toContain('aria-label="Me diga o que você precisa — iniciar conversa com o Mirante"')
-    // Com o balão aberto o Mirante fica parado: a patrulha o levaria para cima do próprio balão.
-    expect(html).not.toContain('is-patrolling')
+    // Com o balão aberto o Mirante fica no poleiro: o voo o levaria para cima do próprio balão.
+    expect(html).not.toContain('is-sortie')
     expect(html).toContain('cz-mirante-zone')
   })
 
