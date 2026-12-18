@@ -26,19 +26,21 @@ export const C = {
   // Tucano
   coal: '#2b2633', coalLight: '#4d4560', coalDark: '#17121c', red: '#e0384a', sky: '#3fa7e0',
   // Tamanduá-bandeira
-  ant: '#8c8fa6', antLight: '#b4b7cc', antDark: '#5f6278', antTail: '#6b5a4a', antTailLight: '#8f7a63',
+  ant: '#9a8268', antLight: '#c0a684', antDark: '#6c5644', antTail: '#7a6450', antTailLight: '#a48c6e', antTailDark: '#4e3c2e',
+  antPaw: '#ddd0b8', claw: '#2b2028',
   // Tatu-bola
   shell: '#c49240', shellLight: '#e9ac48', shellDark: '#8d642f', skin: '#e8b89a', skinDark: '#c08a70',
   // Coruja-buraqueira
   owl: '#9a6e3a', owlLight: '#c09056', owlDark: '#6b4a24', owlLeg: '#d9c3a0',
   // Mico-leão-dourado
-  mane: '#ff9030', maneLight: '#ffc85a', maneDark: '#d8641c', face: '#5a3420', faceLight: '#8a5a3a',
+  mane: '#f7a32c', maneLight: '#ffd060', maneDark: '#d9781c', maneDeep: '#a8540f', face: '#3a2418', faceLight: '#5c3a28', tamarinIris: '#ffd27a',
   // Lontra
   otter: '#7c4a26', otterLight: '#a8683a', otterDark: '#55321a', otterCream: '#f0d6b0',
   // Papagaio-verdadeiro
   green: '#3fa34d', greenLight: '#6cc35a', greenDark: '#2a7438', parrotBlue: '#3f7fe0', parrotBeak: '#3a3440',
   // Jabuti-piranga
-  carapace: '#4a3a30', carapaceDark: '#2f241e', plate: '#ffbb15', plateDark: '#e08a0c', scale: '#3d3540', scaleLight: '#5a5060'
+  carapace: '#4a3a30', carapaceDark: '#2f241e', plate: '#ffbb15', plateDark: '#e08a0c', scale: '#3d3540', scaleLight: '#5a5060',
+  jabutiRed: '#e2432a', jabutiOrange: '#f57a22'
 }
 
 /**
@@ -368,37 +370,72 @@ function tucano(pose, withBadge) {
 
 // ---------------------------------------------------------------- Tamanduá-bandeira
 
+/** Focinho de tamanduá: corrente de círculos que afina e curva para baixo, sem cantos retos. */
+function anteaterSnout(l, x0, y0, len, col) {
+  const steps = 22
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    l.ellipse(x0 + len * t, y0 + 3 * t + 7 * t * t, 4.2 - 2.6 * t, 3.6 - 2.2 * t, col)
+  }
+  return [x0 + len, y0 + 10]
+}
+
 function tamandua(pose, withBadge) {
   const P = POSES[pose]
   const b = P.body
-  // cauda em bandeira atrás do corpo
+  const lie = P.droop ? 4 : P.body > 1 ? 2 : 0
+  // cauda enorme em bandeira: leque de pelos longos atrás do corpo, com borda desfiada em mechas
   const tail = part((l) => {
-    l.poly([[16, 46], [2, 30], [3, 22], [10, 24], [22, 40]], C.antTail)
-    l.shade(C.antTail, C.antTailLight, null, { k: 2 })
-    for (let i = 0; i < 4; i++) l.line(5 + i * 3, 25 + i * 2, 12 + i * 2, 36 + i, C.antTailLight)
-  })
+    l.ellipse(14, 34 + lie, 8, 16, C.antTail, -24)
+    l.ellipse(20, 47 + lie, 6, 7, C.antTail)
+    // mechas: triângulos finos que saem da borda de cima e de trás e dão a silhueta peluda
+    for (let i = 0; i <= 9; i++) {
+      const a = ((165 + 19 * i) * Math.PI) / 180
+      const ex = 14 + Math.cos(a) * 6.5, ey = 34 + lie + Math.sin(a) * 14
+      if (ex > 21) continue
+      const len = i % 2 ? 4.5 : 7
+      const tx = ex + Math.cos(a - 0.3) * len, ty = ey + Math.sin(a - 0.3) * len
+      const nx = -Math.sin(a) * 1.8, ny = Math.cos(a) * 1.8
+      l.poly([[ex + nx, ey + ny], [tx, ty], [ex - nx, ey - ny]], C.antTail)
+    }
+    l.shade(C.antTail, C.antTailLight, C.antTailDark, { k: 2 })
+    // mechas internas, no sentido do pelo
+    for (let i = 0; i < 5; i++) l.line(9 + i * 2.5, 22 + i * 2 + lie, 13 + i * 2.5, 40 + i + lie, i % 2 ? C.antTailLight : C.antTailDark)
+  }, { tidy: false })
   const body = part((l) => {
-    l.ellipse(28, 46 + b, 17, 15 - b / 2, C.ant)
-    l.rect(12, 52 + b, 30, 10 - b, C.ant)
+    l.ellipse(29, 46 + b, 15, 14.5 - b / 2, C.ant)
+    l.ellipse(35, 34 + b, 7, 9, C.ant, 20) // pescoço grosso
+    l.ellipse(25, 56 + b / 2, 13, 6, C.ant) // ancas
     l.shade(C.ant, C.antLight, C.antDark, { k: 3 })
-    // faixa preta com borda clara, marca do tamanduá-bandeira
+    // faixa preta com borda branca, do peito ao ombro
     l.clip((t) => {
-      t.poly([[20, 32 + b], [44, 40 + b], [42, 47 + b], [18, 40 + b]], C.cream)
-      t.poly([[22, 34 + b], [44, 42 + b], [43, 45 + b], [20, 38 + b]], C.pupil)
+      t.poly([[41, 41 + b], [36, 37 + b], [18, 30 + b], [15, 35 + b], [34, 44 + b], [40, 46 + b]], C.cream)
+      t.poly([[40, 42 + b], [36, 39 + b], [17, 32 + b], [16, 34 + b], [34, 42 + b], [39, 44.5 + b]], C.pupil)
     })
   })
-  const arm = paw(P, C.antLight, C.cream, C.ant, [40, 58], [44, 36], { rx: 4.5, ry: 3.5 })
+  // pata dianteira forte, clara, com faixa escura e garras
+  const arm = part((l) => {
+    const [x, y] = P.raise ? [45, 34] : P.droop ? [36, 58] : [42, 54 + Math.max(0, b)]
+    if (P.raise) l.ellipse(x, y + 4, 4, 7, C.antPaw, 15)
+    else l.ellipse(x, y, 6, 4.5, C.antPaw)
+    l.shade(C.antPaw, C.cream, C.antDark, { k: 1 })
+    if (P.raise) l.line(x - 3, y + 6, x + 3, y + 5, C.pupil)
+    else l.line(x - 4, y - 2, x - 3, y + 3, C.pupil)
+    // garras curvas
+    const cy = P.raise ? y - 3 : y + 2
+    for (const dx of [-1, 1, 3]) { l.set(x + dx + 2, cy, C.claw); l.set(x + dx + 3, cy + 1, C.claw) }
+  })
+  // cabeça pequena que afina no focinho longo e curvo
   const head = part((l) => {
-    l.ellipse(24, 20, 2.5, 2.5, C.antDark)
-    l.ellipse(29, 28, 10, 9, C.ant)
-    // focinho tubular comprido, levemente curvado para baixo
-    l.poly([[33, 22], [48, 25], [58, 29], [61, 32], [59, 35], [46, 35], [33, 36]], C.ant)
-    l.shade(C.ant, C.antLight, C.antDark)
-    l.rect(59, 30, 2, 4, C.pupil)
-    l.line(36, 23, 52, 27, C.antLight)
-    eye(l, 32, 25, P.eye)
-    if (P.glasses) glasses(l, 32, 25, 6)
-    if (P.sweat) sweat(l, 21, 21)
+    l.ellipse(33, 19, 2.2, 2.2, C.antDark) // orelha
+    l.ellipse(37, 24, 6.5, 6, C.ant)
+    const [tx, ty] = anteaterSnout(l, 40, 24, 20, C.ant)
+    l.shade(C.ant, C.antLight, C.antDark, { k: 1 })
+    l.ellipse(tx, ty, 1.6, 1.4, C.pupil) // ponta do focinho
+    l.line(37, 28, 33, 32, C.antDark)
+    eye(l, 37, 22, P.eye)
+    if (P.glasses) glasses(l, 37, 22, 4)
+    if (P.sweat) sweat(l, 30, 16)
   })
   return finish([tail, body, at(head, P.head), arm], P, withBadge)
 }
@@ -502,32 +539,71 @@ function coruja(pose, withBadge) {
 
 // ---------------------------------------------------------------- Mico-leão-dourado
 
+/** Olho claro e expressivo do mico: íris âmbar, pupila e brilho; fechado vira um arco. */
+function tamarinEye(l, x, y, P) {
+  if (P.eye === 'closed') { l.line(x - 1, y + 1, x, y + 2, C.tamarinIris); l.line(x + 1, y + 2, x + 2, y + 1, C.tamarinIris); return }
+  l.ellipse(x + 0.5, y + 0.5, 1.5, 1.5, C.tamarinIris)
+  const r = P.eye === 'wide' ? 1.1 : 0.7
+  l.ellipse(x + 0.9, y + 0.7, r, r, C.pupil)
+  l.set(x, y, C.white)
+  if (P.eye === 'worried') l.line(x - 2, y - 2, x + 2, y - 4, C.maneDeep)
+}
+
 function micoLeao(pose, withBadge) {
   const P = POSES[pose]
   const b = P.body
+  // cauda longa e fina, em curva, com a ponta mais escura
   const tail = part((l) => {
-    l.poly([[18, 54], [8, 58], [4, 52], [6, 40], [10, 38], [10, 50], [20, 50]], C.mane)
+    let prev = [21, 57]
+    for (let i = 1; i <= 24; i++) {
+      const t = i / 24
+      const pt = [21 - 17 * t, 57 + 5 * Math.sin(t * Math.PI) - 22 * t * t]
+      const col = t > 0.82 ? C.maneDark : C.mane
+      l.line(prev[0], prev[1], pt[0], pt[1], col)
+      l.line(prev[0], prev[1] + 1, pt[0], pt[1] + 1, col)
+      prev = pt
+    }
+  }, { tidy: false })
+  // corpo pequeno e esguio, sentado
+  const body = part((l) => {
+    l.ellipse(31, 47 + b, 7.5, 10.5 - b / 2, C.mane)
+    l.ellipse(28, 57, 8, 4, C.mane) // coxas
+    l.shade(C.mane, C.maneLight, C.maneDark, { k: 2 })
+    l.line(24, 56, 33, 56, C.maneDark)
+  })
+  // braço fino com a mão escura
+  const arm = part((l) => {
+    const limb = (x0, y0, x1, y1) => { for (let i = 0; i <= 8; i++) { const t = i / 8; l.ellipse(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 1.6, 1.6, C.mane) } }
+    const lift = Math.max(0, b)
+    if (P.raise) { limb(37, 43, 43, 32); l.ellipse(43.5, 30, 2.2, 2.2, C.face) }
+    else if (P.droop) { limb(36, 44, 35, 54); l.ellipse(35, 56, 2.2, 1.8, C.face) }
+    else { limb(36, 44, 43, 52 + lift); l.ellipse(44.5, 53.5 + lift, 2.4, 1.9, C.face) }
     l.shade(C.mane, C.maneLight, C.maneDark, { k: 1 })
   })
-  const body = part((l) => {
-    l.ellipse(28, 48 + b, 13, 13 - b / 2, C.mane)
-    l.rect(16, 54 + b, 24, 8 - b, C.mane)
-    l.shade(C.mane, C.maneLight, C.maneDark, { k: 3 })
-  })
-  const arm = paw(P, C.face, C.faceLight, C.pupil, [40, 58], [46, 36], { rx: 4, ry: 3 })
-  // juba farta em volta do rosto escuro
+  // juba: moldura dourada lisa em volta do rosto, caindo sobre os ombros, com franja de pelos e três tons
   const head = part((l) => {
-    l.ellipse(34, 24, 17, 16, C.mane)
-    for (const [x, y] of [[18, 22], [20, 12], [28, 8], [40, 8], [48, 14], [50, 26], [46, 36], [22, 34]]) l.ellipse(x, y, 4, 4, C.mane)
+    const cx = 37, cy = 23
+    l.ellipse(cx - 1, cy, 14, 13, C.mane)
+    l.poly([[cx - 14, cy + 2], [cx - 11, cy + 17], [cx - 3, cy + 21], [cx + 7, cy + 14], [cx + 11, cy + 6]], C.mane) // cai nos ombros
+    // franja: pelos curtos na borda de cima e de trás
+    for (let a = 150; a <= 330; a += 15) {
+      const r = (a * Math.PI) / 180
+      const x0 = cx - 1 + Math.cos(r) * 12.5, y0 = cy + Math.sin(r) * 11.5
+      l.line(x0, y0, x0 + Math.cos(r) * 3.5, y0 + Math.sin(r) * 3.5, C.mane)
+    }
     l.shade(C.mane, C.maneLight, C.maneDark, { k: 3 })
-    for (const [x0, y0, x1, y1] of [[22, 14, 28, 20], [24, 30, 30, 26], [42, 12, 38, 18], [20, 22, 26, 22]]) l.line(x0, y0, x1, y1, C.maneDark)
-    l.ellipse(40, 25, 7, 8.5, C.face)
-    l.ellipse(43, 30, 4, 3, C.faceLight)
-    l.rect(45, 28, 2, 1, C.pupil)
-    l.line(41, 32, 45, 32, C.pupil)
-    eye(l, 40, 21, P.eye, { ring: P.eye === 'closed' ? null : C.faceLight })
-    if (P.glasses) glasses(l, 40, 21, 6)
-    if (P.sweat) sweat(l, 30, 16)
+    // volume: poucas mechas claras no topo e escuras atrás
+    for (const [x0, y0, x1, y1, c] of [[cx - 6, cy - 9, cx - 2, cy - 6, C.maneLight], [cx - 1, cy - 11, cx + 1, cy - 8, C.maneLight], [cx - 10, cy - 4, cx - 7, cy - 1, C.maneDark], [cx - 11, cy + 5, cx - 7, cy + 6, C.maneDark], [cx - 8, cy + 12, cx - 4, cy + 11, C.maneDeep]]) l.line(x0, y0, x1, y1, c)
+    // rosto escuro, sem pelo, no centro da juba
+    l.ellipse(cx + 3, cy + 1, 6.5, 7.5, C.face)
+    l.ellipse(cx + 3, cy - 4.5, 4, 1.6, C.faceLight) // testa
+    l.ellipse(cx + 5, cy + 5, 3.5, 2.6, C.faceLight) // focinho
+    l.rect(cx + 6, cy + 3.6, 2, 1, C.pupil)
+    l.line(cx + 4, cy + 7, cx + 7, cy + 7, C.pupil)
+    tamarinEye(l, cx + 0.5, cy - 1.5, P)
+    tamarinEye(l, cx + 5, cy - 1.5, P)
+    if (P.glasses) { glasses(l, cx + 0.5, cy - 1.5, 3); glasses(l, cx + 5, cy - 1.5, 0) }
+    if (P.sweat) sweat(l, cx - 6, cy - 7)
   })
   return finish([tail, body, at(head, P.head), arm], P, withBadge)
 }
@@ -604,15 +680,24 @@ function papagaio(pose, withBadge) {
 
 // ---------------------------------------------------------------- Jabuti-piranga
 
+/** Pata dianteira do jabuti com escamas vermelho-alaranjadas. */
+function tortoiseLeg(l, x, y, rx, ry, rot = 0) {
+  l.ellipse(x, y, rx, ry, C.scale, rot)
+  l.shade(C.scale, C.scaleLight, null, { k: 1 })
+  l.clip((t) => {
+    for (const [dx, dy, c] of [[-2, -1, C.jabutiRed], [1, -2, C.jabutiOrange], [2, 1, C.jabutiRed], [-1, 2, C.jabutiOrange]]) t.rect(x + dx, y + dy, 2, 1.6, c)
+  })
+}
+
 function jabuti(pose, withBadge) {
   const P = POSES[pose]
   const b = P.body
   const legs = part((l) => {
-    l.ellipse(14, 58, 5, 4, C.scale); l.ellipse(40, 58, 5, 4, C.scale)
+    l.ellipse(13, 58, 5, 4, C.scale)
     l.shade(C.scale, C.scaleLight, null, { k: 1 })
-    l.rect(12, 57, 2, 2, C.red); l.rect(39, 57, 2, 2, C.orange)
+    tortoiseLeg(l, 40, 58, 6, 4.5)
   })
-  // casco alto com placas douradas
+  // casco alto com placas douradas (aprovado; sem mudanças)
   const shell = part((l) => {
     l.ellipse(27, 44 + b, 21, 16 - b / 2, C.carapace)
     l.rect(6, 48 + b, 42, 8, C.carapace)
@@ -625,18 +710,32 @@ function jabuti(pose, withBadge) {
   })
   // ocioso: cabeça recolhida no casco
   const tucked = pose === 'ocioso'
-  const arm = tucked ? null : paw(P, C.scale, C.scaleLight, C.carapaceDark, [50, 58], [52, 40], { rx: 4, ry: 3 })
+  const arm = tucked ? null : part((l) => {
+    if (P.raise) tortoiseLeg(l, 52, 42, 3.5, 5.5, 20)
+    else if (P.droop) tortoiseLeg(l, 47, 60, 5, 3)
+    else tortoiseLeg(l, 51, 57 + Math.max(0, b), 5, 3.5)
+  })
+  // cabeça arredondada, pele escura e lisa, poucas manchas bem definidas, olho visível e boca em bico
   const head = tucked
-    ? part((l) => { l.ellipse(48, 50, 5, 4, C.scale); l.shade(C.scale, C.scaleLight, null, { k: 1 }); eye(l, 49, 49, 'closed') })
+    ? part((l) => {
+      l.ellipse(48, 50, 5, 4, C.scale); l.shade(C.scale, C.scaleLight, null, { k: 1 })
+      l.rect(47, 47, 3, 2, C.jabutiOrange); eye(l, 50, 50, 'closed')
+    })
     : part((l) => {
-      l.poly([[44, 46], [48, 34], [54, 34], [54, 48]], C.scale) // pescoço
-      l.ellipse(53, 30, 8, 6.5, C.scale)
+      // pescoço liso que sai do casco, erguido (a cabeça fica acima do monitor da mesa)
+      for (let i = 0; i <= 12; i++) { const t = i / 12; l.ellipse(46 + 4 * t, 46 - 18 * t, 4.4, 4.4, C.scale) }
+      l.ellipse(53, 24, 7.5, 6.5, C.scale)
+      l.ellipse(59, 27, 3.5, 3, C.scale) // bico
       l.shade(C.scale, C.scaleLight, null, { k: 2 })
-      for (const [x, y, c] of [[50, 26, C.red], [54, 25, C.orange], [57, 28, C.red], [48, 31, C.orange], [50, 40, C.red], [47, 44, C.orange]]) l.rect(x, y, 2, 2, c)
-      l.line(56, 33, 60, 32, C.pupil)
-      eye(l, 55, 28, P.eye)
-      if (P.glasses) glasses(l, 55, 28, 6)
-      if (P.sweat) sweat(l, 46, 22)
+      // manchas vermelho-alaranjadas, poucas e bem marcadas
+      l.ellipse(51, 19.5, 2.6, 1.6, C.jabutiOrange)
+      l.ellipse(49, 26, 1.8, 1.6, C.jabutiRed)
+      l.ellipse(48, 38, 1.6, 1.4, C.jabutiOrange)
+      // boca em bico: linha com gancho na ponta
+      l.line(54, 27, 60, 28, C.pupil); l.set(61, 27, C.pupil); l.set(61, 28, C.scaleLight)
+      eye(l, 54, 22, P.eye, { ring: P.eye === 'closed' ? null : C.cream })
+      if (P.glasses) glasses(l, 54, 22, 5)
+      if (P.sweat) sweat(l, 45, 15)
     })
   return finish([legs, shell, tucked ? head : at(head, P.head), arm], P, withBadge)
 }
