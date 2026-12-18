@@ -105,8 +105,8 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
     let provider: ProviderId | undefined = isProviderId(declared) ? declared : undefined
     if (!chosenByPerson(state)) {
       const preferred = preferredReadyTool(detections)
-      if (preferred && preferred !== provider && state.agents[MIRANTE_AGENT_ID]) {
-        await publish(projectId, 'agent.runtime.changed', 'system', { agentId: MIRANTE_AGENT_ID, provider: preferred }, `agent:${MIRANTE_AGENT_ID}`)
+      if (preferred && preferred !== provider) {
+        if (state.agents[MIRANTE_AGENT_ID]) await publish(projectId, 'agent.runtime.changed', 'system', { agentId: MIRANTE_AGENT_ID, provider: preferred }, `agent:${MIRANTE_AGENT_ID}`)
         provider = preferred
       }
     }

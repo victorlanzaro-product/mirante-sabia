@@ -30,7 +30,6 @@ const bridge: MiranteBridge = {
     decidePlan: (input) => ipcRenderer.invoke('mirante:commands:decide-plan', input),
     editPlan: (input) => ipcRenderer.invoke('mirante:commands:edit-plan', input),
     issueAgentInstruction: (input) => ipcRenderer.invoke('mirante:commands:issue-agent-instruction', input),
-    recordMiranteIntent: (input) => ipcRenderer.invoke('mirante:commands:record-mirante-intent', input),
     compactMemory: (taskId, projectId) => ipcRenderer.invoke('mirante:commands:compact-memory', taskId, projectId),
     configurePolicy: (rules, limits, projectId) => ipcRenderer.invoke('mirante:commands:configure-policy', rules, limits, projectId),
     exportAudit: (projectId) => ipcRenderer.invoke('mirante:commands:export-audit', projectId),

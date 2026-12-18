@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, recordMiranteIntent, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
+import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
@@ -380,81 +380,6 @@ describe('command service', () => {
     expect(events.some((event) => event.type === 'agent.instruction.issued')).toBe(true)
     expect(Object.values(projectEvents(events).messages)).toContainEqual(expect.objectContaining({ from: 'maestro', to: 'dev', body: 'Priorize os testes de teclado.' }))
   })
-
-  it('persists a Mirante intent even before a task exists', async () => {
-    const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { squad: 'example' })
-    const { messageId } = await recordMiranteIntent(bus, { body: 'Quero lançar uma área de membros.' })
-    expect(projectEvents(await bus.list(projectId)).messages[messageId]).toMatchObject({ from: 'human', to: 'maestro', taskId: '', threadId: 'maestro', act: 'request' })
-  })
-
-  it('interprets autonomy in Main and replies as the Mirante', async () => {
-    const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { squad: 'example' })
-    const result = await recordMiranteIntent(bus, { body: 'Execute sozinho' })
-    expect(result.kind).toBe('set_autonomy')
-    const state = projectEvents(await bus.list(projectId))
-    expect(state.messages[result.replyId!]).toMatchObject({ from: 'maestro', to: 'human', body: expect.stringContaining('sozinho') })
-    expect(Object.values(state.policies)[0].rules.implementation).toBe('allow')
-  })
-
-  it('guides instead of deciding pending plans or approvals from Mirante chat', async () => {
-    const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
-    const nowIso = new Date().toISOString()
-    const plan = parsePlanProposal(JSON.stringify({
-      summary: 'Squad mínimo.',
-      specialists: [
-        { key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' },
-        { key: 'review', name: 'Review', role: 'reviewer', mission: 'Revisar.' }
-      ],
-      tasks: [{ key: 'task', title: 'Tarefa', objective: 'Entregar', acceptanceCriteria: ['Pronta'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }]
-    }), { id: 'intent-plan', projectId, goal: 'Entrega', createdAt: nowIso })
-    await emit(bus, { id: 'intent-plan-event', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
-    await emit(bus, {
-      id: 'exec-impl-created', type: 'execution.created', projectId, actorId: 'maestro', correlationId: 'exec-impl', occurredAt: nowIso,
-      payload: { execution: { id: 'exec-impl', projectId, taskId: 'task-calculator', agentId: 'dev', provider: 'codex-cli', kind: 'implementation', status: 'queued', prompt: 'Impl', attempt: 1 } }
-    })
-    await emit(bus, { id: 'exec-impl-ok', type: 'execution.succeeded', projectId, actorId: 'dev', correlationId: 'exec-impl', occurredAt: nowIso, payload: { executionId: 'exec-impl', taskId: 'task-calculator', summary: 'Pronto', evidenceIds: [] } })
-    await emit(bus, {
-      id: 'approval-req', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'exec-impl', occurredAt: nowIso,
-      payload: { approval: { id: 'approval-1', projectId, taskId: 'task-calculator', executionId: 'exec-impl', status: 'pending', requestedBy: 'maestro', requestedAt: nowIso }, summary: 'Pronto para revisar' }
-    })
-
-    for (const phrase of ['aprovar entrega', 'pode liberar', 'aplicar o plano', 'pedir ajustes']) {
-      const result = await recordMiranteIntent(bus, { body: phrase })
-      expect(result.kind).toBe('note')
-      expect(result.reply).toContain('Precisa de você')
-      expect(result.reply).not.toMatch(/plano aplicado|entrega aprovada|pedi ajustes|devolveu/i)
-    }
-
-    const events = await bus.list(projectId)
-    const eventTypes = events.map((event) => event.type)
-    expect(eventTypes).not.toContain('approval.granted')
-    expect(eventTypes).not.toContain('approval.rejected')
-    expect(eventTypes).not.toContain('plan.applied')
-    expect(eventTypes).not.toContain('plan.rejected')
-    const state = projectEvents(events)
-    expect(state.plans[plan.id].status).toBe('proposed')
-    expect(state.approvals['approval-1'].status).toBe('pending')
-  })
-
-  it('asks the runtime to plan a mission instead of leaving interpretation in the renderer', async () => {
-    const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { squad: 'example' })
-    await emit(bus, {
-      id: 'workspace-selected', type: 'project.workspace.selected', projectId, actorId: 'human',
-      correlationId: 'workspace', occurredAt: new Date().toISOString(), payload: { workspacePath: '/tmp/workspace' }
-    })
-    const goals: string[] = []
-    const result = await recordMiranteIntent(bus, { body: 'Crie um dashboard de cobrança' }, {
-      proposePlan: async (goal) => { goals.push(goal) }
-    })
-    expect(result.kind).toBe('propose_plan')
-    expect(goals).toEqual(['Crie um dashboard de cobrança'])
-    expect(projectEvents(await bus.list(projectId)).messages[result.replyId!].from).toBe('maestro')
-  })
-
 
   it('rejects human approval denial without a reason and publishes no events, while approval needs no reason', async () => {
     const bus = new EventBus(new MemoryEventRepository())

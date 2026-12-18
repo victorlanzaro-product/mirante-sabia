@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { createProjectOrchestrators, registerOrchestrationIpc, type ProjectOrchestrators } from './orchestration-service'
-import { bindMiranteRuntime, registerCommandService } from './command-service'
+import { registerCommandService } from './command-service'
 import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
@@ -115,10 +115,6 @@ app.whenReady().then(async () => {
   for (const id of openProjects) pool.forProject(id)
   onActiveProjectChange((id) => { pool.forProject(id) })
   registerOrchestrationIpc(() => pool.focused())
-  bindMiranteRuntime({
-    proposePlan: (goal) => pool.focused().proposePlan(goal),
-    cancel: (executionId) => pool.focused().cancel(executionId)
-  })
   // Conversa com o Mirante: somente leitura; sem projeto, numa pasta vazia do próprio app.
   const chat = createMiranteChatService({
     bus: eventBus,

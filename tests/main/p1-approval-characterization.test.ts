@@ -23,10 +23,12 @@ vi.mock('../../src/main/git-workspace', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { decideHumanApproval, recordMiranteIntent } from '../../src/main/command-service'
+import { decideHumanApproval } from '../../src/main/command-service'
+import { createMiranteChatService } from '../../src/main/mirante-chat-service'
+import { RuntimeRegistry } from '../../src/runtimes/registry'
+import type { RunSpec, RuntimeAdapter, RuntimeAdapterOptions } from '../../src/runtimes/domain'
 import { activateProject, resetActiveProjectForTests } from '../../src/main/active-project'
 import { configurePolicy } from '../../src/main/policy-service'
-import { resolveMiranteIntent } from '../../src/shared/mirante-intent'
 import { LEGACY_PROJECT_ID, type Approval, type DomainEvent, type Execution, type Task } from '../../src/shared/domain'
 
 const CERRADO = 'projeto-cerrado-ficticio'
@@ -269,55 +271,47 @@ describe('G4a · aprovar não altera Git nem depende da política de integraçã
   })
 })
 
-describe('P1 · chat do Mirante só orienta (não decide aprovação nem plano)', () => {
+describe('P1 · conversa do Mirante só orienta (não decide aprovação nem plano)', () => {
   beforeEach(async () => { await activateProject(CERRADO) })
 
-  it('"Aprovar entrega" orienta para a revisão sem aprovar nem integrar', async () => {
+  /** Ferramenta falsa (fictícia) que "responde" tentando aprovar: texto e ação que não existem na lista fechada. */
+  const chatThatTriesToApprove = () => {
+    const registry = new RuntimeRegistry<RuntimeAdapter>()
+    const create = (options: RuntimeAdapterOptions): RuntimeAdapter => ({
+      provider: 'claude-code', isAvailable: () => true, checkAvailability: async () => ({ available: true }),
+      start: async (spec: RunSpec) => {
+        queueMicrotask(() => options.onExit?.({ runId: spec.runId, code: 0, status: 'succeeded', finalMessage: 'Aprovei a entrega.\n```mirante-actions\n{"actions":[{"type":"approve_delivery","approvalId":"ap-lia"},{"type":"apply_plan"}]}\n```' }))
+        return { id: spec.runId, taskId: spec.taskId, provider: 'claude-code', status: 'running' }
+      },
+      cancel: async () => undefined, shutdown: async () => undefined
+    })
+    registry.register({ provider: 'claude-code', create })
+    const finished: string[] = []
+    const service = createMiranteChatService({ bus, registry, neutralDir: async () => '/app/vazia', detectTools: async () => [{ provider: 'claude-code', state: 'ready', nextAction: '' }], notify: (event) => { if (event.kind === 'finished') finished.push(event.status) } })
+    const done = () => vi.waitFor(() => expect(finished).toHaveLength(1))
+    return { service, done }
+  }
+
+  it('"Aprovar entrega" vira conversa: nada é aprovado, integrado nem vira botão', async () => {
     await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('chat0001'))
     const before = (await bus.list(CERRADO)).length
-    const result = await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
-    expect(result.kind).toBe('note')
-    expect(result.reply).toContain('Precisa de você')
+    const chat = chatThatTriesToApprove()
+    await chat.service.send({ projectId: CERRADO, body: 'Aprovar entrega' })
+    await chat.done()
     expect(git.log).toEqual([])
-    expect((await types(bus, CERRADO)).slice(before)).toEqual(['message.sent', 'message.sent'])
-    expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('pending')
-  })
-
-  it('"Pode liberar" com duas aprovações pendentes mantém ambas pendentes', async () => {
-    await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' })
-    await seedPendingApproval(bus, CERRADO, { task: 't-caio', execution: 'run-caio', approval: 'ap-caio' })
-    const result = await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Pode liberar' })
-    expect(result.kind).toBe('note')
+    const added = (await types(bus, CERRADO)).slice(before)
+    expect(added.filter((type) => !type.startsWith('execution.') && type !== 'agent.runtime.changed')).toEqual(['message.sent', 'message.sent'])
     const s = await state(bus, CERRADO)
     expect(s.approvals['ap-lia'].status).toBe('pending')
-    expect(s.approvals['ap-caio'].status).toBe('pending')
+    expect(Object.values(s.messages).find((message) => message.from === 'maestro')?.actions).toBeUndefined()
   })
 
-  it('"Peça ajustes" orienta sem reprovar nem integrar', async () => {
-    await seedPendingApproval(bus, CERRADO, { task: 't-lia', execution: 'run-lia', approval: 'ap-lia' }, worktreeRun('chat0002'))
-    const result = await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Peça ajustes nessa entrega' })
-    expect(result.kind).toBe('note')
-    expect(result.reply).toContain('Precisa de você')
-    expect((await state(bus, CERRADO)).approvals['ap-lia'].status).toBe('pending')
-    expect(git.log).toEqual([])
-  })
-
-  it('sem aprovação pendente, "Aprovar entrega" não decide nada', async () => {
-    await recordMiranteIntent(bus, { projectId: CERRADO, body: 'Aprovar entrega' })
-    expect(await types(bus, CERRADO)).not.toContain('approval.granted')
-    expect(await types(bus, CERRADO)).not.toContain('approval.rejected')
-  })
-
-  it('"Não aprove ainda" com aprovação pendente não aprova', () => {
-    const facts = { hasPendingPlan: false, hasPendingApproval: true, hasActiveExecution: false, hasWorkspace: true, hasTask: false }
-    expect(resolveMiranteIntent('Não aprove ainda', facts).kind).toBe('note')
-  })
-
-  it('intenção em outro projeto apenas orienta e grava fala e resposta no projeto pedido', async () => {
+  it('conversa em outro projeto grava fala e resposta só no projeto pedido, sem decidir', async () => {
     await seedProject(bus, OUTRO)
     await seedPendingApproval(bus, OUTRO, { task: 't-outro', execution: 'run-outro', approval: 'ap-outro' })
-    const result = await recordMiranteIntent(bus, { projectId: OUTRO, body: 'Aprovar entrega' })
-    expect(result.kind).toBe('note')
+    const chat = chatThatTriesToApprove()
+    await chat.service.send({ projectId: OUTRO, body: 'Aprovar entrega' })
+    await chat.done()
     const outro = await bus.list(OUTRO)
     expect(projectEvents(outro).approvals['ap-outro'].status).toBe('pending')
     expect(outro.filter((event) => event.type === 'message.sent').map((event) => (event.payload as { from: string }).from)).toEqual(['human', 'maestro'])

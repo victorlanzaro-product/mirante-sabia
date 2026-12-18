@@ -1,6 +1,5 @@
 import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
 export type { IntegrationPreview } from './domain'
-import type { MiranteIntentKind } from './mirante-intent'
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
@@ -37,7 +36,6 @@ export interface MiranteBridge {
     decidePlan(input: PlanDecisionInput): Promise<void>
     editPlan(input: PlanEditInput): Promise<PlanEditResult>
     issueAgentInstruction(input: AgentInstructionInput): Promise<{ instructionId: string; impacts: string[] }>
-    recordMiranteIntent(input: MiranteIntentInput): Promise<MiranteIntentResult>
     compactMemory(taskId: string, projectId?: string): Promise<void>
     configurePolicy(rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string): Promise<void>
     exportAudit(projectId?: string): Promise<{ cancelled: boolean; path?: string; eventCount?: number }>
@@ -136,8 +134,6 @@ export interface PlanEditInput {
 }
 export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts: string[] }
 export interface AgentInstructionInput { taskId: string; agentId: string; body: string; projectId?: string }
-export interface MiranteIntentInput { body: string; taskId?: string; selectedAgentId?: string; projectId?: string }
-export interface MiranteIntentResult { messageId: string; replyId: string; kind: MiranteIntentKind; reply: string; impacts?: string[] }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
