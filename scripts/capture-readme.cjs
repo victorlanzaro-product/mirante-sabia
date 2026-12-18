@@ -9,7 +9,7 @@ const baseUrl = process.env.MIRANTE_CAPTURE_URL || 'http://localhost:5174/'
 const size = { width: 1440, height: 900 }
 const pages = [
   { file: 'trabalho.png', hash: '#/ade', ready: '.cz-agent.is-selected' },
-  { file: 'escritorio.png', hash: '#/office', ready: '.cz-seat.is-selected' }
+  { file: 'escritorio.png', hash: '#/office', ready: '.cz-pod.is-selected, .cz-mirante-pod.is-selected' }
 ]
 
 /** Espera a tela, as fontes e as imagens; falha se a tela esperada não aparecer. */

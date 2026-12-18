@@ -1,5 +1,5 @@
 // Elenco do Escritório desenhado em código: o Mirante (sabiá-laranjeira) e os 11 animais do squad.
-// Todos usam a mesma paleta viva da logo (src/brand/sabia.svg), o mesmo contorno #1e1624,
+// Todos usam a mesma paleta viva da marca original, o mesmo contorno #1e1624,
 // luz vinda de cima à esquerda e as mesmas convenções de pose (corpo, cabeça, olhos e selo).
 // Cada personagem é desenhado num espaço de projeto ~64×64 e ampliado por `fitAll` para
 // ocupar o quadro todo; a escala é a mesma em todas as poses do personagem.
