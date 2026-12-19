@@ -22,7 +22,7 @@ import { profileFor as selectedProfileFor } from './runtime-profile'
 import { TOOL_CATALOG } from '../shared/tool-detection'
 import { commandMatchesVerification, parseVerificationCommands } from '../shared/verification-command'
 import { runVerification as defaultRunVerification, type VerificationResult } from './verification-runner'
-import { failureReason, firstFailure, retryNotStartedReason, retryPrompt, stoppedByFailedVerification, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
+import { failureReason, firstFailure, retryNotStartedReason, deliveryPreparationEvidenceId, retryPrompt, stoppedByFailedDeliveryPreparation, stoppedByFailedVerification, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
 
 export interface RunHandle {
   id: string
@@ -437,6 +437,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const releaseHold = () => { if (holdsTask) { holdsTask = false; reservedTasks.delete(taskId) } }
     const failDelivery = async (error: unknown) => {
       const reason = redactBounded(`Não foi possível preparar a entrega isolada: ${error instanceof Error ? error.message : String(error)}`)
+      // Prova de que a falha foi do preparo da entrega (não do teste): é o que mantém a tarefa parada até a pessoa agir.
+      await emitForRun(runId, 'evidence.recorded', agentId, { evidence: { id: deliveryPreparationEvidenceId(runId), projectId, taskId, executionId: runId, kind: 'log', label: 'Preparação da entrega', content: reason, status: 'error', createdAt: finishedAt } }, run)
       await emitForRun(runId, 'execution.failed', agentId, { taskId, reason, finishedAt, ...telemetry }, run)
       await emitForRun(runId, 'task.failed', agentId, { taskId, reason }, run)
       await emitForRun(runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' }, run)
@@ -573,6 +575,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
             }
           } catch (error) {
             const reason = redactBounded(`Não foi possível preparar a entrega isolada: ${error instanceof Error ? error.message : String(error)}`)
+            await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: { id: deliveryPreparationEvidenceId(exit.runId), projectId, taskId, executionId: exit.runId, kind: 'log', label: 'Preparação da entrega', content: reason, status: 'error', createdAt: finishedAt } })
             await emitForRun(exit.runId, 'execution.failed', agentId, { taskId, reason, finishedAt })
             await emitForRun(exit.runId, 'task.failed', agentId, { taskId, reason })
             await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' })
@@ -929,7 +932,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         if (!statuses.includes(latest.tasks[candidate.id]?.status ?? '')) continue
         if (isTaskStoppedByHuman(latest, candidate.id)) continue
         // Teste do projeto falhou na última entrega: só uma ação da pessoa recomeça, nunca a fila automática.
-        if (stoppedByFailedVerification(latest, candidate.id)) continue
+        if (stoppedByFailedVerification(latest, candidate.id) || stoppedByFailedDeliveryPreparation(latest, candidate.id)) continue
         if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
         const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')

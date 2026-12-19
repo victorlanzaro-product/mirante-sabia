@@ -59,6 +59,19 @@ export function stoppedByFailedVerification(state: Pick<Projection, 'tasks' | 'e
   return Object.values(state.evidence).some((item) => item.id.startsWith(prefix) && item.status === 'error')
 }
 
+export const deliveryPreparationEvidenceId = (executionId: string) => `evidence:${executionId}:delivery-preparation`
+
+/**
+ * Tarefa parada porque o app não conseguiu preparar a entrega isolada (antes ou depois do teste).
+ * Derivado só do log de eventos, como a parada por teste: só uma ação da pessoa a reinicia.
+ */
+export function stoppedByFailedDeliveryPreparation(state: Pick<Projection, 'tasks' | 'executions' | 'evidence'>, taskId: string): boolean {
+  const task = state.tasks[taskId]
+  if (!task || task.status !== 'failed') return false
+  const latest = task.executionIds.map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation').at(-1)
+  return Boolean(latest && state.evidence[deliveryPreparationEvidenceId(latest.id)])
+}
+
 /** Pedido de correção enviado ao Dev. A saída do teste vai como dado, nunca como instrução. */
 export function retryPrompt(input: { task?: { title: string; objective: string; acceptanceCriteria: string[] }; result: VerificationResult }): string {
   const command = redactBounded(input.result.command, 200)

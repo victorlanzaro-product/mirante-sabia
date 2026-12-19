@@ -525,6 +525,29 @@ describe('tarefa parada pelo teste e recusas da nova tentativa', () => {
     expect(devStarts(t.runtime).filter((spec) => spec.taskId === t.task.taskId)).toHaveLength(2)
   })
 
+  it('falha ao preparar a entrega no modo autônomo: outra tarefa na fila não reinicia a parada e a pessoa ainda consegue', async () => {
+    const runVerification = vi.fn(async (input: { cwd: string }) => {
+      rmSync(join(input.cwd, '.git'), { force: true })
+      return ok()
+    })
+    const t = await setup({ runVerification, limits: { consecutiveFailureLimit: 10 }, rules: { implementation: 'allow' } })
+    const dev = await t.service.start(t.task.taskId, 'criar arquivo')
+    t.finishDev(0)
+    await eventually(async () => expect((await t.state()).tasks[t.task.taskId].status).toBe('failed'))
+    const stopped = await t.state()
+    const evidence = Object.values(stopped.evidence).filter((item) => item.executionId === dev.executionId)
+    expect(evidence.map((item) => item.label).join(' ')).toContain('Preparação da entrega')
+    expect(evidence.map((item) => `${item.label} ${item.content}`).join(' ')).not.toMatch(/teste (falhou|do projeto)/i)
+    const other = await createAgent(t.bus, { name: 'Outro Dev', role: 'developer', mission: 'Outra frente.' })
+    const second = await createTask(t.bus, { title: 'Segunda', objective: 'Outra', acceptanceCriteria: ['pronta'], assigneeId: other.agentId })
+    await eventually(() => expect(devStarts(t.runtime).some((spec) => spec.taskId === second.taskId)).toBe(true))
+    await t.service.coordinate()
+    expect(devStarts(t.runtime).filter((spec) => spec.taskId === t.task.taskId)).toHaveLength(1)
+    await t.service.start(t.task.taskId, 'recomeçar')
+    expect(devStarts(t.runtime).filter((spec) => spec.taskId === t.task.taskId)).toHaveLength(2)
+    await t.service.shutdown()
+  })
+
   it('a pessoa recomeça a tarefa parada pelo teste', async () => {
     const t = await setup({ runVerification: vi.fn(async () => failed()), limits: { consecutiveFailureLimit: 10 }, rules: { implementation: 'allow' } })
     await t.service.start(t.task.taskId, 'criar arquivo')
