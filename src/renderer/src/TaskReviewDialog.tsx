@@ -3,7 +3,7 @@ import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
-import { compileAdjustmentReason, diffFileForLine, shortSha, type DiffComment, type TaskReview } from './task-review-model'
+import { compileAdjustmentReason, diffFileForLine, shortSha, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
 import './task-review-comments.css'
 
 const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento', conversation: 'conversa' }
@@ -212,6 +212,27 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
   </section>
 }
 
+function VerificationGroup({ title, items }: { title: string; items: ReviewVerification[] }) {
+  if (!items.length) return null
+  return <>
+    <strong>{title}</strong>
+    <ul>
+      {items.map((item) => (
+        <li key={item.id}>
+          <code>{item.command}</code>
+          <span> · {item.status === 'ok' ? 'passou' : item.status === 'error' ? 'falhou' : 'registrado'}{item.exitCode !== undefined ? ` (código ${item.exitCode})` : ''}</span>
+          {item.content && (
+            <details>
+              <summary>Ver saída</summary>
+              <pre>{item.content}</pre>
+            </details>
+          )}
+        </li>
+      ))}
+    </ul>
+  </>
+}
+
 export function TaskReviewDialog({ review, onClose, decision, integration }: { review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -290,21 +311,12 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
         {review.verificationNotRun && <p className="task-review-empty" role="status">O app não rodou o teste nesta entrega.</p>}
         {review.verifications.length > 0 && (
           <section className="task-review-verifications" aria-label="Verificações executadas">
-            <strong>Verificações registradas ({review.verifications.length})</strong>
-            <ul>
-              {review.verifications.map((item) => (
-                <li key={item.id}>
-                  <code>{item.command}</code>
-                  <span> · {item.status === 'ok' ? 'passou' : item.status === 'error' ? 'falhou' : 'registrado'}{item.exitCode !== undefined ? ` (código ${item.exitCode})` : ''}</span>
-                  {item.content && (
-                    <details>
-                      <summary>Ver saída</summary>
-                      <pre>{item.content}</pre>
-                    </details>
-                  )}
-                </li>
-              ))}
-            </ul>
+            {review.verifications.some((item) => item.source === 'app')
+              ? <>
+                  <VerificationGroup title="Teste do projeto, rodado pelo app" items={review.verifications.filter((item) => item.source === 'app')} />
+                  <VerificationGroup title="Comandos do agente" items={review.verifications.filter((item) => item.source === 'agent')} />
+                </>
+              : <VerificationGroup title={`Verificações registradas (${review.verifications.length})`} items={review.verifications} />}
           </section>
         )}
         <StateBody

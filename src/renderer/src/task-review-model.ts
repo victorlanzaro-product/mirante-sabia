@@ -27,6 +27,8 @@ export type ReviewState =
 
 export interface ReviewVerification {
   id: string
+  /** `app`: teste que o Mirante rodou; `agent`: comando que o próprio agente rodou. */
+  source: 'app' | 'agent'
   command: string
   status?: 'ok' | 'error'
   exitCode?: number
@@ -187,13 +189,15 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
     .filter((item) => item.projectId === projectId && item.executionId === execution.id && item.id !== `evidence:${execution.id}:git-diff` && Boolean(item.command) && (
       item.kind === 'test' || configuredChecks.some((cmd) => commandMatchesVerification(item.command!, cmd))
     ))
-    .map((item) => ({
+    .map((item): ReviewVerification => ({
       id: item.id,
+      source: item.id.startsWith(appVerificationPrefix(execution.id)) ? 'app' : 'agent',
       command: item.command!,
       ...(item.status ? { status: item.status } : {}),
       ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}),
       ...(item.content ? { content: item.content } : {})
     }))
+    .sort((a, b) => Number(b.source === 'app') - Number(a.source === 'app'))
   const latestReviewEvent = [...(input.events ?? [])]
     .reverse()
     .find((event) => event.type === 'review.completed' && event.projectId === projectId && (
