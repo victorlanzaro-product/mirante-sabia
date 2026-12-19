@@ -211,7 +211,12 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
       return laterIndex > created && succeededIndex > laterIndex
     })
     if (recovered) continue
-    const detail = formatFailureReason(execution.error)
+    // Motivo que a tarefa registrou depois desta falha (ex.: a nova tentativa automática não começou) vale mais que o da execução.
+    const taskFailure = state.tasks[execution.taskId]?.currentExecutionId === execution.id
+      ? [...events].reverse().find((event) => event.type === 'task.failed' && payloadOf(event).taskId === execution.taskId)
+      : undefined
+    const laterReason = taskFailure && typeof payloadOf(taskFailure).reason === 'string' && taskFailure.occurredAt >= (execution.finishedAt ?? '') ? payloadOf(taskFailure).reason as string : undefined
+    const detail = formatFailureReason(laterReason ?? execution.error)
     out.push(request(execution.agentId, { reason: execution.status, since: execution.finishedAt ?? execution.startedAt ?? '', action: 'view_error', taskId: execution.taskId, executionId: execution.id, ...(detail ? { detail } : {}) },
       { type: 'execution', executionId: execution.id }, execution.id, execution.status === 'failed' ? 'execução falhou' : 'execução expirou'))
   }

@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
-import { cp, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
+import { cp, lstat, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, isAbsolute, join, normalize, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
 import { promisify } from 'node:util'
 
 import type { EvidenceFile } from '../shared/domain'
@@ -196,6 +196,32 @@ export const readWorktreeHead = (path: string): Promise<string> => git(path, ['r
 export async function restoreIsolatedHead(workspace: PreparedWorkspace, sha: string): Promise<void> {
   if (workspace.isolation !== 'git_worktree' || workspace.path === workspace.basePath) return
   await git(workspace.path, ['reset', '--hard', sha])
+}
+
+/** Arquivos novos (não ignorados) da worktree, relativos a ela. */
+export async function listUntrackedFiles(path: string): Promise<string[]> {
+  const out = await gitRaw(path, ['ls-files', '--others', '--exclude-standard', '-z'])
+  return out.split('\0').filter(Boolean)
+}
+
+/**
+ * Remove só os arquivos novos (não ignorados) que não estavam em `before`, dentro da worktree isolada.
+ * Nunca segue link simbólico para fora da pasta: um link é removido como link e a pasta onde ele aponta fica.
+ */
+export async function removeNewUntracked(workspace: PreparedWorkspace, before: ReadonlySet<string>): Promise<string[]> {
+  if (workspace.isolation !== 'git_worktree' || workspace.path === workspace.basePath) return []
+  const root = await realpath(workspace.path)
+  const removed: string[] = []
+  for (const file of await listUntrackedFiles(workspace.path)) {
+    if (before.has(file) || isAbsolute(file) || file.split(/[\\/]/).includes('..')) continue
+    const target = join(workspace.path, file)
+    let parent: string
+    try { parent = await realpath(dirname(target)) } catch { continue }
+    if (parent !== root && !parent.startsWith(root + sep)) continue
+    await rm(target, { force: true })
+    removed.push(file)
+  }
+  return removed
 }
 
 export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string, commitPrefix = 'mirante'): Promise<string | undefined> {

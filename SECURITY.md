@@ -26,5 +26,5 @@ Quando há um comando de verificação salvo, o Mirante o executa sozinho na wor
 - só um comando simples, sem encadear, redirecionar ou usar curinga, é aceito, e o app o roda sem shell;
 - variáveis de ambiente com nome de segredo (token, senha, chave) não são repassadas ao comando;
 - há tempo limite (o do projeto) e o grupo de processos é encerrado ao fim, ao parar ou ao fechar o app;
-- depois do teste a worktree volta ao commit entregue; a pasta do projeto da pessoa nunca é tocada;
+- depois do teste a worktree volta ao commit entregue e perde só os arquivos novos que o teste criou (arquivos ignorados pelo Git e os que já existiam ficam); a pasta do projeto da pessoa nunca é tocada;
 - a saída gravada como evidência passa pela redação de segredos, mas confira o comando antes de salvá-lo em projetos que você não escreveu.

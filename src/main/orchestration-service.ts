@@ -9,7 +9,7 @@ import { submitReviewDecision } from './command-service'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
-import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, prepareWriterWorkspace, readBaseSha, readWorktreeHead, restoreIsolatedHead, type PreparedWorkspace } from './git-workspace'
+import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, listUntrackedFiles, prepareWriterWorkspace, readBaseSha, readWorktreeHead, removeNewUntracked, restoreIsolatedHead, type PreparedWorkspace } from './git-workspace'
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
 import { enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
@@ -22,7 +22,7 @@ import { profileFor as selectedProfileFor } from './runtime-profile'
 import { TOOL_CATALOG } from '../shared/tool-detection'
 import { commandMatchesVerification, parseVerificationCommands } from '../shared/verification-command'
 import { runVerification as defaultRunVerification, type VerificationResult } from './verification-runner'
-import { failureReason, firstFailure, retryPrompt, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
+import { failureReason, firstFailure, retryNotStartedReason, retryPrompt, stoppedByFailedVerification, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
 
 export interface RunHandle {
   id: string
@@ -111,7 +111,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const humanCancelledRuns = new Set<string>()
   const recordedRuns = new Set<string>()
   /** Execuções do Dev cujo teste do projeto está rodando: o processo do agente já saiu, quem para é este controle. */
-  const verifications = new Map<string, { controller: AbortController; stop?: 'human' | 'instruction' | 'shutdown' }>()
+  type VerificationEntry = { controller: AbortController; stop?: 'human' | 'instruction' | 'shutdown'; /** Já decidiu entre nova tentativa e Reviewer: parar a execução do Dev não vale mais. */ settled?: boolean }
+  const verifications = new Map<string, VerificationEntry>()
   const pendingExitEffects = new Set<Promise<void>>()
   const outputEffects = new Map<string, Promise<void>>()
   const activityEffects = new Map<string, Promise<void>>()
@@ -391,76 +392,125 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const reusableWorktree = (execution: Implementation | undefined): execution is Implementation & { workspacePath: string } =>
     Boolean(execution?.workspacePath && execution.isolation === 'git_worktree' && existsSync(execution.workspacePath))
 
+  const telemetryFor = (exit: RuntimeExit) => ({
+    ...(exit.providerThreadId ? { providerThreadId: exit.providerThreadId } : {}),
+    usage: {
+      ...(exit.usage ?? {}),
+      outputBytes: typeof exit.outputBytes === 'number' ? exit.outputBytes : 0,
+      outputLines: typeof exit.outputLines === 'number' ? exit.outputLines : 0
+    }
+  })
+
+  /**
+   * Pedido de parada pendente (pessoa ou instrução) para um Dev cujo teste do projeto ainda está no fluxo.
+   * Lido de forma síncrona, logo antes de gravar o fim da execução, de iniciar a nova tentativa ou o Reviewer.
+   * `shutdown` só interessa enquanto a execução está aberta: depois, o fluxo antigo segue como sempre.
+   */
+  const pendingStop = (runId: string, executionOpen: boolean) => {
+    const entry = verifications.get(runId)
+    return entry && !entry.settled && entry.stop && (executionOpen || entry.stop !== 'shutdown') ? entry.stop : undefined
+  }
+
+  /** Fecha o que a parada pediu. Em `shutdown` não grava nada: a execução fica para o `reconcile`. */
+  const closeStopped = async (runId: string, run: ActiveRun, stop: 'human' | 'instruction' | 'shutdown', finishedAt: string, telemetry: Record<string, unknown>, executionOpen: boolean) => {
+    if (stop === 'shutdown') return
+    const reason = 'Execução cancelada.'
+    const actorId = stop === 'human' ? 'human' : run.agentId
+    if (executionOpen) await emitForRun(runId, 'execution.cancelled', actorId, { taskId: run.taskId, reason, finishedAt, ...telemetry }, run)
+    await emitForRun(runId, 'task.failed', actorId, { taskId: run.taskId, reason }, run)
+    await emitForRun(runId, 'agent.status.changed', 'system', { agentId: run.agentId, status: 'idle' }, run)
+  }
+
   /**
    * Roda o teste salvo do projeto na worktree isolada, depois do commit e antes do Reviewer.
    * Devolve `true` quando o fluxo segue para o Reviewer. Em qualquer outro caso o resultado já foi
    * tratado aqui (falha, nova tentativa, parada) ou fica para o `reconcile` (app fechando).
+   * Exceção inesperada sobe para o `onExit`, que fecha a execução como falha e não tenta de novo.
    */
   const verifyBeforeReview = async (runId: string, run: ActiveRun, finishedAt: string, telemetry: Record<string, unknown>, providerThreadId?: string): Promise<boolean> => {
     const { workspace: delivery, taskId, agentId } = run
     if (delivery.isolation !== 'git_worktree' || delivery.path === delivery.basePath) return true
-    const entry: { controller: AbortController; stop?: 'human' | 'instruction' | 'shutdown' } = { controller: new AbortController() }
-    // Registrado antes de qualquer espera: pedido de parada que chega agora já encontra o controle.
+    const entry: VerificationEntry = { controller: new AbortController() }
+    // Registrado antes de qualquer espera e mantido até o Reviewer ou a nova tentativa: pedido de parada nunca se perde.
     verifications.set(runId, entry)
-    let results: VerificationResult[] = []
     let holdsTask = false
     const releaseHold = () => { if (holdsTask) { holdsTask = false; reservedTasks.delete(taskId) } }
+    const failDelivery = async (error: unknown) => {
+      const reason = redactBounded(`Não foi possível preparar a entrega isolada: ${error instanceof Error ? error.message : String(error)}`)
+      await emitForRun(runId, 'execution.failed', agentId, { taskId, reason, finishedAt, ...telemetry }, run)
+      await emitForRun(runId, 'task.failed', agentId, { taskId, reason }, run)
+      await emitForRun(runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' }, run)
+    }
     try {
       const state = projectEvents(await bus.list(projectId))
       const commands = state.projects[projectId]?.verificationCommand
-      if (!parseVerificationCommands(commands).length) return true
+      if (!parseVerificationCommands(commands).length) { verifications.delete(runId); return true }
       const limits = await getResourceLimits(bus, projectId)
-      // O teste não pode mexer na entrega: o commit já feito é o que vale, e a worktree volta a ele no fim.
-      const delivered = await readWorktreeHead(delivery.path).catch(() => undefined)
+      // O teste não pode mexer na entrega: a worktree volta ao commit e perde só os arquivos novos que o teste criou.
+      let delivered: string
+      let untrackedBefore: Set<string>
+      try {
+        delivered = await readWorktreeHead(delivery.path)
+        untrackedBefore = new Set(await listUntrackedFiles(delivery.path))
+      } catch (error) { await failDelivery(error); return false }
       if (closed) entry.stop ??= 'shutdown'
       if (entry.stop) entry.controller.abort()
+      let results: VerificationResult[]
+      let restoreError: unknown
       try {
         results = await runVerification({ cwd: delivery.path, commands: commands!, timeoutMs: limits.timeoutMinutes * 60_000, signal: entry.controller.signal, killGraceMs: VERIFICATION_KILL_GRACE_MS })
-      } catch (error) {
-        results = [{ command: parseVerificationCommands(commands)[0], status: 'error', output: `Não foi possível rodar o teste: ${error instanceof Error ? error.message : String(error)}` }]
       } finally {
-        verifications.delete(runId)
-        if (delivered) await restoreIsolatedHead(delivery, delivered).catch(() => undefined)
+        try {
+          await restoreIsolatedHead(delivery, delivered)
+          await removeNewUntracked(delivery, untrackedBefore)
+        } catch (error) { restoreError = error }
       }
+      if (results.some((result) => result.status === 'cancelled')) entry.stop ??= 'instruction'
       if (entry.stop === 'shutdown' || closed) return false
+      const stopped = pendingStop(runId, true)
+      if (stopped) { await closeStopped(runId, run, stopped, finishedAt, telemetry, true); return false }
+      if (restoreError) { await failDelivery(restoreError); return false }
       if (!results.length) return true
-      if (entry.stop || results.some((result) => result.status === 'cancelled')) {
-        const reason = 'Execução cancelada.'
-        const actorId = entry.stop === 'human' ? 'human' : agentId
-        await emitForRun(runId, 'execution.cancelled', actorId, { taskId, reason, finishedAt, ...telemetry }, run)
-        await emitForRun(runId, 'task.failed', actorId, { taskId, reason }, run)
-        await emitForRun(runId, 'agent.status.changed', 'system', { agentId, status: 'idle' }, run)
-        return false
-      }
       for (const evidence of verificationEvidence({ projectId, taskId, executionId: runId, results, createdAt: finishedAt })) await emitForRun(runId, 'evidence.recorded', agentId, { evidence }, run)
       const failure = firstFailure(results)
       if (!failure) return true
 
       const alreadyRetried = Boolean(state.executions[runId]?.verificationRetryOf)
       const reason = failureReason(failure, alreadyRetried)
+      const stoppedBeforeFailure = pendingStop(runId, true)
+      if (stoppedBeforeFailure) { await closeStopped(runId, run, stoppedBeforeFailure, finishedAt, telemetry, true); return false }
       if (!alreadyRetried) { reservedTasks.add(taskId); holdsTask = true }
       await emitForRun(runId, 'execution.failed', agentId, { taskId, reason, finishedAt, ...telemetry }, run)
-      await emitForRun(runId, 'task.failed', agentId, { taskId, reason }, run)
+      if (alreadyRetried) await emitForRun(runId, 'task.failed', agentId, { taskId, reason }, run)
       await emitForRun(runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' }, run)
       if (alreadyRetried) return false
 
       // Uma única nova tentativa, sem nova confirmação: política `deny`, limite de vagas e disjuntor continuam valendo.
-      try {
-        const latest = projectEvents(await bus.list(projectId))
-        const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
-        if (closed) return false
-        // Sem espera daqui até a vaga ser reservada: a vaga da execução que acabou passa para a nova.
+      const latest = projectEvents(await bus.list(projectId))
+      const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
+      let refusal: string | undefined
+      let interrupted: 'human' | 'instruction' | undefined
+      // Sem espera entre olhar o pedido de parada e reservar a vaga: a vaga da execução que acabou passa para a nova.
+      const stopBeforeRetry = pendingStop(runId, false)
+      if (closed) return false
+      if (stopBeforeRetry) interrupted = stopBeforeRetry === 'shutdown' ? undefined : stopBeforeRetry
+      else {
+        entry.settled = true
         releaseHold()
         activeRuns.delete(runId)
-        const [admission] = admit(latest, maxConcurrentExecutions, [{ taskId, agentId }])
-        await startReserved({ ...admission, taskId }, retryPrompt({ task: latest.tasks[taskId], result: failure }), false, providerThreadId, undefined, runId)
-      } catch (error) {
-        const refusal = redactBounded(error instanceof Error ? error.message : String(error), 500)
-        await emitForRun(runId, 'task.failed', 'system', { taskId, reason: `${reason} A nova tentativa automática não começou: ${refusal}` }, run).catch(() => undefined)
+        try {
+          const [admission] = admit(latest, maxConcurrentExecutions, [{ taskId, agentId }])
+          await startReserved({ ...admission, taskId }, retryPrompt({ task: latest.tasks[taskId], result: failure }), false, providerThreadId, undefined, runId)
+        } catch (error) {
+          const started = Object.values(projectEvents(await bus.list(projectId)).executions).some((execution) => execution.verificationRetryOf === runId)
+          // Se a nova execução chegou a existir, quem falhou foi o início dela, já registrado por `startExecution`.
+          if (!started) refusal = redactBounded(error instanceof Error ? error.message : String(error), 500)
+        }
       }
+      if (interrupted) await emitForRun(runId, 'task.failed', interrupted === 'human' ? 'human' : agentId, { taskId, reason: retryNotStartedReason(reason, 'a execução foi interrompida antes') }, run)
+      else if (refusal) await emitForRun(runId, 'task.failed', 'system', { taskId, reason: retryNotStartedReason(reason, refusal) }, run)
       return false
     } finally {
-      verifications.delete(runId)
       releaseHold()
     }
   }
@@ -485,14 +535,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       const humanStopped = humanCancelledRuns.delete(exit.runId)
       recordedRuns.add(exit.runId)
       const finishedAt = exit.finishedAt ?? new Date().toISOString()
-      const telemetry = {
-        ...(exit.providerThreadId ? { providerThreadId: exit.providerThreadId } : {}),
-        usage: {
-          ...(exit.usage ?? {}),
-          outputBytes: typeof exit.outputBytes === 'number' ? exit.outputBytes : 0,
-          outputLines: typeof exit.outputLines === 'number' ? exit.outputLines : 0
-        }
-      }
+      const telemetry = telemetryFor(exit)
       if (status === 'succeeded' && !humanStopped) {
         const agentId = run?.agentId ?? 'system'
         const kind = run?.kind ?? 'implementation'
@@ -547,6 +590,12 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         })
         const recordedEvidenceIds = Object.values(projectEvents(await bus.list(projectId)).evidence).filter((item) => item.executionId === exit.runId).map((item) => item.id)
         const evidenceIds = [...new Set([...recordedEvidenceIds, evidenceId, ...(gitEvidenceId ? [gitEvidenceId] : [])])]
+        const stopBeforeSuccess = kind === 'implementation' && run ? pendingStop(exit.runId, true) : undefined
+        if (stopBeforeSuccess && run) {
+          await closeStopped(exit.runId, run, stopBeforeSuccess, finishedAt, telemetry, true)
+          activeRuns.delete(exit.runId)
+          return
+        }
         await emitForRun(exit.runId, 'execution.succeeded', agentId, { taskId, summary, evidenceIds, finishedAt, ...telemetry })
         if (kind === 'implementation') {
           const state = projectEvents(await bus.list(projectId))
@@ -572,6 +621,14 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
           })
           await emitForRun(exit.runId, 'review.requested', agentId, { taskId, reviewerId: reviewerAgentId, subjectExecutionId: exit.runId })
           await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
+          const stopBeforeReview = run ? pendingStop(exit.runId, false) : undefined
+          if (stopBeforeReview && run) {
+            await closeStopped(exit.runId, run, stopBeforeReview, finishedAt, telemetry, false)
+            activeRuns.delete(exit.runId)
+            return
+          }
+          const settledEntry = verifications.get(exit.runId)
+          if (settledEntry) settledEntry.settled = true
           await startReview(taskId, exit.runId, summary, reviewerAgentId)
         } else if (kind === 'review') {
           const decision = parseReviewDecision(text(exit.finalMessage), summary)
@@ -616,10 +673,16 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       const run = activeRuns.get(exit.runId) ?? capturedRun
       const reason = redactBounded(`Não foi possível registrar o resultado da execução: ${error instanceof Error ? error.message : String(error)}`)
       try {
+        // Exceção inesperada (inclusive do teste do projeto): a execução do Dev não pode ficar aberta segurando vaga e agente.
+        if (run?.kind === 'implementation') {
+          const open = projectEvents(await bus.list(projectId)).executions[exit.runId]
+          if (open && isLive(open.status)) await emitForRun(exit.runId, 'execution.failed', 'system', { taskId: run.taskId, reason, finishedAt: new Date().toISOString(), ...telemetryFor(exit) }, run)
+        }
         if (run && (run.kind === 'implementation' || run.kind === 'review')) await emitForRun(exit.runId, 'task.failed', 'system', { taskId: run.taskId, reason }, run)
         if (run) await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: run.agentId, status: 'blocked' }, run)
       } catch { /* o próprio registro de eventos está indisponível */ }
     }).finally(() => {
+      verifications.delete(exit.runId)
       humanCancelledRuns.delete(exit.runId)
       activeRuns.delete(exit.runId)
       recordedRuns.delete(exit.runId)
@@ -677,7 +740,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const active = [...activeRuns.values()].find((run) => run.kind === 'implementation' && run.agentId === payload.agentId && run.taskId === payload.taskId && (!payload.executionId || run.executionId === payload.executionId))
     if (!active) return
     const verifying = verifications.get(active.executionId)
-    if (verifying) {
+    if (verifying && !verifying.settled) {
       // O agente já saiu e o teste do projeto roda: a instrução interrompe o teste como interromperia o agente.
       verifying.stop ??= 'instruction'
       verifying.controller.abort()
@@ -865,6 +928,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         const latest = projectEvents(await bus.list(projectId))
         if (!statuses.includes(latest.tasks[candidate.id]?.status ?? '')) continue
         if (isTaskStoppedByHuman(latest, candidate.id)) continue
+        // Teste do projeto falhou na última entrega: só uma ação da pessoa recomeça, nunca a fila automática.
+        if (stoppedByFailedVerification(latest, candidate.id)) continue
         if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
         const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
@@ -975,7 +1040,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const targetTaskId = active?.taskId ?? preparingTaskIds.get(runId)
     let persistError: unknown
     const verifying = verifications.get(runId)
-    if (verifying && !closed) {
+    if (verifying && !verifying.settled && !closed) {
       // O agente já saiu e o teste do projeto roda: parar a pessoa encerra o teste e a execução termina como cancelada.
       verifying.stop ??= 'human'
       try {
@@ -1048,7 +1113,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       unsubscribeCoordination()
       unsubscribeInstruction()
       // Teste do projeto em andamento: encerra, não começa nada novo e deixa a execução para o `reconcile`.
-      for (const entry of verifications.values()) { entry.stop ??= 'shutdown'; entry.controller.abort() }
+      for (const entry of verifications.values()) { if (!entry.settled) { entry.stop ??= 'shutdown'; entry.controller.abort() } }
       await Promise.all([...adapters.values()].map((adapter) => adapter.shutdown().catch(() => undefined)))
       if (pendingExitEffects.size > 0) {
         let timer: NodeJS.Timeout | undefined

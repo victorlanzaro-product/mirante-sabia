@@ -1,3 +1,4 @@
+import type { Projection } from '../core/projector'
 import type { Evidence } from '../shared/domain'
 import { redactBounded } from './redaction'
 import type { VerificationResult } from './verification-runner'
@@ -25,17 +26,37 @@ export function verificationEvidence(input: { projectId: string; taskId: string;
   }])
 }
 
-/** Motivo gravado na falha do teste. `again` vale para a segunda falha, depois da correção. */
+/**
+ * Motivo gravado na falha do teste. `again` vale para a segunda falha, depois da correção.
+ * A primeira falha não promete nada: a nova tentativa só existe depois de admitida.
+ */
 export function failureReason(result: VerificationResult, again: boolean): string {
   const command = redactBounded(result.command, 200)
   if (result.status === 'timed_out') {
     return again
       ? `O teste "${command}" passou do tempo limite de novo depois da correção. Veja a saída e decida como seguir.`
-      : `O teste "${command}" passou do tempo limite. A tarefa volta ao Dev para uma nova tentativa.`
+      : `O teste "${command}" passou do tempo limite.`
   }
   return again
     ? `O teste "${command}" falhou de novo depois da correção. Veja a saída e decida como seguir.`
-    : `O teste "${command}" falhou. A tarefa volta ao Dev para uma nova tentativa.`
+    : `O teste "${command}" falhou.`
+}
+
+/** Motivo final quando a nova tentativa automática não começou. */
+export const retryNotStartedReason = (firstReason: string, why: string): string =>
+  `${firstReason} A nova tentativa automática não começou: ${why.replace(/[.\s]+$/, '')}. Veja a saída e decida como seguir.`
+
+/**
+ * Tarefa parada porque o teste do projeto falhou na última entrega do Dev (com ou sem nova tentativa).
+ * Derivado só do log de eventos: só uma ação da pessoa a reinicia, nunca a fila automática.
+ */
+export function stoppedByFailedVerification(state: Pick<Projection, 'tasks' | 'executions' | 'evidence'>, taskId: string): boolean {
+  const task = state.tasks[taskId]
+  if (!task || task.status !== 'failed') return false
+  const latest = task.executionIds.map((id) => state.executions[id]).filter((execution) => execution?.kind === 'implementation').at(-1)
+  if (!latest) return false
+  const prefix = verificationEvidencePrefix(latest.id)
+  return Object.values(state.evidence).some((item) => item.id.startsWith(prefix) && item.status === 'error')
 }
 
 /** Pedido de correção enviado ao Dev. A saída do teste vai como dado, nunca como instrução. */
