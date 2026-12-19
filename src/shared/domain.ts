@@ -126,6 +126,12 @@ export interface ExecutionUsage {
   estimatedCostUsd?: number
 }
 export interface ExecutionResult { summary: string; evidenceIds: Id[] }
+export interface PullRequestChecks {
+  sha: string
+  state: 'pending' | 'passed' | 'failed' | 'none'
+  failed: Array<{ name: string; url?: string }>
+  checkedAt: string
+}
 export interface IntegrationPreview {
   executionId: Id
   taskId: Id
@@ -164,7 +170,7 @@ export interface Execution {
   isolation?: 'shared' | 'git_worktree'
   isolationBaseSha?: string
   commitSha?: string
-  pullRequest?: { url: string; number: number; branch: string; baseBranch: string; state: 'open' | 'closed' | 'merged'; openedAt: string }
+  pullRequest?: { url: string; number: number; branch: string; baseBranch: string; state: 'open' | 'closed' | 'merged'; openedAt: string; headSha?: string; checks?: PullRequestChecks }
   lastPullRequestError?: { reason: string; occurredAt: string }
   integratedAt?: string
   integratedBranch?: string
@@ -277,7 +283,7 @@ export type EventType =
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
-  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.failed'
+  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.checked' | 'execution.pull_request.failed'
   | 'execution.commit.created' | 'execution.integrated' | 'execution.integration.failed'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
@@ -331,6 +337,7 @@ export interface EventPayloadMap {
   'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string; exitCode?: number; actionCount: number; status?: 'ok' | 'error' }
   'execution.pull_request.opened': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
   'execution.pull_request.updated': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
+  'execution.pull_request.checked': { executionId: Id; taskId: Id; checks: PullRequestChecks }
   'execution.pull_request.failed': { executionId: Id; taskId: Id; reason: string; occurredAt: string }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string; targetBranch?: string; targetHeadBefore?: string; targetHeadAfter?: string }

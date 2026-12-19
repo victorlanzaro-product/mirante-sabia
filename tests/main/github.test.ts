@@ -64,3 +64,46 @@ it('comando que termina sem ler a entrada vale pelo código de saída, não pelo
     await expect(create()).rejects.toThrow('motivo fictício')
   } finally {rmSync(dir,{recursive:true,force:true})}
 },20000)
+
+it('converte CheckRun e StatusContext, mantém pendente diante de falha parcial e reconhece lista vazia', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-checks-'))
+  try {
+    const gh = join(dir, 'gh')
+    const response = join(dir, 'response.json')
+    writeFileSync(gh, '#!/bin/sh\necho "$@" > args\ncat response.json\n', { mode: 0o755 })
+    const api = createGitHub(gh)
+    writeFileSync(response, JSON.stringify({
+      state: 'OPEN', mergeCommit: null, headRefOid: 'a'.repeat(40), statusCheckRollup: [
+        { __typename: 'CheckRun', name: 'testes', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/ficticio/app/actions/runs/1/job/2' },
+        { __typename: 'StatusContext', context: 'lint', state: 'PENDING', targetUrl: 'https://checks.ficticio.invalid/lint' }
+      ]
+    }))
+    expect(await api.status(dir, 'ficticio/app', 12)).toEqual({
+      state: 'open', headSha: 'a'.repeat(40), checks: { sha: 'a'.repeat(40), state: 'pending', failed: [{ name: 'testes', url: 'https://github.com/ficticio/app/actions/runs/1/job/2' }] }
+    })
+    expect(readFileSync(join(dir, 'args'), 'utf8').trim()).toBe('pr view 12 --repo ficticio/app --json state,mergeCommit,headRefOid,statusCheckRollup')
+    writeFileSync(response, JSON.stringify({ state: 'OPEN', headRefOid: 'a'.repeat(40), statusCheckRollup: [{ __typename: 'CheckRun', name: 'testes', status: 'COMPLETED', conclusion: 'TIMED_OUT' }] }))
+    expect((await api.status(dir, 'ficticio/app', 12)).checks).toMatchObject({ state: 'failed', failed: [{ name: 'testes' }] })
+    writeFileSync(response, JSON.stringify({ state: 'OPEN', headRefOid: 'a'.repeat(40), statusCheckRollup: [] }))
+    expect((await api.status(dir, 'ficticio/app', 12)).checks).toMatchObject({ state: 'none', failed: [] })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}, 20_000)
+
+it('busca log só do job Actions do mesmo repositório, remove segredos e limita linhas e tamanho', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-log-'))
+  try {
+    const gh = join(dir, 'gh')
+    writeFileSync(gh, '#!/bin/sh\necho "$@" > args\ni=0\nwhile [ "$i" -lt 205 ]; do echo "linha-$i"; i=$((i+1)); done\necho "token=segredo-ficticio"\n', { mode: 0o755 })
+    const api = createGitHub(gh)
+    expect(await api.failedLog(dir, 'ficticio/app', 'https://github.com/outro/app/actions/runs/1/job/2')).toBeUndefined()
+    const output = await api.failedLog(dir, 'ficticio/app', 'https://github.com/ficticio/app/actions/runs/123/job/456')
+    expect(readFileSync(join(dir, 'args'), 'utf8').trim()).toBe('run view --repo ficticio/app --job 456 --log-failed')
+    expect(output).not.toContain('segredo-ficticio')
+    expect(output).toContain('token=[REDACTED]')
+    expect(output!.split('\n')).toContain('linha-6')
+    expect(output!.split('\n')).not.toContain('linha-5')
+    expect(output!.split('\n')).toHaveLength(200)
+    expect(output!.length).toBeLessThanOrEqual(12_000)
+    expect(await api.failedLog(dir, 'ficticio/app', 'https://github.com/ficticio/app/commit/abc')).toBeUndefined()
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}, 20_000)

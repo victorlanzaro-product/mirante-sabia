@@ -30,12 +30,14 @@ import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc
 import { detectTools } from './tool-detection'
 import type { SessionAgent } from './terminal/agent-session'
 import { createOpenFolderService, folderForScope } from './open-folder'
+import { createPullRequestMonitor } from './pull-request-monitor'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
 let shuttingDown = false
 let terminalSessions: TerminalSessions | undefined
 let miranteChat: MiranteChatService | undefined
+let pullRequestMonitor: ReturnType<typeof createPullRequestMonitor> | undefined
 
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
@@ -99,6 +101,7 @@ const createWindow = () => {
     backgroundColor: '#10182B',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
   })
+  window.on('focus', () => pullRequestMonitor?.nudge())
   if (is.dev && process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)
   else window.loadFile(join(__dirname, '../renderer/index.html'))
 }
@@ -144,6 +147,18 @@ app.whenReady().then(async () => {
     await shell.openExternal(url.href)
   })
   const prs = createPullRequestService(eventBus, createGitHub())
+  pullRequestMonitor = createPullRequestMonitor({
+    list: async () => {
+      const items = []
+      for (const projectId of [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]) {
+        try { items.push(...await prs.listOpenPullRequests(projectId)) } catch { /* projeto removido durante a leitura */ }
+      }
+      return items
+    },
+    check: (item) => prs.checkPullRequest(item)
+  })
+  eventBus.subscribe((event) => { if (event.type === 'execution.pull_request.opened') pullRequestMonitor?.nudge() })
+  pullRequestMonitor.start()
   ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
@@ -206,6 +221,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', (event) => {
+  pullRequestMonitor?.stop()
   terminalSessions?.closeAll()
   if (shuttingDown || !orchestrators) return
   event.preventDefault()

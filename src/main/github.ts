@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { redactBounded } from './redaction'
 
 const unpublished = 'Há commits locais que ainda não estão no GitHub. Envie-os antes de abrir o PR, para não publicar trabalho sem querer.'
 const validSha = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)
@@ -40,8 +41,55 @@ export function createGitHub(cli = 'gh') {
     if (remote && remote.split(/\s/)[0] !== sha) throw Error('A branch ' + branch + ' já existe no GitHub com outro conteúdo.')
     return Boolean(remote)
   }
+  const failedConclusions = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
+  const passedConclusions = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED'])
+  async function status(cwd: string, repo: string, number: number) {
+    if (!/^[\w-]+\/[\w.-]+$/.test(repo) || !Number.isSafeInteger(number) || number < 1) throw Error('PR inválido.')
+    const data = JSON.parse(await run(cwd, cli, ['pr', 'view', String(number), '--repo', repo, '--json', 'state,mergeCommit,headRefOid,statusCheckRollup']))
+    const rawState = String(data.state).toLowerCase()
+    const mergeSha = typeof data.mergeCommit?.oid === 'string' ? data.mergeCommit.oid : undefined
+    const state = rawState === 'merged' || (rawState === 'closed' && Boolean(mergeSha)) ? 'merged' : rawState
+    if (state !== 'open' && state !== 'closed' && state !== 'merged') throw Error('Estado do PR desconhecido.')
+    if (typeof data.headRefOid !== 'string' || !data.headRefOid) throw Error('SHA do PR indisponível.')
+    const rollup = Array.isArray(data.statusCheckRollup) ? data.statusCheckRollup : []
+    let pending = false
+    const failed: Array<{ name: string; url?: string }> = []
+    for (const item of rollup) {
+      if (!item || typeof item !== 'object') { pending = true; continue }
+      const name = typeof item.name === 'string' ? item.name : typeof item.context === 'string' ? item.context : 'Verificação sem nome'
+      const typename = typeof item.__typename === 'string' ? item.__typename : ''
+      const conclusion = typeof item.conclusion === 'string' ? item.conclusion.toUpperCase() : ''
+      const contextState = typeof item.state === 'string' ? item.state.toUpperCase() : ''
+      let outcome: 'pending' | 'failed' | 'passed'
+      if (typename === 'StatusContext' || contextState) {
+        outcome = contextState === 'FAILURE' || contextState === 'ERROR' ? 'failed' : contextState === 'SUCCESS' ? 'passed' : 'pending'
+      } else if (failedConclusions.has(conclusion)) outcome = 'failed'
+      else if (passedConclusions.has(conclusion)) outcome = 'passed'
+      else outcome = 'pending'
+      if (outcome === 'pending') pending = true
+      if (outcome === 'failed') {
+        const url = typeof item.detailsUrl === 'string' ? item.detailsUrl : typeof item.targetUrl === 'string' ? item.targetUrl : undefined
+        failed.push({ name, ...(url ? { url } : {}) })
+      }
+    }
+    const checks = { sha: data.headRefOid as string, state: rollup.length === 0 ? 'none' as const : pending ? 'pending' as const : failed.length ? 'failed' as const : 'passed' as const, failed }
+    return { state, headSha: data.headRefOid as string, ...(mergeSha ? { mergeSha } : {}), checks }
+  }
+  async function failedLog(cwd: string, repo: string, url: string): Promise<string | undefined> {
+    if (!/^[\w-]+\/[\w.-]+$/.test(repo)) return undefined
+    const escapedRepo = repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = new RegExp(`^https:\\/\\/github\\.com\\/${escapedRepo}\\/actions\\/runs\\/(\\d+)\\/job\\/(\\d+)$`).exec(url)
+    if (!match) return undefined
+    try {
+      const output = await run(cwd, cli, ['run', 'view', '--repo', repo, '--job', match[2], '--log-failed'])
+      const redacted = redactBounded(output, 32 * 1024 * 1024)
+      const lines = redacted.split(/\r?\n/)
+      if (lines.at(-1) === '') lines.pop()
+      return redactBounded(lines.slice(-200).join('\n'), 12_000)
+    } catch { return undefined }
+  }
   return {
-    repository, contains, checkBranch,
+    repository, contains, checkBranch, status, failedLog,
     async auth(cwd: string) {
       try { await run(cwd, cli, ['auth', 'status', '--hostname', 'github.com']) }
       catch (e) {

@@ -4,7 +4,7 @@ import { sanitizeMiranteActions } from '../shared/mirante-chat'
 import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
-  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
+  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, PullRequestChecks, Task, TaskStatus
 } from '../shared/domain'
 import { InvalidTransitionError, transitionExecutionStatus, transitionTaskStatus, type TaskTransition } from './state-machines'
 
@@ -492,6 +492,21 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         ? { lastPullRequestError: { reason: stringValue(payload.reason) ?? '', occurredAt: event.occurredAt } }
         : { pullRequest: payload.pullRequest as Execution['pullRequest'], lastPullRequestError: undefined }
       return { ...next, executions: { ...next.executions, [execution.id]: { ...execution, ...patch } } }
+    }
+    case 'execution.pull_request.checked': {
+      const execution = next.executions[executionIdFrom(event) ?? '']
+      const checks = record(payload.checks)
+      const state = checks.state
+      if (!execution || execution.projectId !== event.projectId || !execution.pullRequest ||
+          typeof checks.sha !== 'string' || typeof checks.checkedAt !== 'string' ||
+          !['pending', 'passed', 'failed', 'none'].includes(String(state)) || !Array.isArray(checks.failed)) return next
+      const failed = checks.failed.flatMap((item) => {
+        const entry = record(item)
+        if (typeof entry.name !== 'string') return []
+        return [{ name: entry.name, ...(typeof entry.url === 'string' ? { url: entry.url } : {}) }]
+      })
+      const pullRequest = { ...execution.pullRequest, headSha: checks.sha, checks: { sha: checks.sha, state: state as PullRequestChecks['state'], failed, checkedAt: checks.checkedAt } }
+      return { ...next, executions: { ...next.executions, [execution.id]: { ...execution, pullRequest } } }
     }
     case 'execution.integration.failed': {
       const executionId = executionIdFrom(event)

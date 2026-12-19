@@ -112,7 +112,15 @@ export function createPullRequestService(bus: EventBus, github: ReturnType<typeo
     const { id: executionId, taskId, pullRequest: pr } = run
     const repo = await github.repository(cwd)
     if (!pr || !repo || pr.url.toLowerCase() !== ('https://github.com/' + repo + '/pull/' + pr.number).toLowerCase()) throw Error('PR indisponível neste projeto.')
-    const { state, mergeSha, headSha } = await github.view(cwd, repo, pr.number)
+    return refreshFromStatus({ projectId, cwd, run, emit }, await github.view(cwd, repo, pr.number))
+  }
+
+  async function refreshFromStatus(d: { projectId: string; cwd: string; run: Awaited<ReturnType<typeof delivery>>['run']; emit: Awaited<ReturnType<typeof delivery>>['emit'] }, status: { state: string; mergeSha?: string; headSha?: string }) {
+    const { projectId, cwd, run, emit } = d
+    const { id: executionId, taskId, pullRequest: pr } = run
+    const { state, mergeSha, headSha } = status
+    const sha = run.commitSha
+    if (!pr || !sha) throw Error('PR indisponível neste projeto.')
     if (state === 'open') return 'O PR continua aberto.'
     if (state === 'merged' && headSha && headSha !== sha) throw Error('O conteúdo do PR mudou. Confira no GitHub.')
     if (state !== pr.state) await emit(bus, 'execution.pull_request.updated', 'system', { taskId, executionId, pullRequest: { ...pr, state } }, executionId)
@@ -123,9 +131,42 @@ export function createPullRequestService(bus: EventBus, github: ReturnType<typeo
     return 'PR mergeado e entrega integrada.'
   }
 
+  async function listOpenPullRequests(projectId: string) {
+    const { projection } = projectScope(bus, projectId)
+    const state = await projection(bus)
+    return Object.values(state.executions)
+      .filter((run) => run.projectId === projectId && run.pullRequest?.state === 'open' && !run.integratedAt && run.baseWorkspacePath)
+      .map((run) => ({ projectId, executionId: run.id }))
+  }
+
+  async function checkPullRequest(input: PullRequestInput): Promise<'pending' | 'settled' | 'done'> {
+    const { projection, projectId, emit } = projectScope(bus, input.projectId)
+    const state = await projection(bus)
+    const run = state.executions[input.executionId]
+    const pr = run?.pullRequest
+    const cwd = run?.baseWorkspacePath
+    if (!run || run.projectId !== projectId || !pr || pr.state !== 'open' || !cwd || !run.commitSha) return 'done'
+    const repo = await github.repository(cwd)
+    if (!repo || pr.url.toLowerCase() !== ('https://github.com/' + repo + '/pull/' + pr.number).toLowerCase()) throw Error('PR indisponível neste projeto.')
+    const status = await github.status(cwd, repo, pr.number)
+    if (status.state !== 'open') {
+      await refreshFromStatus({ projectId, cwd, run, emit }, status)
+      return 'done'
+    }
+    const checks = { ...status.checks, checkedAt: new Date().toISOString() }
+    const previous = pr.checks
+    const sameFailures = JSON.stringify(previous?.failed ?? []) === JSON.stringify(checks.failed)
+    if (previous?.sha !== checks.sha || previous.state !== checks.state || !sameFailures) {
+      await emit(bus, 'execution.pull_request.checked', 'system', { taskId: run.taskId, executionId: run.id, checks }, run.id)
+    }
+    return checks.state === 'pending' ? 'pending' : 'settled'
+  }
+
   return {
     previewPullRequest,
     openPullRequest: (input: OpenPullRequestInput) => queue(input.executionId, () => open(input)),
-    refreshPullRequest: (input: PullRequestInput) => queue(input.executionId, () => refresh(input))
+    refreshPullRequest: (input: PullRequestInput) => queue(input.executionId, () => refresh(input)),
+    listOpenPullRequests,
+    checkPullRequest: (input: PullRequestInput) => queue(input.executionId, () => checkPullRequest(input))
   }
 }

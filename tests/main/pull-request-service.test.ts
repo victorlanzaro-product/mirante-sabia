@@ -28,7 +28,7 @@ async function setup(){
     checkBranch:vi.fn(async()=>false), repository:vi.fn(async()=> 'ficticio/app'),auth:vi.fn(async()=>{}),base:vi.fn(async()=> 'main'),
     diff:vi.fn(async()=>({patch:'diff',files:'a.txt'})),push:vi.fn(async()=>{order.push('push')}),
     find:vi.fn(async()=>undefined),create:vi.fn(async()=>{order.push('create');return pr}),
-    view:vi.fn(async()=>({state:'open'})),contains:vi.fn(async()=>false)
+    view:vi.fn(async()=>({state:'open'})),status:vi.fn(async()=>({state:'open' as const,headSha:commitSha,checks:{sha:commitSha,state:'pending' as const,failed:[]}})),contains:vi.fn(async()=>false)
   }
   const service=createPullRequestService(bus,api)
   const state=async()=>projectEvents(await bus.list(projectId))
@@ -109,4 +109,29 @@ it('reaproveita PR e só integra com merge presente',async()=>{
   expect(t.order).toContain('execution.integrated')
   expect(pendingIntegrations(await t.state())).toHaveLength(0)
   expect((await t.state()).tasks[child.taskId].status).toBe('queued')
+})
+
+it('acompanha checks sem duplicar eventos, preserva último resultado em erro e integra merge pelo snapshot',async()=>{
+  const t=await setup()
+  await t.openPullRequest(input)
+  const initialChecks={sha:commitSha,state:'failed' as const,failed:[{name:'testes',url:'https://github.com/ficticio/app/actions/runs/1/job/2'}]}
+  t.api.status.mockResolvedValue({state:'open',headSha:commitSha,checks:initialChecks})
+  expect(await t.checkPullRequest({projectId,executionId})).toBe('settled')
+  const checked=()=>t.bus.list(projectId).then(events=>events.filter(event=>event.type==='execution.pull_request.checked'))
+  expect(await checked()).toHaveLength(1)
+  expect((await t.state()).executions[executionId].pullRequest).toMatchObject({headSha:commitSha,checks:{state:'failed',failed:[{name:'testes'}]}})
+  await t.checkPullRequest({projectId,executionId})
+  expect(await checked()).toHaveLength(1)
+
+  t.api.status.mockRejectedValueOnce(new Error('gh indisponível'))
+  await expect(t.checkPullRequest({projectId,executionId})).rejects.toThrow('gh indisponível')
+  expect(await checked()).toHaveLength(1)
+  expect((await t.state()).executions[executionId].pullRequest?.checks).toMatchObject({state:'failed'})
+
+  t.api.status.mockResolvedValue({state:'merged',headSha:commitSha,mergeSha:'c'.repeat(40),checks:initialChecks})
+  t.api.contains.mockResolvedValue(true)
+  expect(await t.checkPullRequest({projectId,executionId})).toBe('done')
+  expect(t.api.view).not.toHaveBeenCalled()
+  expect((await t.state()).executions[executionId].integratedAt).toBeTruthy()
+  expect(t.order).toContain('execution.integrated')
 })
