@@ -161,7 +161,7 @@ export function pendingIntegrations(state: Projection): Array<{ approval: Approv
     if (!task || task.status !== 'completed') continue
     if (!execution || execution.projectId !== approval.projectId) continue
     if (execution.isolation !== 'git_worktree' || !execution.commitSha || execution.integratedAt) continue
-    if (execution.pullRequest && execution.pullRequest.state !== 'closed') continue
+    if (execution.pullRequest?.state === 'open') continue
     if (seen.has(execution.id)) continue
     seen.add(execution.id)
     out.push({ approval, task, execution })
