@@ -6,6 +6,7 @@ import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
+import { resolvePlanSpecialistAgents } from '../../src/shared/plan-agents'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { Approval, DomainEvent, Execution } from '../../src/shared/domain'
 
@@ -287,7 +288,7 @@ describe('command service', () => {
 
   it('applies a pending Mirante proposal only after the human decision', async () => {
     const bus = new EventBus(new MemoryEventRepository())
-    await bootstrapProject(bus, { squad: 'example' })
+    await bootstrapProject(bus, { squad: 'starter' })
     const plan = parsePlanProposal(JSON.stringify({
       summary: 'API antes da interface.',
       specialists: [
@@ -318,32 +319,49 @@ describe('command service', () => {
     ]))
   })
 
-  it('inherits the active squad provider and model per role when applying a Mirante plan', async () => {
+  const twoRolePlan = (id: string, names: [string, string]) => parsePlanProposal(JSON.stringify({
+    summary: 'Plano fictício de documentação.',
+    specialists: [
+      { key: 'doc', name: names[0], role: 'developer', mission: 'Escrever.' },
+      { key: 'review', name: names[1], role: 'reviewer', mission: 'Revisar.' }
+    ],
+    tasks: [
+      { key: 't1', title: 'README', objective: 'Atualizar README', acceptanceCriteria: ['README claro'], developerKey: 'doc', reviewerKey: 'review', dependencyKeys: [] }
+    ]
+  }), { id, projectId, goal: 'Atualizar README', createdAt: new Date().toISOString() })
+
+  it('reuses existing agents with the same role instead of creating new ones when applying a plan', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { squad: 'example' })
-    await setAgentRuntime(bus, { agentId: 'maestro', provider: 'claude-code', model: 'claude-haiku-5-5' })
     await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code', model: 'claude-sonnet-4-5' })
     await setAgentRuntime(bus, { agentId: 'reviewer', provider: 'codex-cli', model: 'gpt-5-codex' })
-    const plan = parsePlanProposal(JSON.stringify({
-      summary: 'Plano fictício para herança de provider.',
-      specialists: [
-        { key: 'dev', name: 'Planned Claude Dev', role: 'developer', mission: 'Implementar.' },
-        { key: 'review', name: 'Planned Codex Reviewer', role: 'reviewer', mission: 'Revisar.' }
-      ],
-      tasks: [
-        { key: 't1', title: 'Tarefa fictícia', objective: 'Validar herança', acceptanceCriteria: ['Provider herdado'], developerKey: 'dev', reviewerKey: 'review', dependencyKeys: [] }
-      ]
-    }), { id: 'plan-inherit', projectId, goal: 'Testar herança', createdAt: new Date().toISOString() })
-    await emit(bus, { id: 'plan-inherit-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: 'plan-inherit', occurredAt: plan.createdAt, payload: { plan } })
+    const before = Object.keys(projectEvents(await bus.list(projectId)).agents).sort()
+    const plan = twoRolePlan('plan-reuse', ['Documentação', 'Revisor de Documentação'])
+    await emit(bus, { id: 'plan-reuse-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
 
     await decidePlanProposal(bus, { planId: plan.id, approved: true })
     const state = projectEvents(await bus.list(projectId))
-    const plannedDev = Object.values(state.agents).find((agent) => agent.name === 'Planned Claude Dev')!
-    const plannedReviewer = Object.values(state.agents).find((agent) => agent.name === 'Planned Codex Reviewer')!
-    expect(plannedDev).toMatchObject({ runtime: 'claude-code', model: 'claude-sonnet-4-5' })
-    expect(plannedReviewer).toMatchObject({ runtime: 'codex-cli', model: 'gpt-5-codex' })
-    expect(state.specialists[plannedDev.specialistId!]).toMatchObject({ provider: 'claude-code', model: 'claude-sonnet-4-5' })
-    expect(state.specialists[plannedReviewer.specialistId!]).toMatchObject({ provider: 'codex-cli', model: 'gpt-5-codex' })
+    expect(Object.keys(state.agents).sort()).toEqual(before)
+    const task = Object.values(state.tasks).find((item) => item.title === 'README')!
+    expect(task.assigneeId).toBe('dev')
+    expect(state.agents.dev).toMatchObject({ runtime: 'claude-code', model: 'claude-sonnet-4-5' })
+    // a prévia e a execução apontam para os mesmos agentes
+    const resolved = resolvePlanSpecialistAgents(plan.specialists, Object.values(state.agents))
+    expect(resolved.get('doc')?.id).toBe(task.assigneeId)
+    expect(resolved.get('review')?.id).toBe('reviewer')
+    expect(Object.values(state.connections)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sourceId: 'dev', targetId: 'reviewer', kind: 'reviews' })
+    ]))
+  })
+
+  it('resolves only the roles that already have an agent, leaving the rest to be created', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'example' })
+    const agents = Object.values(projectEvents(await bus.list(projectId)).agents).filter((agent) => agent.role !== 'reviewer')
+    const plan = twoRolePlan('plan-partial', ['Documentação', 'Revisor de Documentação'])
+    const resolved = resolvePlanSpecialistAgents(plan.specialists, agents)
+    expect(resolved.get('doc')?.id).toBe('dev')
+    expect(resolved.has('review')).toBe(false)
   })
 
   it('edits a proposed plan and records dependency impacts before application', async () => {
