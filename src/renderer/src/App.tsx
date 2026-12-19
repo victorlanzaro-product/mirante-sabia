@@ -233,6 +233,11 @@ export function App() {
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
+    if (request.kind === 'start_task') {
+      const target = tasks.find((item) => item.id === request.taskId)
+      if (target) void execute(() => runWithCodex(target))
+      return
+    }
     if (request.kind === 'plan') {
       setSelectedPlanId(request.targetId)
       setPlanEditorOpen(false)
@@ -776,7 +781,8 @@ export function App() {
     usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
-    focusedTaskStatus: task?.status
+    focusedTaskStatus: task?.status,
+    awaitingStartCount: operational.requests.filter((item) => item.kind === 'start_task').length
   })
   const baseRecovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
   const activeResumeRefusal = task && baseRecovery && resumeRefusal?.taskId === task.id && resumeRefusal.executionId === baseRecovery.execution?.id
