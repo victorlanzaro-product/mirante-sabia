@@ -144,6 +144,7 @@ export interface RuntimeAvailability {
  * entram, quando um provider precisar delas: fora do `RunSpec` e fora do evento.
  */
 export interface RuntimeAdapterOptions {
+  permissionHook?: (runId: Id) => { url: string; token: string } | undefined
   cwd: string
   onOutput?: (output: RuntimeOutput) => void
   onExit?: (exit: RuntimeExit) => void
@@ -157,6 +158,7 @@ export interface RuntimeAdapterOptions {
  * streaming de nenhum provider: tudo isso vive dentro do adapter.
  */
 export interface RuntimeAdapter {
+  holdTimeout?(runId: Id, held: boolean): void
   readonly provider: ProviderId
   /** Sonda rapida e sincrona, usada nas pre-condicoes de dispatch. */
   isAvailable(cwd?: string): boolean

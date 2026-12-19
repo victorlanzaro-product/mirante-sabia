@@ -17,6 +17,7 @@ import type {
 import { JsonlParser, type ParsedJsonlLine } from './jsonl-parser'
 
 export interface CommonCliRuntimeOptions {
+  permissionHook?: import('./domain').RuntimeAdapterOptions['permissionHook']
   provider: ProviderId
   command?: string
   authArgs: string[]
@@ -42,6 +43,8 @@ export interface RunState {
   run: RuntimeRun
   child?: ChildProcess
   parser: JsonlParser
+  deadline?: number
+  remaining?: number
   timeoutTimer?: NodeJS.Timeout
   forceKillTimer?: NodeJS.Timeout
   cancelRequested: boolean
@@ -118,7 +121,9 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   private readonly now: () => Date
   private shuttingDown = false
 
+  private readonly permissionHook: CommonCliRuntimeOptions['permissionHook']
   constructor(options: CommonCliRuntimeOptions) {
+    this.permissionHook = options.permissionHook
     this.provider = options.provider
 
     this.cwd = options.cwd
@@ -184,7 +189,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
   }
 
   /** Provider adapters supply argv; execution invariants remain here. */
-  protected abstract argsFor(spec: RunSpec): string[]
+  protected abstract argsFor(spec: RunSpec, hookUrl?: string): string[]
   protected abstract translateLine(state: RunState, line: ParsedJsonlLine): void
 
   async start(spec: RunSpec): Promise<RuntimeRun> {
@@ -215,8 +220,10 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
 
     try {
       // The operator explicitly selects the workspace in the trusted Main process.
-      const args = this.argsFor(spec)
+      const hook = this.provider === 'claude-code' && spec.mode === 'workspace-write' ? this.permissionHook?.(id) : undefined
+      const args = this.argsFor(spec, hook?.url)
       const child = this.spawnImpl(this.command, args, {
+        ...(hook ? { env: { ...process.env, MIRANTE_HOOK_TOKEN: hook.token } } : {}),
         cwd: spec.cwd || this.cwd,
         shell: false,
         detached: process.platform !== 'win32',
@@ -340,8 +347,22 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     return false
   }
 
+  holdTimeout(runId: Id, held: boolean) {
+    const state = this.runs.get(runId)
+    if (!state || state.finalized || state.timeoutRequested || state.cancelRequested) return
+    if (held && state.timeoutTimer && state.deadline !== undefined) {
+      clearTimeout(state.timeoutTimer)
+      state.timeoutTimer = undefined
+      state.remaining = Math.max(1, state.deadline - Date.now())
+    } else if (!held && state.remaining !== undefined) {
+      this.installTimeout(state, state.remaining)
+      state.remaining = undefined
+    }
+  }
+
   private installTimeout(state: RunState, timeoutMs: number | undefined) {
     if (state.finalized || !timeoutMs || timeoutMs <= 0 || !Number.isFinite(timeoutMs)) return
+    state.deadline = Date.now() + timeoutMs
     state.timeoutTimer = setTimeout(() => {
       if (state.finalized) return
       state.timeoutRequested = true

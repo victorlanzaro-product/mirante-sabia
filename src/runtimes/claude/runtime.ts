@@ -47,7 +47,7 @@ const ISOLATED_CONFIG = ['--setting-sources', 'project,local', '--strict-mcp-con
 export const CLAUDE_COMMAND = 'claude'
 export const CLAUDE_AUTH_ARGS: readonly string[] = ['auth', 'status']
 /** Flags que `argsFor` realmente passa ao `claude`; sua ausência em `claude --help` indica CLI incompatível. */
-export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume', '--include-partial-messages']
+export const CLAUDE_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--verbose', '--model', '--tools', '--allowedTools', '--setting-sources', '--strict-mcp-config', '--permission-mode', '--resume', '--include-partial-messages', '--settings']
 export const CLAUDE_HELP_ARGS: readonly string[] = ['--help']
 
 /**
@@ -80,7 +80,7 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     super({ ...options, provider: 'claude-code', command: options.command ?? CLAUDE_COMMAND, authArgs: [...CLAUDE_AUTH_ARGS], unavailableMessage: 'Claude Code sem login ativo.' })
   }
 
-  protected argsFor(spec: RunSpec): string[] {
+  protected argsFor(spec: RunSpec, hookUrl?: string): string[] {
     const model = spec.model?.trim()
     const modelArgs = model ? ['--model', model] : []
     const session = spec.resumeSessionId?.trim()
@@ -90,6 +90,9 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
     const access = spec.mode === 'read-only'
       ? ['--tools', CLAUDE_READ_ONLY_TOOLS.join(','), '--permission-mode', 'plan']
       : [...(verificationTools.length ? ['--allowedTools', ...verificationTools] : []), '--permission-mode', 'acceptEdits']
+    if (hookUrl) access.push('--settings', JSON.stringify({ hooks: { PermissionRequest: [{ matcher: '*', hooks: [{
+      type: 'http', url: hookUrl, timeout: 3700, headers: { Authorization: 'Bearer $MIRANTE_HOOK_TOKEN' }, allowedEnvVars: ['MIRANTE_HOOK_TOKEN']
+    }] }] } }))
     const stream = spec.streamText ? ['--include-partial-messages'] : []
     // '--tools' e '--allowedTools' são variadicos no CLI; '--' garante que o prompt nunca seja lido como nome de ferramenta ou flag.
     return session
