@@ -71,7 +71,7 @@ export class TerminalController {
   async attach(): Promise<void> {
     const list = await this.bridge.worktrees()
     const sessionId = list.find((item) => item.id === this.worktreeId)?.sessionId
-    if (sessionId) this.connect(sessionId)
+    if (sessionId) this.connectTo(sessionId)
   }
 
   /** Só por clique ou atalho do usuário. Abrir de novo no mesmo worktree foca a sessão existente. */
@@ -82,7 +82,14 @@ export class TerminalController {
     const error = errorOf(result)
     if (error) return this.set({ phase: 'error', message: error })
     this.screen.clear()
-    this.connect((result as { sessionId: string }).sessionId)
+    this.connectTo((result as { sessionId: string }).sessionId)
+  }
+
+  /** Liga a tela numa sessão escolhida sem criar processo nem manter a assinatura anterior. */
+  connectTo(sessionId: string): void {
+    if (!sessionId || (this.state.phase === 'open' && this.state.sessionId === sessionId)) return
+    this.screen.clear()
+    this.connect(sessionId)
   }
 
   send(data: string, kind: 'key' | 'paste'): void {

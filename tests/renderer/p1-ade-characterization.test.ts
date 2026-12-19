@@ -202,7 +202,9 @@ function fakeMain(worktrees: KnownWorktree[]) {
   let release: (() => void) | undefined
   const bridge: TerminalBridge = {
     worktrees: async () => worktrees.map((w) => ({ ...w })),
-    open: async ({ worktreeId }) => {
+    sessions: async () => [],
+    open: async (input) => {
+      const worktreeId = 'worktreeId' in input ? input.worktreeId : ''
       calls.push(`open:${worktreeId}`)
       if (release === undefined && hold) await new Promise<void>((resolve) => { release = resolve })
       const wt = worktrees.find((w) => w.id === worktreeId)
