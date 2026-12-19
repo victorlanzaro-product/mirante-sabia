@@ -3,7 +3,7 @@ import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
-import { compileAdjustmentReason, diffFileForLine, shortSha, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
+import { compileAdjustmentReason, diffFileForLine, shortSha, type PublishActions, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
 import './task-review-comments.css'
 
 const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento', conversation: 'conversa' }
@@ -100,12 +100,30 @@ function StateBody({
 /** Só existe com uma aprovação pendente da execução exibida; sem ela o painel é somente leitura. */
 export interface ReviewDecision { busy: boolean; adjust?: boolean; error?: string; onDecide: (approved: boolean, reason?: string) => void }
 
+function PublishButton({ publish, pending, blocked }: { publish: PublishActions; pending: boolean; blocked?: boolean }) {
+  const [confirmed, setConfirmed] = useState(false)
+  const { preview, opening } = publish
+  if (!preview?.hasGitHub && !opening) return null
+  return <>
+    {preview?.baseBranch && <p style={{ flexBasis: '100%' }}>Vai para {preview.repository}, branch {preview.baseBranch}. O merge continua com você.</p>}
+    {preview?.blockReason && <p role="alert">{preview.blockReason}</p>}
+    {preview?.possibleSecret && <>
+      <p className="task-review-warning">O diff parece conter uma senha ou chave.</p>
+      <label><input type="checkbox" checked={confirmed} disabled={publish.busy} onChange={e => setConfirmed(e.target.checked)} />Conferi e quero publicar mesmo assim</label>
+    </>}
+    <button type="button" className="cz-primary" disabled={opening || publish.busy || blocked || !preview?.available || (preview.possibleSecret && !confirmed)}
+      onClick={() => publish.open(confirmed)}>{opening ? 'Abrindo PR…' : pending ? 'Aprovar e abrir PR' : 'Abrir PR'}</button>
+  </>
+}
+
 function DecisionForm({
+  publish,
   decision,
   review,
   comments,
   onRemoveComment
 }: {
+  publish?: PublishActions
   decision: ReviewDecision
   review: TaskReview
   comments: readonly DiffComment[]
@@ -137,7 +155,7 @@ function DecisionForm({
                 {comment.excerpt.trim() && <small>{comment.excerpt.trim()}</small>}
                 <p>{comment.body}</p>
               </div>
-              <button type="button" onClick={() => onRemoveComment(comment.id)}>Remover</button>
+              <button type="button" disabled={publish?.opening} onClick={() => onRemoveComment(comment.id)}>Remover</button>
             </li>
           ))}
         </ul>
@@ -149,8 +167,11 @@ function DecisionForm({
     {gate.allowed && !gate.hasDiff && <p className="task-review-warning" role="note">{gate.warning}</p>}
     {missing && <p role="alert">Escreva o que precisa mudar ou adicione um comentário no diff.</p>}
     {decision.error && <p role="alert">{decision.error}</p>}
-    <div><button type="button" disabled={decision.busy || !gate.allowed} onClick={approve}>Aprovar entrega</button><button type="button" disabled={decision.busy} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
-    <small>{review.execution?.isolation === 'shared'
+    <div style={{ flexWrap: 'wrap' }}>
+      {publish && <PublishButton publish={publish} pending blocked={!gate.allowed} />}
+      <button type="button" disabled={decision.busy || publish?.opening || !gate.allowed} onClick={approve}>{publish?.preview?.hasGitHub ? 'Só aprovar' : 'Aprovar entrega'}</button>
+      <button type="button" disabled={decision.busy || publish?.opening} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
+    <small>{publish?.preview?.hasGitHub ? 'Só aprovar registra sua decisão sem enviar a branch.' : review.execution?.isolation === 'shared'
       ? 'Projeto sem Git: aprovar conclui a tarefa sem alteração no Git.'
       : 'Aprovar registra sua decisão sem alterar o Git. Depois você confirma a integração na branch local em uma ação separada.'}</small>
   </section>
@@ -233,7 +254,7 @@ function VerificationGroup({ title, items }: { title: string; items: ReviewVerif
   </>
 }
 
-export function TaskReviewDialog({ review, onClose, decision, integration }: { review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration }) {
+export function TaskReviewDialog({ review, onClose, decision, integration, publish }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [comments, setComments] = useState<DiffComment[]>([])
@@ -243,7 +264,9 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
   useEffect(() => { setComments([]); setSelectedLineIndex(null); setCommentDraft('') }, [review.taskId, review.execution?.id])
   const execution = review.execution
   const diffState = review.state.kind === 'diff' ? review.state : null
-  const canComment = Boolean(decision && diffState)
+  const pr = execution?.pullRequest
+  const published = pr && pr.state !== 'closed'
+  const canComment = Boolean(decision && diffState && !publish?.opening)
   const commentedLines = new Set(comments.map((comment) => comment.lineIndex))
   const selectedLine = selectedLineIndex !== null && diffState ? diffState.lines[selectedLineIndex] : undefined
   const selectedFile = selectedLineIndex !== null && diffState ? diffFileForLine(diffState.lines, selectedLineIndex) : undefined
@@ -271,7 +294,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // O painel é modal: nenhum atalho (terminal, abas) recebe teclas enquanto ele está aberto.
     event.stopPropagation()
-    if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+    if (event.key === 'Escape') { event.preventDefault(); if (!publish?.opening) onClose(); return }
     if (event.key !== 'Tab') return
     const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, input:not(:disabled), [tabindex="0"]') ?? [])
     if (!focusable.length) return
@@ -283,7 +306,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
     <div ref={dialogRef} className="task-review" role="dialog" aria-modal="true" aria-labelledby="task-review-title" onKeyDown={onKeyDown}>
       <header>
         <h2 id="task-review-title" ref={titleRef} tabIndex={-1}>Revisar tarefa · {review.taskTitle}</h2>
-        <button type="button" onClick={onClose}>Fechar</button>
+        <button type="button" disabled={publish?.opening} onClick={onClose}>Fechar</button>
       </header>
       <div className="task-review-body">
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
@@ -301,7 +324,22 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
             {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
           </>}
         </dl>
-        {integration && <IntegrationForm integration={integration} />}
+        {publish?.message && <p role="status">{publish.message}</p>}
+        {publish?.error && <p role="alert">{publish.error}</p>}
+        {published && <section className="task-review-decision">
+          <h3>PR #{pr.number} {pr.state === 'open' ? 'aberto' : 'mergeado'}</h3>
+          <button type="button" disabled={publish?.busy} onClick={publish?.visit}>Abrir no GitHub</button>
+          {!execution?.integratedAt && <button type="button" disabled={publish?.busy} onClick={publish?.refresh}>Conferir se já foi mergeado</button>}
+        </section>}
+        {!published && integration && <>
+          {execution?.lastPullRequestError && <p role="alert">{execution.lastPullRequestError.reason}</p>}
+          {publish && <PublishButton publish={publish} pending={false} />}
+          {publish?.preview?.hasGitHub || publish?.opening
+            ? <details><summary>Outras opções</summary><IntegrationForm integration={{ ...integration, busy: integration.busy || Boolean(publish?.opening) }} /></details>
+            : <IntegrationForm integration={integration} />}
+        </>}
+        {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
+        {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
         {review.reviewerVerdict && (
           <section className="task-review-verdict" aria-label="Parecer do Reviewer">
             <strong>{review.reviewerVerdict.approved ? 'Parecer do Reviewer: Aprovado' : 'Parecer do Reviewer: Reprovado'}</strong>
@@ -347,7 +385,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
           </div>
         )}
         {decision && (
-          <DecisionForm
+          <DecisionForm publish={publish}
             decision={decision}
             review={review}
             comments={comments}

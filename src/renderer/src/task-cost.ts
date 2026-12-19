@@ -25,6 +25,6 @@ const money = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximum
 export function taskCostLabel(cost: TaskCost): string | undefined {
   if (cost.usd === undefined) return cost.runs > 0 && cost.partial ? 'custo não informado' : undefined
   const cents = Math.round(cost.usd * 100)
-  const amount = cost.usd > 0 && cents === 0 ? 'menos de US$ 0,01' : `US$ ${money.format(cents / 100)}`
+  const amount = cost.usd > 0 && cost.usd < 0.01 ? 'menos de US$ 0,01' : `US$ ${money.format(cents / 100)}`
   return cost.partial ? `${amount} + parte sem dado` : amount
 }

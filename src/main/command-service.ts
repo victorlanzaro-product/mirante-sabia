@@ -1,3 +1,5 @@
+import type { ProjectModels } from '../shared/work-models'
+import { redactBounded } from './redaction'
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
@@ -59,6 +61,8 @@ export interface CreateTaskInput {
   acceptanceCriteria: string[]
   assigneeId?: string
   dependencyIds?: string[]
+  /** Só o Main define: o IPC descarta este campo. */
+  mode?: 'quick'
 }
 
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
@@ -129,7 +133,7 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
   const createdTaskId = randomUUID()
   const task: Task = {
     id: createdTaskId, projectId, title, objective, scope, acceptanceCriteria, dependencyIds,
-    assigneeId, status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+    assigneeId, ...(raw?.mode === 'quick' ? { mode: 'quick' as const } : {}), status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
   }
   await emit(bus, 'task.created', 'human', { task }, createdTaskId)
   if (!dependencyIds.length || dependencyIds.every((dependencyId) => state.tasks[dependencyId].status === 'completed')) {
@@ -185,6 +189,22 @@ export async function selectRuntimePersonalProfile(bus: EventBus, provider: Prov
 }
 
 /** Libera um único comando para o agente escritor rodar sem perguntar. Texto vazio retira a permissão. */
+export async function setProjectModels(bus: EventBus, input: { projectId?: string; models: ProjectModels }) {
+  const { projectId, projection, emit } = projectScope(bus, input.projectId)
+  await projection(bus)
+  if (!input.models || typeof input.models !== 'object' || Array.isArray(input.models)) throw new Error('Escolha modelos válidos.')
+  const models: ProjectModels = {}
+  for (const key of ['quick', 'standard', 'review'] as const) {
+    const choice = input.models[key]
+    if (choice === undefined) continue
+    if (!choice || !['claude-code', 'codex-cli'].includes(choice.provider) || typeof choice.model !== 'string' ||
+        /\s/.test(choice.model) || choice.model.length > 120 || redactBounded(choice.model) !== choice.model) throw new Error('Informe um modelo válido, sem espaços.')
+    const model = optionalModel(choice.model)
+    if (model) models[key] = { provider: choice.provider, model }
+  }
+  await emit(bus, 'project.models.changed', 'human', { models }, 'project:' + projectId)
+}
+
 export async function setVerificationCommand(bus: EventBus, rawCommand: string, requestedProjectId?: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
   if (typeof rawCommand !== 'string') throw new Error('O comando de verificação deve ser um texto. Envie texto vazio para retirar a permissão.')
@@ -457,13 +477,19 @@ export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInp
     await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, review.id)
     return
   }
+  await requestHumanApproval(bus, { projectId, taskId: task.id, executionId: subject.id, summary: input.notes, correlationId: review.id, reviewerId: review.agentId })
+}
+
+/** Pede a aprovação da pessoa para uma entrega: usado depois do Reviewer e, no Modo Rápido, direto depois do teste. */
+export async function requestHumanApproval(bus: EventBus, input: { projectId: string; taskId: string; executionId: string; summary: string; correlationId: string; reviewerId?: string }): Promise<void> {
+  const { projectId, emit } = projectScope(bus, input.projectId)
   const approval: Approval = {
-    id: randomUUID(), projectId, taskId: task.id, executionId: subject.id, status: 'pending',
+    id: randomUUID(), projectId, taskId: input.taskId, executionId: input.executionId, status: 'pending',
     requestedBy: 'maestro', requestedAt: now()
   }
-  await emit(bus, 'approval.requested', 'maestro', { approval, summary: input.notes }, review.id)
-  await emit(bus, 'agent.status.changed', 'system', { agentId: review.agentId, status: 'idle' }, review.id)
-  await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, review.id)
+  await emit(bus, 'approval.requested', 'maestro', { approval, summary: input.summary }, input.correlationId)
+  if (input.reviewerId) await emit(bus, 'agent.status.changed', 'system', { agentId: input.reviewerId, status: 'idle' }, input.correlationId)
+  await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, input.correlationId)
 }
 
 function isDependencyReadyForDependents(state: ReturnType<typeof import('../core/projector').projectEvents>, dependencyId: string): boolean {
@@ -481,7 +507,7 @@ function isDependencyReadyForDependents(state: ReturnType<typeof import('../core
   return true
 }
 
-async function unlockReadyDependentTasks(bus: EventBus, requestedProjectId: string, completedTaskId: string): Promise<void> {
+export async function unlockReadyDependentTasks(bus: EventBus, requestedProjectId: string, completedTaskId: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
   const completedState = await projection(bus)
   const readyTasks = Object.values(completedState.tasks).filter((candidate) =>
@@ -887,20 +913,29 @@ export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?
   return { removedCount: removed.length }
 }
 
-export function registerCommandService(bus: EventBus) {
+export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>) {
+  if (permissions) {
+    ipcMain.handle('mirante:commands:decide-permission', (_, input: Parameters<typeof permissions.decide>[0]) => permissions.decide(ipcScoped(input)))
+    ipcMain.handle('mirante:commands:remove-allowed-command', (_, input: Parameters<typeof permissions.remove>[0]) => permissions.remove(ipcScoped(input)))
+  }
   // The renderer can only bootstrap the legacy/default project. New projects
   // are created by createProject after Main validates their folder.
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
   ipcMain.handle('mirante:commands:configure-project', async (_event, input: ConfigureProjectInput) => configureProject(bus, ipcScoped(input)))
   // Sem create-project no IPC: projetos novos só nascem de window.mirante.projects.choose() (pasta escolhida no Main).
   ipcMain.handle('mirante:commands:select-codex-personal', async (_event, projectId?: string) => selectCodexPersonalProfile(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:set-project-models', (_event, input: Parameters<typeof setProjectModels>[1]) => setProjectModels(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:set-verification-command', async (_event, command: string, projectId?: string) => setVerificationCommand(bus, command, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:configure-agent', async (_event, input: ConfigureAgentInput) => configureAgent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => createTask(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => {
+    // O Modo Rápido nasce só de `startQuick`: o renderer não escolhe o modo da tarefa.
+    const { mode: _mode, ...rest } = input ?? ({} as CreateTaskInput)
+    return createTask(bus, ipcScoped(rest))
+  })
   ipcMain.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:share-context', async (_event, input: ShareContextInput) => shareTaskContext(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:submit-review', async (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, ipcScoped(input)))

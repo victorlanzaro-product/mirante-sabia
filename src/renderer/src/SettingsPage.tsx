@@ -29,6 +29,8 @@ const DEFAULT_LIMITS: ResourceLimits = {
 
 function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
   const project = data.project
+  const [models, setModels] = useState(project?.models ?? {})
+  useEffect(() => setModels(project?.models ?? {}), [project?.id, project?.models])
   const [name, setName] = useState(project?.name ?? '')
   const [goal, setGoal] = useState(project?.goal ?? '')
   const [badgeColor, setBadgeColor] = useState<ProjectBadgeColor | ''>(project?.badgeColor ?? '')
@@ -181,6 +183,32 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
       </div>
     </Panel>
 
+    <Panel labelledBy="allowed-commands">
+      <PanelHeader id="allowed-commands" title="Comandos liberados" />
+      <div className="settings-panel-body">
+        {project?.allowedCommands?.length ? project.allowedCommands.map(command => <div key={command}>
+          <pre style={{ overflow: 'auto' }}><code>{command}</code></pre>
+          <Button disabled={busy || !data.onRemoveCommand} onClick={() => data.onRemoveCommand?.(command)}>Remover</Button>
+        </div>) : <p>Nenhum comando liberado.</p>}
+      </div>
+    </Panel>
+    <Panel labelledBy="work-models">
+      <PanelHeader id="work-models" title="Modelos por tipo de trabalho" />
+      <div className="settings-panel-body">
+        <p>Vale para todos os agentes que usam a mesma ferramenta.</p>
+        {([['quick', 'Modo Rápido'], ['standard', 'Tarefas normais'], ['review', 'Revisão']] as const).map(([key, label]) => {
+          const choice = models[key] ?? { provider: 'claude-code', model: '' }
+          return <fieldset key={key} className="settings-form-grid">
+            <legend>{label}</legend>
+            <label>Ferramenta<select value={choice.provider} onChange={e => setModels({ ...models, [key]: { ...choice, provider: e.target.value } })}>
+              <option value="claude-code">Claude Code</option><option value="codex-cli">Codex</option>
+            </select></label>
+            <label>Modelo<input value={choice.model} placeholder="Usa o modelo de cada agente" onChange={e => setModels({ ...models, [key]: { ...choice, model: e.target.value } })} /></label>
+          </fieldset>
+        })}
+        <Button disabled={busy || !project || !data.onSaveModels} onClick={() => data.onSaveModels?.(models)}>Salvar modelos</Button>
+      </div>
+    </Panel>
     <Panel labelledBy="settings-workspace-title">
       <PanelHeader id="settings-workspace-title" title="Pasta do workspace" meta="Repositório local vinculado" />
       <div className="settings-panel-body">

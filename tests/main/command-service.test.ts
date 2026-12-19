@@ -178,6 +178,11 @@ describe('command service', () => {
     await submitReviewDecision(bus, {
       taskId: task.id, reviewExecutionId: review.id, subjectExecutionId: implementation.id, approved: true, notes: 'Critérios atendidos.'
     })
+    expect((await bus.list(projectId)).slice(-3)).toMatchObject([
+      { type: "approval.requested", actorId: "maestro", correlationId: review.id },
+      { type: "agent.status.changed", actorId: "system", correlationId: review.id, payload: { agentId: review.agentId, status: "idle" } },
+      { type: "agent.status.changed", actorId: "system", correlationId: review.id, payload: { agentId: "human", status: "waiting" } }
+    ])
     const state = projectEvents(await bus.list(projectId))
     expect(state.tasks[task.id].status).toBe('awaiting_human')
     expect(Object.values(state.approvals)).toHaveLength(1)

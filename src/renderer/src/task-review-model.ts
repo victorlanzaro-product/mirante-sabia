@@ -42,6 +42,8 @@ export interface ReviewerVerdict {
 }
 
 export interface TaskReview {
+  quick: boolean
+  noTest?: boolean
   projectId: string
   taskId: string
   taskTitle: string
@@ -175,7 +177,7 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
   const executionId = pinnedExecutionId ?? latestId
   const execution = input.executions.find((item) => item.id === executionId && item.taskId === task.id && item.projectId === projectId && item.kind === 'implementation')
   const costLabel = taskCostLabel(taskCost(task.id, input.executions.filter((item) => item.projectId === projectId)))
-  const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, ...(costLabel ? { costLabel } : {}), newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
+  const base = { quick: task.mode === 'quick', noTest: !parseVerificationCommands(input.verificationCommand).length, projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, ...(costLabel ? { costLabel } : {}), newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
   const approvalDiff = evaluateApprovalDiff({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (!execution) {
     const otherKinds = [...new Set(input.executions.filter((item) => item.taskId === task.id && item.projectId === projectId).map((item) => item.kind))]
@@ -212,7 +214,7 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
     : undefined
   const appRan = input.evidence.some((item) => item.projectId === projectId && item.executionId === execution.id && item.id.startsWith(appVerificationPrefix(execution.id)))
   const verificationNotRun = configuredChecks.length > 0 && execution.status === 'succeeded' && !appRan
-  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(verificationNotRun ? { verificationNotRun } : {}), ...(reviewerVerdict ? { reviewerVerdict } : {}) }
+  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(verificationNotRun ? { verificationNotRun } : {}), ...(!base.quick && reviewerVerdict ? { reviewerVerdict } : {}) }
   const evidence = findGitDiffEvidence({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (evidence && hasUsableDiffContent(evidence)) {
     const content = evidence.content!
@@ -232,3 +234,14 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
 }
 
 export const shortSha = (sha: string) => sha.slice(0, 7)
+
+export interface PublishActions {
+  preview?: import('../../shared/domain').PullRequestPreview
+  opening: boolean
+  busy: boolean
+  message?: string
+  error?: string
+  open(confirmed: boolean): void
+  visit(): void
+  refresh(): void
+}

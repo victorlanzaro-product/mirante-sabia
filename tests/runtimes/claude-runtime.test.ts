@@ -240,3 +240,31 @@ describe('allowedBashPatterns', () => {
     expect(allowedBashPatterns('pytest')).toEqual(['Bash(pytest)', 'Bash(pytest:*)'])
   })
 })
+
+it('gancho fictício só em escrita e espera descontada do tempo restante',async()=>{
+  vi.useFakeTimers()
+  try {
+    const child=new FakeChild()
+    const spawnImpl=vi.fn(()=>child as never)
+    child.pid = 0
+    const permissionHook=vi.fn(()=>({url:'http://127.0.0.1:1234/a',token:'ficticio'}))
+    const adapter=new ClaudeCodeAdapter({cwd:'/workspace',spawnImpl,permissionHook})
+    await adapter.start(spec({runId:'r'}))
+    expect(permissionHook).not.toHaveBeenCalled()
+    child.emit('close',0,null)
+    await adapter.start(spec({runId:'w',mode:'workspace-write',timeoutMs:500}))
+    const [,args,options]=spawnImpl.mock.calls[1] as unknown as [string,string[],any]
+    expect(options.env.MIRANTE_HOOK_TOKEN).toBe('ficticio')
+    expect(args.join(' ')).not.toContain('ficticio')
+    expect(JSON.parse(args[args.indexOf('--settings')+1]).hooks.PermissionRequest).toEqual([{matcher:'*',hooks:[{type:'http',url:permissionHook().url,timeout:3700,headers:{Authorization:'Bearer $MIRANTE_HOOK_TOKEN'},allowedEnvVars:['MIRANTE_HOOK_TOKEN']}]}])
+    vi.advanceTimersByTime(300)
+    adapter.holdTimeout('w',true)
+    vi.advanceTimersByTime(5000)
+    adapter.holdTimeout('w',false)
+    vi.advanceTimersByTime(199)
+    expect(child.kill).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(child.kill).toHaveBeenCalled()
+    child.emit('close',null,'SIGTERM')
+  } finally {vi.useRealTimers()}
+})

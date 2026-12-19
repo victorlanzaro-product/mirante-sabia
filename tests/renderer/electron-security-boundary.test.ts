@@ -64,3 +64,12 @@ describe('Electron renderer security boundary', () => {
     expect(usages).toEqual([])
   })
 })
+
+it('abre apenas o endereço HTTPS do PR registrado pelo Main',()=>{
+  const main=readFileSync('src/main/index.ts','utf8')
+  const preload=readFileSync('src/preload/index.ts','utf8')
+  expect(preload).toContain("ipcRenderer.invoke('mirante:shell:open-pull-request', { executionId })")
+  expect(main).toContain('shell.openExternal')
+  expect(main).toContain("protocol !== 'https:'")
+  expect(main).toContain('pullRequest?.url')
+})

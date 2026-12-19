@@ -274,3 +274,18 @@ describe('pedido para executar o Dev (modo "sempre pedir aprovação")', () => {
     expect(run([agent('lia'), policy('ask'), task('d', 'lia', 'draft', 3), task('i', 'lia', 'in_progress', 4)]).requests).toEqual([])
   })
 })
+
+it.each(['expired','deny','allow_once'])('pedido de permissão até %s',decision=>{
+  const events=[agent('lia'),event(1,'permission.requested','lia',{request:{projectId:P,agentId:'lia',id:'r',status:'pending',requestedAt:at(1)}})]
+  expect(run(events).requests).toMatchObject([{kind:'permission',label:'quer rodar um comando',target:{type:'permission',requestId:'r'}}])
+  expect(run(events).counters.awaitingYou).toBe(1)
+  expect(run([...events,event(2,'permission.decided','human',{requestId:'r',decision})]).counters.awaitingYou).toBe(0)
+})
+
+it('PR aberto sai da fila, e PR fechado ou mergeado sem integração permanece nela',()=>{
+  const events=[agent('lia'),task('t','lia','in_review'),execution(1,'run-a','lia','t','succeeded','implementation',{isolation:'git_worktree',commitSha:'abc'}),event(2,'approval.requested','human',{approval:{id:'a',taskId:'t',executionId:'run-a',status:'pending',requestedBy:'maestro'}}),event(2,'approval.granted','human',{approvalId:'a',taskId:'t',executionId:'run-a'})]
+  for(const state of ['open','merged','closed']){
+    const pr=event(3,'execution.pull_request.opened','human',{executionId:'run-a',pullRequest:{state,number:12,url:'https://github.com/ficticio/app/pull/12'}})
+    expect(run([...events,pr]).awaitingIntegrationTaskIds).toEqual(state==='open'?[]:['t'])
+  }
+})

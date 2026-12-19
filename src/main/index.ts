@@ -1,5 +1,9 @@
 /// <reference types="electron-vite/node" />
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
+import { createGitHub } from './github'
+import { createPullRequestService } from './pull-request-service'
+import { createPermissionGateway } from './permission-gateway'
+import { createPermissionRequests } from './permission-requests'
+import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
@@ -11,7 +15,7 @@ import { closeInterrupted, registerTerminalService } from './terminal/terminal-s
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
-import { fallbackToLegacy, getActiveProjectId, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
+import { fallbackToLegacy, getActiveProjectId, ipcScoped, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
 import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { createAttentionNotifier } from './attention-notifier'
@@ -25,6 +29,7 @@ import { mkdir } from 'node:fs/promises'
 import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc, type MiranteChatService } from './mirante-chat-service'
 import { detectTools } from './tool-detection'
 
+let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
 let shuttingDown = false
 let terminalSessions: TerminalSessions | undefined
@@ -109,11 +114,27 @@ app.whenReady().then(async () => {
   // Dados vazios: o projeto inicial precisa existir antes de qualquer tela pedir a lista de projetos.
   await bootstrapProject(eventBus)
   await ensureDefaultSquad(eventBus, getActiveProjectId())
-  registerCommandService(eventBus)
+  const permissions = createPermissionRequests(eventBus)
+  gateway = createPermissionGateway(permissions)
+  await gateway.ready
+  registerCommandService(eventBus, permissions)
+  ipcMain.handle('mirante:shell:open-pull-request', async (_, { executionId }: { executionId: string }) => {
+    const projectId = ipcProjectId(undefined)
+    const address = projectEvents(await eventBus.list(projectId)).executions[executionId]?.pullRequest?.url
+    if (!address) throw Error('PR não encontrado.')
+    const url = new URL(address)
+    if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password ||
+        !/^\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url.pathname)) throw Error('Endereço do PR inválido.')
+    await shell.openExternal(url.href)
+  })
+  const prs = createPullRequestService(eventBus, createGitHub())
+  ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
+  ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
+  ipcMain.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
   registerPrepareProjectIpc(eventBus)
   registerToolDetectionIpc(ipcMain)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
-  const pool = createProjectOrchestrators(eventBus, process.cwd())
+  const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, { permissions, gateway })
   orchestrators = pool
   const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
   for (const id of openProjects) pool.forProject(id)
@@ -165,7 +186,7 @@ app.on('before-quit', (event) => {
   if (shuttingDown || !orchestrators) return
   event.preventDefault()
   shuttingDown = true
-  void Promise.all([orchestrators.shutdown(), miranteChat?.shutdown()]).catch(() => undefined).finally(() => app.quit())
+  void Promise.all([gateway?.shutdown(), orchestrators.shutdown(), miranteChat?.shutdown()]).catch(() => undefined).finally(() => app.quit())
 })
 app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

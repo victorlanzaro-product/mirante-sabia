@@ -169,3 +169,19 @@ describe('chatScroll: quando o cartão é trazido à vista', () => {
     expect(mentionsPrepareCard('Outro erro.')).toBe(false)
   })
 })
+
+import { readPrepareEdits, savePrepareEdits } from '../../src/renderer/src/prepare-project-model'
+it('restaura por projeto fictício e apaga somente após começar',()=>{
+  const entries=new Map<string,string>()
+  const storage={getItem:(k:string)=>entries.get(k)??null,setItem:(k:string,v:string)=>entries.set(k,v),removeItem:(k:string)=>entries.delete(k)}
+  savePrepareEdits('a',{model:'ficticio',verificationCommand:'npm test'},storage)
+  savePrepareEdits('b',{autonomy:'approval'},storage)
+  expect(readPrepareEdits('a',storage)).toEqual({model:'ficticio',verificationCommand:'npm test'})
+  savePrepareEdits('a',undefined,storage)
+  expect(readPrepareEdits('a',storage)).toBeUndefined()
+  expect(readPrepareEdits('b',storage)).toEqual({autonomy:'approval'})
+  for(const invalid of ['{','null','[]','{"model":3}','{"provider":"x"}','{"autonomy":"x"}','{"outra":1}']){
+    entries.set([...entries.keys()][0],invalid)
+    expect(readPrepareEdits('b',storage)).toBeUndefined()
+  }
+})

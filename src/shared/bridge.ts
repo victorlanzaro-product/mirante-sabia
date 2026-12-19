@@ -1,5 +1,5 @@
-import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
-export type { IntegrationPreview } from './domain'
+import type { ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+export type { IntegrationPreview, PullRequestPreview } from './domain'
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
@@ -21,6 +21,13 @@ export interface MiranteBridge {
     selectCodexPersonalProfile(projectId?: string): Promise<void>
     selectRuntimePersonalProfile(provider: ProviderId, projectId?: string): Promise<void>
     /** Texto vazio retira a permissão. */
+    decidePermission(input: { requestId: string; decision: import('./domain').PermissionDecision; projectId?: string }): Promise<void>
+    removeAllowedCommand(input: { command: string; projectId?: string }): Promise<void>
+    openPullRequestPage(input: { executionId: string }): Promise<void>
+    previewPullRequest(input: PullRequestInput): Promise<PullRequestPreview>
+    openPullRequest(input: OpenPullRequestInput): Promise<OpenPullRequestResult>
+    refreshPullRequest(input: PullRequestInput): Promise<string>
+    setProjectModels(input: { models: import('./work-models').ProjectModels; projectId?: string }): Promise<void>
     setVerificationCommand(command: string, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
     configureAgent(input: ConfigureAgentInput): Promise<void>
@@ -29,6 +36,8 @@ export interface MiranteBridge {
     prepareProject(input: PrepareProjectInput): Promise<PrepareProjectResult>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
+    /** Modo Rápido: vira tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
+    startQuickTask(input: StartQuickTaskInput): Promise<StartQuickTaskResult>
     sendMessage(input: SendMessageInput): Promise<{ messageId: string }>
     shareContext(input: ShareContextInput): Promise<void>
     submitReview(input: ReviewDecisionInput): Promise<void>
@@ -161,6 +170,10 @@ export interface ProjectInspection {
 }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
+export interface StartQuickTaskInput { body: string; projectId?: string }
+/** `started: false` quando a tarefa foi criada mas o Dev ainda não começou; `reason` explica em linguagem simples. */
+export interface StartQuickTaskResult { taskId: string; started: boolean; reason?: string }
+
 export interface CreateAgentInput {
   name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string
   /** Bicho do Escritório (ver shared/animals). */
@@ -206,3 +219,9 @@ export interface CodexAvailability {
 declare global { interface Window { mirante?: MiranteBridge } }
 
 export type TerminalSessionStatus = { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }
+
+export interface PullRequestInput { executionId: string; projectId?: string }
+export interface OpenPullRequestInput extends PullRequestInput {
+  approvalId?: string; commitSha: string; baseBranch: string; humanConfirmed: true; secretConfirmed?: boolean; repository?: string
+}
+export interface OpenPullRequestResult { url: string; number: number; branch: string }

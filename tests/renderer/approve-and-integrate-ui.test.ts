@@ -217,3 +217,11 @@ describe('G4b · projeção operacional e tela de integração', () => {
     expect(html).toContain('&lt;img src=x')
   })
 })
+
+it('mantém a aprovação local independente de conferência do GitHub',()=>{
+  const state=projectEvents(baseEvents())
+  const review=taskReview({projectId:P,task:state.tasks.t1,executions:Object.values(state.executions),agents:Object.values(state.agents),evidence:Object.values(state.evidence)})!
+  const html=renderToStaticMarkup(createElement(TaskReviewDialog,{review,onClose:()=>{},decision:{busy:false,onDecide:()=>{}},publish:{preview:{hasGitHub:false,available:false}}}))
+  expect(html).toContain('Aprovar entrega')
+  expect(html).not.toContain('Só aprovar')
+})

@@ -29,3 +29,7 @@ Quando há um comando de verificação salvo, o Mirante o executa sozinho na wor
 - há tempo limite (o do projeto) e o grupo de processos é encerrado ao fim, ao parar ou ao fechar o app;
 - depois do teste a worktree volta ao commit entregue e perde só os arquivos novos que o teste criou (arquivos ignorados pelo Git e os que já existiam ficam); a pasta do projeto da pessoa nunca é tocada;
 - a saída gravada como evidência passa pela redação de segredos, mas confira o comando antes de salvá-lo em projetos que você não escreveu.
+
+## Permissões do Claude Code
+
+O app recebe pedidos de escrita em um servidor HTTP restrito a 127.0.0.1, em porta aleatória. Cada execução recebe um token aleatório de 32 bytes pelo ambiente do processo. O token perde a validade ao encerrar a execução. “Sempre neste projeto” guarda apenas o comando Bash exato, sem interpretar curingas, e pode ser removido em Configurações. O mesmo texto pode executar scripts diferentes se os arquivos do projeto mudarem.

@@ -15,7 +15,7 @@ export interface RequestItem {
 
 /** Identidade do pedido: o mesmo agente com outro motivo, aprovação ou plano é outro pedido. */
 export function requestKey(agentId: string, item: NeedsYou): string {
-  return [agentId, item.reason, item.since, item.taskId ?? '', item.approvalId ?? '', item.planId ?? '', item.executionId ?? ''].join('|')
+  return [agentId, item.reason, item.since, item.taskId ?? '', item.approvalId ?? '', item.planId ?? '', item.executionId ?? ''].concat(item.requestId ? [item.requestId] : []).join('|')
 }
 
 /**

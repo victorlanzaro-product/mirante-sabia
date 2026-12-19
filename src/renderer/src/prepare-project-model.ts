@@ -112,3 +112,29 @@ export function chatScroll(input: { cardShown: boolean; opened: boolean; profile
   if (!input.cardShown) return 'end'
   return input.opened || input.profileErrors > input.previousProfileErrors ? 'card' : 'keep'
 }
+
+type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+const draftKey = (projectId: string) => 'mirante:prepare:' + projectId
+
+export function readPrepareEdits(projectId: string, storage?: DraftStorage): PrepareProjectEdits | undefined {
+  try {
+    const raw = (storage ?? window.sessionStorage).getItem(draftKey(projectId))
+    if (!raw) return
+    const value = JSON.parse(raw)
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return
+    for (const [key, field] of Object.entries(value)) {
+      if (typeof field !== 'string' || !['model', 'provider', 'verificationCommand', 'autonomy'].includes(key)) return
+      if (key === 'provider' && field !== 'claude-code' && field !== 'codex-cli') return
+      if (key === 'autonomy' && field !== 'autonomous' && field !== 'approval') return
+    }
+    return value
+  } catch { return undefined }
+}
+
+export function savePrepareEdits(projectId: string, edits?: PrepareProjectEdits, storage?: DraftStorage) {
+  try {
+    const session = storage ?? window.sessionStorage
+    if (edits) session.setItem(draftKey(projectId), JSON.stringify(edits))
+    else session.removeItem(draftKey(projectId))
+  } catch { /* A edição continua em memória quando a sessão não aceita gravações. */ }
+}

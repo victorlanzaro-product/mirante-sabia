@@ -31,6 +31,8 @@ export interface SettingsSessionData {
   worktreeNotice?: string | null
   appPreferences: AppPreferences
   notificationPreferences: NotificationPreferences
+  onRemoveCommand?: (command: string) => void
+  onSaveModels?: (models: NonNullable<Project['models']>) => void
   onSaveProject: (input: ConfigureProjectInput) => void
   onChooseWorkspace: () => void
   onSaveAgent: (input: ConfigureAgentInput) => void

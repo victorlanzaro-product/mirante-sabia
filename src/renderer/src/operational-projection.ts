@@ -10,8 +10,9 @@ import type { OperationalState } from './operational-state-meta'
  * Lista de agentes, fila de pedidos, quadro e rodapé leem daqui, então contam a mesma coisa.
  */
 
-export type RequestKind = 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task'
+export type RequestKind = 'permission' | 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task'
 export type RequestTarget =
+  | { type: 'permission'; requestId: string }
   | { type: 'approval'; approvalId: string }
   | { type: 'integration'; executionId: string }
   | { type: 'plan'; planId: string }
@@ -104,10 +105,10 @@ export function operationalBoard(tasks: Task[], awaitingIntegration: ReadonlySet
 }
 
 /** Prioridade de um pedido para decidir o estado do agente (menor vence). */
-export const requestPriority: Record<AttentionReason, number> = { gate: 0, integration: 1, plan: 2, failed: 3, timed_out: 3, provider_unavailable: 4, missing_profile: 4, blocked: 5, ready_to_run: 6 }
+export const requestPriority: Record<AttentionReason, number> = { permission: 0, gate: 0, integration: 1, plan: 2, failed: 3, timed_out: 3, provider_unavailable: 4, missing_profile: 4, blocked: 5, ready_to_run: 6 }
 
 const kindFor: Record<AttentionReason, RequestKind> = {
-  gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task'
+  permission: 'permission', gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task'
 }
 
 const blockLabel: Record<BlockEvidence, string> = {
@@ -160,6 +161,7 @@ export function pendingIntegrations(state: Projection): Array<{ approval: Approv
     if (!task || task.status !== 'completed') continue
     if (!execution || execution.projectId !== approval.projectId) continue
     if (execution.isolation !== 'git_worktree' || !execution.commitSha || execution.integratedAt) continue
+    if (execution.pullRequest?.state === 'open') continue
     if (seen.has(execution.id)) continue
     seen.add(execution.id)
     out.push({ approval, task, execution })
@@ -182,6 +184,11 @@ function startNeedsHuman(state: Projection, task: Task): boolean {
 export function collectRequests(state: Projection, detection?: ProviderDetection): OperationalRequest[] {
   const events = state.events
   const out: OperationalRequest[] = []
+  for (const r of Object.values(state.permissions)) {
+    if (r.status !== 'pending') continue
+    out.push(request(r.agentId, { reason: 'permission', requestId: r.id, since: r.requestedAt, action: 'decide', taskId: r.taskId, executionId: r.executionId },
+      { type: 'permission', requestId: r.id }, r.id, 'quer rodar um comando'))
+  }
   for (const approval of Object.values(state.approvals).filter((item) => item.status === 'pending')) {
     const task = state.tasks[approval.taskId]
     const agentId = task?.assigneeId ?? approval.requestedBy
@@ -286,7 +293,7 @@ export function primaryRequest(requests: OperationalRequest[]): OperationalReque
 }
 
 const stateForRequest: Record<AttentionReason, OperationalState> = {
-  gate: 'delivery_ready', integration: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you'
+  permission: 'needs_you', gate: 'delivery_ready', integration: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you'
 }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']

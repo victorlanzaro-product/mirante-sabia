@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { sendQuick } from './quick-mode-model'
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MiranteCommandCenter } from './MiranteCommandCenter'
@@ -43,7 +44,7 @@ import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
 import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
-import { buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
+import { readPrepareEdits, savePrepareEdits, buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -79,6 +80,8 @@ export function App() {
   const [resumeRefusal, setResumeRefusal] = useState<{ taskId: string; executionId?: string; reason: string } | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
+  const [quick, setQuick] = useState(false)
+  const [quickNotice, setQuickNotice] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
   /** Resposta do Mirante sendo escrita agora (desktop pela ponte; demonstração por roteiro). */
@@ -189,7 +192,9 @@ export function App() {
   const attention = useMemo(() => projectAttention(events), [events])
   const operationalNow = demoMode === 'ipe' ? Date.parse(IPE_NOW) : isDemo ? Date.parse(DEMO_NOW) : sceneNow
   // Lista, fila, quadro, rodapé e cena leem a mesma projeção (P2): os números são sempre os mesmos.
-  const operational = useMemo(() => projectOperational(projectEvents(events), { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
+  const projected = useMemo(() => projectEvents(events), [events])
+  const [permissionFocus, setPermissionFocus] = useState<{ id: string }>()
+  const operational = useMemo(() => projectOperational(projected, { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const adeRows = useMemo(() => adeAgentRows(agents, attention, project?.id, operational), [agents, attention, project?.id, operational])
   const workAgents = useMemo<WorkAgent[]>(() => {
@@ -248,6 +253,11 @@ export function App() {
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
+    if (request.kind === 'permission') {
+      setPermissionFocus({ id: request.targetId })
+      navigate('ade')
+      return
+    }
     if (request.kind === 'start_task') {
       const target = tasks.find((item) => item.id === request.taskId)
       if (target) void execute(() => runWithCodex(target))
@@ -265,6 +275,7 @@ export function App() {
   const reviewIntegrableExecution = useMemo(() => {
     if (!reviewTarget || !review?.execution) return undefined
     const exec = review.execution
+    if (exec.pullRequest && exec.pullRequest.state !== 'closed') return undefined
     if (exec.isolation !== 'git_worktree' || !exec.commitSha || exec.integratedAt) return undefined
     if (review.taskStatus !== 'completed') return undefined
     const granted = approvals.some((item) => item.status === 'granted' && item.taskId === review.taskId && item.executionId === exec.id)
@@ -298,6 +309,21 @@ export function App() {
     })
     return () => { cancelled = true }
   }, [reviewIntegrableExecution?.id, integrationTick])
+  const [prPreview, setPrPreview] = useState<import('../../shared/bridge').PullRequestPreview>()
+  const [opening, setOpening] = useState(false)
+  const [prMessage, setPrMessage] = useState('')
+  const reviewedId = review?.execution?.id
+  const previewId = reviewApproval || reviewIntegrableExecution ? reviewedId : undefined
+  useEffect(() => {
+    setPrPreview(undefined)
+    if (opening || !previewId || !window.mirante?.commands.previewPullRequest || review?.execution?.isolation !== 'git_worktree') return
+    let cancelled = false
+    void window.mirante.commands.previewPullRequest({ executionId: previewId, projectId: project?.id })
+      .then(value => { if (!cancelled) setPrPreview(value) })
+      .catch(error => { if (!cancelled) setLaunchError(error instanceof Error ? error.message : String(error)) })
+    return () => { cancelled = true }
+  }, [previewId, opening, project?.id, reviewApproval?.id, review?.execution?.commitSha])
+  useEffect(() => { setPrMessage('') }, [reviewedId])
   const closeReview = () => {
     setReviewTarget(null)
     requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('ade-request-title') ?? document.getElementById('ade-session-title'))?.focus())
@@ -456,6 +482,7 @@ export function App() {
     setSelectedAgentId(agentId)
     setSelectedTaskId(needsYou.taskId ?? '')
     if (!hasSession(activeView)) navigate('ade')
+    if (needsYou.requestId) setPermissionFocus({ id: needsYou.requestId })
     setRequestFocus((current) => ({ target: focusTargetFor(needsYou, pendingPlan?.id), tick: (current?.tick ?? 0) + 1 }))
   }
   /** Esc durante a visita: volta à vista, agente, tarefa, rolagem e foco de origem que ainda existem. */
@@ -480,7 +507,8 @@ export function App() {
     if (!requestFocus) return
     const frame = requestAnimationFrame(() => {
       const plan = requestFocus.target === 'plan' ? document.getElementById('plan-proposal-title') : null
-      const target = plan ?? document.getElementById('ade-request-title')
+      const permissionId = requestItemsRef.current.find(item => item.key === pendingFocus.current?.key)?.needsYou.requestId
+      const target = permissionId ? document.getElementById('permission-' + permissionId) : plan ?? document.getElementById('ade-request-title')
       const pending = pendingFocus.current
       const step = pending && revalidatePending(requestItemsRef.current, pending)
       if (step) { redirectPending(step); return }
@@ -852,6 +880,20 @@ export function App() {
       setMiranteLive((live) => live && live.turnId === turnId ? { ...live, raw: live.raw + chunk } : live)
     }, 60)
   }
+  const submitMirante = (text: string, clear: () => void) => {
+    setQuickNotice('')
+    if (quick && hasDeveloper && !isDemo) {
+      void execute(async () => {
+        setQuickNotice(await sendQuick(() => window.mirante!.commands.startQuickTask({ body: text, projectId: project?.id }), () => {
+          clear()
+          setQuick(false)
+        }))
+      })
+      return
+    }
+    sendToMirante(text)
+    clear()
+  }
   const sendToMirante = (text: string) => {
     const body = text.trim()
     if (!body || miranteLive) return
@@ -952,9 +994,10 @@ export function App() {
   const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
   const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
   const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
+  const activeEdits = useMemo(() => project && (prepareEdits[project.id] ?? readPrepareEdits(project.id)), [project?.id, prepareEdits])
   const prepareCard = project && unprepared
     ? <PrepareProjectCard
-        draft={resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)}
+        draft={resolvePrepareDraft(activeEdits, prepareDefaults)}
         readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
         checkingTools={availability === 'checking'}
         hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
@@ -962,17 +1005,22 @@ export function App() {
         busy={busy}
         error={prepareErrors[project.id]}
         onChange={(next) => {
-          const previous = resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)
-          setPrepareEdits((current) => withProjectEntry(current, project.id, recordPrepareEdit(current[project.id], previous, next)))
+          const previous = resolvePrepareDraft(activeEdits, prepareDefaults)
+          const edits = recordPrepareEdit(activeEdits, previous, next)
+          savePrepareEdits(project.id, edits)
+          setPrepareEdits((current) => withProjectEntry(current, project.id, edits))
           setPrepareErrors((current) => withoutProjectEntry(current, project.id))
         }}
         onSubmit={() => {
-          const input = buildPrepareInput(resolvePrepareDraft(prepareEdits[project.id], prepareDefaults), project.id)
+          const input = buildPrepareInput(resolvePrepareDraft(activeEdits, prepareDefaults), project.id)
           if (!input || !window.mirante || busy) return
           setPrepareErrors((current) => withoutProjectEntry(current, project.id))
           setBusy(true)
           window.mirante.commands.prepareProject(input)
-            .then(() => setPrepareEdits((current) => withoutProjectEntry(current, project.id)))
+            .then(() => {
+              savePrepareEdits(project.id)
+              setPrepareEdits((current) => withoutProjectEntry(current, project.id))
+            })
             .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
             .finally(() => setBusy(false))
         }}
@@ -1137,6 +1185,8 @@ export function App() {
       worktreeNotice,
       appPreferences,
       notificationPreferences,
+      onRemoveCommand: command => void execute(async () => window.mirante?.commands.removeAllowedCommand({ command, projectId: project?.id })),
+      onSaveModels: models => void execute(async () => window.mirante?.commands.setProjectModels({ models, projectId: project?.id })),
       onSaveProject: saveProjectSettings,
       onChooseWorkspace: () => void chooseWorkspace(),
       onSaveAgent: saveAgentSettings,
@@ -1204,6 +1254,8 @@ export function App() {
       className="cz-panel-host"
     >
       <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+        onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
+        permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
@@ -1214,8 +1266,8 @@ export function App() {
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}
-        onSend={() => { if (isMirante) { sendToMirante(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}
-        onMiranteSend={sendToMirante} onDrawer={openDrawer} usage={usage} />
+        onSend={() => { if (isMirante) { submitMirante(messageDraft, () => setMessageDraft('')) } else void sendMessage() }}
+        quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}
@@ -1286,7 +1338,22 @@ export function App() {
         />
         {focusedTask}{commandCenter}</>}
     </Drawer>}
-    {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? {
+    {review && <TaskReviewDialog key={reviewedId} publish={reviewedId ? {
+      preview: prPreview?.executionId === reviewedId ? prPreview : undefined, opening, busy,
+      error: !reviewApproval ? launchError ?? undefined : undefined, message: prMessage,
+      open: secretConfirmed => {
+        if (!prPreview?.available || !prPreview.baseBranch || prPreview.executionId !== reviewedId || busy) return
+        const baseBranch = prPreview.baseBranch
+        setOpening(true)
+        setPrMessage('')
+        void execute(async () => {
+          await window.mirante!.commands.openPullRequest({ executionId: reviewedId, projectId: project?.id, approvalId: reviewApproval?.id,
+            commitSha: prPreview.commitSha, repository: prPreview.repository, baseBranch, humanConfirmed: true, secretConfirmed })
+        }).finally(() => setOpening(false))
+      },
+      refresh: () => void execute(async () => setPrMessage(await window.mirante!.commands.refreshPullRequest({ executionId: reviewedId, projectId: project?.id }))),
+      visit: () => void execute(() => window.mirante!.commands.openPullRequestPage({ executionId: reviewedId }))
+    } : undefined} review={review} onClose={closeReview} decision={reviewApproval ? {
       busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined,
       onDecide: (approved, reason) => {
         if (approved && !review.approvalDiff.allowed) return

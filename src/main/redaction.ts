@@ -110,6 +110,7 @@ export const redact = (value: string): string => {
   let out = value.replace(PEM_PRIVATE_KEY, '[REDACTED_PRIVATE_KEY]')
   for (const [pattern, label] of KNOWN_TOKEN_FORMATS) out = out.replace(pattern, label)
   out = out
+    .replace(/mirante_hook_[a-f0-9]{64}/g, '[REDACTED_TOKEN]')
     .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED_API_KEY]')
     .replace(URL_CREDENTIALS, '$1$2:[REDACTED]@')
     .replace(BEARER, 'Bearer [REDACTED]')
