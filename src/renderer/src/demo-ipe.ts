@@ -76,6 +76,8 @@ export function createIpeEvents(): DomainEvent[] {
   add(62, 'plan.proposed', 'maestro', { plan: { id: 'ipe-plan', projectId, goal: 'Exportar o painel em CSV', summary: 'Exportação em CSV com botão no topo do painel', specialists: [], status: 'proposed', createdAt: at(62),
     tasks: [{ key: 'csv', title: 'Exportar em CSV', objective: 'Baixar as entregas visíveis', acceptanceCriteria: ['Arquivo abre na planilha'], developerKey: 'dev', reviewerKey: 'rev', dependencyKeys: [] }] } })
   message(64, 'maestro', 'human', 'O plano está pronto. Aguardo sua aprovação.', '')
+  // Demonstração no modo autônomo: sem isto, cada tarefa na fila viraria pedido "Executar Dev".
+  add(65, 'policy.configured', 'human', { policy: { id: `policy:${projectId}`, projectId, rules: { planning: 'allow', consultation: 'allow', implementation: 'allow', batch_dispatch: 'allow', integration: 'allow', plan_apply: 'allow' }, limits: {}, updatedAt: at(65) } })
   return events
 }
 

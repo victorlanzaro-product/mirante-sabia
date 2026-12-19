@@ -5,7 +5,7 @@ import type { PaletteToken } from './palette'
  * para lista, fila, rodapé e cena: o mesmo estado tem o mesmo rótulo, cor e ícone em todo lugar.
  */
 export type OperationalState =
-  | 'running' | 'reviewing' | 'delivery_ready' | 'plan_pending' | 'blocked' | 'failed' | 'no_signal' | 'idle' | 'unknown'
+  | 'running' | 'reviewing' | 'delivery_ready' | 'plan_pending' | 'needs_you' | 'blocked' | 'failed' | 'no_signal' | 'idle' | 'unknown'
 
 export interface OperationalStateMeta {
   /** Rótulo curto em PT-BR. */
@@ -26,6 +26,7 @@ export const stateMeta: Record<OperationalState, OperationalStateMeta> = {
   reviewing: { label: 'Em revisão', icon: '◆', token: 'stateWorking', cssVar: '--color-state-review' },
   delivery_ready: { label: 'Entrega pronta', icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
   plan_pending: { label: 'Plano aguardando você', icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
+  needs_you: { label: 'Aguardando você', icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
   blocked: { label: 'Bloqueado', icon: '⛔', token: 'stateBlocked', cssVar: '--color-state-blocked' },
   failed: { label: 'Falhou', icon: '✕', token: 'stateBlocked', cssVar: '--color-state-blocked' },
   no_signal: { label: 'Sem sinal do provider', icon: '?', token: 'stateIdle', cssVar: '--color-state-idle' },

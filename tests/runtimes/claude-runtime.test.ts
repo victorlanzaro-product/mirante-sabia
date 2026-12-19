@@ -18,6 +18,15 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[0].usage?.estimatedCostUsd).toBeUndefined()
   })
 
+  it('reads cost from the top of the result and counts cache in input tokens (shape of a real result)', async () => {
+    const child = new FakeChild(); const exits: any[] = []; const spawnImpl = vi.fn(() => child as never)
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', idFactory: () => 'claude-run', spawnImpl, onExit: (e) => exits.push(e) })
+    await adapter.start(spec())
+    child.stdout.emit('data', Buffer.from('{"type":"result","subtype":"success","is_error":false,"result":"fixture result","total_cost_usd":0.25,"usage":{"input_tokens":2,"cache_creation_input_tokens":40,"cache_read_input_tokens":10,"output_tokens":15}}\n'))
+    child.emit('close', 0, null)
+    expect(exits[0].usage).toMatchObject({ inputTokens: 52, cachedInputTokens: 10, outputTokens: 15, estimatedCostUsd: 0.25 })
+  })
+
   it('streams fictional partial text and starts over on each new message', async () => {
     const child = new FakeChild(); const texts: Array<{ text: string; replace?: boolean }> = []; const spawnImpl = vi.fn(() => child as never)
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl, onText: (item) => texts.push({ text: item.text, ...(item.replace ? { replace: true } : {}) }) })

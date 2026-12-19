@@ -9,7 +9,7 @@ describe('in-memory visual QA fixtures', () => {
     const events = createDemoOfficeEvents(6)
     const projection = projectEvents(events)
     const scene = projectOfficeScene({ agents: Object.values(projection.agents), tasks: Object.values(projection.tasks), executions: Object.values(projection.executions), connections: [], approvals: Object.values(projection.approvals) })
-    expect(events).toHaveLength(23)
+    expect(events).toHaveLength(24)
     expect(Object.values(projection.approvals)).toEqual([expect.objectContaining({ id: 'demo-approval-1', status: 'pending', taskId: 'demo-task-4' })])
     expect(projection.tasks['demo-task-4']?.status).toBe('awaiting_human')
     expect(scene.agents).toHaveLength(6)
