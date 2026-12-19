@@ -433,11 +433,9 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
       aria-label="Escritório do squad"
       style={{ fontSize: '12px' }}
     >
-      <OfficeBackdrop city={city} />
-
       {!compact && (
         <div className="cz-office-hud">
-          <div className="cz-office-hud-stats">
+          <p className="cz-office-hud-stats">
             {workerSeats.length === 0
               ? <span className="cz-office-stat"><strong>0</strong> agentes · converse com o Mirante para começar</span>
               : <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>}
@@ -446,7 +444,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
               <strong>{attentionCount}</strong> precisando de você
             </span>
             {freeDesksCount > 0 && <span className="cz-office-stat"><strong>+{freeDesksCount}</strong> mesas livres</span>}
-          </div>
+          </p>
 
           <div className="cz-office-filters" role="group" aria-label="Filtrar mesas do Escritório">
             <button type="button" className={'cz-office-filter' + (filter === 'all' ? ' is-active' : '')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
@@ -464,6 +462,9 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
           )}
         </div>
       )}
+
+      <div className="cz-office-stage">
+      <OfficeBackdrop city={city} />
 
       <div className="cz-office-floor">
         {compact && compactRows > 1 && (
@@ -625,6 +626,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
           ))}
         </nav>
       )}
+      </div>
     </div>
   )
 }

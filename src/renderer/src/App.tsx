@@ -196,7 +196,8 @@ export function App() {
       const requests = operational.requests.filter((request) => request.agentId === agent.id)
       const state = agent.state as UiState
       const since = sinceByAgent.get(agent.id)
-      const line = deskLine({ state, reason: agent.reason, detail: primaryRequest(requests)?.detail, instruction: instructionByAgent.get(agent.id) })
+      const primary = primaryRequest(requests)
+      const line = deskLine({ state, reason: agent.reason, detail: primary?.detail, requestKind: primary?.kind, instruction: instructionByAgent.get(agent.id) })
       const screen = deskScreen(state, activityByAgent.get(agent.id))
       const fatigue = deskFatigue({ state, lastSignalAt: since, now: operationalNow })
       const visit = visitByGuest.get(agent.id)
@@ -239,6 +240,11 @@ export function App() {
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
+    if (request.kind === 'start_task') {
+      const target = tasks.find((item) => item.id === request.taskId)
+      if (target) void execute(() => runWithCodex(target))
+      return
+    }
     if (request.kind === 'plan') {
       setSelectedPlanId(request.targetId)
       setPlanEditorOpen(false)
@@ -782,7 +788,8 @@ export function App() {
     usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
-    focusedTaskStatus: task?.status
+    focusedTaskStatus: task?.status,
+    awaitingStartCount: operational.requests.filter((item) => item.kind === 'start_task').length
   })
   const baseRecovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
   const activeResumeRefusal = task && baseRecovery && resumeRefusal?.taskId === task.id && resumeRefusal.executionId === baseRecovery.execution?.id

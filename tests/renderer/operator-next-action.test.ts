@@ -53,6 +53,16 @@ describe('nextOperatorAction', () => {
     expect(nextOperatorAction({ ...base, focusedTaskStatus: 'in_progress' }).kind).toBe('watch_squad')
   })
 
+  it('does not say the squad runs alone while a ready task waits for the human', () => {
+    const action = nextOperatorAction({ ...base, focusedTaskStatus: 'in_progress', awaitingStartCount: 1 })
+    expect(action.kind).toBe('start_dev')
+    expect(action.detail).not.toMatch(/sozinho/)
+  })
+
+  it('keeps watching when no ready task waits for approval', () => {
+    expect(nextOperatorAction({ ...base, focusedTaskStatus: 'in_progress', awaitingStartCount: 0 }).kind).toBe('watch_squad')
+  })
+
   it('does not treat the visual demo as a setup wizard', () => {
     expect(nextOperatorAction({ ...base, hasBridge: false, demoMode: true, workspaceReady: false, taskCount: 5 }).kind).toBe('watch_squad')
   })

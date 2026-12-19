@@ -90,5 +90,7 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
   events.push(demoEvent(58, 'execution.activity', 'demo-agent-2', { executionId: 'demo-run-2', agentId: 'demo-agent-2', taskId: tasks[1].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts', actionCount: 1 }))
   events.push(demoEvent(59, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_finished', tool: 'shell', target: 'npm test', actionCount: 0, status: 'ok' }))
   events.push(demoEvent(60, 'execution.activity', 'demo-agent-1', { executionId: 'demo-run-1', agentId: 'demo-agent-1', taskId: tasks[0].id, kind: 'tool_started', tool: 'read', target: 'src/demo/calculadora.ts', actionCount: 1 }))
+  // A demonstração roda no modo autônomo: sem isto, cada tarefa na fila viraria pedido "Executar Dev".
+  events.push(demoEvent(68, 'policy.configured', 'human', { policy: { id: `policy:${projectId}`, projectId, rules: { planning: 'allow', consultation: 'allow', implementation: 'allow', batch_dispatch: 'allow', integration: 'allow', plan_apply: 'allow' }, limits: {}, updatedAt: timestamp(68) } }))
   return events
 }
