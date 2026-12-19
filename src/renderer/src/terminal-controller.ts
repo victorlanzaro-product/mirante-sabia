@@ -171,7 +171,8 @@ export interface TerminalKeyEvent { type?: string; key: string; ctrlKey: boolean
  * dispare também o evento nativo `paste` (o que colaria o texto duas vezes).
  */
 export function handleTerminalKey(event: TerminalKeyEvent, deps: TerminalKeyDeps): boolean {
-  const shortcut = terminalShortcut({ ...event, altKey: event.altKey })
+  // Campos explícitos: espalhar um KeyboardEvent real perde key/type/modificadores (getters do protótipo).
+  const shortcut = terminalShortcut({ key: event.key, type: event.type, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, metaKey: event.metaKey, altKey: event.altKey })
   if (shortcut !== 'copy' && shortcut !== 'paste') return true
   event.preventDefault?.()
   if (event.type && event.type !== 'keydown') return false
