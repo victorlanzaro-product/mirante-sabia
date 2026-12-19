@@ -6,7 +6,7 @@ import React, { createElement, isValidElement, type ReactElement, type ReactNode
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ANIMALS, POSES, miranteSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, shouldMiranteSortie, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { flightOffset, isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, shouldMiranteSortie, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -251,7 +251,7 @@ describe('etiquetas sem sobreposição', () => {
     const longName = 'Mico-leão-dourado do Cerrado'
     const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), mirante: false, seat: 7 }
     const html = renderToStaticMarkup(createElement(OfficeScene, { compact: true, seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
-    expect(html).toContain(`aria-label="${longName}, Aguardando você, Aguarda revisão"`)
+    expect(html).toContain(`aria-label="${longName}, Aguardando você, Aguarda revisão, em primeiro plano"`)
     expect(html).not.toContain('<small>')
     const fontMatch = html.match(/font-size:([\d.]+)px/)
     expect(fontMatch).not.toBeNull()
@@ -275,6 +275,7 @@ function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
         return [slots[slot], (next: unknown) => { slots[slot] = next }]
       },
       useEffect: () => {},
+      useLayoutEffect: () => {},
       useMemo: (fn: () => unknown) => fn(),
       useRef: (init: unknown) => {
         const slot = cursor++
@@ -349,6 +350,23 @@ describe('HUD e filtros do Escritório', () => {
     const html = renderScene({ seats: squad, compact: true })
     expect(html).not.toContain('cz-office-hud')
     expect(html).not.toContain('cz-office-filter')
+  })
+
+  it('no Dividido mostra uma fileira de quatro mesas e deixa o resto para a próxima', () => {
+    const seats = [miranteSeat('idle'), ...Array.from({ length: 6 }, (_, index) => {
+      const seat = workerSeat('running', index + 1)
+      return { ...seat, name: `Agente ${index + 1}`, member: { ...seat.member, agentId: `agent-${index + 1}` } }
+    })]
+    const html = renderScene({ seats, compact: true })
+    expect(html.match(/class="cz-pod /g)).toHaveLength(4)
+    expect(html).toContain('aria-label="Fileiras do Escritório"')
+    expect(html).toContain('1 de 2')
+    expect(html).toContain('>Agente 1<')
+    expect(html).not.toContain('>Agente 5<')
+    const later = renderScene({ seats, compact: true, selectedAgentId: 'agent-5' })
+    expect(later).toContain('2 de 2')
+    expect(later).toContain('>Agente 5<')
+    expect(later).not.toContain('>Agente 1<')
   })
 
   it('começa em Todos e cada filtro esmaece somente quem está fora dele', () => {
@@ -426,6 +444,7 @@ describe('escritório que reage ao trabalho', () => {
     const html = renderScene({ seats: [dev, reviewer] })
     expect(html).toContain('data-visit="review"')
     expect(html).toContain('is-away')
+    expect(html).toContain('data-phase="joined"')
     expect(html).toContain('na mesa de Dev')
     expect(html).toContain('com visita de Revisor')
     expect(html).toContain('Lista.tsx')
@@ -434,6 +453,34 @@ describe('escritório que reage ao trabalho', () => {
     expect(host).toContain('Lista.tsx')
     expect(host).toContain('olhando o diff')
     expect(host).not.toContain('is-away')
+  })
+
+  it('cansa a pose, traz para a frente quem espera há mais tempo e deixa a fila parada ao lado', () => {
+    const tired = workerSeat('running', 1)
+    tired.fatigue = 'slumped'
+    tired.screen = 'app.ts'
+    const front = workerSeat('needs_you', 2)
+    front.since = '2026-12-18T09:00:00.000Z'
+    front.line = 'entrega pronta'
+    const later = workerSeat('failed', 3)
+    later.since = '2026-12-18T11:00:00.000Z'
+    const dev = workerSeat('idle', 4)
+    dev.member = { ...dev.member, agentId: 'dev' }
+    dev.name = 'Dev'
+    const reviewer = workerSeat('reviewing', 5)
+    reviewer.member = { ...reviewer.member, agentId: 'rev' }
+    reviewer.visitHostId = 'dev'
+    reviewer.visitKind = 'review'
+    reviewer.visitPhase = 'waiting'
+    const html = renderScene({ seats: [tired, front, later, dev, reviewer] })
+    expect(html).toContain('data-fatigue="slumped"')
+    expect(html).toContain('data-phase="waiting"')
+    expect(html).toContain('esperando ao lado de Dev')
+    const frontHtml = html.slice(html.indexOf('data-agent-id="worker-2"'), html.indexOf('data-agent-id="worker-3"'))
+    expect(frontHtml).toContain('is-forward')
+    expect(frontHtml).toContain('em primeiro plano')
+    const laterHtml = html.slice(html.indexOf('data-agent-id="worker-3"'), html.indexOf('data-agent-id="dev"'))
+    expect(laterHtml).not.toContain('is-forward')
   })
 })
 
@@ -446,9 +493,13 @@ describe('voo do Mirante', () => {
     }
   })
 
-  it('fica parado quando está esperando ou bloqueado, mesmo com workers ativos', () => {
-    for (const state of ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'] as const) {
+  it('voa também quando espera alguém, e fica parado quando está bloqueado', () => {
+    for (const state of ['needs_you', 'delivery_ready', 'plan_pending'] as const) {
+      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-sortie"')
+    }
+    for (const state of ['blocked', 'failed'] as const) {
       expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone"')
+      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).not.toContain('is-sortie')
     }
   })
 
@@ -472,25 +523,33 @@ describe('poleiro e voo do sabiá', () => {
     expect(html).not.toContain('is-delegating')
   })
 
+  it('mede o pouso a partir do poleiro, sem usar o deslocamento do arco', () => {
+    const perched = flightOffset({ left: 400, top: 200, width: 68, height: 68 }, { left: 180, top: 420 })
+    const sameDeskSeenMidArc = flightOffset({ left: 400, top: 200, width: 68, height: 68 }, { left: 180, top: 420 })
+    expect(sameDeskSeenMidArc).toEqual(perched)
+    expect(perched).toEqual({ dx: 180 + 30 - (400 + 34), dy: 420 + 70 - (200 + 68) })
+  })
+
   it('a regra do voo curto segue a pose, os workers, o balão ocioso e o modo compacto', () => {
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(true)
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 0, pose: 'trabalhando' })).toBe(false)
     expect(shouldMiranteSortie({ showIdleCta: true, workers: 2, pose: 'ocioso' })).toBe(false)
     expect(shouldMiranteSortie({ compact: true, showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(false)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'esperando' })).toBe(false)
+    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'esperando' })).toBe(true)
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'bloqueado' })).toBe(false)
     expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
   })
 
-  it('o CSS pausa o voo no hover, troca de poleiro sem voar com movimento reduzido e não voa abaixo de 1080px', () => {
+  it('o CSS pausa o voo no hover, mantém o sabiá voando com movimento reduzido e não voa abaixo de 1080px', () => {
     const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
     expect(css).not.toMatch(/patrol|cz-mirante-corridor/)
     expect(css).toMatch(/\.cz-mirante-pod:hover :is\([^)]*\.cz-mirante-bird[^)]*\)\s*\{\s*animation-play-state: paused;/)
-    // Movimento reduzido: a troca de poleiro é um transform fixo feito pelo componente, não uma animação.
     expect(css).not.toContain('cz-mirante-perch-swap')
     expect(MIRANTE_PERCH_SWAP_MS).toBeGreaterThan(1000)
     const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map((match) => match[1]).join('\n')
-    expect(reduced).toContain('.cz-mirante-zone.is-sortie :is(.cz-mirante-bird')
+    expect(reduced).toContain('cz-mirante-sortie 8s ease-in-out infinite !important')
+    expect(css).toContain('z-index: 50')
+    expect(css).toContain('pointer-events: none')
     expect(reduced).not.toContain('is-perch-swap')
     const narrow = css.slice(css.lastIndexOf('@media (max-width: 1080px)'))
     expect(narrow).toContain('.cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-flier, .cz-mirante-shadow)')

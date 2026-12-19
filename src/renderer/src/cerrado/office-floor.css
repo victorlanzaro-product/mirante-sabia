@@ -26,80 +26,88 @@
   z-index: 0;
 }
 
-/* HUD flutuante limpo no topo */
+/* Palco: a vista da janela e a planta ficam abaixo da barra, que não cobre a paisagem. */
+.cz-office-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barra do topo: faixa opaca própria, acima da janela. Cores fixas porque a sala é noturna nos dois temas. */
 .cz-office-hud {
   position: relative;
   z-index: 10;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 20px 8px;
+  gap: 6px 16px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #3a3150;
+  background: #171229;
+  color: #c9c3dc;
 }
 
+/* Estatísticas numa linha de texto. Se faltar largura, quebra entre itens. */
 .cz-office-hud-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  font: 500 var(--text-xs)/1.5 var(--font-ui);
 }
 
 .cz-office-stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 24, 43, 0.72);
-  backdrop-filter: blur(8px);
-  color: var(--color-text-muted);
-  font: 500 var(--text-xs)/1.2 var(--font-ui);
+  display: inline-block;
+  white-space: nowrap;
+  color: #c9c3dc;
+}
+
+.cz-office-stat + .cz-office-stat::before {
+  content: '·' / '';
+  margin: 0 8px;
+  color: #8b84a3;
 }
 
 .cz-office-stat strong {
-  color: var(--color-text);
+  color: #f4f1fb;
   font-family: var(--font-mono);
 }
 
-.cz-office-stat.is-attention {
-  border-color: var(--color-state-needs-you-border);
-  background: rgba(57, 59, 68, 0.88);
-  color: var(--color-state-needs-you);
+.cz-office-stat.is-attention,
+.cz-office-stat.is-attention strong {
+  color: #ffd181;
 }
 
 .cz-office-filters {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 24, 43, 0.72);
-  backdrop-filter: blur(8px);
+  gap: 2px;
 }
 
 .cz.cz button.cz-office-filter {
   min-height: 26px;
   padding: 3px 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--color-text-muted);
+  color: #c9c3dc;
   font: 500 var(--text-xs)/1.2 var(--font-ui);
   cursor: pointer;
   box-shadow: none;
 }
 
 .cz.cz button.cz-office-filter:hover {
-  color: var(--color-text);
+  color: #f4f1fb;
 }
 
 .cz.cz button.cz-office-filter.is-active {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  background: #2c2547;
+  color: #f4f1fb;
   font-weight: 600;
+  box-shadow: inset 0 -2px 0 #86e5cc;
 }
 
 /* Área rolável da planta ampla — deixa a janela de Brasília 100% visível no topo */
@@ -117,8 +125,46 @@
 }
 
 .is-compact .cz-office-floor {
-  gap: 8px;
-  padding: 58px 10px 16px;
+  gap: 2px;
+  padding: 46px 12px 8px;
+  overflow: hidden;
+}
+
+.is-compact .cz-row-switch {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(16, 18, 32, 0.72);
+}
+
+.cz.cz .cz-row-switch button {
+  min-height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text);
+  font: 600 14px/1 var(--font-ui);
+  box-shadow: none;
+}
+
+.cz.cz .cz-row-switch button:disabled {
+  opacity: 0.35;
+}
+
+.cz-row-switch span {
+  min-width: 3.2em;
+  color: var(--color-text-muted);
+  font: 600 11px/1 var(--font-ui);
+  text-align: center;
 }
 
 /* Pódio do Mirante no início do tapete central, abaixo da janela */
@@ -234,8 +280,28 @@
 }
 
 .is-compact .cz-office-wings {
-  grid-template-columns: repeat(3, minmax(110px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.is-compact .cz-mirante-stage {
+  width: 58px;
+  height: 62px;
+}
+
+.is-compact .cz-mirante-perch {
+  width: 54px;
+}
+
+.is-compact .cz-mirante-bird,
+.is-compact .cz-mirante-perched {
+  width: 46px;
+  height: 46px;
+}
+
+.is-compact .cz-pod-plate {
+  gap: 4px;
+  padding: 3px 6px;
 }
 
 .is-compact .cz-office-wings .is-right-wing:nth-child(4n + 3),
@@ -309,8 +375,8 @@
 }
 
 .is-compact .cz-workstation {
-  width: 108px;
-  height: 84px;
+  width: 120px;
+  height: 90px;
 }
 
 .cz-workstation-svg {
@@ -336,8 +402,8 @@
 
 .is-compact .cz-workstation-actor {
   top: 8px;
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
 }
 
 .cz-workstation-desk-front {
@@ -402,6 +468,15 @@
   height: 40px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* Na fila: parado ao lado, sem ocupar a cadeira. Quando começa, entra na mesa. */
+.cz-visitor[data-phase='waiting'] {
+  transform: translateX(-18px);
+}
+
+.cz-visitor[data-phase='joined'] {
+  transform: translate(16px, -10px);
 }
 
 .cz-pod.is-away .cz-workstation-actor {
@@ -516,6 +591,20 @@
   opacity: 0.55;
 }
 
+.cz-pod[data-fatigue='tiring'] .cz-workstation-actor {
+  animation-duration: 1.5s;
+}
+
+.cz-pod[data-fatigue='slumped'] .cz-workstation-actor {
+  animation-duration: 2.6s;
+  opacity: 0.78;
+}
+
+.cz-pod.is-forward {
+  transform: scale(1.08);
+  transform-origin: center bottom;
+}
+
 .cz-screen-name {
   font-weight: 700;
 }
@@ -530,9 +619,14 @@
   50% { transform: translateY(-4px); }
 }
 
+/* O pedido selecionado já tem a atenção: o balão fica parado. */
+.cz-pod.is-selected .cz-pod-bubble,
+.cz-mirante-pod.is-selected .cz-pod-bubble {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
-  .cz-mirante-pod .cz-mirante-perched,
   .cz-pod-bubble {
     animation: none !important;
   }
@@ -603,12 +697,23 @@
 /*
  * Voo do Mirante. Só o sabiá se move; o pódio (botão, poleiro e placa) fica no lugar, então
  * ele continua clicável em voo, e passar o mouse pausa tudo para facilitar o clique.
- * is-sortie: voos curtos sobre o tapete enquanto orquestra (14 s, a maior parte pousado).
+ * is-sortie: cruza a sala em arco, com as asas abertas na maior parte do tempo.
  */
-.cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 14s ease-in-out infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-perched { animation: cz-mirante-sortie-perched 14s step-end infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.32s step-end infinite, cz-mirante-sortie-flier 14s step-end infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 14s ease-in-out infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-sortie-flier 8s step-end infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 8s ease-in-out infinite; }
+
+/* Em voo o pássaro sai da sala: na frente das mesas e do cartão, sem roubar o clique. */
+.cz-mirante-zone.is-sortie .cz-mirante-bird,
+.cz-mirante-zone.is-delegating .cz-mirante-bird {
+  position: fixed;
+  left: var(--cz-bird-left, 0px);
+  top: var(--cz-bird-top, 0px);
+  bottom: auto;
+  z-index: 50;
+  pointer-events: none;
+}
 
 /* Delegação: voa até a mesa do agente (--cz-fly-x/y medidos na tela), pousa e volta. */
 .cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both; }
@@ -628,35 +733,41 @@
 }
 
 @keyframes cz-mirante-sortie {
-  0%, 34% { transform: translate(0, 0); }
-  40% { transform: translate(-24px, -18px); }
-  52% { transform: translate(-34px, 64px); }
-  64% { transform: translate(30px, 112px); }
-  75% { transform: translate(34px, 36px); }
-  84%, 100% { transform: translate(0, 0); }
+  0%, 6% { transform: translate(0, 0); }
+  16% { transform: translate(-6vw, -36px); }
+  32% { transform: translate(-20vw, 16vh); }
+  48% { transform: translate(-6vw, 30vh); }
+  64% { transform: translate(16vw, 28vh); }
+  78% { transform: translate(22vw, 12vh); }
+  90% { transform: translate(4vw, -28px); }
+  100% { transform: translate(0, 0); }
 }
 
 @keyframes cz-mirante-sortie-perched {
-  0% { opacity: 1; }
-  35% { opacity: 0; }
-  84% { opacity: 1; }
+  0%, 6% { opacity: 1; }
+  12%, 90% { opacity: 0; }
+  96%, 100% { opacity: 1; }
 }
 
 @keyframes cz-mirante-sortie-flier {
-  0% { opacity: 0; transform: scaleX(1); }
-  35% { opacity: 1; transform: scaleX(-1); }
-  53% { transform: scaleX(1); }
-  70% { transform: scaleX(-1); }
-  84% { opacity: 0; transform: scaleX(1); }
+  0%, 6% { opacity: 0; transform: scaleX(1); }
+  14% { opacity: 1; transform: scaleX(-1); }
+  44% { opacity: 1; transform: scaleX(-1); }
+  52% { opacity: 1; transform: scaleX(1); }
+  80% { opacity: 1; transform: scaleX(1); }
+  90% { opacity: 1; transform: scaleX(-1); }
+  96%, 100% { opacity: 0; transform: scaleX(1); }
 }
 
 @keyframes cz-mirante-sortie-shadow {
-  0%, 35% { opacity: 0; transform: translate(0, 0) scale(0.6); }
-  40% { opacity: 0.35; transform: translate(-24px, 30px) scale(0.6); }
-  52% { opacity: 0.45; transform: translate(-34px, 96px) scale(0.8); }
-  64% { opacity: 0.5; transform: translate(30px, 132px) scale(0.9); }
-  75% { opacity: 0.4; transform: translate(34px, 70px) scale(0.7); }
-  83%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  0%, 8% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  18% { opacity: 0.35; transform: translate(-6vw, 8px) scale(0.55); }
+  32% { opacity: 0.45; transform: translate(-20vw, calc(16vh + 36px)) scale(0.75); }
+  48% { opacity: 0.55; transform: translate(-6vw, calc(30vh + 28px)) scale(0.9); }
+  64% { opacity: 0.5; transform: translate(16vw, calc(28vh + 28px)) scale(0.85); }
+  78% { opacity: 0.4; transform: translate(22vw, calc(12vh + 20px)) scale(0.7); }
+  90% { opacity: 0.3; transform: translate(4vw, 6px) scale(0.55); }
+  96%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
 }
 
 @keyframes cz-mirante-delegate {
@@ -702,10 +813,21 @@
   .cz-bondinho,
   .cz-drizzle,
   .cz-city-light,
-  .cz-farol-light,
-  .cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-perched, .cz-mirante-flier, .cz-mirante-shadow) {
+  .cz-farol-light {
     animation: none !important;
   }
+}
+
+/* O sabiá voa mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição. */
+@media (prefers-reduced-motion: reduce) {
+  .cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite !important; }
+  .cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite !important; }
+  .cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-sortie-flier 8s step-end infinite !important; }
+  .cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 8s ease-in-out infinite !important; }
+  .cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both !important; }
+  .cz-mirante-bird.is-delegate-flight .cz-mirante-perched { animation: cz-mirante-delegate-perched 5.2s step-end 1 both !important; }
+  .cz-mirante-bird.is-delegate-flight .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-delegate-flier 5.2s step-end 1 both !important; }
+  .cz-mirante-zone.is-delegating .cz-mirante-shadow { animation: cz-mirante-delegate-shadow 5.2s ease-in-out 1 both !important; }
 }
 
 /* Vista da janela: animações próprias de cada cidade */
@@ -751,12 +873,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 4px 3px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 24, 43, 0.72);
-  backdrop-filter: blur(8px);
-  color: var(--color-text-muted);
+  color: #c9c3dc;
   font: 500 var(--text-xs)/1.2 var(--font-ui);
 }
 
@@ -765,8 +882,8 @@
   padding: 2px 8px;
   border: 0;
   border-radius: 999px;
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  background: #2c2547;
+  color: #f4f1fb;
   font: 500 var(--text-xs)/1.2 var(--font-ui);
   cursor: pointer;
 }
@@ -853,3 +970,14 @@
 .cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-idle { display: none; }
 .cz-pod-empty.is-creatable:hover .cz-pod-empty-create,
 .cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-create { display: inline; }
+
+/* Tema claro: as pílulas do Escritório eram escuras fixas (texto escuro sobre fundo escuro). Superfície clara, contraste AA. */
+:root[data-theme='cerrado-morning'] .cz-office-stat,
+:root[data-theme='cerrado-morning'] .cz-office-filters,
+:root[data-theme='cerrado-morning'] .cz-office-city {
+  border-color: var(--color-border-strong);
+  background: rgba(255, 255, 255, 0.92);
+}
+:root[data-theme='cerrado-morning'] .cz-office-stat.is-attention {
+  background: var(--color-state-needs-you-bg);
+}

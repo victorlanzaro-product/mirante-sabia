@@ -87,6 +87,7 @@ function expandWorkspace(props: WorkspaceProps): ReactElement<Record<string, unk
   internals.H = {
     useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, () => {}],
     useEffect: () => {},
+    useLayoutEffect: () => {},
     useRef: (init: unknown) => ({ current: init }),
     useMemo: (fn: () => unknown) => fn()
   }

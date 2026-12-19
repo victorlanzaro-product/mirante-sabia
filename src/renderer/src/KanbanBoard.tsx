@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../shared/domain'
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { projectOperations } from './operations-model'
@@ -55,6 +55,10 @@ export function KanbanBoard(props: KanbanBoardProps) {
   const needsYouCount = cards.filter((card) => card.column === 'needs_you').length
   const reviewingCount = cards.filter((card) => card.column === 'reviewing').length
   const readyTasks = dispatchableTasks(cards)
+  const hasActiveFilter = quick !== 'all' || agentId !== '' || query.trim() !== ''
+  const allChip = useRef<HTMLButtonElement>(null)
+  // O botão some ao limpar; devolve o foco ao filtro "Todas" para o Esc continuar fechando o Quadro.
+  const clearFilters = () => { setQuick('all'); setAgentId(''); setQuery(''); allChip.current?.focus() }
 
   const triggerCardAction = (card: KanbanCard) => {
     props.onSelectTask(card.task.id)
@@ -69,12 +73,16 @@ export function KanbanBoard(props: KanbanBoardProps) {
 
   return <section className="kanban-shell" aria-label="Quadro Kanban do squad">
     <div className="kanban-toolbar">
-      <div className="kanban-summary-pills">
-        <span className="kanban-pill">Em execução <strong>{activeExecutions}/{maxConcurrentExecutions}</strong></span>
-        <span className="kanban-pill">Em revisão <strong>{reviewingCount}</strong></span>
-        <span className={'kanban-pill' + (needsYouCount > 0 ? ' is-attention' : '')}>Precisa de você <strong>{needsYouCount}</strong></span>
-        <span className="kanban-pill">Total <strong>{cards.length}</strong></span>
-      </div>
+      <p className="kanban-summary" aria-label="Resumo do quadro">
+        <span>
+          Execuções ativas <strong>{activeExecutions}</strong> · limite configurado <strong>{maxConcurrentExecutions}</strong> (execuções incluem consultas e planejamento)
+        </span>
+        <span aria-hidden="true" className="kanban-summary-sep">|</span>
+        <span>
+          Tarefas: <strong>{cards.length}</strong> no total · <strong>{reviewingCount}</strong> em revisão ·{' '}
+          <strong className={needsYouCount > 0 ? 'is-attention' : undefined}>{needsYouCount}</strong> {needsYouCount === 1 ? 'precisa' : 'precisam'} de você
+        </span>
+      </p>
       <div className="kanban-toolbar-actions">
         {props.onDispatchBatch && readyTasks.length > 1 && (
           <Button variant="secondary" size="sm" disabled={props.busy || !props.workspaceReady} onClick={() => props.onDispatchBatch?.(readyTasks)}>
@@ -90,10 +98,11 @@ export function KanbanBoard(props: KanbanBoardProps) {
     </div>
 
     <div className="kanban-filters">
-      <div className="kanban-filter-chips" role="group" aria-label="Filtros rápidos do quadro">
+      <div className="kanban-filter-chips" role="group" aria-label="Filtrar tarefas do quadro">
         {QUICK_FILTERS.map((item) => (
           <button
             key={item.id}
+            ref={item.id === 'all' ? allChip : undefined}
             type="button"
             className={'kanban-chip' + (quick === item.id ? ' is-active' : '')}
             aria-pressed={quick === item.id}
@@ -117,6 +126,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {hasActiveFilter && <button type="button" className="kanban-clear-filters" onClick={clearFilters}>Limpar filtros</button>}
       </div>
     </div>
 

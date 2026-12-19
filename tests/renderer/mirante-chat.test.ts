@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { MiranteLiveBody, MiranteReplyBody } from '../../src/renderer/src/cerrado/MiranteChat'
-import { applyMiranteChatEvent, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage } from '../../src/renderer/src/mirante-chat-model'
+import { applyMiranteChatEvent, createStampClock, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage } from '../../src/renderer/src/mirante-chat-model'
 
 const noop = () => undefined
 const controls = (retryableId?: string, answering = false) => ({ onAction: noop, onRetry: noop, onStop: noop, retryableId, answering })
@@ -88,5 +88,17 @@ describe('sem ponte e demonstração', () => {
   it('a conversa do App não usa mais os comandos fixos', () => {
     const app = readFileSync(resolve(process.cwd(), 'src/renderer/src/App.tsx'), 'utf8')
     expect(app).not.toMatch(/resolveMiranteIntent|handleMiranteIntent|recordMiranteIntent/)
+  })
+})
+
+describe('relógio da demonstração', () => {
+  it('nunca volta no tempo: cada carimbo é posterior ao anterior, mesmo com o relógio real andando para trás', () => {
+    const base = Date.parse('2026-12-18T10:00:00.000Z')
+    const real = [5_000, 120, 99_999, 3, 3]
+    let i = 0
+    const stamp = createStampClock(base, () => real[i++])
+    const stamps = real.slice(1).map(() => Date.parse(stamp()))
+    for (let n = 1; n < stamps.length; n++) expect(stamps[n]).toBeGreaterThan(stamps[n - 1])
+    expect(stamps[0]).toBeGreaterThanOrEqual(base)
   })
 })

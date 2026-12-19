@@ -14,7 +14,7 @@ import { KanbanBoard } from './KanbanBoard'
 import { latestPulse, projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, type AutonomyMode } from '../../shared/mirante-intent'
-import { applyMiranteChatEvent, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage, type MiranteLive } from './mirante-chat-model'
+import { applyMiranteChatEvent, createStampClock, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage, type MiranteLive } from './mirante-chat-model'
 import type { MiranteAction } from '../../shared/mirante-chat'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
@@ -38,7 +38,7 @@ import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
 import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
 import { primaryRequest, projectOperational, type OperationalRequest } from './operational-projection'
-import { collaborationVisits, deskLine, deskScreen } from './cerrado/office-desk'
+import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrado/office-desk'
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
@@ -85,6 +85,7 @@ export function App() {
   /** Resposta terminada cujo texto final ainda vai chegar pelo Event Log; o anúncio sai quando chegar. */
   const [pendingAnnouncement, setPendingAnnouncement] = useState<{ status: 'succeeded' | 'failed' | 'stopped'; since: number } | null>(null)
   const demoTimer = useRef<number | undefined>(undefined)
+  const demoClock = useRef<(() => string) | undefined>(undefined)
   const demoStop = useRef<(() => void) | undefined>(undefined)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
   const [busy, setBusy] = useState(false)
@@ -145,7 +146,7 @@ export function App() {
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
   const [sceneNow, setSceneNow] = useState(() => Date.now())
-  useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 10000); return () => window.clearInterval(timer) }, [])
 
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
@@ -187,23 +188,29 @@ export function App() {
     const byId = new Map(operational.agents.map((agent) => [agent.id, agent]))
     const instructionByAgent = new Map(officeScene.pulses.map((pulse) => [pulse.agentId, pulse.body]))
     const activityByAgent = new Map(officeScene.agents.flatMap((agent) => agent.currentActivity?.target ? [[agent.id, agent.currentActivity.target] as const] : []))
-    const visitByGuest = new Map(collaborationVisits(officeScene, new Map(tasks.map((task) => [task.id, task.assigneeId]))).map((visit) => [visit.guestId, visit]))
+    const sinceByAgent = new Map(officeScene.agents.flatMap((agent) => agent.stateSince ? [[agent.id, agent.stateSince] as const] : []))
+    const visitByGuest = new Map(collaborationVisits(officeScene, new Map(tasks.map((task) => [task.id, task.assigneeId])), new Map(executions.map((execution) => [execution.id, execution.status]))).map((visit) => [visit.guestId, visit]))
     return castFor(events, agents.filter((agent) => !project || agent.projectId === project.id), project?.id).flatMap((member) => {
       const agent = byId.get(member.agentId)
       if (!agent) return []
       const requests = operational.requests.filter((request) => request.agentId === agent.id)
       const state = agent.state as UiState
-      const line = deskLine({ state, reason: agent.reason, detail: primaryRequest(requests)?.detail, instruction: instructionByAgent.get(agent.id) })
+      const since = sinceByAgent.get(agent.id)
+      const primary = primaryRequest(requests)
+      const line = deskLine({ state, reason: agent.reason, detail: primary?.detail, requestKind: primary?.kind, instruction: instructionByAgent.get(agent.id) })
       const screen = deskScreen(state, activityByAgent.get(agent.id))
+      const fatigue = deskFatigue({ state, lastSignalAt: since, now: operationalNow })
       const visit = visitByGuest.get(agent.id)
       return [{
         id: agent.id, name: agent.name, state, reason: agent.reason, member, requests,
         ...(line ? { line } : {}),
         ...(screen ? { screen } : {}),
-        ...(visit ? { visitHostId: visit.hostId, visitKind: visit.kind } : {})
+        ...(fatigue ? { fatigue } : {}),
+        ...(since ? { since } : {}),
+        ...(visit ? { visitHostId: visit.hostId, visitKind: visit.kind, visitPhase: visit.phase } : {})
       }]
     })
-  }, [events, agents, project, operational, officeScene, tasks])
+  }, [events, agents, project, operational, officeScene, tasks, executions, operationalNow])
   const files = useMemo(() => changedFiles(executions, evidence), [executions, evidence])
   const timeline = useMemo(() => timelineFor(selectedAgentId, { messages: [...messages, ...localTurns.map((turn) => ({ ...turn, projectId: '', taskId: '', threadId: '', act: 'inform' as const }))], executions, events, evidence, contexts, tasks, agents, now: operationalNow }), [selectedAgentId, messages, localTurns, executions, events, evidence, contexts, tasks, agents, operationalNow])
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
@@ -233,6 +240,11 @@ export function App() {
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
+    if (request.kind === 'start_task') {
+      const target = tasks.find((item) => item.id === request.taskId)
+      if (target) void execute(() => runWithCodex(target))
+      return
+    }
     if (request.kind === 'plan') {
       setSelectedPlanId(request.targetId)
       setPlanEditorOpen(false)
@@ -776,7 +788,8 @@ export function App() {
     usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
-    focusedTaskStatus: task?.status
+    focusedTaskStatus: task?.status,
+    awaitingStartCount: operational.requests.filter((item) => item.kind === 'start_task').length
   })
   const baseRecovery = task ? getRecoverySummary(task, executions, evidence, Boolean(workspacePath), events) : undefined
   const activeResumeRefusal = task && baseRecovery && resumeRefusal?.taskId === task.id && resumeRefusal.executionId === baseRecovery.execution?.id
@@ -796,7 +809,11 @@ export function App() {
     </div>
   </section>
 
-  const stampNow = () => new Date(isDemo ? operationalNow + Date.now() % 100_000 : Date.now()).toISOString()
+  const stampNow = () => {
+    if (!isDemo) return new Date().toISOString()
+    demoClock.current ??= createStampClock(operationalNow)
+    return demoClock.current()
+  }
   /** Demonstração: resposta roteirizada e fictícia, escrita aos poucos, sem gravar nada. */
   const runDemoReply = (body: string) => {
     const projectId = project?.id ?? 'demo'
@@ -1141,7 +1158,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
