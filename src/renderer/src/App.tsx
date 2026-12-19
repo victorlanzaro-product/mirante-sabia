@@ -192,7 +192,9 @@ export function App() {
   const attention = useMemo(() => projectAttention(events), [events])
   const operationalNow = demoMode === 'ipe' ? Date.parse(IPE_NOW) : isDemo ? Date.parse(DEMO_NOW) : sceneNow
   // Lista, fila, quadro, rodapé e cena leem a mesma projeção (P2): os números são sempre os mesmos.
-  const operational = useMemo(() => projectOperational(projectEvents(events), { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
+  const projected = useMemo(() => projectEvents(events), [events])
+  const [permissionFocus, setPermissionFocus] = useState<{ id: string }>()
+  const operational = useMemo(() => projectOperational(projected, { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const adeRows = useMemo(() => adeAgentRows(agents, attention, project?.id, operational), [agents, attention, project?.id, operational])
   const workAgents = useMemo<WorkAgent[]>(() => {
@@ -251,6 +253,11 @@ export function App() {
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
+    if (request.kind === 'permission') {
+      setPermissionFocus({ id: request.targetId })
+      navigate('ade')
+      return
+    }
     if (request.kind === 'start_task') {
       const target = tasks.find((item) => item.id === request.taskId)
       if (target) void execute(() => runWithCodex(target))
@@ -459,6 +466,7 @@ export function App() {
     setSelectedAgentId(agentId)
     setSelectedTaskId(needsYou.taskId ?? '')
     if (!hasSession(activeView)) navigate('ade')
+    if (needsYou.requestId) setPermissionFocus({ id: needsYou.requestId })
     setRequestFocus((current) => ({ target: focusTargetFor(needsYou, pendingPlan?.id), tick: (current?.tick ?? 0) + 1 }))
   }
   /** Esc durante a visita: volta à vista, agente, tarefa, rolagem e foco de origem que ainda existem. */
@@ -483,7 +491,8 @@ export function App() {
     if (!requestFocus) return
     const frame = requestAnimationFrame(() => {
       const plan = requestFocus.target === 'plan' ? document.getElementById('plan-proposal-title') : null
-      const target = plan ?? document.getElementById('ade-request-title')
+      const permissionId = requestItemsRef.current.find(item => item.key === pendingFocus.current?.key)?.needsYou.requestId
+      const target = permissionId ? document.getElementById('permission-' + permissionId) : plan ?? document.getElementById('ade-request-title')
       const pending = pendingFocus.current
       const step = pending && revalidatePending(requestItemsRef.current, pending)
       if (step) { redirectPending(step); return }
@@ -1154,6 +1163,7 @@ export function App() {
       worktreeNotice,
       appPreferences,
       notificationPreferences,
+      onRemoveCommand: command => void execute(async () => window.mirante?.commands.removeAllowedCommand({ command, projectId: project?.id })),
       onSaveModels: models => void execute(async () => window.mirante?.commands.setProjectModels({ models, projectId: project?.id })),
       onSaveProject: saveProjectSettings,
       onChooseWorkspace: () => void chooseWorkspace(),
@@ -1222,6 +1232,8 @@ export function App() {
       className="cz-panel-host"
     >
       <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+        onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
+        permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}

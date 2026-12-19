@@ -1,3 +1,4 @@
+import { PermissionCard } from '../PermissionCard'
 import { quickToggle } from '../quick-mode-model'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
@@ -36,6 +37,9 @@ export interface WorkAgent {
 }
 
 export interface WorkspaceProps {
+  permissions?: Record<string, import('../../../shared/domain').PermissionRequest>
+  onPermission?: (requestId: string, decision: import('../../../shared/domain').PermissionDecision) => Promise<void>
+  permissionFocus?: { id: string }
   mode: WorkMode
   demo: boolean
   agents: WorkAgent[]
@@ -103,7 +107,7 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
   return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
-const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Executar Dev' }
+const requestAction: Record<OperationalRequest['kind'], string> = { permission: 'Ver pedido', delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Executar Dev' }
 const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'delivery_integration' ? 'Pronta para integrar' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {
@@ -154,6 +158,10 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
   const controls = props.miranteControls && { ...props.miranteControls, answering: Boolean(props.miranteLive) }
   const introContent = showPrepare ? props.miranteIntro?.(props.onDraft) : null
   return <div className="cz-timeline">
+    {Object.values(props.permissions ?? {}).filter(r => r.agentId === agent.id && r.status === 'pending')
+      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).map(r =>
+        <PermissionCard key={r.id} request={r} name={agent.name} decide={decision =>
+          props.onPermission!(r.id, decision)} />)}
     {showPrepare && <div className="cz-turn cz-turn-intro">
       <Avatar src={agent.member.sprite} size="sm" />
       <div><strong>Mirante</strong>{introContent}{props.prepareCard}</div>
@@ -204,7 +212,7 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
       </details>
     })}
     {agent.member.mirante && props.miranteLive && controls && <div className="cz-turn"><Avatar src={agent.member.sprite} size="sm" /><div><span className="sr-only">{agent.name}: </span><MiranteLiveBody text={props.miranteLive.text} onStop={controls.onStop} /></div></div>}
-    {agent.requests.map((request, index) => <section key={request.id} className="cz-turn" aria-labelledby={index ? undefined : 'ade-request-title'}>
+    {agent.requests.filter(r => r.kind !== 'permission').map((request, index) => <section key={request.id} className="cz-turn" aria-labelledby={index ? undefined : 'ade-request-title'}>
       <Avatar src={agent.member.sprite} size="sm" />
       <div>
         <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'delivery_integration' ? 'A entrega foi aprovada e aguarda sua confirmação para integrar.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
@@ -238,6 +246,13 @@ export function Workspace(props: WorkspaceProps) {
     if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.cz-terminal')) document.activeElement.blur()
   }, [terminalVisible])
   const miranteLog = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const focus = props.permissionFocus
+    if (!focus) return
+    setTab('chat')
+    const frame = requestAnimationFrame(() => document.getElementById('permission-' + focus.id)?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [props.permissionFocus])
   useEffect(() => { if (props.terminalRequest) setTab('terminal') }, [props.terminalRequest])
   useEffect(() => { miranteLog.current?.scrollTo({ top: miranteLog.current.scrollHeight }) }, [props.miranteMessages.length, miranteOpen, props.miranteLive?.text])
   const [miranteDraft, setMiranteDraft] = useState('')

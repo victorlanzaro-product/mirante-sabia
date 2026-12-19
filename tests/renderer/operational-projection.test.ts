@@ -274,3 +274,10 @@ describe('pedido para executar o Dev (modo "sempre pedir aprovação")', () => {
     expect(run([agent('lia'), policy('ask'), task('d', 'lia', 'draft', 3), task('i', 'lia', 'in_progress', 4)]).requests).toEqual([])
   })
 })
+
+it.each(['expired','deny','allow_once'])('pedido de permissão até %s',decision=>{
+  const events=[agent('lia'),event(1,'permission.requested','lia',{request:{projectId:P,agentId:'lia',id:'r',status:'pending',requestedAt:at(1)}})]
+  expect(run(events).requests).toMatchObject([{kind:'permission',label:'quer rodar um comando',target:{type:'permission',requestId:'r'}}])
+  expect(run(events).counters.awaitingYou).toBe(1)
+  expect(run([...events,event(2,'permission.decided','human',{requestId:'r',decision})]).counters.awaitingYou).toBe(0)
+})

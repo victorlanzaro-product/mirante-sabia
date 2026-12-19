@@ -183,6 +183,15 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
       </div>
     </Panel>
 
+    <Panel labelledBy="allowed-commands">
+      <PanelHeader id="allowed-commands" title="Comandos liberados" />
+      <div className="settings-panel-body">
+        {project?.allowedCommands?.length ? project.allowedCommands.map(command => <div key={command}>
+          <pre style={{ overflow: 'auto' }}><code>{command}</code></pre>
+          <Button disabled={busy || !data.onRemoveCommand} onClick={() => data.onRemoveCommand?.(command)}>Remover</Button>
+        </div>) : <p>Nenhum comando liberado.</p>}
+      </div>
+    </Panel>
     <Panel labelledBy="work-models">
       <PanelHeader id="work-models" title="Modelos por tipo de trabalho" />
       <div className="settings-panel-body">

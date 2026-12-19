@@ -318,3 +318,7 @@
 .cz .cz-composer .cz-quick { flex: none; padding: 6px 9px; }
 .cz .cz-composer .cz-quick[aria-pressed="true"] { background: #195841; color: white; }
 .cz.cz .cz-composer textarea { min-width: min(120px, 100%); }
+
+.cz-permission { min-width: 0; max-width: 100%; padding: 14px; border: 1px solid var(--color-border); border-radius: 12px; overflow-wrap: anywhere; }
+.cz-permission pre { max-height: 16rem; overflow: auto; white-space: pre; tab-size: 4; }
+.cz-permission .cz-actions { display: flex; flex-wrap: wrap; gap: 8px; }
