@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import type { ExecutionUsage, Id } from '../../shared/domain'
 import type { RuntimeAdapter, RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
-import { CommonCliRuntime, extractErrorMessage, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
+import { CommonCliRuntime, extractErrorMessage, nonNegativeNumber, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
 import { parseVerificationCommands } from '../../shared/verification-command'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 
@@ -10,6 +10,19 @@ export type { RunSpec, RuntimeAdapter } from '../domain'
 
 export type ClaudeRuntimeOptions = Omit<CommonCliRuntimeOptions, 'provider' | 'authArgs' | 'unavailableMessage' | 'command'> & { command?: string }
 type ProviderUsage = Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
+/**
+ * No Claude, `input_tokens` NÃO inclui cache: o prompt total é input + cache_read + cache_creation.
+ * Somamos para `inputTokens` (mesma semântica do Codex, onde o cache é subconjunto da entrada);
+ * `cachedInputTokens` continua sendo só a leitura de cache.
+ */
+const withCacheInInput = (usage: ProviderUsage | undefined, raw: unknown): ProviderUsage | undefined => {
+  if (!usage || !raw || typeof raw !== 'object') return usage
+  const record = raw as Record<string, unknown>
+  const creation = nonNegativeNumber(record.cache_creation_input_tokens)
+  const read = nonNegativeNumber(record.cache_read_input_tokens)
+  if (usage.inputTokens === undefined || (creation === undefined && read === undefined)) return usage
+  return { ...usage, inputTokens: usage.inputTokens + (read ?? 0) + (creation ?? 0) }
+}
 const optionalUsage = (value: unknown): ProviderUsage | undefined => {
   const parsed = usageFromRecord(value)
   if (!parsed) return undefined
@@ -138,7 +151,10 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
       state.providerError = error ?? 'Claude Code reportou erro sem mensagem.'
     }
     if (record.type === 'result' && typeof record.result === 'string') state.finalMessage = record.result
-    const usage = optionalUsage(record.usage) ?? (record.type === 'result' || record.type === 'usage' ? optionalUsage(record) : undefined)
+    // No `result` o custo (`total_cost_usd`) fica no topo, fora de `usage`: mescla os dois, tokens do `usage` aninhado.
+    const nested = withCacheInInput(optionalUsage(record.usage), record.usage)
+    const top = record.type === 'result' || record.type === 'usage' ? optionalUsage(record) : undefined
+    const usage = nested || top ? { ...top, ...nested, ...(top?.estimatedCostUsd !== undefined ? { estimatedCostUsd: top.estimatedCostUsd } : {}) } : undefined
     if (usage) state.usage = { ...state.usage, ...usage }
   }
 }
