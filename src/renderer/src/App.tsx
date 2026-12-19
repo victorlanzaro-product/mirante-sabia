@@ -42,6 +42,8 @@ import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrad
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
+import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
+import { initialPrepareDraft, needsPreparation, type PrepareProjectDraft } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -142,6 +144,7 @@ export function App() {
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   /** Gaveta "Novo agente": aberta pela mesa livre (com a mesa), pelo Mirante (com sugestão) ou por Configurações. */
+  const [prepareDrafts, setPrepareDrafts] = useState<Record<string, PrepareProjectDraft>>({})
   const [agentCreator, setAgentCreator] = useState<{ seat?: number; suggestionId?: AgentSuggestion['id'] } | null>(null)
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
@@ -937,10 +940,30 @@ export function App() {
     const agentPrompt = project && (isDemo || workspacePath) && workers.length === 0
       ? <MiranteAgentPrompt onCreate={(suggestionId) => setAgentCreator(suggestionId ? { suggestionId } : {})} />
       : null
+    const hasDeveloper = workers.some((agent) => agent.role === 'developer')
+    const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
+    const mirantePrepared = needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
+    const prepareCard = !isDemo && project && mirantePrepared
+      ? <PrepareProjectCard
+          draft={prepareDrafts[project.id] ?? initialPrepareDraft({ detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project.verificationCommand, autonomy: autonomyDraft })}
+          readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
+          hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
+          busy={busy}
+          error={launchError ?? undefined}
+          onChange={(next) => setPrepareDrafts((current) => ({ ...current, [project.id]: next }))}
+          onSubmit={() => {
+            const current = prepareDrafts[project.id] ?? initialPrepareDraft({ detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project.verificationCommand, autonomy: autonomyDraft })
+            if (!current.provider || !window.mirante) return
+            const { provider, model, verificationCommand, autonomy } = current
+            void execute(async () => { await window.mirante!.commands.prepareProject({ projectId: project.id, provider, model: model.trim(), verificationCommand: verificationCommand.trim(), autonomy }) })
+          }}
+        />
+      : null
+    const nextStep = prepareCard ?? agentPrompt
     if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>
     if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
-    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{agentPrompt}</>
-    return <>{projectIntro}{agentPrompt}</>
+    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
+    return <>{projectIntro}{nextStep}</>
   }
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">

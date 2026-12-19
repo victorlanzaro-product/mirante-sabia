@@ -19,6 +19,7 @@ import { parseReviewDecision } from './review-service'
 import { assembleAgentPrompt } from './prompt-assembler'
 import { ActivityCoalescer } from './activity-coalescer'
 import { profileFor as selectedProfileFor } from './runtime-profile'
+import { TOOL_CATALOG } from '../shared/tool-detection'
 import { commandMatchesVerification, parseVerificationCommands } from '../shared/verification-command'
 
 export interface RunHandle {
@@ -242,7 +243,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     try { runtimeProfile = profileFor(provider, state) } catch (error) {
       const reason = `Sem perfil para ${provider}: ${error instanceof Error ? error.message : String(error)}`
       await recordDispatchRefusal(reason)
-      throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa ${provider}; dispatch bloqueado. ${reason}`)
+      throw new Error(missingProfileMessage(provider))
     }
     await restoreWorkspace()
     const adapter = adapterFor(provider)
@@ -552,6 +553,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   // Criado na inicializacao para que a sondagem de disponibilidade nao dependa
   // de um primeiro dispatch. Os demais providers entram sob demanda.
   adapterFor(defaultProvider)
+  const missingProfileMessage = (provider: ProviderId): string => `Falta preparar este projeto: confirme a conta do ${TOOL_CATALOG.find((tool) => tool.provider === provider)?.name ?? provider} em "Preparar projeto", na conversa com o Mirante.`
   const providerOf = (agentId: string, state: { agents: Record<string, { runtime?: string; name?: string } | undefined> }): ProviderId => {
     const declared = state.agents[agentId]?.runtime
     if (!isProviderId(declared) || !runtimeRegistry.has(declared)) throw new Error(`O agente ${state.agents[agentId]?.name ?? agentId} usa o provider ${String(declared)}, que não está registrado. Execução bloqueada.`)
@@ -801,7 +803,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     await restoreWorkspace()
     const planProvider = providerOf('maestro', state)
     let runtimeProfile: RuntimeProfileId
-    try { runtimeProfile = profileFor(planProvider, state) } catch (error) { throw new Error(`O agente Mirante usa ${planProvider}; dispatch bloqueado. ${error instanceof Error ? error.message : String(error)}`) }
+    try { runtimeProfile = profileFor(planProvider, state) } catch (error) { throw new Error(missingProfileMessage(planProvider)) }
     const planAdapter = adapterFor(planProvider)
     if (!planAdapter.isAvailable(workspace)) throw new Error(`O provider ${planProvider} não está disponível neste computador.`)
     const planId = randomUUID()

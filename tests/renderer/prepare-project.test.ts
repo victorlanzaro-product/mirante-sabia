@@ -1,0 +1,73 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
+import { initialPrepareDraft, needsPreparation } from '../../src/renderer/src/prepare-project-model'
+import type { ToolDetection } from '../../src/shared/tool-detection'
+
+const detection = (provider: ToolDetection['provider'], state: ToolDetection['state']): ToolDetection =>
+  ({ provider, state, checkedAt: '2026-12-19T10:00:00.000Z', nextAction: 'Ação fictícia.' })
+
+const ready = { hasFolder: true, hasDeveloper: true, hasReviewer: true, miranteProvider: 'claude-code', profiles: { 'claude-code': 'claude-personal' } as const }
+
+describe('needsPreparation', () => {
+  it('é verdadeiro com pasta e sem Dev, sem Reviewer ou sem perfil da ferramenta do Mirante', () => {
+    expect(needsPreparation({ ...ready, hasDeveloper: false })).toBe(true)
+    expect(needsPreparation({ ...ready, hasReviewer: false })).toBe(true)
+    expect(needsPreparation({ ...ready, miranteProvider: 'codex-cli' })).toBe(true)
+    expect(needsPreparation({ ...ready, profiles: {} })).toBe(true)
+  })
+  it('é falso sem pasta ou com tudo pronto', () => {
+    expect(needsPreparation({ ...ready, hasFolder: false, hasDeveloper: false })).toBe(false)
+    expect(needsPreparation(ready)).toBe(false)
+  })
+})
+
+describe('initialPrepareDraft', () => {
+  it('usa a primeira ferramenta pronta', () => {
+    const draft = initialPrepareDraft({ detections: [detection('codex-cli', 'ready'), detection('claude-code', 'missing')], autonomy: 'approval' })
+    expect(draft).toMatchObject({ provider: 'codex-cli', model: '', autonomy: 'approval' })
+    expect(initialPrepareDraft({ detections: [detection('codex-cli', 'missing')], autonomy: 'approval' }).provider).toBeUndefined()
+    expect(initialPrepareDraft({ detections: null, autonomy: 'approval' }).provider).toBeUndefined()
+  })
+  it('prefere o teste salvo ao sugerido e devolve vazio sem nenhum', () => {
+    const base = { detections: null, autonomy: 'autonomous' as const }
+    expect(initialPrepareDraft({ ...base, savedCommand: 'npm run check', suggestedCommand: 'npm test' }).verificationCommand).toBe('npm run check')
+    expect(initialPrepareDraft({ ...base, suggestedCommand: 'npm test' }).verificationCommand).toBe('npm test')
+    expect(initialPrepareDraft(base).verificationCommand).toBe('')
+  })
+})
+
+describe('PrepareProjectCard', () => {
+  const draft = { provider: 'claude-code' as const, model: '', verificationCommand: 'npm test', autonomy: 'approval' as const }
+  const element = (props: Partial<Parameters<typeof PrepareProjectCard>[0]> = {}) => createElement(PrepareProjectCard, {
+    draft, readyTools: ['claude-code'], hasTestSuggestion: true, busy: false, onChange: () => undefined, onSubmit: () => undefined, ...props
+  })
+  const render = (props: Partial<Parameters<typeof PrepareProjectCard>[0]> = {}) => renderToStaticMarkup(element(props))
+
+  it('mostra título, campos rotulados, autonomia e o botão Começar', () => {
+    const html = render()
+    for (const text of ['Preparar projeto', 'Ferramenta', 'Modelo (opcional)', 'Comando de teste', 'Como o Mirante deve agir', 'Sempre pedir minha aprovação', 'Executar sozinho', 'Começar',
+      'Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.',
+      'O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.',
+      'Perfil é declaração do usuário']) expect(html).toContain(text)
+    expect(html).not.toContain('Conecte uma ferramenta')
+    expect(html).not.toMatch(/<button[^>]*disabled/)
+  })
+  it('sem teste avisa que o Revisor fica sem prova', () => {
+    expect(render({ draft: { ...draft, verificationCommand: '' } })).toContain('Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.')
+    expect(render()).not.toContain('Sem um comando de teste')
+  })
+  it('sem ferramenta pronta desabilita o botão e orienta', () => {
+    const html = render({ draft: { ...draft, provider: undefined }, readyTools: [] })
+    expect(html).toContain('Conecte uma ferramenta para começar.')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+  })
+  it('mostra o erro e desabilita ao ocupar; ids são únicos entre cópias', () => {
+    expect(render({ error: 'Falta algo.' })).toContain('Falta algo.')
+    expect(render({ busy: true })).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+    const both = renderToStaticMarkup(createElement('div', null, element(), element()))
+    const ids = [...both.matchAll(/ id="([^"]+)"/g)].map((match) => match[1])
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})

@@ -28,6 +28,12 @@ describe('falha clara em português', () => {
     expect(formatFailureReason('Erro já em português.')).toBe('Erro já em português.')
   })
 
+  it('remove o prefixo técnico do IPC e deixa só a frase em português', () => {
+    const phrase = 'Falta preparar este projeto: confirme a conta do Claude Code em "Preparar projeto", na conversa com o Mirante.'
+    expect(formatFailureReason(`Error invoking remote method 'codex:propose-plan': Error: ${phrase}`)).toBe(phrase)
+    expect(formatFailureReason(`Error invoking remote method 'codex:propose-plan': ${phrase}`)).toBe(phrase)
+  })
+
   it('coloca tarefa falhada por erro pós-execução (task.failed) em Precisa de você com motivo em português', () => {
     const events: DomainEvent[] = [
       ev('e1', 'project.created', 'human', '2026-12-15T10:00:00.000Z', { project: { id: 'p1', name: 'Demo', goal: 'Teste', createdAt: '2026-12-15T10:00:00.000Z' } }),

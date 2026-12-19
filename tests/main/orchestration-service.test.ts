@@ -65,7 +65,7 @@ describe('Dev -> Reviewer orchestration', () => {
 
     expect(projectEvents(await bus.list('project-a')).projects['project-a'].runtimeProfiles).toMatchObject({ 'codex-cli': 'codex-personal' })
     expect(projectEvents(await bus.list('project-b')).projects['project-b'].runtimeProfiles).toBeUndefined()
-    await expect(service.start(task.taskId, 'run in B')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await expect(service.start(task.taskId, 'run in B')).rejects.toThrow('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto"')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     await service.shutdown()
   })
@@ -89,7 +89,7 @@ describe('Dev -> Reviewer orchestration', () => {
     await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     await recordWorkspaceSelection(bus, '/workspace')
     const service = registerOrchestrationService(bus, '/workspace')
-    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto"')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     expect((await bus.list(projectId)).filter((event) => event.type === 'policy.evaluated')).toEqual(expect.arrayContaining([
       expect.objectContaining({ payload: expect.objectContaining({ decision: expect.objectContaining({ allowed: false, reason: expect.stringContaining('Sem perfil'), resourceId: 'dev' }) }) })
@@ -124,7 +124,7 @@ describe('Dev -> Reviewer orchestration', () => {
 
     await recordWorkspaceSelection(bus, '/another-workspace')
     expect(projectEvents(await bus.list(projectId)).projects[projectId].runtimeProfile).toBeUndefined()
-    await expect(service.proposePlan('new goal')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await expect(service.proposePlan('new goal')).rejects.toThrow('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto"')
     await service.shutdown()
   })
 

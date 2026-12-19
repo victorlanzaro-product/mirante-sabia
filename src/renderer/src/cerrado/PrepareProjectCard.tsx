@@ -1,0 +1,59 @@
+import { useId } from 'react'
+import type { AutonomyMode } from '../../../shared/mirante-intent'
+import { TOOL_CATALOG, type ToolProvider } from '../../../shared/tool-detection'
+import type { PrepareProjectDraft } from '../prepare-project-model'
+import { PROFILE_DECLARATION_NOTICE } from '../tool-status-model'
+import { verificationFieldState } from '../VerificationCommandField'
+import { Button, Field } from '../ui'
+
+export interface PrepareProjectCardProps {
+  draft: PrepareProjectDraft
+  /** Ferramentas conectadas neste computador. */
+  readyTools: readonly ToolProvider[]
+  hasTestSuggestion: boolean
+  busy: boolean
+  error?: string
+  onChange: (draft: PrepareProjectDraft) => void
+  onSubmit: () => void
+}
+
+const AUTONOMY_OPTIONS: ReadonlyArray<{ mode: AutonomyMode; label: string }> = [
+  { mode: 'approval', label: 'Sempre pedir minha aprovação' },
+  { mode: 'autonomous', label: 'Executar sozinho' }
+]
+
+/** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
+export function PrepareProjectCard({ draft, readyTools, hasTestSuggestion, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
+  const base = useId()
+  const test = verificationFieldState(draft.verificationCommand)
+  const noTool = readyTools.length === 0
+  const canSubmit = !busy && !noTool && Boolean(draft.provider) && test.valid
+  const update = (patch: Partial<PrepareProjectDraft>) => onChange({ ...draft, ...patch })
+  return <form className="cz-welcome cz-prepare" aria-labelledby={`${base}-title`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit() }}>
+    <strong id={`${base}-title`}>Preparar projeto</strong>
+    <p>Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.</p>
+    <Field id={`${base}-tool`} control="select" label="Ferramenta" value={draft.provider ?? ''} disabled={busy || noTool} onChange={(event) => update({ provider: event.target.value as ToolProvider })}>
+      {noTool && <option value="">Nenhuma conectada</option>}
+      {TOOL_CATALOG.filter((tool) => readyTools.includes(tool.provider)).map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}</option>)}
+    </Field>
+    <Field id={`${base}-model`} label="Modelo (opcional)" value={draft.model} disabled={busy} maxLength={80} autoComplete="off" hint="Vazio usa o modelo padrão da ferramenta." onChange={(event) => update({ model: event.target.value })} />
+    <Field
+      id={`${base}-test`} label="Comando de teste" value={draft.verificationCommand} disabled={busy} autoComplete="off" spellCheck={false}
+      hint={<>O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.{hasTestSuggestion && ' Sugerido a partir do projeto.'}</>}
+      error={test.valid ? undefined : test.error}
+      onChange={(event) => update({ verificationCommand: event.target.value })}
+    />
+    {test.effectiveValue === '' && <p className="cz-prepare-warning">Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.</p>}
+    <fieldset className="cz-prepare-autonomy" disabled={busy}>
+      <legend>Como o Mirante deve agir</legend>
+      {AUTONOMY_OPTIONS.map((option) => <label key={option.mode}>
+        <input type="radio" name={`${base}-autonomy`} value={option.mode} checked={draft.autonomy === option.mode} onChange={() => update({ autonomy: option.mode })} />
+        <span>{option.label}</span>
+      </label>)}
+    </fieldset>
+    {noTool && <p className="cz-prepare-warning">Conecte uma ferramenta para começar.</p>}
+    {error && <p className="cz-prepare-error" role="alert">{error}</p>}
+    <small className="cz-prepare-note">{PROFILE_DECLARATION_NOTICE}</small>
+    <div className="cz-welcome-actions"><Button type="submit" variant="primary" disabled={!canSubmit}>Começar</Button></div>
+  </form>
+}
