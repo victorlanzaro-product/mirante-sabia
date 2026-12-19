@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { isAbsolute } from 'node:path'
 import { redactBounded } from './redaction'
 
 const unpublished = 'Há commits locais que ainda não estão no GitHub. Envie-os antes de abrir o PR, para não publicar trabalho sem querer.'
@@ -40,6 +41,27 @@ export function createGitHub(cli = 'gh') {
     const remote = await git(cwd, 'ls-remote', '--heads', 'origin', 'refs/heads/' + branch)
     if (remote && remote.split(/\s/)[0] !== sha) throw Error('A branch ' + branch + ' já existe no GitHub com outro conteúdo.')
     return Boolean(remote)
+  }
+  async function pushUpdate(cwd: string, previous: string, sha: string, branch: string, repo: string) {
+    if (!validSha(previous) || !validSha(sha) || !/^[\w-]+\/[\w.-]+$/.test(repo) || !/^mirante\/[a-z0-9-]+$/.test(branch)) throw Error('Correção inválida.')
+    const remoteUrl = await git(cwd, 'remote', 'get-url', 'origin').catch(() => '')
+    const actualRepo = await repository(cwd)
+    if (actualRepo ? actualRepo !== repo : ((!isAbsolute(remoteUrl) && !remoteUrl.startsWith('file://')) ||
+        (await git(cwd, 'remote', 'get-url', '--push', '--all', 'origin').catch(() => '')) !== remoteUrl)) throw Error('O repositório mudou.')
+    const parents = await git(cwd, 'show', '-s', '--format=%P', sha)
+    if (parents !== previous) throw Error('A correção precisa partir do último commit enviado ao PR.')
+    const ref = 'refs/heads/' + branch
+    const remote = await git(cwd, 'ls-remote', '--heads', 'origin', ref)
+    const remoteSha = remote.split(/\s/)[0]
+    if (remoteSha === sha) return
+    if (remoteSha !== previous) throw Error('O PR recebeu outro commit. Atualize e confira no GitHub.')
+    try {
+      await git(cwd, '-c', 'push.followTags=false', 'push', '--no-follow-tags', '--recurse-submodules=no', 'origin', sha + ':' + ref)
+    } catch (error) {
+      const latest = (await git(cwd, 'ls-remote', '--heads', 'origin', ref).catch(() => '')).split(/\s/)[0]
+      if (latest !== previous && latest !== sha) throw Error('O PR recebeu outro commit. Atualize e confira no GitHub.')
+      throw error
+    }
   }
   const failedConclusions = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
   const passedConclusions = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED'])
@@ -89,7 +111,7 @@ export function createGitHub(cli = 'gh') {
     } catch { return undefined }
   }
   return {
-    repository, contains, checkBranch, status, failedLog,
+    repository, contains, checkBranch, status, failedLog, pushUpdate,
     async auth(cwd: string) {
       try { await run(cwd, cli, ['auth', 'status', '--hostname', 'github.com']) }
       catch (e) {

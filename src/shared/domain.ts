@@ -106,6 +106,8 @@ export interface Task {
   acceptanceCriteria: string[]
   dependencyIds: Id[]
   assigneeId: Id
+  /** Correção de CI presa à execução de PR e ao SHA exato que será corrigido. */
+  ciFix?: { executionId: Id; sha: string }
   /** `quick`: criada pelo Modo Rápido, vai do teste direto para a aprovação da pessoa, sem Reviewer. */
   mode?: 'quick'
   status: TaskStatus
@@ -283,7 +285,7 @@ export type EventType =
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
-  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.checked' | 'execution.pull_request.failed'
+  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.checked' | 'execution.pull_request.commit_added' | 'execution.pull_request.failed'
   | 'execution.commit.created' | 'execution.integrated' | 'execution.integration.failed'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
@@ -338,6 +340,7 @@ export interface EventPayloadMap {
   'execution.pull_request.opened': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
   'execution.pull_request.updated': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
   'execution.pull_request.checked': { executionId: Id; taskId: Id; checks: PullRequestChecks }
+  'execution.pull_request.commit_added': { executionId: Id; taskId: Id; fixExecutionId: Id; headSha: string }
   'execution.pull_request.failed': { executionId: Id; taskId: Id; reason: string; occurredAt: string }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string; targetBranch?: string; targetHeadBefore?: string; targetHeadAfter?: string }
@@ -405,4 +408,5 @@ export interface PullRequestPreview {
   executionId: string; available: boolean; hasGitHub: boolean
   blockReason?: string; repository?: string; branch?: string; baseBranch?: string; title?: string
   commitSha: string; possibleSecret: boolean
+  updates?: { number: number; url: string }
 }

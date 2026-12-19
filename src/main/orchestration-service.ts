@@ -8,7 +8,7 @@ import { EventBus } from '../core/event-bus'
 import { findHumanStop, hasHumanStopRequest, isTaskStoppedByHuman, projectEvents } from '../core/projector'
 import { createTask, requestHumanApproval, submitReviewDecision } from './command-service'
 import { quickTaskFromText } from '../shared/quick-task'
-import type { StartQuickTaskResult } from '../shared/bridge'
+import type { StartCiFixResult, StartQuickTaskResult } from '../shared/bridge'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
@@ -65,6 +65,7 @@ export interface OrchestrationService {
   coordinate(): Promise<RunHandle[]>
   /** Modo Rápido: cria a tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
   startQuick(input: { body: string }): Promise<StartQuickTaskResult>
+  startCiFix(input: { executionId: string }): Promise<StartCiFixResult>
   proposePlan(goal: string): Promise<RunHandle>
   reconcile(targetProjectId?: string): Promise<number>
   cancel(runId: string): Promise<void>
@@ -104,6 +105,8 @@ export interface OrchestrationOptions {
   hasRunningTerminalSessionForExecution?: (executionId: string) => boolean
   /** Troca o executor do teste do projeto; usado só nos testes. */
   runVerification?: typeof defaultRunVerification
+  /** Prepara uma tarefa rápida validada pelo serviço de PR; a execução continua sob este orquestrador. */
+  prepareCiFix?: (input: { projectId: string; executionId: string }) => Promise<{ taskId: string; created: boolean }>
 }
 
 /** Margem para o teste encerrar antes do fim do `shutdown`, que espera cerca de 2 s. */
@@ -286,12 +289,13 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     preparingTaskIds.set(executionId, taskId)
     const parentExecution = parentExecutionId ? state.executions[parentExecutionId] : undefined
     const previousImplementation = lastImplementation(state, taskId, agentId)
+    const taskBaseSha = task.ciFix?.sha ?? baseSha
     let executionWorkspace: PreparedWorkspace
     try {
       executionWorkspace = kind === 'implementation'
-        ? reusableWorktree(previousImplementation)
+        ? !task.ciFix && reusableWorktree(previousImplementation)
           ? { path: previousImplementation.workspacePath, basePath: previousImplementation.baseWorkspacePath ?? workspace, isolation: 'git_worktree', initialHead: previousImplementation.isolationBaseSha }
-          : await prepareWriterWorkspace(workspace, executionId, baseSha)
+          : await prepareWriterWorkspace(workspace, executionId, taskBaseSha)
         : kind === 'review' && parentExecution?.workspacePath
           ? { path: parentExecution.workspacePath, basePath: parentExecution.baseWorkspacePath ?? workspace, isolation: parentExecution.isolation ?? 'shared', initialHead: parentExecution.isolationBaseSha }
           : { path: workspace, basePath: workspace, isolation: 'shared' }
@@ -1044,6 +1048,49 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const busy = agentId ? busyReason(after, { taskId, agentId }) : undefined
     return { taskId, started: false, reason: failure ?? busy ?? 'O Dev ainda não começou; a tarefa está na fila.' }
   }
+  const ciFixStarts = new Map<string, Promise<StartCiFixResult>>()
+  const startCiFix = (input: { executionId: string }): Promise<StartCiFixResult> => {
+    const executionId = typeof input?.executionId === 'string' ? input.executionId.trim() : ''
+    if (!executionId) return Promise.reject(new Error('executionId is required.'))
+    const current = ciFixStarts.get(executionId)
+    if (current) return current
+    const pending = (async (): Promise<StartCiFixResult> => {
+      if (closed) throw new Error('O orquestrador está sendo encerrado.')
+      const stateBefore = projectEvents(await bus.list(projectId))
+      if ((stateBefore.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation) === 'deny') throw new Error('Negado pela política do projeto.')
+      if (!options.prepareCiFix) throw new Error('Correção de CI indisponível.')
+      const prepared = await options.prepareCiFix({ projectId, executionId })
+      const before = projectEvents(await bus.list(projectId))
+      const task = before.tasks[prepared.taskId]
+      if (!task || task.projectId !== projectId || task.ciFix?.executionId !== executionId) throw new Error('Tarefa de correção não encontrada neste projeto.')
+      const implementation = (task.executionIds ?? []).map((id) => before.executions[id]).filter((run) => run?.kind === 'implementation').at(-1)
+      if (implementation && task.status !== 'queued' && task.status !== 'failed') return { taskId: task.id, started: true }
+      if (implementation && ['queued', 'starting', 'running'].includes(implementation.status)) return { taskId: task.id, started: true }
+
+      let failure: string | undefined
+      const rules = before.policies[`policy:${projectId}`]?.rules
+      if ((rules?.implementation ?? defaultPolicyRules.implementation) === 'allow') {
+        // A publicação de task.queued já aciona a fila automática; a coordenação compartilhada evita um segundo Dev.
+        await coordinate(['queued'])
+        while (coordinationPromise) await coordinationPromise.catch(() => undefined)
+      } else {
+        try { await start(task.id, missionPrompt(task)) }
+        catch (error) { failure = redactBounded(error instanceof Error ? error.message : String(error), 300) }
+      }
+      const after = projectEvents(await bus.list(projectId))
+      const latestTask = after.tasks[task.id]
+      const latest = (latestTask?.executionIds ?? []).map((id) => after.executions[id]).filter((run) => run?.kind === 'implementation').at(-1)
+      if (latestTask?.status === 'failed' || (latest && ['failed', 'cancelled', 'timed_out'].includes(latest.status))) {
+        const event = (await bus.list(projectId)).reverse().find((item) => item.type === 'task.failed' && item.payload.taskId === task.id)
+        return { taskId: task.id, started: false, reason: redactBounded(String(event?.payload.reason ?? latest?.error ?? failure ?? 'O Dev não conseguiu começar.'), 300) }
+      }
+      if (latest) return { taskId: task.id, started: true }
+      const busy = latestTask?.assigneeId ? busyReason(after, { taskId: task.id, agentId: latestTask.assigneeId }) : undefined
+      return { taskId: task.id, started: false, reason: failure ?? busy ?? 'A tarefa de correção ficou na fila.' }
+    })()
+    ciFixStarts.set(executionId, pending)
+    return pending.finally(() => { if (ciFixStarts.get(executionId) === pending) ciFixStarts.delete(executionId) })
+  }
   const proposePlan = async (rawGoal: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const goal = typeof rawGoal === 'string' ? rawGoal.trim() : ''
@@ -1206,7 +1253,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const service: OrchestrationService = {
     activeRunCount: () => activeRuns.size,
     currentWorkspace: () => restoreWorkspace(),
-    start, resume, consult, startBatch, coordinate, startQuick, proposePlan, reconcile, cancel,
+    start, resume, consult, startBatch, coordinate, startQuick, startCiFix, proposePlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
     availability: () => adapterFor(defaultProvider).checkAvailability(workspace),
     providers: async () => Promise.all(runtimeRegistry.providers().map(async (provider) => ({
@@ -1308,6 +1355,10 @@ export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
   ipcMain.handle('mirante:runtime:start-quick', (_event, input: { body?: unknown; projectId?: unknown }) => {
     ipcProjectId(input?.projectId)
     return resolve().startQuick({ body: typeof input?.body === 'string' ? input.body : '' })
+  })
+  ipcMain.handle('mirante:runtime:start-ci-fix', (_event, input: { executionId?: unknown; projectId?: unknown }) => {
+    ipcProjectId(input?.projectId)
+    return resolve().startCiFix({ executionId: typeof input?.executionId === 'string' ? input.executionId : '' })
   })
   ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => resolve().proposePlan(goal))
   ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))

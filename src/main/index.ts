@@ -167,6 +167,7 @@ app.whenReady().then(async () => {
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
   const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, {
     permissions, gateway,
+    prepareCiFix: prs.prepareCiFix,
     hasRunningTerminalSessionForExecution: (executionId) => terminalSessions?.hasRunningSessionForExecution(executionId) ?? false
   })
   orchestrators = pool

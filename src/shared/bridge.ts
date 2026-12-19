@@ -31,6 +31,7 @@ export interface MiranteBridge {
     previewPullRequest(input: PullRequestInput): Promise<PullRequestPreview>
     openPullRequest(input: OpenPullRequestInput): Promise<OpenPullRequestResult>
     refreshPullRequest(input: PullRequestInput): Promise<string>
+    startCiFix(input: StartCiFixInput): Promise<StartCiFixResult>
     setProjectModels(input: { models: import('./work-models').ProjectModels; projectId?: string }): Promise<void>
     setVerificationCommand(command: string, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
@@ -153,6 +154,8 @@ export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts
 export interface AgentInstructionInput { taskId: string; agentId: string; body: string; projectId?: string }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
+export interface StartCiFixInput { executionId: string; projectId?: string }
+export interface StartCiFixResult { taskId: string; started: boolean; reason?: string }
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
 export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }

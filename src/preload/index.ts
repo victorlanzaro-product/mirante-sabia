@@ -22,6 +22,7 @@ const bridge: MiranteBridge = {
     previewPullRequest: input => ipcRenderer.invoke('mirante:commands:preview-pull-request', input),
     openPullRequest: input => ipcRenderer.invoke('mirante:commands:open-pull-request', input),
     refreshPullRequest: input => ipcRenderer.invoke('mirante:commands:refresh-pull-request', input),
+    startCiFix: input => ipcRenderer.invoke('mirante:runtime:start-ci-fix', input),
     setProjectModels: input => ipcRenderer.invoke('mirante:commands:set-project-models', input),
     setVerificationCommand: (command, projectId) => ipcRenderer.invoke('mirante:commands:set-verification-command', command, projectId),
     selectRuntimePersonalProfile: (provider, projectId) => ipcRenderer.invoke('mirante:commands:select-runtime-personal', provider, projectId),

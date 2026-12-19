@@ -63,6 +63,8 @@ export interface CreateTaskInput {
   dependencyIds?: string[]
   /** Só o Main define: o IPC descarta este campo. */
   mode?: 'quick'
+  /** Só o Main define ao criar uma tarefa de correção de CI. */
+  ciFix?: { executionId: string; sha: string }
 }
 
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
@@ -129,14 +131,16 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
   if (!state.agents[assigneeId] || state.agents[assigneeId].role !== 'developer') throw new Error('Developer agent does not exist.')
   const dependencyIds = Array.isArray(raw?.dependencyIds) ? [...new Set(raw.dependencyIds.map((id) => requireText(id, 'dependencyId')))] : []
   for (const dependencyId of dependencyIds) if (!state.tasks[dependencyId]) throw new Error(`Dependency task does not exist: ${dependencyId}`)
+  const ciFix = raw?.ciFix
+  if (ciFix && (typeof ciFix.executionId !== 'string' || !ciFix.executionId.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ciFix.sha))) throw new Error('Correção de CI inválida.')
   const createdAt = now()
   const createdTaskId = randomUUID()
   const task: Task = {
     id: createdTaskId, projectId, title, objective, scope, acceptanceCriteria, dependencyIds,
-    assigneeId, ...(raw?.mode === 'quick' ? { mode: 'quick' as const } : {}), status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+    assigneeId, ...(raw?.mode === 'quick' ? { mode: 'quick' as const } : {}), ...(ciFix ? { ciFix: { executionId: ciFix.executionId, sha: ciFix.sha } } : {}), status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
   }
   await emit(bus, 'task.created', 'human', { task }, createdTaskId)
-  if (!dependencyIds.length || dependencyIds.every((dependencyId) => state.tasks[dependencyId].status === 'completed')) {
+  if (!dependencyIds.length || dependencyIds.every((dependencyId) => isDependencyReadyForDependents(state, dependencyId))) {
     await emit(bus, 'task.queued', 'maestro', { taskId: createdTaskId, reason: 'created' }, createdTaskId)
   }
   return { taskId: createdTaskId }
@@ -588,12 +592,14 @@ export async function previewIntegration(bus: EventBus, raw: PreviewIntegrationI
   const grantedApproval = Object.values(state.approvals).find((item) =>
     item.status === 'granted' && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId
   )
-  if (!grantedApproval || task.status !== 'completed') {
+  if (!task.ciFix && (!grantedApproval || task.status !== 'completed')) {
     throw new Error('A entrega precisa estar aprovada antes de integrar.')
   }
   const inspection = await inspectIntegrationTarget(execution.baseWorkspacePath, execution.commitSha, execution.workspacePath)
   let blockReason: string | undefined
-  if (execution.integratedAt) {
+  if (task.ciFix) {
+    blockReason = `Esta correção vai para o PR #${state.executions[task.ciFix.executionId]?.pullRequest?.number ?? '?'}.`
+  } else if (execution.integratedAt) {
     blockReason = 'Esta entrega já foi integrada anteriormente.'
   } else if (!inspection.sourceCommitExists) {
     blockReason = `O commit de origem (${execution.commitSha.slice(0, 8)}) não foi encontrado no repositório local.`
@@ -637,6 +643,7 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
   if (!execution || execution.projectId !== projectId) throw new Error('Execução não encontrada neste projeto.')
   const task = state.tasks[execution.taskId]
   if (!task || task.projectId !== projectId) throw new Error('Tarefa não encontrada neste projeto.')
+  if (task.ciFix) throw new Error(`Esta correção vai para o PR #${state.executions[task.ciFix.executionId]?.pullRequest?.number ?? '?'}.`)
   if (execution.isolation !== 'git_worktree' || !execution.commitSha || !execution.baseWorkspacePath) {
     throw new Error('Esta execução não possui commit isolado em worktree Git para integrar.')
   }
@@ -933,7 +940,7 @@ export function registerCommandService(bus: EventBus, permissions?: ReturnType<t
   ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => {
     // O Modo Rápido nasce só de `startQuick`: o renderer não escolhe o modo da tarefa.
-    const { mode: _mode, ...rest } = input ?? ({} as CreateTaskInput)
+    const { mode: _mode, ciFix: _ciFix, ...rest } = input ?? ({} as CreateTaskInput)
     return createTask(bus, ipcScoped(rest))
   })
   ipcMain.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
