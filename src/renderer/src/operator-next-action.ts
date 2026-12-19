@@ -18,6 +18,8 @@ export interface NextOperatorInput {
   workspaceReady: boolean
   taskCount: number
   focusedTaskStatus?: string
+  /** Tarefas prontas esperando o clique do humano (pedidos `start_task`), em qualquer ponto do quadro. */
+  awaitingStartCount?: number
 }
 
 export interface NextOperatorAction {
@@ -106,6 +108,6 @@ function resolveKind(input: NextOperatorInput): NextOperatorKind {
   if (providers.some((provider) => provider === 'claude-code' ? input.claudeAvailable === false : provider === 'codex-cli' && input.codexAvailable === false)) return 'install_codex'
   if (!input.workspaceReady) return 'choose_workspace'
   if (input.taskCount === 0) return 'create_mission'
-  if (input.focusedTaskStatus === 'queued' || input.focusedTaskStatus === 'failed') return 'start_dev'
+  if (input.focusedTaskStatus === 'queued' || input.focusedTaskStatus === 'failed' || (input.awaitingStartCount ?? 0) > 0) return 'start_dev'
   return 'watch_squad'
 }
