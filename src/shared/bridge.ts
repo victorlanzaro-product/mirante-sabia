@@ -1,5 +1,7 @@
 import type { AgentSessionItem, ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits, TerminalOpenRequest } from './domain'
 export type { IntegrationPreview, PullRequestPreview } from './domain'
+export type FolderEditorId = 'cursor' | 'vscode' | 'zed' | 'folder'
+export interface FolderEditorOption { id: FolderEditorId; label: string }
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
@@ -24,6 +26,8 @@ export interface MiranteBridge {
     decidePermission(input: { requestId: string; decision: import('./domain').PermissionDecision; projectId?: string }): Promise<void>
     removeAllowedCommand(input: { command: string; projectId?: string }): Promise<void>
     openPullRequestPage(input: { executionId: string }): Promise<void>
+    listEditors(): Promise<FolderEditorOption[]>
+    openFolder(input: { projectId?: string; executionId?: string; editor: FolderEditorId }): Promise<void>
     previewPullRequest(input: PullRequestInput): Promise<PullRequestPreview>
     openPullRequest(input: OpenPullRequestInput): Promise<OpenPullRequestResult>
     refreshPullRequest(input: PullRequestInput): Promise<string>
@@ -76,6 +80,7 @@ export interface MiranteBridge {
     worktrees(): Promise<Array<{ id: string; path: string; sessionId: string | null }>>
     open(input: TerminalOpenRequest): Promise<{ sessionId: string; reused: boolean } | { error: string }>
     sessions(): Promise<AgentSessionItem[]>
+    canContinue(executionId: string): Promise<{ allowed: boolean; reason?: string } | { error: string }>
     input(input: { sessionId: string; data: string; kind: 'key' | 'paste' }): Promise<void | { error: string }>
     resize(sessionId: string, cols: number, rows: number): Promise<void | { error: string }>
     close(sessionId: string): Promise<void | { error: string }>

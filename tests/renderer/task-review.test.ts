@@ -318,3 +318,28 @@ it('explica tarefa rápida sem teste nem parecer',()=>{
   expect(html(view)).toContain('Este projeto não tem teste automático.')
   expect(html(view)).not.toContain('Parecer do Reviewer')
 })
+
+describe('continuação no terminal e editores', () => {
+  const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'failed', isolation: 'git_worktree', workspacePath: '/pasta-ficticia' })]))!
+
+  it('só mostra Continuar no terminal quando o Main confirma a retomada', () => {
+    const hidden = html(view)
+    expect(hidden).not.toContain('Continuar no terminal')
+    const shown = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review: view, onClose: () => {}, continuation: { allowed: true, onContinue: () => {} }
+    }))
+    expect(shown).toContain('Continuar no terminal')
+  })
+
+  it('oferece apenas os editores informados pelo Main e envia só o id escolhido', () => {
+    const opened: string[] = []
+    const shown = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review: view, onClose: () => {},
+      folder: { editors: [{ id: 'cursor', label: 'Cursor' }, { id: 'folder', label: 'Abrir pasta' }], onOpen: (editor) => opened.push(editor) }
+    }))
+    expect(shown).toContain('Abrir pasta desta tarefa')
+    expect(shown).toContain('Cursor')
+    expect(shown).toContain('Abrir pasta</button>')
+    expect(opened).toEqual([])
+  })
+})

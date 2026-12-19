@@ -39,6 +39,27 @@ function setup(options: { exists?: (path: string) => boolean; projectId?: string
   return { service, terminal, fake, events, kills, worktrees }
 }
 
+const executionId = '11111111-1111-4111-8111-111111111111'
+const taskId = '22222222-2222-4222-8222-222222222222'
+const projectId = 'projeto-ficticio'
+const executionPath = '/tmp/projeto-ficticio/tarefas/execucao-ficticia'
+
+function executionEvents(overrides: { execution?: Record<string, unknown>; extra?: Record<string, unknown>[] } = {}): AgentEvent[] {
+  const base = {
+    id: executionId, projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'claude-code',
+    status: 'failed', attempt: 1, isolation: 'git_worktree', workspacePath: executionPath,
+    providerThreadId: 'thread-ficticio-123'
+  }
+  const event = (id: string, type: string, payload: unknown, occurredAt = '2026-12-19T12:00:00.000Z') => ({ id, type, projectId, actorId: 'dev', correlationId: id, occurredAt, payload })
+  const events = [
+    event('project-created', 'project.created', { project: { id: projectId, name: 'Projeto fictício', goal: 'Teste' } }),
+    event('task-created', 'task.created', { task: { id: taskId, projectId, title: 'Tarefa fictícia', objective: 'Teste', acceptanceCriteria: [], dependencyIds: [], assigneeId: 'dev', status: 'failed', artifactIds: [], executionIds: [], createdAt: '2026-12-19T12:00:00.000Z', updatedAt: '2026-12-19T12:00:00.000Z' } }),
+    event('execution-created', 'execution.created', { execution: { ...base, ...overrides.execution } }),
+    ...(overrides.extra ?? []).map((payload, index) => event(`execution-created-${index}`, 'execution.created', { execution: payload }, `2026-12-19T12:0${index + 1}:00.000Z`))
+  ]
+  return events as AgentEvent[]
+}
+
 describe('sessões de agente no terminal', () => {
   it('monta os cinco formatos de comando previstos', () => {
     expect(agentCommand('claude-code', { kind: 'new', conversationId: 'uuid' })).toEqual(['--session-id', 'uuid'])
@@ -141,5 +162,90 @@ describe('sessões de agente no terminal', () => {
     expect(kills).toEqual([[-100, 'SIGTERM'], [-101, 'SIGTERM']])
     expect(events.filter((event) => event.type === 'terminal.opened')).toHaveLength(2)
     expect(JSON.stringify(events)).not.toContain('SEGREDO_FICTICIO_NA_TELA')
+  })
+
+  it.each(['failed', 'timed_out', 'cancelled'] as const)('continua no terminal uma implementação %s com a conversa e pasta próprias', async (status) => {
+    const { terminal, fake, events, worktrees } = setup()
+    worktrees.push({ id: 'wt-execucao-ficticia', path: executionPath })
+    const history = executionEvents({ execution: { status } })
+    const service = createAgentSessionService({
+      terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true,
+      resolveExecutable: async () => '/Applications/Claude.app/Contents/MacOS/claude',
+      listEvents: async () => history,
+      newConversationId: () => '4a2b73f2-cd31-47da-9c0c-f5e33029e196'
+    })
+
+    expect(await service.canContinue(executionId)).toEqual({ allowed: true })
+    const result = await service.open({ executionId })
+    expect(result).toMatchObject({ reused: false })
+    expect(fake.spawned[0].options).toMatchObject({
+      command: '/Applications/Claude.app/Contents/MacOS/claude',
+      args: ['--resume', 'thread-ficticio-123'], cwd: executionPath
+    })
+    expect(events.filter((event) => event.type === 'terminal.opened')).toMatchObject([
+      { payload: { executionId, path: executionPath } }
+    ])
+    expect(terminal.hasRunningSessionForExecution(executionId)).toBe(true)
+  })
+
+  it.each([
+    ['execução concluída', { status: 'succeeded' }],
+    ['sem conversa registrada', { providerThreadId: undefined }],
+    ['sem pasta própria', { isolation: 'shared' }],
+    ['sem pasta registrada', { workspacePath: undefined }],
+    ['runtime sem CLI compatível', { provider: 'openai-compatible' }]
+  ])('esconde e recusa continuar quando a execução está %s', async (_label, overrides) => {
+    const { terminal, fake, worktrees } = setup()
+    worktrees.push({ id: 'wt-execucao-ficticia', path: executionPath })
+    const service = createAgentSessionService({
+      terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true,
+      resolveExecutable: async () => '/Applications/Claude.app/Contents/MacOS/claude',
+      listEvents: async () => executionEvents({ execution: overrides as Record<string, unknown> })
+    })
+    expect(await service.canContinue(executionId)).toMatchObject({ allowed: false })
+    await expect(service.open({ executionId })).rejects.toThrow()
+    expect(fake.spawned).toHaveLength(0)
+  })
+
+  it('esconde a retomada para execução antiga, sessão ativa, pasta removida ou execução de outro projeto', async () => {
+    const { terminal, fake, worktrees } = setup({ exists: (path) => path !== '/tmp/projeto-ficticio/tarefas/removida' })
+    worktrees.push({ id: 'wt-execucao-ficticia', path: executionPath }, { id: 'wt-removida', path: '/tmp/projeto-ficticio/tarefas/removida' })
+    const older = executionEvents({ extra: [{ id: '33333333-3333-4333-8333-333333333333', projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'claude-code', status: 'failed', attempt: 2, isolation: 'git_worktree', workspacePath: executionPath, providerThreadId: 'thread-nova' }] })
+    const olderService = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true, resolveExecutable: async () => '/opt/claude', listEvents: async () => older })
+    expect(await olderService.canContinue(executionId)).toMatchObject({ allowed: false })
+
+    const active = executionEvents({ extra: [{ id: '33333333-3333-4333-8333-333333333333', projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'claude-code', status: 'running', attempt: 2, isolation: 'git_worktree', workspacePath: executionPath }] })
+    const activeService = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true, resolveExecutable: async () => '/opt/claude', listEvents: async () => active })
+    expect(await activeService.canContinue(executionId)).toMatchObject({ allowed: false })
+
+    const removedService = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: (path) => path !== '/tmp/projeto-ficticio/tarefas/removida', resolveExecutable: async () => '/opt/claude', listEvents: async () => executionEvents({ execution: { workspacePath: '/tmp/projeto-ficticio/tarefas/removida' } }) })
+    expect(await removedService.canContinue(executionId)).toMatchObject({ allowed: false })
+
+    const foreignService = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true, resolveExecutable: async () => '/opt/claude', listEvents: async () => executionEvents().map((event) => ({ ...event, projectId: 'outro-projeto' })) })
+    expect(await foreignService.canContinue(executionId)).toMatchObject({ allowed: false })
+    await expect(foreignService.open({ executionId })).rejects.toThrow()
+    const foreignExecutionService = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true, resolveExecutable: async () => '/opt/claude', listEvents: async () => executionEvents().map((event) => event.id === 'execution-created' ? { ...event, projectId: 'outro-projeto' } : event) })
+    expect(await foreignExecutionService.canContinue(executionId)).toMatchObject({ allowed: false })
+    expect(fake.spawned).toHaveLength(0)
+  })
+
+  it('recusa execução mais recente quando outra execução da tarefa segue ativa e quando a CLI está ausente', async () => {
+    const { terminal, worktrees } = setup()
+    worktrees.push({ id: 'wt-execucao-ficticia', path: executionPath })
+    const events = executionEvents()
+    const active = { id: '33333333-3333-4333-8333-333333333333', projectId, taskId, kind: 'implementation', agentId: 'dev', provider: 'codex-cli', status: 'running', attempt: 2, isolation: 'git_worktree', workspacePath: executionPath }
+    const activeEvent = { id: 'execution-active', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'execution-active', occurredAt: '2026-12-19T12:01:00.000Z', payload: { execution: active } }
+    const activeEvents = [...events.slice(0, 2), activeEvent, events[2]] as AgentEvent[]
+    const blocked = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true, resolveExecutable: async () => '/opt/codex', listEvents: async () => activeEvents })
+    expect(await blocked.canContinue(executionId)).toMatchObject({ allowed: false, reason: 'A tarefa tem uma execução ativa.' })
+
+    const missing = createAgentSessionService({ terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true, resolveExecutable: async () => undefined, listEvents: async () => events })
+    expect(await missing.canContinue(executionId)).toMatchObject({ allowed: false, reason: 'Claude Code não encontrado.' })
+  })
+
+  it('recusa campo path enviado pelo renderer ao continuar uma execução', async () => {
+    const { service, fake } = setup()
+    await expect(service.open({ executionId, path: '/tmp/pasta-atacante' })).rejects.toThrow()
+    expect(fake.spawned).toHaveLength(0)
   })
 })

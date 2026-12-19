@@ -359,7 +359,7 @@ export interface EventPayloadMap {
   'policy.configured': { policy: PolicyConfig }
   'policy.evaluated': { decision: PolicyDecision }
   /** Só metadados: o conteúdo do terminal nunca entra no Event Log. */
-  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: 'claude-code' | 'codex-cli'; conversationId?: Id; path?: string }
+  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: 'claude-code' | 'codex-cli'; conversationId?: Id; path?: string; executionId?: Id; providerThreadId?: string }
   'terminal.closed': { sessionId: Id; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' }
 }
 
@@ -380,9 +380,10 @@ export type TerminalOpenRequest =
   | { worktreeId: string }
   | { worktreeId: string; agent: SessionAgent }
   | { resumeSessionId: string }
+  | { executionId: Id }
 export interface AgentSessionItem {
   sessionId: string; agent: SessionAgent; worktreeId: string; folder: string; openedAt: string
-  state: 'running' | 'closed'; canResume: boolean; blockReason?: string
+  state: 'running' | 'closed'; canResume: boolean; blockReason?: string; executionId?: Id
 }
 export interface PermissionRequest {
   id: Id; projectId: Id; taskId: Id; executionId: Id; agentId: Id

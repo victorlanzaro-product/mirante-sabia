@@ -187,6 +187,39 @@ export interface ReviewIntegration {
   onRefresh?: () => void
 }
 
+export interface ReviewTerminalContinuation {
+  allowed: boolean
+  busy?: boolean
+  error?: string
+  onContinue: () => void
+}
+
+type ReviewFolderEditorId = 'cursor' | 'vscode' | 'zed' | 'folder'
+interface ReviewFolderEditorOption { id: ReviewFolderEditorId; label: string }
+
+export interface ReviewFolderActions {
+  editors: ReviewFolderEditorOption[]
+  busy?: boolean
+  error?: string
+  onOpen: (editor: ReviewFolderEditorId) => void
+}
+
+function FolderActions({ folder }: { folder: ReviewFolderActions }) {
+  const [editor, setEditor] = useState<ReviewFolderEditorId>('folder')
+  useEffect(() => {
+    if (!folder.editors.some((item) => item.id === editor)) setEditor(folder.editors[0]?.id ?? 'folder')
+  }, [folder.editors, editor])
+  if (!folder.editors.length) return null
+  return <section className="task-review-decision" aria-label="Abrir pasta desta tarefa">
+    <h3>Abrir pasta desta tarefa</h3>
+    <label>Editor<select aria-label="Editor" value={editor} onChange={(event) => setEditor(event.target.value as ReviewFolderEditorId)}>
+      {folder.editors.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+    </select></label>
+    {folder.error && <p role="alert">{folder.error}</p>}
+    <button type="button" disabled={folder.busy} onClick={() => folder.onOpen(editor)}>Abrir pasta</button>
+  </section>
+}
+
 function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
   const preview = integration.preview
   const [confirmed, setConfirmed] = useState(false)
@@ -254,7 +287,7 @@ function VerificationGroup({ title, items }: { title: string; items: ReviewVerif
   </>
 }
 
-export function TaskReviewDialog({ review, onClose, decision, integration, publish }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration }) {
+export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [comments, setComments] = useState<DiffComment[]>([])
@@ -324,6 +357,11 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
             {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
           </>}
         </dl>
+        {folder && execution && <FolderActions key={execution.id} folder={folder} />}
+        {continuation?.allowed && execution && <section className="task-review-decision" aria-label="Continuar tarefa no terminal">
+          <button type="button" disabled={continuation.busy} onClick={continuation.onContinue}>{continuation.busy ? 'Abrindo terminal…' : 'Continuar no terminal'}</button>
+          {continuation.error && <p role="alert">{continuation.error}</p>}
+        </section>}
         {publish?.message && <p role="status">{publish.message}</p>}
         {publish?.error && <p role="alert">{publish.error}</p>}
         {published && <section className="task-review-decision">

@@ -100,6 +100,8 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
 export interface OrchestrationOptions {
   gateway?: ReturnType<typeof import('./permission-gateway').createPermissionGateway>
   permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>
+  /** Sessão de terminal aberta a partir de uma execução parada; bloqueia o retorno ao Dev. */
+  hasRunningTerminalSessionForExecution?: (executionId: string) => boolean
   /** Troca o executor do teste do projeto; usado só nos testes. */
   runVerification?: typeof defaultRunVerification
 }
@@ -252,6 +254,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
+    if (kind === 'implementation') assertNoTerminalSession(state, taskId)
     if (kind === 'implementation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Task cannot start from status ${task.status}.`)
     if (kind === 'consultation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Squad cannot be consulted from status ${task.status}.`)
     if (kind === 'review' && task.status !== 'in_review') throw new Error('Task is not awaiting review.')
@@ -802,6 +805,11 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const reservedAgents = new Set<string>()
   const pendingSlots = new Set<string>()
   const isLive = (status: string) => ['queued', 'starting', 'running'].includes(status)
+  const taskHasTerminalSession = (state: ReturnType<typeof projectEvents>, taskId: string) => Object.values(state.executions)
+    .some((execution) => execution.taskId === taskId && options.hasRunningTerminalSessionForExecution?.(execution.id))
+  const assertNoTerminalSession = (state: ReturnType<typeof projectEvents>, taskId: string) => {
+    if (taskHasTerminalSession(state, taskId)) throw new Error('Encerre a sessão do terminal antes de devolver ao Dev.')
+  }
   type AdmissionRequest = { agentId: string; taskId?: string }
   type Admission = AdmissionRequest & { slotId: string }
   const busyReason = (state: ReturnType<typeof projectEvents>, request: AdmissionRequest): string | undefined => {
@@ -846,6 +854,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
+    assertNoTerminalSession(state, taskId)
     if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && isLive(execution.status))) {
       throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
     }
@@ -856,6 +865,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
+    assertNoTerminalSession(state, taskId)
     const stopped = findHumanStop(state, taskId)
     if (stopped) {
       const stoppedExecution = stopped.execution

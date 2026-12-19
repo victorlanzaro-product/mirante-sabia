@@ -29,6 +29,7 @@ import { mkdir } from 'node:fs/promises'
 import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc, type MiranteChatService } from './mirante-chat-service'
 import { detectTools } from './tool-detection'
 import type { SessionAgent } from './terminal/agent-session'
+import { createOpenFolderService, folderForScope } from './open-folder'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
@@ -119,6 +120,20 @@ app.whenReady().then(async () => {
   gateway = createPermissionGateway(permissions)
   await gateway.ready
   registerCommandService(eventBus, permissions)
+  const folders = createOpenFolderService({
+    resolveFolder: async ({ projectId: rawProjectId, executionId }) => {
+      const projectId = ipcProjectId(rawProjectId)
+      const state = projectEvents(await eventBus.list(projectId))
+      return folderForScope({ projectId, executionId }, projectId, state)
+    },
+    openPath: (path) => shell.openPath(path)
+  })
+  ipcMain.handle('mirante:commands:list-editors', () => folders.listEditors())
+  ipcMain.handle('mirante:commands:open-folder', (_event, input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Pedido para abrir pasta inválido.')
+    const scoped = ipcScoped(input as { projectId?: unknown })
+    return folders.open({ ...(input as Record<string, unknown>), projectId: scoped.projectId })
+  })
   ipcMain.handle('mirante:shell:open-pull-request', async (_, { executionId }: { executionId: string }) => {
     const projectId = ipcProjectId(undefined)
     const address = projectEvents(await eventBus.list(projectId)).executions[executionId]?.pullRequest?.url
@@ -135,7 +150,10 @@ app.whenReady().then(async () => {
   registerPrepareProjectIpc(eventBus)
   registerToolDetectionIpc(ipcMain)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
-  const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, { permissions, gateway })
+  const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, {
+    permissions, gateway,
+    hasRunningTerminalSessionForExecution: (executionId) => terminalSessions?.hasRunningSessionForExecution(executionId) ?? false
+  })
   orchestrators = pool
   const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
   for (const id of openProjects) pool.forProject(id)

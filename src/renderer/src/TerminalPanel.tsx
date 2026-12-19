@@ -20,6 +20,8 @@ export interface TerminalPanelProps {
   executions: Execution[]
   projectPath?: string
   preferences?: TerminalPreferences
+  /** Sessão iniciada por outra ação da interface; seleciona e conecta a aba após a consulta ao Main. */
+  selectSessionId?: string
   /** Texto colado no terminal sem Enter (ex.: comando de login). Muda o `id` a cada pedido; abre a sessão se preciso. */
   prefill?: TerminalPrefill
 }
@@ -79,6 +81,22 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
       ? current
       : defaultSessionWorktreeId(worktrees, props.projectPath, target.worktree.id))
   }, [target?.kind === 'ok' ? target.worktree.id : '', worktrees, props.projectPath])
+
+  useEffect(() => {
+    const sessionId = props.selectSessionId
+    if (!sessionId) return
+    let live = true
+    Promise.all([props.bridge.worktrees(), props.bridge.sessions()]).then(([nextWorktrees, nextSessions]) => {
+      if (!live) return
+      setWorktrees(nextWorktrees)
+      setSessions(nextSessions)
+      setTarget(terminalTargetFor(props.agentId, executions.current, props.projectPath, nextWorktrees))
+      setSelectedSessionId(nextSessions.some((item) => item.sessionId === sessionId) ? sessionId : null)
+      setNewSessionOpen(false)
+      setSessionError(nextSessions.some((item) => item.sessionId === sessionId) ? undefined : 'A sessão não está mais aberta.')
+    }).catch((error: unknown) => { if (live) setSessionError(error instanceof Error ? error.message : String(error)) })
+    return () => { live = false }
+  }, [props.bridge, props.selectSessionId, props.agentId, props.projectPath])
 
   const refreshSessions = async () => {
     try { setSessions(await props.bridge.sessions()); setSessionError(undefined) }

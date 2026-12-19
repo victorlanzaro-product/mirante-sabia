@@ -57,7 +57,7 @@ import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestNoticeSurvives, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
-import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
@@ -112,6 +112,13 @@ export function App() {
   const [integrationLoading, setIntegrationLoading] = useState(false)
   const [integrationError, setIntegrationError] = useState<string | undefined>(undefined)
   const [integrationTick, setIntegrationTick] = useState(0)
+  const [continueEligibility, setContinueEligibility] = useState<{ executionId: string; allowed: boolean } | null>(null)
+  const [continueBusy, setContinueBusy] = useState(false)
+  const [continueError, setContinueError] = useState<string | undefined>(undefined)
+  const [folderEditors, setFolderEditors] = useState<FolderEditorOption[]>([])
+  const [folderBusy, setFolderBusy] = useState(false)
+  const [folderError, setFolderError] = useState<string | undefined>(undefined)
+  const [terminalSessionToSelect, setTerminalSessionToSelect] = useState<string | undefined>(undefined)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
   // G5: o percurso guarda só o pedido visitado e a ordem vista; a fila continua derivada dos eventos.
   const [visit, setVisit] = useState<{ projectId: string; key: string; order: string[]; agentId: string; taskId: string } | null>(null)
@@ -229,6 +236,20 @@ export function App() {
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
     ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents, events, verificationCommand: project.verificationCommand }, reviewTarget.executionId)
     : undefined, [reviewTarget, project?.id, project?.verificationCommand, tasks, executions, evidence, agents, events])
+  useEffect(() => {
+    let cancelled = false
+    setContinueEligibility(null)
+    setContinueError(undefined)
+    setFolderError(undefined)
+    if (isDemo || !review?.execution || !window.mirante) { setFolderEditors([]); return }
+    const executionId = review.execution.id
+    void window.mirante.terminal.canContinue(executionId).then((result) => {
+      if (cancelled) return
+      setContinueEligibility({ executionId, allowed: 'allowed' in result && result.allowed })
+    }).catch(() => { if (!cancelled) setContinueEligibility({ executionId, allowed: false }) })
+    void window.mirante.commands.listEditors().then((items) => { if (!cancelled) setFolderEditors(items) }).catch(() => { if (!cancelled) setFolderEditors([]) })
+    return () => { cancelled = true }
+  }, [isDemo, review?.execution?.id, project?.id])
   const openReview = () => {
     if (!project || !task) return
     setReviewTarget({ projectId: project.id, taskId: task.id, agentId: selectedAgentId, executionId: latestImplementationId(task, executions, project.id) })
@@ -462,6 +483,34 @@ export function App() {
   const navigate = (view: AppView) => {
     setActiveView(view)
     window.history.replaceState(null, '', hashFor(view))
+  }
+  const continueReviewInTerminal = async () => {
+    const execution = review?.execution
+    if (!execution || !window.mirante || continueBusy) return
+    setTerminalSessionToSelect(undefined)
+    setContinueBusy(true)
+    setContinueError(undefined)
+    try {
+      const result = await window.mirante.terminal.open({ executionId: execution.id })
+      if ('error' in result) throw new Error(result.error)
+      setSelectedAgentId(execution.agentId)
+      setSelectedTaskId(execution.taskId)
+      setTerminalSessionToSelect(result.sessionId)
+      setDrawer(null)
+      closeReview()
+      navigate('ade')
+    } catch (error) {
+      setContinueError(error instanceof Error ? error.message : String(error))
+    } finally { setContinueBusy(false) }
+  }
+  const openReviewFolder = async (editor: FolderEditorId) => {
+    const executionId = review?.execution?.id
+    if (!executionId || !project || !window.mirante || folderBusy) return
+    setFolderBusy(true)
+    setFolderError(undefined)
+    try { await window.mirante.commands.openFolder({ projectId: project.id, executionId, editor }) }
+    catch (error) { setFolderError(error instanceof Error ? error.message : String(error)) }
+    finally { setFolderBusy(false) }
   }
   const requestItems = useMemo(() => requestQueue(adeRows), [adeRows])
   const requestItemsRef = useRef(requestItems)
@@ -1262,7 +1311,7 @@ export function App() {
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
         miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
         miranteIntro={miranteIntro} unprepared={unprepared} prepareCard={prepareCard} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
-        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
+        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill} selectSessionId={terminalSessionToSelect}
           agentId={selectedAgentId} agentName={selectedAgent?.name} projectId={project?.id} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}
@@ -1338,7 +1387,9 @@ export function App() {
         />
         {focusedTask}{commandCenter}</>}
     </Drawer>}
-    {review && <TaskReviewDialog key={reviewedId} publish={reviewedId ? {
+    {review && <TaskReviewDialog key={reviewedId} folder={reviewedId && folderEditors.length ? { editors: folderEditors, busy: folderBusy, error: folderError, onOpen: openReviewFolder } : undefined} continuation={reviewedId && continueEligibility?.executionId === reviewedId && continueEligibility.allowed ? {
+      allowed: true, busy: continueBusy, error: continueError, onContinue: () => { void continueReviewInTerminal() }
+    } : undefined} publish={reviewedId ? {
       preview: prPreview?.executionId === reviewedId ? prPreview : undefined, opening, busy,
       error: !reviewApproval ? launchError ?? undefined : undefined, message: prMessage,
       open: secretConfirmed => {

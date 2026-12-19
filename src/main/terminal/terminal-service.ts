@@ -71,7 +71,8 @@ export function registerTerminalService({ bus, projectId, workspace, spawn, ipc,
       if (!shellOnly) await refreshWorktrees()
       return agents.open(input)
     },
-    sessions: async () => { await refreshWorktrees(); return agents.sessions() }
+    sessions: async () => { await refreshWorktrees(); return agents.sessions() },
+    canContinue: async (executionId: string) => { await refreshWorktrees(); return agents.canContinue(executionId) }
   }
   registerTerminalIpc(ipc, sessions, agentApi)
   return { sessions, agents, ready: closeInterrupted(bus, activeId()) }
