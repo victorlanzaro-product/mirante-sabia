@@ -118,3 +118,11 @@
 
 .cz.cz .cz-mirante-zone button.cz-mirante-cta:hover::before { border-right-color: transparent; border-bottom-color: var(--color-state-needs-you); }
 .cz.cz .cz-mirante-zone button.cz-mirante-cta:hover::after { border-right-color: transparent; border-bottom-color: var(--color-surface-raised); }
+
+/* Uma faixa própria mantém a ação fora da área das mesas. */
+.cz-office-stage > .cz-prepare-cta {
+  flex: none;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.cz-office-stage:has(> .cz-prepare-cta) .cz-desk-session { bottom: 76px; }

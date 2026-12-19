@@ -44,7 +44,7 @@ import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
 import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
-import { buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
+import { readPrepareEdits, savePrepareEdits, buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -994,9 +994,10 @@ export function App() {
   const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
   const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
   const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
+  const activeEdits = useMemo(() => project && (prepareEdits[project.id] ?? readPrepareEdits(project.id)), [project?.id, prepareEdits])
   const prepareCard = project && unprepared
     ? <PrepareProjectCard
-        draft={resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)}
+        draft={resolvePrepareDraft(activeEdits, prepareDefaults)}
         readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
         checkingTools={availability === 'checking'}
         hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
@@ -1004,17 +1005,22 @@ export function App() {
         busy={busy}
         error={prepareErrors[project.id]}
         onChange={(next) => {
-          const previous = resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)
-          setPrepareEdits((current) => withProjectEntry(current, project.id, recordPrepareEdit(current[project.id], previous, next)))
+          const previous = resolvePrepareDraft(activeEdits, prepareDefaults)
+          const edits = recordPrepareEdit(activeEdits, previous, next)
+          savePrepareEdits(project.id, edits)
+          setPrepareEdits((current) => withProjectEntry(current, project.id, edits))
           setPrepareErrors((current) => withoutProjectEntry(current, project.id))
         }}
         onSubmit={() => {
-          const input = buildPrepareInput(resolvePrepareDraft(prepareEdits[project.id], prepareDefaults), project.id)
+          const input = buildPrepareInput(resolvePrepareDraft(activeEdits, prepareDefaults), project.id)
           if (!input || !window.mirante || busy) return
           setPrepareErrors((current) => withoutProjectEntry(current, project.id))
           setBusy(true)
           window.mirante.commands.prepareProject(input)
-            .then(() => setPrepareEdits((current) => withoutProjectEntry(current, project.id)))
+            .then(() => {
+              savePrepareEdits(project.id)
+              setPrepareEdits((current) => withoutProjectEntry(current, project.id))
+            })
             .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
             .finally(() => setBusy(false))
         }}

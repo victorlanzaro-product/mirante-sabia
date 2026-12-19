@@ -367,7 +367,7 @@ export function Workspace(props: WorkspaceProps) {
       <div ref={miranteLog} className="cz-scroll cz-mirante-log">{intro}{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
         : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><MiranteReplyBody message={message} controls={panelControls} /></div></div>) : !intro && !props.miranteLive && <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}
         {props.miranteLive && panelControls && <div className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong><MiranteLiveBody text={props.miranteLive.text} onStop={panelControls.onStop} /></div></div>}</div>
-      <Composer id="mirante-message" quick={quickFor(true)} label="Mensagem para o Mirante" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy || Boolean(props.miranteLive)} onSend={() => { props.onMiranteSend(miranteDraft, () => setMiranteDraft('')) }} />
+      <Composer id="mirante-message" quick={quickFor(true)} label="Mensagem para o Mirante" placeholder="Mensagem…" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy || Boolean(props.miranteLive)} onSend={() => { props.onMiranteSend(miranteDraft, () => setMiranteDraft('')) }} />
     </>}
   </section>
 

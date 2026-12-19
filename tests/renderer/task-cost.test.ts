@@ -51,3 +51,7 @@ describe('custo por tarefa', () => {
     expect(taskCostLabel(taskCost('t', []))).toBeUndefined()
   })
 })
+
+it.each([0.005,0.00999])('não arredonda %s para um centavo',usd=>{
+  expect(taskCostLabel({usd,partial:false,runs:1})).toBe('menos de US$ 0,01')
+})
