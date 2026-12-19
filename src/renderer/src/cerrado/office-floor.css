@@ -26,80 +26,88 @@
   z-index: 0;
 }
 
-/* HUD flutuante limpo no topo */
+/* Palco: a vista da janela e a planta ficam abaixo da barra, que não cobre a paisagem. */
+.cz-office-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Barra do topo: faixa opaca própria, acima da janela. Cores fixas porque a sala é noturna nos dois temas. */
 .cz-office-hud {
   position: relative;
   z-index: 10;
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 20px 8px;
+  gap: 6px 16px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #3a3150;
+  background: #171229;
+  color: #c9c3dc;
 }
 
+/* Estatísticas numa linha de texto. Se faltar largura, quebra entre itens. */
 .cz-office-hud-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  font: 500 var(--text-xs)/1.5 var(--font-ui);
 }
 
 .cz-office-stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 24, 43, 0.72);
-  backdrop-filter: blur(8px);
-  color: var(--color-text-muted);
-  font: 500 var(--text-xs)/1.2 var(--font-ui);
+  display: inline-block;
+  white-space: nowrap;
+  color: #c9c3dc;
+}
+
+.cz-office-stat + .cz-office-stat::before {
+  content: '·' / '';
+  margin: 0 8px;
+  color: #8b84a3;
 }
 
 .cz-office-stat strong {
-  color: var(--color-text);
+  color: #f4f1fb;
   font-family: var(--font-mono);
 }
 
-.cz-office-stat.is-attention {
-  border-color: var(--color-state-needs-you-border);
-  background: rgba(57, 59, 68, 0.88);
-  color: var(--color-state-needs-you);
+.cz-office-stat.is-attention,
+.cz-office-stat.is-attention strong {
+  color: #ffd181;
 }
 
 .cz-office-filters {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 24, 43, 0.72);
-  backdrop-filter: blur(8px);
+  gap: 2px;
 }
 
 .cz.cz button.cz-office-filter {
   min-height: 26px;
   padding: 3px 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--color-text-muted);
+  color: #c9c3dc;
   font: 500 var(--text-xs)/1.2 var(--font-ui);
   cursor: pointer;
   box-shadow: none;
 }
 
 .cz.cz button.cz-office-filter:hover {
-  color: var(--color-text);
+  color: #f4f1fb;
 }
 
 .cz.cz button.cz-office-filter.is-active {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  background: #2c2547;
+  color: #f4f1fb;
   font-weight: 600;
+  box-shadow: inset 0 -2px 0 #86e5cc;
 }
 
 /* Área rolável da planta ampla — deixa a janela de Brasília 100% visível no topo */
@@ -611,6 +619,12 @@
   50% { transform: translateY(-4px); }
 }
 
+/* O pedido selecionado já tem a atenção: o balão fica parado. */
+.cz-pod.is-selected .cz-pod-bubble,
+.cz-mirante-pod.is-selected .cz-pod-bubble {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
   .cz-pod-bubble {
@@ -859,12 +873,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 4px 3px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 24, 43, 0.72);
-  backdrop-filter: blur(8px);
-  color: var(--color-text-muted);
+  color: #c9c3dc;
   font: 500 var(--text-xs)/1.2 var(--font-ui);
 }
 
@@ -873,8 +882,8 @@
   padding: 2px 8px;
   border: 0;
   border-radius: 999px;
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  background: #2c2547;
+  color: #f4f1fb;
   font: 500 var(--text-xs)/1.2 var(--font-ui);
   cursor: pointer;
 }
