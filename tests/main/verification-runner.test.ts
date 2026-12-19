@@ -217,4 +217,22 @@ setTimeout(() => { fs.writeSync(1, bytes.subarray(1)) }, 100)`,
     })
     expect(JSON.parse(results[0].output.trim())).toEqual({ path: true, key: null, token: null, ci: '1' })
   })
+
+  it('também não repassa chaves de acesso, URLs de banco, cookies, agente SSH, AUTH e URLs com senha; o resto passa', async () => {
+    const command = await script('env2.js', 'console.log(JSON.stringify(process.env))')
+    const results = await runVerification({
+      cwd: dir,
+      commands: command,
+      timeoutMs: 20_000,
+      env: {
+        PATH: process.env.PATH, HOME: '/home/ficticio', LANG: 'pt_BR.UTF-8', GIT_AUTHOR_NAME: 'Pessoa Ficticia', NODE_ENV: 'test',
+        AWS_ACCESS_KEY_ID: 'a', DATABASE_URL: 'postgres://ficticio', MY_CONNECTION_STRING: 'c', SESSION_COOKIE: 'k', SSH_AUTH_SOCK: '/tmp/agente',
+        AUTH: 'x', MY_AUTH: 'x', AUTH_HEADER: 'x', MY_AUTH_HEADER: 'x',
+        LINK_DO_REPO: 'https://usuario:senha-ficticia@exemplo.invalid/repo.git', LINK_PUBLICO: 'https://exemplo.invalid/repo.git'
+      },
+    })
+    const env = JSON.parse(results[0].output.trim()) as Record<string, string>
+    for (const name of ['AWS_ACCESS_KEY_ID', 'DATABASE_URL', 'MY_CONNECTION_STRING', 'SESSION_COOKIE', 'SSH_AUTH_SOCK', 'AUTH', 'MY_AUTH', 'AUTH_HEADER', 'MY_AUTH_HEADER', 'LINK_DO_REPO']) expect(env[name], name).toBeUndefined()
+    for (const name of ['PATH', 'HOME', 'LANG', 'GIT_AUTHOR_NAME', 'NODE_ENV', 'LINK_PUBLICO']) expect(env[name], name).toBeDefined()
+  })
 })

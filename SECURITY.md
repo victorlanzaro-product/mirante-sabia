@@ -24,7 +24,8 @@ Dependência nativa: `node-pty` precisa ser recompilado para cada versão do Ele
 Quando há um comando de verificação salvo, o Mirante o executa sozinho na worktree isolada do Dev, depois da entrega e antes do Reviewer. Esse comando roda com as permissões da pessoa que abriu o app, fora do isolamento do agente, e executa código escrito pelo agente (por exemplo, o que `npm test` carrega). Por isso:
 
 - só um comando simples, sem encadear, redirecionar ou usar curinga, é aceito, e o app o roda sem shell;
-- variáveis de ambiente com nome de segredo (token, senha, chave) não são repassadas ao comando;
+- variáveis de ambiente com nome de segredo (token, senha, chave, chave de acesso, URL de banco, cookie, agente SSH) e as que guardam uma URL com usuário e senha não são repassadas ao comando;
+- o teste roda com a conta da pessoa: arquivos dela (chaves SSH, credenciais de nuvem) continuam legíveis pelo código que o agente escreveu, porque filtrar o ambiente não isola o disco;
 - há tempo limite (o do projeto) e o grupo de processos é encerrado ao fim, ao parar ou ao fechar o app;
 - depois do teste a worktree volta ao commit entregue e perde só os arquivos novos que o teste criou (arquivos ignorados pelo Git e os que já existiam ficam); a pasta do projeto da pessoa nunca é tocada;
 - a saída gravada como evidência passa pela redação de segredos, mas confira o comando antes de salvá-lo em projetos que você não escreveu.

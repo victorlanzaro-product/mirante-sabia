@@ -24,12 +24,14 @@ const TRUNCATION_MARK = '[...saída cortada...]\n'
 const DEFAULT_KILL_GRACE_MS = 2000
 // Tempo para a saída restante ser lida depois que o processo principal sai.
 const DRAIN_MS = 150
-const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|CREDENTIAL)/i
+const SECRET_NAME = /(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|CREDENTIAL|ACCESS_?KEY|DATABASE_URL|CONNECTION_STRING|COOKIE|SSH_AUTH_SOCK)|(^|_)AUTH(_|$)/i
+// URL com usuário e senha embutidos (https://usuario:senha@host).
+const URL_WITH_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i
 
 const buildEnv = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
   const env: NodeJS.ProcessEnv = {}
   for (const [name, value] of Object.entries(base)) {
-    if (value !== undefined && !SECRET_NAME.test(name)) env[name] = value
+    if (value !== undefined && !SECRET_NAME.test(name) && !URL_WITH_PASSWORD.test(value)) env[name] = value
   }
   env.CI = '1'
   return env
