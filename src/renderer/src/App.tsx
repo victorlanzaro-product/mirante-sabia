@@ -1154,6 +1154,7 @@ export function App() {
       worktreeNotice,
       appPreferences,
       notificationPreferences,
+      onSaveModels: models => void execute(async () => window.mirante?.commands.setProjectModels({ models, projectId: project?.id })),
       onSaveProject: saveProjectSettings,
       onChooseWorkspace: () => void chooseWorkspace(),
       onSaveAgent: saveAgentSettings,

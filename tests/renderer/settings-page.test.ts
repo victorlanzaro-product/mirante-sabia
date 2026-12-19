@@ -326,3 +326,8 @@ describe('Configurações · layout estilo Orca', () => {
     expect(rule(theme, '.text-action')).not.toMatch(/color:/)
   })
 })
+
+it('mostra as escolhas por trabalho',()=>{
+  const html=render(session(),'project')
+  for(const label of ['Modo Rápido','Tarefas normais','Revisão','Usa o modelo de cada agente','Vale para todos os agentes que usam a mesma ferramenta.']) expect(html).toContain(label)
+})

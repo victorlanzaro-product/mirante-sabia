@@ -1,3 +1,4 @@
+import { workKindFor, modelForWork } from '../shared/work-models'
 import { getActiveProjectId, ipcProjectId } from './active-project'
 import { dialog, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -303,7 +304,10 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     let adapterStarted = false
     try {
       if (kind === 'implementation' && task.status === 'failed') await emit('task.queued', 'maestro', { taskId, reason: 'rework' }, correlationId)
-      const model = state.agents[agentId]?.model
+      const model = modelForWork({
+        models: state.projects[projectId]?.models, agent: state.agents[agentId] ?? { runtime: provider },
+        work: workKindFor(kind, task.mode)
+      })
       const specialist = state.agents[agentId]
       await emit('execution.created', agentId, { execution: createExecution(executionId, taskId, kind, agentId, executionWorkspace, attempt, provider, parentExecutionId, previousImplementation?.commitSha, model, specialist?.specialistId, specialist?.specialistVersion, runtimeProfile, verificationRetryOf) }, correlationId)
       executionCreated = true

@@ -302,6 +302,11 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const provider = payload.provider === 'claude-code' || payload.provider === 'openai-compatible' ? payload.provider : 'codex-cli'
       return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfiles: { ...project.runtimeProfiles, [provider]: payload.profile }, runtimeProfile: provider === 'codex-cli' ? payload.profile : project.runtimeProfile } } }
     }
+    case 'project.models.changed': {
+      const project = next.projects[event.projectId]
+      if (!project || event.actorId !== 'human') return next
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, models: record(payload.models) as Project['models'] } } }
+    }
     case 'project.verification.changed': {
       const project = next.projects[event.projectId]
       if (!project || event.actorId !== 'human' || project.workspacePath !== payload.workspacePath) return next

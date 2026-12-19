@@ -1,3 +1,5 @@
+import type { ProjectModels } from '../shared/work-models'
+import { redactBounded } from './redaction'
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
@@ -187,6 +189,22 @@ export async function selectRuntimePersonalProfile(bus: EventBus, provider: Prov
 }
 
 /** Libera um único comando para o agente escritor rodar sem perguntar. Texto vazio retira a permissão. */
+export async function setProjectModels(bus: EventBus, input: { projectId?: string; models: ProjectModels }) {
+  const { projectId, projection, emit } = projectScope(bus, input.projectId)
+  await projection(bus)
+  if (!input.models || typeof input.models !== 'object' || Array.isArray(input.models)) throw new Error('Escolha modelos válidos.')
+  const models: ProjectModels = {}
+  for (const key of ['quick', 'standard', 'review'] as const) {
+    const choice = input.models[key]
+    if (choice === undefined) continue
+    if (!choice || !['claude-code', 'codex-cli'].includes(choice.provider) || typeof choice.model !== 'string' ||
+        /\s/.test(choice.model) || choice.model.length > 120 || redactBounded(choice.model) !== choice.model) throw new Error('Informe um modelo válido, sem espaços.')
+    const model = optionalModel(choice.model)
+    if (model) models[key] = { provider: choice.provider, model }
+  }
+  await emit(bus, 'project.models.changed', 'human', { models }, 'project:' + projectId)
+}
+
 export async function setVerificationCommand(bus: EventBus, rawCommand: string, requestedProjectId?: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
   if (typeof rawCommand !== 'string') throw new Error('O comando de verificação deve ser um texto. Envie texto vazio para retirar a permissão.')
@@ -902,6 +920,7 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:configure-project', async (_event, input: ConfigureProjectInput) => configureProject(bus, ipcScoped(input)))
   // Sem create-project no IPC: projetos novos só nascem de window.mirante.projects.choose() (pasta escolhida no Main).
   ipcMain.handle('mirante:commands:select-codex-personal', async (_event, projectId?: string) => selectCodexPersonalProfile(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:set-project-models', (_event, input: Parameters<typeof setProjectModels>[1]) => setProjectModels(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:set-verification-command', async (_event, command: string, projectId?: string) => setVerificationCommand(bus, command, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))

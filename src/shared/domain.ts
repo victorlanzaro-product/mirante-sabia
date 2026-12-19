@@ -39,6 +39,7 @@ export interface Project {
   status: 'active' | 'completed'
   createdAt: string
   workspacePath?: string
+  models?: import('./work-models').ProjectModels
   verificationCommand?: string
   runtimeProfile?: RuntimeProfileId
   runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>>
@@ -269,7 +270,7 @@ export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyActio
 export interface PolicyDecision { id: Id; projectId: Id; action: PolicyAction; effect: PolicyEffect; allowed: boolean; actorId: Id; resourceId?: Id; reason: string; occurredAt: string }
 
 export type EventType =
-  | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
+  | 'project.models.changed' | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
@@ -293,6 +294,7 @@ export interface EventPayloadMap {
   'project.workspace.selected': { workspacePath: string }
   'project.runtime.profile.selected': { profile: RuntimeProfileId; provider?: ProviderId; workspacePath: string }
   /** `command` ausente retira a permissão. */
+  'project.models.changed': { models: import('./work-models').ProjectModels }
   'project.verification.changed': { command?: string; workspacePath: string }
   'agent.runtime.changed': { agentId: Id; provider: ProviderId; model?: string }
   'agent.configured': { agentId: Id; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null }

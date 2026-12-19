@@ -247,3 +247,20 @@ it.each(['approval.requested','waiting'])('falha de gravação em %s',async poin
   await t.service.shutdown()
   expect(await t.events('task.failed')).toHaveLength(point==='waiting'?0:1)
 })
+
+it('modelo fictício no início e na repetição automática',async()=>{
+  const t=await setup({rules:{implementation:'ask'},runVerification:async()=>failed()})
+  const {setProjectModels}=await import('../../src/main/command-service')
+  await setProjectModels(t.bus,{models:{quick:{provider:'codex-cli',model:'ficticio'}}})
+  const {taskId}=await t.service.startQuick({body:'teste'})
+  t.finishDev(0,taskId)
+  await eventually(()=>expect(t.runtime.starts).toHaveLength(2))
+  t.finishDev(1,taskId)
+  await eventually(async()=>expect((await t.state()).tasks[taskId].status).toBe("failed"))
+  await t.service.resume(taskId)
+  expect(t.runtime.starts).toHaveLength(3)
+  for(const spec of t.runtime.starts){
+    expect(spec.model).toBe('ficticio')
+    expect((await t.state()).executions[spec.runId].model).toBe(spec.model)
+  }
+})
