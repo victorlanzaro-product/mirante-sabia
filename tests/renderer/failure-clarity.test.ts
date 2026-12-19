@@ -107,7 +107,10 @@ describe('falha clara em português', () => {
     expect(queueSection).toContain('Não foi possível registrar o resultado da execução')
     expect(queueSection).toContain('rota de aprovação')
     expect(queueSection).not.toContain('Reviewer has no approval route')
-    const actionButtons = queueSection.match(/class="cz-primary"/g) ?? []
+    const actionButtons = queueSection.match(/class="cz-outline"/g) ?? []
     expect(actionButtons).toHaveLength(1)
+    // Atalhos da fila nunca recebem o preenchimento menta: ele é só da ação principal do pedido em foco.
+    expect(queueSection).not.toContain('cz-primary')
+    expect(html).toContain('cz-queue is-unfocused')
   })
 })
