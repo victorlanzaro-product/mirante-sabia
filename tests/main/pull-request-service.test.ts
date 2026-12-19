@@ -174,6 +174,21 @@ it('cria uma correção rápida por SHA, marca o log como dado e recusa topo env
   expect(Object.values((await t.state()).tasks).filter(task=>task.ciFix)).toHaveLength(2)
 })
 
+it('mantém a saída do CI como JSON válido dentro do limite do escopo',async()=>{
+  const t=await setup()
+  await t.openPullRequest(input)
+  const failed=Array.from({length:5},(_,index)=>({name:`check-${index}`,url:`https://github.com/ficticio/app/actions/runs/1/job/${index+1}`}))
+  t.api.status.mockResolvedValue({state:'open',headSha:commitSha,checks:{sha:commitSha,state:'failed',failed}})
+  t.api.failedLog.mockImplementation(async()=> 'x'.repeat(12_000))
+
+  const {taskId}=await t.prepareCiFix({projectId,executionId})
+  const scope=(await t.state()).tasks[taskId].scope!
+  const marker='SAÍDAS_DO_CI_JSON:\n'
+  const payload=scope.slice(scope.indexOf(marker)+marker.length)
+  expect(scope.length).toBeLessThanOrEqual(24_000)
+  expect(JSON.parse(payload).length).toBeGreaterThan(0)
+})
+
 it('atualiza o PR original sem duplicar commit quando a publicação do evento precisa ser recuperada',async()=>{
   const t=await setup()
   await t.openPullRequest(input)
