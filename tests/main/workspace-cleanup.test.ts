@@ -215,4 +215,20 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     expect(existsSync(baseNodeModules)).toBe(true)
     expect(existsSync(join(outside, 'keep.txt'))).toBe(true)
   })
+
+  it('bloqueia o sweep quando há arquivos ignorados do usuário na pasta', async () => {
+    writeFileSync(join(repo, '.gitignore'), '.env\n')
+    git(repo, 'add', '.gitignore')
+    git(repo, 'commit', '-qm', 'ignora segredo fictício')
+    baseSha = git(repo, 'rev-parse', 'HEAD')
+    const item = await candidate('ignored', { integrated: true })
+    const secret = join(item.path, '.env')
+    writeFileSync(secret, 'segredo fictício de teste\n')
+
+    const row = (await cleanup().list({ projectId })).find((folder) => folder.executionId === item.executionId)
+    expect(row).toMatchObject({ safe: false, unsavedCount: 1, reasons: ['Tem arquivos não salvos'] })
+    expect(await cleanup().sweep(projectId)).toBe(0)
+    expect(existsSync(secret)).toBe(true)
+    expect(existsSync(item.path)).toBe(true)
+  })
 })

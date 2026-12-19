@@ -107,7 +107,7 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
       const entries = parseWorktreeInclude(await readFile(join(gitDir.trim(), INCLUDED_RECORD), 'utf8'))
       for (const entry of entries) excludes.push(`:(exclude,top,literal)${entry}`)
     } catch { /* sem cópias do .worktreeinclude */ }
-    const output = await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.', ...excludes])
+    const output = await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching', '--', '.', ...excludes])
     return porcelainFileCount(output)
   }
 
