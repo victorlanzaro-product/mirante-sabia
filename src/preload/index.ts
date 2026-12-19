@@ -48,6 +48,8 @@ const bridge: MiranteBridge = {
     getWorktreeSettings: (projectId) => ipcRenderer.invoke('mirante:commands:get-worktree-settings', projectId),
     saveWorktreeInclude: (entries, projectId) => ipcRenderer.invoke('mirante:commands:save-worktree-include', entries, projectId),
     cleanupWorktrees: (projectId) => ipcRenderer.invoke('mirante:commands:cleanup-worktrees', projectId),
+    listWorkFolders: (input) => ipcRenderer.invoke('mirante:commands:list-work-folders', input),
+    removeWorkFolder: (input) => ipcRenderer.invoke('mirante:commands:remove-work-folder', input),
     getNotificationPreferences: () => ipcRenderer.invoke('mirante:commands:get-notification-preferences'),
     setNotificationPreferences: (patch) => ipcRenderer.invoke('mirante:commands:set-notification-preferences', patch)
   },

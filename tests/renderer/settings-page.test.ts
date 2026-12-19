@@ -1,12 +1,15 @@
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { Root } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OperatorSessionProvider, type OperatorSessionValue, type SettingsSessionData } from '../../src/renderer/src/operator-session'
 import { ImportSensitiveReview, SettingsPage } from '../../src/renderer/src/SettingsPage'
+import { WorkFoldersCard } from '../../src/renderer/src/WorkFoldersCard'
 import { DEFAULT_APP_PREFERENCES, normalizeAppPreferences } from '../../src/renderer/src/app-preferences'
 import { isNextRequestKey } from '../../src/renderer/src/next-request'
 import { applyProjectProfile, exportProjectConfigJson, filterSettingsSections, importResultMessage, NO_IMPORT_CONFIRMATION, parseProjectConfigJson, SETTINGS_SECTIONS, type SettingsSectionId } from '../../src/renderer/src/settings-model'
+import { MiniDocument, MiniEvent, type MiniElement } from './support/mini-dom'
 
 const noop = () => {}
 
@@ -67,7 +70,6 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
   specialistsCount: 2,
   exportStatus: null,
   worktreeSettings: { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 2 },
-  worktreeNotice: null,
   appPreferences: { ...DEFAULT_APP_PREFERENCES },
   notificationPreferences: { enabled: true, showBadge: true, mutedProjectIds: [] },
   onSaveProject: noop,
@@ -78,7 +80,8 @@ const settingsData = (overrides: Partial<SettingsSessionData> = {}): SettingsSes
   onApplyRolePreset: noop,
   onSaveVerificationCommand: noop,
   onSaveWorktreeInclude: noop,
-  onCleanupWorktrees: noop,
+  onListWorkFolders: async () => [],
+  onRemoveWorkFolder: async () => {},
   onImportProjectProfile: noop,
   onSavePolicy: noop,
   onUpdateAppPreferences: noop,
@@ -164,17 +167,19 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('npm test')
   })
 
-  it('seção Worktrees e Git exibe .worktreeinclude, convenções Git, limpeza e perfil JSON', () => {
+  it('seção Worktrees e Git exibe .worktreeinclude, convenções Git, pastas e perfil JSON', () => {
     const html = render(session(), 'worktrees')
     expect(html).toContain('Arquivos copiados (.worktreeinclude)')
     expect(html).toContain('.env.local')
     expect(html).toContain('+ .npmrc')
     expect(html).toContain('Convenções de Git e integração')
     expect(html).toContain('Prefixo de commit das entregas')
-    expect(html).toContain('Limpar worktree automaticamente após integrar')
+    expect(html).toContain('Limpar pastas de trabalho automaticamente quando seguro')
+    expect(html).toContain('Pastas de trabalho')
     expect(html).toContain('Perfil de configuração do projeto')
-    expect(html).toContain('2 worktree(s) antigo(s)')
-    expect(html).toContain('Limpar worktrees antigos')
+    expect(html).not.toContain('2 worktree(s) antigo(s)')
+    expect(html).not.toContain('Limpar worktrees antigos')
+    expect(html).not.toContain('Calculando espaço usado…')
 
     const exported = exportProjectConfigJson({
       project: settingsData().project,
@@ -187,6 +192,61 @@ describe('Configurações · layout estilo Orca', () => {
       expect(parsed.profile.worktreeInclude).toEqual(['.env'])
     }
     expect(parseProjectConfigJson('{invalido').ok).toBe(false)
+  })
+
+  describe('Pastas de trabalho · interação', () => {
+    let doc: MiniDocument
+    let container: MiniElement
+    let root: Root
+    const workFolders: Array<{ executionId: string; taskTitle: string; safe: boolean; reasons: string[]; unsavedCount: number; bytes: number }> = []
+    const onList = vi.fn(async () => [...workFolders])
+    const onRemove = vi.fn(async () => {})
+    const mount = () => act(() => root.render(createElement(WorkFoldersCard, { projectId: 'proj-ficticio', onList, onRemove })))
+    const button = (label: string) => {
+      const found = container.querySelectorAll('button').find((item) => item.textContent === label)
+      if (!found) throw new Error(`Botão não encontrado: ${label}`)
+      return found
+    }
+    const click = (target: MiniElement) => act(() => { target.dispatchEvent(new MiniEvent('click', { button: 0 })) })
+
+    beforeEach(async () => {
+      onList.mockClear()
+      onRemove.mockClear()
+      workFolders.length = 0
+      doc = new MiniDocument()
+      const view = { document: doc, HTMLIFrameElement: class {}, event: undefined, addEventListener: () => {}, removeEventListener: () => {} }
+      doc.defaultView = view
+      vi.stubGlobal('window', view)
+      vi.stubGlobal('document', doc)
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+      const { createRoot } = await import('react-dom/client')
+      container = doc.createElement('div')
+      doc.body.appendChild(container)
+      root = createRoot(container as unknown as Element)
+    })
+    afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals() })
+
+    it('só calcula espaço ao abrir a lista', async () => {
+      mount()
+      expect(onList).not.toHaveBeenCalled()
+      click(button('Mostrar pastas'))
+      await act(async () => { await Promise.resolve(); await Promise.resolve() })
+      expect(onList).toHaveBeenCalledWith({ projectId: 'proj-ficticio' })
+      expect(container.textContent).toContain('Nenhuma pasta de trabalho gerenciada pelo Mirante.')
+    })
+
+    it('confirma na lista e informa quantos arquivos não salvos serão perdidos', async () => {
+      workFolders.push({ executionId: 'exec-ficticia', taskTitle: 'Entrega fictícia', safe: false, reasons: ['Tem arquivos não salvos'], unsavedCount: 3, bytes: 4096 })
+      mount()
+      click(button('Mostrar pastas'))
+      await act(async () => { await Promise.resolve(); await Promise.resolve() })
+      expect(container.textContent).toContain('4 KB usados')
+      click(button('Remover'))
+      expect(container.textContent).toContain('3 arquivos não salvos serão perdidos.')
+      click(button('Confirmar remoção'))
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+      expect(onRemove).toHaveBeenCalledWith({ projectId: 'proj-ficticio', executionId: 'exec-ficticia', confirmed: true, expectedUnsavedCount: 3 })
+    })
   })
 
   describe('importar perfil com ações sensíveis', () => {

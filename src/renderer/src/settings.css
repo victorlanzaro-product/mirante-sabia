@@ -310,6 +310,58 @@ button.settings-swatch.is-selected {
   font-size: var(--text-xs);
 }
 
+.work-folders-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.work-folders-list > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.work-folders-info,
+.work-folders-actions {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.work-folders-info strong,
+.work-folders-info small {
+  overflow-wrap: anywhere;
+}
+
+.work-folders-info small,
+.work-folders-actions p {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.work-folders-info ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.work-folders-actions {
+  justify-items: start;
+  flex: 0 0 auto;
+}
+
+.work-folders-actions p { margin: 0; }
+
 /* Squad e agentes */
 .settings-agent-list {
   display: grid;

@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Agent, Connection, PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, Project, ProviderId, ResourceLimits } from '../../shared/domain'
-import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorkFolder, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 import type { AppPreferences } from './app-preferences'
 import type { ProfileImportConfirmation, ProjectConfigProfile } from './settings-model'
@@ -28,7 +28,6 @@ export interface SettingsSessionData {
   specialistsCount: number
   exportStatus: string | null
   worktreeSettings: WorktreeSettingsInfo | null
-  worktreeNotice?: string | null
   appPreferences: AppPreferences
   notificationPreferences: NotificationPreferences
   onRemoveCommand?: (command: string) => void
@@ -42,7 +41,8 @@ export interface SettingsSessionData {
   onApplyRolePreset: (changes: Array<{ agentId: string; provider: ToolProvider; model: undefined }>) => void
   onSaveVerificationCommand: (command: string) => void
   onSaveWorktreeInclude: (entries: string[]) => void
-  onCleanupWorktrees: () => void
+  onListWorkFolders: (projectId?: string) => Promise<WorkFolder[]>
+  onRemoveWorkFolder: (input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number }) => Promise<void>
   onImportProjectProfile: (profile: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void
   onSavePolicy: (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void
   onUpdateAppPreferences: (patch: Partial<AppPreferences>) => void

@@ -20,6 +20,7 @@ import {
   previewIntegration
 } from '../../src/main/command-service'
 import { commitWriterWorkspace, prepareWriterWorkspace } from '../../src/main/git-workspace'
+import { createWorkspaceCleanup } from '../../src/main/workspace-cleanup'
 import { configurePolicy } from '../../src/main/policy-service'
 import { projectOperational } from '../../src/renderer/src/operational-projection'
 import { LEGACY_PROJECT_ID, type Approval, type DomainEvent, type Evidence, type Execution } from '../../src/shared/domain'
@@ -207,6 +208,15 @@ describe('G4a + G4b · Aprovar e integrar como duas ações separadas (repositó
       canIntegrate: true
     })
 
+    const workspaceCleanup = createWorkspaceCleanup(ctx.bus)
+    const cleanupFinished = new Promise<void>((resolve, reject) => {
+      const unsubscribe = ctx.bus.subscribe((event) => {
+        if (event.type !== 'execution.integrated') return
+        unsubscribe()
+        void workspaceCleanup.sweep(event.projectId).then(() => resolve(), reject)
+      })
+    })
+
     const result = await integrateExecution(ctx.bus, {
       projectId: ctx.projectId,
       executionId: ctx.executionId,
@@ -215,6 +225,7 @@ describe('G4a + G4b · Aprovar e integrar como duas ações separadas (repositó
       targetHeadSha: preview.targetHeadSha,
       humanConfirmed: true
     })
+    await cleanupFinished
 
     expect(result.targetBranch).toBe('main')
     expect(result.targetHeadBefore).toBe(preview.targetHeadSha)

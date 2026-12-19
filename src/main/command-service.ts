@@ -12,8 +12,8 @@ import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
 import type { AgentInstructionInput, CreateAgentInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
-import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, removeWriterWorkspace, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
-import { cleanupWriterWorkspaces, removableWorkspaces } from './worktree-cleanup'
+import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
+import type { createWorkspaceCleanup } from './workspace-cleanup'
 import { getNotificationPreferences, saveNotificationPreferences } from './preferences-store'
 import { topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
@@ -697,14 +697,6 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
     from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
     body: `Entrega integrada à branch ${gitResult.targetBranch} no commit ${gitResult.targetHeadAfter.slice(0, 8)} (origem ${execution.commitSha.slice(0, 8)}).`
   }, execution.id)
-  if (state.projects[projectId]?.autoCleanupWorktree !== false) {
-    try {
-      await removeWriterWorkspace({
-        path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
-      })
-    } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
-  }
-
   await unlockReadyDependentTasks(bus, projectId, task.id)
 
   return {
@@ -895,11 +887,11 @@ export async function issueAgentInstruction(bus: EventBus, raw: AgentInstruction
   return { instructionId, impacts }
 }
 
-export async function getWorktreeSettings(bus: EventBus, requestedProjectId?: string): Promise<WorktreeSettingsInfo> {
+export async function getWorktreeSettings(bus: EventBus, requestedProjectId?: string, cleanup?: ReturnType<typeof createWorkspaceCleanup>): Promise<WorktreeSettingsInfo> {
   const { projectId, projection } = projectScope(bus, requestedProjectId)
   const state = await projection(bus)
   const workspacePath = state.projects[projectId]?.workspacePath
-  const removableCount = removableWorkspaces(await bus.list(projectId)).length
+  const removableCount = cleanup ? await cleanup.safeCount({ projectId }) : 0
   if (!workspacePath) return { worktreeRoot: worktreeRootPath(), hasGit: false, includeEntries: [], removableCount }
   const info = await readWorktreeInclude(workspacePath)
   return { worktreeRoot: info.worktreeRoot, hasGit: Boolean(info.root), includeEntries: info.entries, removableCount }
@@ -914,13 +906,13 @@ export async function saveWorktreeInclude(bus: EventBus, entries: string[], requ
   return writeWorktreeInclude(workspacePath, entries)
 }
 
-export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?: string): Promise<{ removedCount: number }> {
+export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?: string, cleanup?: ReturnType<typeof createWorkspaceCleanup>): Promise<{ removedCount: number }> {
   const { projectId } = projectScope(bus, requestedProjectId)
-  const removed = await cleanupWriterWorkspaces(bus, projectId)
-  return { removedCount: removed.length }
+  if (!cleanup) return { removedCount: 0 }
+  return { removedCount: await cleanup.sweep(projectId) }
 }
 
-export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>) {
+export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>, cleanup?: ReturnType<typeof createWorkspaceCleanup>) {
   if (permissions) {
     ipcMain.handle('mirante:commands:decide-permission', (_, input: Parameters<typeof permissions.decide>[0]) => permissions.decide(ipcScoped(input)))
     ipcMain.handle('mirante:commands:remove-allowed-command', (_, input: Parameters<typeof permissions.remove>[0]) => permissions.remove(ipcScoped(input)))
@@ -955,9 +947,22 @@ export function registerCommandService(bus: EventBus, permissions?: ReturnType<t
   ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId), cleanup))
   ipcMain.handle('mirante:commands:save-worktree-include', async (_event, entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId), cleanup))
+  if (cleanup) {
+    ipcMain.handle('mirante:commands:list-work-folders', async (_event, input?: { projectId?: unknown }) => cleanup.list(ipcScoped(input ?? {})))
+    ipcMain.handle('mirante:commands:remove-work-folder', async (_event, input: { projectId?: unknown; executionId?: unknown; confirmed?: unknown; expectedUnsavedCount?: unknown }) => {
+      const scoped = ipcScoped(input)
+      if (scoped.confirmed !== true) throw new Error('Confirme a remoção da pasta de trabalho.')
+      return cleanup.remove({
+        projectId: scoped.projectId,
+        executionId: typeof scoped.executionId === 'string' ? scoped.executionId : '',
+        confirmed: true,
+        expectedUnsavedCount: typeof scoped.expectedUnsavedCount === 'number' ? scoped.expectedUnsavedCount : -1
+      })
+    })
+  }
   ipcMain.handle('mirante:commands:get-notification-preferences', async () => getNotificationPreferences())
   ipcMain.handle('mirante:commands:set-notification-preferences', async (_event, patch: Partial<NotificationPreferences>) => saveNotificationPreferences(patch))
   return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), configureAgent: (input: ConfigureAgentInput) => configureAgent(bus, input), getWorktreeSettings: (projectId?: string) => getWorktreeSettings(bus, projectId), saveWorktreeInclude: (entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, projectId), cleanupWorktrees: (projectId?: string) => cleanupProjectWorktrees(bus, projectId), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }

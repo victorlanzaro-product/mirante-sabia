@@ -2,7 +2,7 @@
 // O renderer só pede "abrir o terminal do worktree X" e manda teclas ou colar; comando, argumentos,
 // diretório e ambiente são decididos aqui. O conteúdo do terminal nunca vai para o Event Log.
 import { randomUUID } from 'node:crypto'
-import { isAbsolute, normalize } from 'node:path'
+import { isAbsolute, normalize, resolve } from 'node:path'
 import type { SessionAgent } from './agent-session'
 
 export interface KnownWorktree { id: string; path: string }
@@ -139,6 +139,10 @@ export class TerminalSessions {
 
   status(sessionId: string): SessionStatus | undefined { return this.sessions.get(sessionId)?.status ?? this.closed.get(sessionId) }
   hasRunning(): boolean { return [...this.sessions.values()].some((session) => session.status.state === 'running') }
+  hasRunningSessionInFolder(folder: string): boolean {
+    const target = resolve(folder)
+    return [...this.sessions.values()].some((session) => session.status.state === 'running' && resolve(session.path) === target)
+  }
   sessionFor(worktreeId: string): string | undefined { return this.byWorktree.get(worktreeId) }
   runningAgent(conversationId: string, projectId: string): string | undefined {
     return [...this.sessions.values()].find((session) => session.projectId === projectId && session.conversationId === conversationId && session.status.state === 'running')?.id

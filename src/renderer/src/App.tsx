@@ -101,7 +101,6 @@ export function App() {
   const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
   const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
-  const [worktreeNotice, setWorktreeNotice] = useState<string | null>(null)
   const [activeView, setActiveView] = useState<AppView>(() => (typeof window !== 'undefined' && window.location.hash) ? viewFromHash() : loadAppPreferences().defaultView)
   const [selectedAgentId, setSelectedAgentId] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
@@ -684,25 +683,10 @@ export function App() {
   const saveWorktreeIncludeSettings = (entries: string[]) => void execute(async () => {
     if (isDemo || !window.mirante?.commands.saveWorktreeInclude) {
       setWorktreeSettings((current) => current ? { ...current, includeEntries: entries } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: entries, removableCount: 0 })
-      setWorktreeNotice('.worktreeinclude atualizado nesta sessão.')
       return
     }
     const saved = await window.mirante.commands.saveWorktreeInclude(entries)
     setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
-    setWorktreeNotice('.worktreeinclude salvo no repositório.')
-  })
-  const cleanupProjectWorktreesAction = () => void execute(async () => {
-    if (isDemo || !window.mirante?.commands.cleanupWorktrees) {
-      setWorktreeSettings((current) => current ? { ...current, removableCount: 0 } : current)
-      setWorktreeNotice('Worktrees antigos limpos nesta demonstração.')
-      return
-    }
-    const result = await window.mirante.commands.cleanupWorktrees()
-    setWorktreeNotice(result.removedCount > 0 ? `${result.removedCount} worktree(s) antigo(s) removido(s).` : 'Nenhum worktree precisava ser removido.')
-    if (window.mirante.commands.getWorktreeSettings) {
-      const refreshed = await window.mirante.commands.getWorktreeSettings()
-      setWorktreeSettings(refreshed)
-    }
   })
   const updateAppPreferences = (patch: Partial<AppPreferences>) => setAppPreferences((current) => ({ ...current, ...patch }))
   const resetAppPreferences = () => setAppPreferences({ ...DEFAULT_APP_PREFERENCES })
@@ -712,7 +696,6 @@ export function App() {
       if (worktreeInclude) {
         setWorktreeSettings((current) => current ? { ...current, includeEntries: worktreeInclude } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: worktreeInclude, removableCount: 0 })
       }
-      setWorktreeNotice('Perfil validado (na demonstração web não há gravação em disco).')
       return
     }
     const saved = await applyProjectProfile(window.mirante.commands, imported, confirmation, workspacePath)
@@ -1248,7 +1231,6 @@ export function App() {
       specialistsCount: specialists.length,
       exportStatus,
       worktreeSettings,
-      worktreeNotice,
       appPreferences,
       notificationPreferences,
       onRemoveCommand: command => void execute(async () => window.mirante?.commands.removeAllowedCommand({ command, projectId: project?.id })),
@@ -1261,7 +1243,14 @@ export function App() {
       onApplyRolePreset: applyRolePreset,
       onSaveVerificationCommand: saveVerificationCommand,
       onSaveWorktreeInclude: saveWorktreeIncludeSettings,
-      onCleanupWorktrees: cleanupProjectWorktreesAction,
+      onListWorkFolders: async (projectId) => {
+        if (isDemo || !window.mirante?.commands.listWorkFolders) return []
+        return window.mirante.commands.listWorkFolders({ projectId })
+      },
+      onRemoveWorkFolder: async (input) => {
+        if (isDemo || !window.mirante?.commands.removeWorkFolder) throw new Error('A remoção de pastas requer o app Electron.')
+        await window.mirante.commands.removeWorkFolder(input)
+      },
       onImportProjectProfile: importProjectProfile,
       onSavePolicy: savePolicySettings,
       onUpdateAppPreferences: updateAppPreferences,

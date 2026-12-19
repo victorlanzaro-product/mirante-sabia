@@ -22,7 +22,7 @@ import { createAttentionNotifier } from './attention-notifier'
 import { pendingRequests } from './project-summary'
 import { ptyShellFactory } from './terminal/pty-shell'
 import { configureWorktreeRoot } from './git-workspace'
-import { cleanupWriterWorkspaces } from './worktree-cleanup'
+import { createWorkspaceCleanup } from './workspace-cleanup'
 import { getNotificationPreferences, loadNotificationPreferences, onNotificationPreferencesChange } from './preferences-store'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 import { mkdir } from 'node:fs/promises'
@@ -113,6 +113,12 @@ app.whenReady().then(async () => {
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const eventBus = await registerEventService(app.getPath('userData'))
+  const workspaceCleanup = createWorkspaceCleanup(eventBus, {
+    hasRunningTerminalSessionInFolder: (folder) => terminalSessions?.hasRunningSessionInFolder(folder) ?? false
+  })
+  eventBus.subscribe((event) => {
+    if (event.type === 'execution.integrated') void workspaceCleanup.sweep(event.projectId).catch(() => undefined)
+  })
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
   // Projeto que já abre ativo e foi criado antes do squad padrão também ganha Mirante, Dev e Reviewer.
@@ -122,7 +128,7 @@ app.whenReady().then(async () => {
   const permissions = createPermissionRequests(eventBus)
   gateway = createPermissionGateway(permissions)
   await gateway.ready
-  registerCommandService(eventBus, permissions)
+  registerCommandService(eventBus, permissions, workspaceCleanup)
   const folders = createOpenFolderService({
     resolveFolder: async ({ projectId: rawProjectId, executionId }) => {
       const projectId = ipcProjectId(rawProjectId)
@@ -173,7 +179,7 @@ app.whenReady().then(async () => {
   orchestrators = pool
   const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
   for (const id of openProjects) pool.forProject(id)
-  onActiveProjectChange((id) => { pool.forProject(id) })
+  onActiveProjectChange((id) => { pool.forProject(id); void workspaceCleanup.sweep(id).catch(() => undefined) })
   registerOrchestrationIpc(() => pool.focused())
   // Conversa com o Mirante: somente leitura; sem projeto, numa pasta vazia do próprio app.
   const chat = createMiranteChatService({
@@ -215,8 +221,8 @@ app.whenReady().then(async () => {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
   }
-  // Depois do reconcile: execução interrompida já não conta como viva e sua área pode sair, se for antiga.
-  for (const id of openProjects) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
+  // Depois do reconcile: execuções interrompidas já foram projetadas. O serviço revalida o estado e respeita a opção.
+  for (const id of openProjects) void workspaceCleanup.sweep(id).catch(() => undefined)
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
 })
