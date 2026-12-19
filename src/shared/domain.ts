@@ -104,6 +104,8 @@ export interface Task {
   acceptanceCriteria: string[]
   dependencyIds: Id[]
   assigneeId: Id
+  /** `quick`: criada pelo Modo Rápido, vai do teste direto para a aprovação da pessoa, sem Reviewer. */
+  mode?: 'quick'
   status: TaskStatus
   artifactIds: Id[]
   executionIds: Id[]

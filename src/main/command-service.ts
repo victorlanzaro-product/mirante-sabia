@@ -59,6 +59,8 @@ export interface CreateTaskInput {
   acceptanceCriteria: string[]
   assigneeId?: string
   dependencyIds?: string[]
+  /** Só o Main define: o IPC descarta este campo. */
+  mode?: 'quick'
 }
 
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
@@ -129,7 +131,7 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
   const createdTaskId = randomUUID()
   const task: Task = {
     id: createdTaskId, projectId, title, objective, scope, acceptanceCriteria, dependencyIds,
-    assigneeId, status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+    assigneeId, ...(raw?.mode === 'quick' ? { mode: 'quick' as const } : {}), status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
   }
   await emit(bus, 'task.created', 'human', { task }, createdTaskId)
   if (!dependencyIds.length || dependencyIds.every((dependencyId) => state.tasks[dependencyId].status === 'completed')) {
@@ -457,13 +459,19 @@ export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInp
     await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, review.id)
     return
   }
+  await requestHumanApproval(bus, { projectId, taskId: task.id, executionId: subject.id, summary: input.notes, correlationId: review.id })
+  await emit(bus, 'agent.status.changed', 'system', { agentId: review.agentId, status: 'idle' }, review.id)
+}
+
+/** Pede a aprovação da pessoa para uma entrega: usado depois do Reviewer e, no Modo Rápido, direto depois do teste. */
+export async function requestHumanApproval(bus: EventBus, input: { projectId: string; taskId: string; executionId: string; summary: string; correlationId: string }): Promise<void> {
+  const { projectId, emit } = projectScope(bus, input.projectId)
   const approval: Approval = {
-    id: randomUUID(), projectId, taskId: task.id, executionId: subject.id, status: 'pending',
+    id: randomUUID(), projectId, taskId: input.taskId, executionId: input.executionId, status: 'pending',
     requestedBy: 'maestro', requestedAt: now()
   }
-  await emit(bus, 'approval.requested', 'maestro', { approval, summary: input.notes }, review.id)
-  await emit(bus, 'agent.status.changed', 'system', { agentId: review.agentId, status: 'idle' }, review.id)
-  await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, review.id)
+  await emit(bus, 'approval.requested', 'maestro', { approval, summary: input.summary }, input.correlationId)
+  await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, input.correlationId)
 }
 
 function isDependencyReadyForDependents(state: ReturnType<typeof import('../core/projector').projectEvents>, dependencyId: string): boolean {
@@ -900,7 +908,11 @@ export function registerCommandService(bus: EventBus) {
   ipcMain.handle('mirante:commands:configure-agent', async (_event, input: ConfigureAgentInput) => configureAgent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => createTask(bus, ipcScoped(input)))
+  ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => {
+    // O Modo Rápido nasce só de `startQuick`: o renderer não escolhe o modo da tarefa.
+    const { mode: _mode, ...rest } = input ?? ({} as CreateTaskInput)
+    return createTask(bus, ipcScoped(rest))
+  })
   ipcMain.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:share-context', async (_event, input: ShareContextInput) => shareTaskContext(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:submit-review', async (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, ipcScoped(input)))

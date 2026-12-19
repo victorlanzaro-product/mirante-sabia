@@ -29,6 +29,8 @@ export interface MiranteBridge {
     prepareProject(input: PrepareProjectInput): Promise<PrepareProjectResult>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
+    /** Modo Rápido: vira tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
+    startQuickTask(input: StartQuickTaskInput): Promise<StartQuickTaskResult>
     sendMessage(input: SendMessageInput): Promise<{ messageId: string }>
     shareContext(input: ShareContextInput): Promise<void>
     submitReview(input: ReviewDecisionInput): Promise<void>
@@ -161,6 +163,10 @@ export interface ProjectInspection {
 }
 export interface CreateProjectInput { name: string; workspacePath: string }
 export interface SendMessageInput { taskId: string; to: string; body: string; act?: 'request' | 'query' | 'propose' | 'inform'; projectId?: string }
+export interface StartQuickTaskInput { body: string; projectId?: string }
+/** `started: false` quando a tarefa foi criada mas o Dev ainda não começou; `reason` explica em linguagem simples. */
+export interface StartQuickTaskResult { taskId: string; started: boolean; reason?: string }
+
 export interface CreateAgentInput {
   name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string
   /** Bicho do Escritório (ver shared/animals). */

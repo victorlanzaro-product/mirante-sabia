@@ -140,6 +140,7 @@ function createTask(event: DomainEvent): Task | undefined {
     acceptanceCriteria: stringArray(source.acceptanceCriteria ?? payload.acceptanceCriteria),
     dependencyIds: stringArray(source.dependencyIds ?? payload.dependencyIds),
     assigneeId,
+    ...(source.mode === 'quick' ? { mode: 'quick' as const } : {}),
     status: statusValue(source.status) ?? statusValue(payload.status) ?? 'draft',
     artifactIds: stringArray(source.artifactIds ?? payload.artifactIds),
     executionIds: stringArray(source.executionIds),

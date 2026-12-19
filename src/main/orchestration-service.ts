@@ -5,14 +5,16 @@ import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { EventBus } from '../core/event-bus'
 import { findHumanStop, hasHumanStopRequest, isTaskStoppedByHuman, projectEvents } from '../core/projector'
-import { submitReviewDecision } from './command-service'
+import { createTask, requestHumanApproval, submitReviewDecision } from './command-service'
+import { quickTaskFromText } from '../shared/quick-task'
+import type { StartQuickTaskResult } from '../shared/bridge'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, listUntrackedFiles, prepareWriterWorkspace, readBaseSha, readWorktreeHead, removeNewUntracked, restoreIsolatedHead, type PreparedWorkspace } from './git-workspace'
 import { parsePlanProposal } from './plan'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
-import { enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
+import { defaultPolicyRules, enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
 import { redactBounded, text } from './redaction'
 import { commandEvidencesFrom } from './evidence-service'
 import { parseReviewDecision } from './review-service'
@@ -60,6 +62,8 @@ export interface OrchestrationService {
   consult(taskId: string, agentIds: string[]): Promise<RunHandle[]>
   startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<BatchItemResult[]>
   coordinate(): Promise<RunHandle[]>
+  /** Modo Rápido: cria a tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
+  startQuick(input: { body: string }): Promise<StartQuickTaskResult>
   proposePlan(goal: string): Promise<RunHandle>
   reconcile(targetProjectId?: string): Promise<number>
   cancel(runId: string): Promise<void>
@@ -600,7 +604,21 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
           return
         }
         await emitForRun(exit.runId, 'execution.succeeded', agentId, { taskId, summary, evidenceIds, finishedAt, ...telemetry })
-        if (kind === 'implementation') {
+        if (kind === 'implementation' && projectEvents(await bus.list(projectId)).tasks[taskId]?.mode === 'quick') {
+          // Modo Rápido: o teste já passou, então vai direto para a pessoa, sem Reviewer.
+          const stopBeforeApproval = run ? pendingStop(exit.runId, false) : undefined
+          if (stopBeforeApproval && run) {
+            await closeStopped(exit.runId, run, stopBeforeApproval, finishedAt, telemetry, false)
+            activeRuns.delete(exit.runId)
+            return
+          }
+          // Sem espera entre olhar a parada e fechar a decisão: depois disto, parar o Dev não vale mais.
+          const settledQuick = verifications.get(exit.runId)
+          if (settledQuick) settledQuick.settled = true
+          await emitForRun(exit.runId, 'task.completed', agentId, { taskId }, run)
+          await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' }, run)
+          await requestHumanApproval(bus, { projectId, taskId, executionId: exit.runId, summary, correlationId: run?.correlationId ?? exit.runId })
+        } else if (kind === 'implementation') {
           const state = projectEvents(await bus.list(projectId))
           const route = Object.values(state.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === agentId && state.agents[connection.targetId]?.role === 'reviewer').at(-1)
           const reviewerAgentId = route?.targetId
@@ -913,6 +931,15 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     }
     return results
   }
+  /** Texto da missão enviado ao Dev, igual para a fila automática e para o Modo Rápido. */
+  const missionPrompt = (task: { title: string; objective: string; scope?: string; acceptanceCriteria: string[] }): string => [
+    'O Mirante delegou esta missão automaticamente conforme a policy do projeto.',
+    `Tarefa: ${task.title}`,
+    `Objetivo: ${task.objective}`,
+    task.scope ? `Escopo: ${task.scope}` : undefined,
+    `Critérios de aceite:\n${task.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}`,
+    'Trabalhe no workspace atribuído, preserve o contexto compartilhado e entregue evidências verificáveis.'
+  ].filter(Boolean).join('\n\n')
   let coordinateAgain = false
   const coordinate = async (statuses: string[] = ['queued', 'failed']): Promise<RunHandle[]> => {
     if (closed) return []
@@ -935,17 +962,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         if (stoppedByFailedVerification(latest, candidate.id) || stoppedByFailedDeliveryPreparation(latest, candidate.id)) continue
         if (Object.values(latest.executions).some((execution) => execution.taskId === candidate.id && ['queued', 'starting', 'running'].includes(execution.status))) continue
         if ([...activeRuns.values()].some((run) => run.taskId === candidate.id && run.kind === 'implementation')) continue
-        const criteria = candidate.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
-        const prompt = [
-          'O Mirante delegou esta missão automaticamente conforme a policy do projeto.',
-          `Tarefa: ${candidate.title}`,
-          `Objetivo: ${candidate.objective}`,
-          candidate.scope ? `Escopo: ${candidate.scope}` : undefined,
-          `Critérios de aceite:\n${criteria}`,
-          'Trabalhe no workspace atribuído, preserve o contexto compartilhado e entregue evidências verificáveis.'
-        ].filter(Boolean).join('\n\n')
         try {
-          const handle = await start(candidate.id, prompt)
+          const handle = await start(candidate.id, missionPrompt(candidate))
           if (['queued', 'starting', 'running'].includes(handle.status)) handles.push(handle)
         } catch { /* the operator can retry from the Recovery Center */ }
       }
@@ -961,6 +979,33 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     if (event.projectId !== projectId) return
     if (event.type === 'task.queued' || event.type === 'plan.applied') void coordinate()
   })
+  const startQuick = async (input: { body: string }): Promise<StartQuickTaskResult> => {
+    if (closed) throw new Error('O orquestrador está sendo encerrado.')
+    const before = projectEvents(await bus.list(projectId))
+    const hasTest = parseVerificationCommands(before.projects[projectId]?.verificationCommand).length > 0
+    const quick = quickTaskFromText(input?.body, hasTest)
+    if (!Object.values(before.agents).some((agent) => agent.role === 'developer' && agent.runtime !== 'human')) throw new Error('Prepare o projeto antes de usar o Modo Rápido.')
+    // Política negada: recusa antes de criar a tarefa, para não deixar tarefa sobrando.
+    const effectBefore = before.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation
+    if (effectBefore === 'deny') throw new Error('Negado pela política do projeto.')
+    const { taskId } = await createTask(bus, { projectId, ...quick, mode: 'quick' })
+    const executionOf = (state: ReturnType<typeof projectEvents>) => Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'implementation')
+    let failure: string | undefined
+    const rules = projectEvents(await bus.list(projectId)).policies[`policy:${projectId}`]?.rules
+    if ((rules?.implementation ?? defaultPolicyRules.implementation) === 'allow') {
+      // `task.queued` já acionou a fila automática: não inicia uma segunda vez, só espera a rodada acabar e lê o log.
+      await coordinate(['queued'])
+      while (coordinationPromise) await coordinationPromise.catch(() => undefined)
+    } else {
+      const task = projectEvents(await bus.list(projectId)).tasks[taskId]
+      try { await start(taskId, missionPrompt(task)) } catch (error) { failure = redactBounded(error instanceof Error ? error.message : String(error), 300) }
+    }
+    const after = projectEvents(await bus.list(projectId))
+    if (executionOf(after)) return { taskId, started: true }
+    const agentId = after.tasks[taskId]?.assigneeId
+    const busy = agentId ? busyReason(after, { taskId, agentId }) : undefined
+    return { taskId, started: false, reason: failure ?? busy ?? 'O Dev ainda não começou; a tarefa está na fila.' }
+  }
   const proposePlan = async (rawGoal: string): Promise<RunHandle> => {
     if (closed) throw new Error('O orquestrador está sendo encerrado.')
     const goal = typeof rawGoal === 'string' ? rawGoal.trim() : ''
@@ -1104,7 +1149,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const service: OrchestrationService = {
     activeRunCount: () => activeRuns.size,
     currentWorkspace: () => restoreWorkspace(),
-    start, resume, consult, startBatch, coordinate, proposePlan, reconcile, cancel,
+    start, resume, consult, startBatch, coordinate, startQuick, proposePlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
     availability: () => adapterFor(defaultProvider).checkAvailability(workspace),
     providers: async () => Promise.all(runtimeRegistry.providers().map(async (provider) => ({
@@ -1202,6 +1247,10 @@ export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
   ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => resolve().resume(taskId))
   ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => resolve().consult(taskId, agentIds))
   ipcMain.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => resolve().startBatch(items))
+  ipcMain.handle('mirante:runtime:start-quick', (_event, input: { body?: unknown; projectId?: unknown }) => {
+    ipcProjectId(input?.projectId)
+    return resolve().startQuick({ body: typeof input?.body === 'string' ? input.body : '' })
+  })
   ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => resolve().proposePlan(goal))
   ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
   ipcMain.handle('mirante:runtime:cancel', (_event, runId: string) => resolve().cancel(runId))
