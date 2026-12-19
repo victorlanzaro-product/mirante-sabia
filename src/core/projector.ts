@@ -170,6 +170,7 @@ function createExecution(event: DomainEvent): Execution | undefined {
     status: executionStatusValue(source.status) ?? 'queued',
     attempt: typeof source.attempt === 'number' ? source.attempt : 1,
     parentExecutionId: stringValue(source.parentExecutionId),
+    verificationRetryOf: stringValue(source.verificationRetryOf),
     workspacePath: stringValue(source.workspacePath),
     baseWorkspacePath: stringValue(source.baseWorkspacePath),
     isolation: source.isolation === 'git_worktree' ? 'git_worktree' : source.isolation === 'shared' ? 'shared' : undefined,

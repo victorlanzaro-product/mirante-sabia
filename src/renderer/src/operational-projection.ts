@@ -201,6 +201,8 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
   const createdIndex = (id: string) => events.findIndex((event) => event.type === 'execution.created' && executionIdOfCreated(event) === id)
   for (const execution of Object.values(state.executions)) {
     if (execution.status !== 'failed' && execution.status !== 'timed_out') continue
+    // Falha de teste devolvida ao Dev: a nova tentativa assume o pedido, a pessoa só vê o resultado dela.
+    if (Object.values(state.executions).some((later) => later.verificationRetryOf === execution.id)) continue
     const created = createdIndex(execution.id)
     const recovered = Object.values(state.executions).some((later) => {
       if (later.agentId !== execution.agentId || later.id === execution.id || later.status !== 'succeeded') return false

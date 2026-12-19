@@ -18,3 +18,13 @@ Modelo de isolamento do terminal embutido:
 8. **Tela do terminal (A1b-2).** O xterm só repassa o que o usuário digita ou cola; o controlador descarta entrada antes de a sessão abrir e nunca gera bytes sozinho. A saída de uma sessão só chega ao terminal do mesmo worktree (assinatura filtrada por `sessionId`). Copiar/colar usa a área de transferência só por atalho do usuário.
 
 Dependência nativa: `node-pty` precisa ser recompilado para cada versão do Electron (`npm run rebuild:pty`).
+
+## Teste do projeto rodado pelo app
+
+Quando há um comando de verificação salvo, o Mirante o executa sozinho na worktree isolada do Dev, depois da entrega e antes do Reviewer. Esse comando roda com as permissões da pessoa que abriu o app, fora do isolamento do agente, e executa código escrito pelo agente (por exemplo, o que `npm test` carrega). Por isso:
+
+- só um comando simples, sem encadear, redirecionar ou usar curinga, é aceito, e o app o roda sem shell;
+- variáveis de ambiente com nome de segredo (token, senha, chave) não são repassadas ao comando;
+- há tempo limite (o do projeto) e o grupo de processos é encerrado ao fim, ao parar ou ao fechar o app;
+- depois do teste a worktree volta ao commit entregue; a pasta do projeto da pessoa nunca é tocada;
+- a saída gravada como evidência passa pela redação de segredos, mas confira o comando antes de salvá-lo em projetos que você não escreveu.

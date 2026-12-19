@@ -186,6 +186,18 @@ async function gitIdentityArgs(cwd: string): Promise<string[]> {
   return args
 }
 
+/** HEAD atual de uma worktree isolada. */
+export const readWorktreeHead = (path: string): Promise<string> => git(path, ['rev-parse', 'HEAD'])
+
+/**
+ * Devolve a worktree isolada ao commit entregue depois do teste do projeto.
+ * Só vale para worktree própria (nunca a pasta do usuário) e não apaga arquivos novos.
+ */
+export async function restoreIsolatedHead(workspace: PreparedWorkspace, sha: string): Promise<void> {
+  if (workspace.isolation !== 'git_worktree' || workspace.path === workspace.basePath) return
+  await git(workspace.path, ['reset', '--hard', sha])
+}
+
 export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string, commitPrefix = 'mirante'): Promise<string | undefined> {
   if (workspace.isolation !== 'git_worktree') return undefined
   const excludes = await deliveryExcludes(workspace)

@@ -153,6 +153,8 @@ export interface Execution {
   status: ExecutionStatus
   attempt: number
   parentExecutionId?: Id
+  /** Marca a nova tentativa automática depois que o teste do projeto falhou: aponta a execução que falhou. */
+  verificationRetryOf?: Id
   workspacePath?: string
   baseWorkspacePath?: string
   isolation?: 'shared' | 'git_worktree'
