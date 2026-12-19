@@ -73,7 +73,7 @@ const requireText = (value: unknown, name: string): string => {
   return value.trim()
 }
 
-const optionalModel = (value: unknown): string | undefined => {
+export const optionalModel = (value: unknown): string | undefined => {
   if (value === undefined || value === null || value === '') return undefined
   const model = requireText(value, 'model')
   if (model.length > 120) throw new Error('model must be at most 120 characters.')

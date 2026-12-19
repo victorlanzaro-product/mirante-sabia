@@ -24,7 +24,7 @@ export function formatFailureReason(raw?: string): string | undefined {
   if (!raw) return undefined
   const trimmed = raw.trim()
   if (!trimmed) return undefined
-  let result = trimmed
+  let result = trimmed.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '')
   for (const [pattern, translation] of REPLACEMENTS) result = result.replace(pattern, translation)
   return result
 }

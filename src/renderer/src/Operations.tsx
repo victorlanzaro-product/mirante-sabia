@@ -7,7 +7,7 @@ import { NOT_REPORTED } from './usage-format'
 const laneLabels: Record<OperationsLane, string> = { backlog: 'Fila', active: 'Em execução', gate: 'Gate humano', attention: 'Atenção', done: 'Concluídas' }
 const compactNumber = (value: number) => new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 
-export function Operations({ selectedTaskId, onSelectTask, onDispatchBatch, busy, workspaceReady, awaitingIntegrationTaskIds = [] }: { selectedTaskId?: string; onSelectTask: (taskId: string) => void; onDispatchBatch?: () => void; busy?: boolean; workspaceReady?: boolean; awaitingIntegrationTaskIds?: string[] }) {
+export function Operations({ selectedTaskId, onSelectTask, onDispatchBatch, busy, workspaceReady, awaitingIntegrationTaskIds = [], awaitingYou }: { selectedTaskId?: string; onSelectTask: (taskId: string) => void; onDispatchBatch?: () => void; busy?: boolean; workspaceReady?: boolean; awaitingIntegrationTaskIds?: string[]; awaitingYou: number }) {
   const { tasks, executions, approvals, contexts, messages, policy } = useAppStore()
   const operations = projectOperations(tasks, executions, approvals, contexts, messages, policy, new Set(awaitingIntegrationTaskIds))
   const usage = Math.min(100, Math.round((operations.activeExecutions / operations.maxConcurrentExecutions) * 100))
@@ -17,7 +17,7 @@ export function Operations({ selectedTaskId, onSelectTask, onDispatchBatch, busy
     {onDispatchBatch && readyCount > 1 && <div className="operations-batch-action"><span>{readyCount} missões prontas</span><Button variant="secondary" size="sm" disabled={busy || !workspaceReady} onClick={onDispatchBatch}>Mirante: despachar fila</Button></div>}
     <div className="operations-summary">
       <div className="capacity"><span>Capacidade</span><strong>{operations.activeExecutions} / {operations.maxConcurrentExecutions}</strong><i><b style={{ width: `${usage}%` }} /></i></div>
-      <div><span>Gates pendentes</span><strong>{operations.pendingGates}</strong></div>
+      <div><span>Precisa de você</span><strong>{awaitingYou}</strong></div>
       <div><span>Context Packs</span><strong>{operations.contextCount}</strong></div>
       <div><span>Handoffs</span><strong>{operations.handoffCount}</strong></div>
       <div><span>Output processado</span><strong>{(operations.outputBytes / 1024).toFixed(1)} KB</strong><small>{operations.outputLines} linhas</small></div>

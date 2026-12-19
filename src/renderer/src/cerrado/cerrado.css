@@ -297,3 +297,20 @@
 
 /* Revisão de entrega: a decisão fica fixa no rodapé do diálogo, com as ações sempre visíveis. */
 .task-review-body > .task-review-decision { position: sticky; bottom: -18px; z-index: 1; max-height: 45vh; overflow-y: auto; margin: 16px -18px -18px; padding: 12px 18px 14px; background: var(--ade-surface); box-shadow: 0 -6px 12px -8px var(--ade-bg); }
+
+/* Cartão "Preparar projeto": cabe numa coluna estreita; ids e rótulos vêm de ui/Field. */
+.cz-prepare { gap: 10px; min-width: 0; }
+.cz-prepare-cta { display: flex; }
+.cz-office-stage > .cz-prepare-cta { position: absolute; left: 20px; bottom: 16px; z-index: 40; }
+.cz.cz .cz-prepare-open { min-height: 40px; padding: 0 18px; border: 1px solid var(--color-action-primary); border-radius: var(--radius-sm); background: var(--color-action-primary); color: #fff; font: 600 15px/1.2 var(--font-ui); cursor: pointer; }
+.cz-turn-intro > div { min-width: 0; }
+.cz-prepare > strong { font-size: 15px; }
+.cz-prepare .ui-field-control { background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); font-family: var(--font-ui); }
+.cz-prepare-autonomy { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.cz-prepare-autonomy legend { padding: 0; font-weight: 600; margin-bottom: 4px; }
+.cz-prepare-autonomy label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
+.cz-prepare-autonomy input { margin: 0; accent-color: var(--color-action-primary); }
+.cz-prepare-warning { color: var(--color-text-muted); }
+.cz-prepare-error { color: var(--color-state-failed, #ff8a8a); font-weight: 600; }
+.cz-prepare-note { color: var(--color-text-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.cz-prepare .ui-button { max-width: 100%; }

@@ -3,11 +3,15 @@ import { evaluateApprovalDiff, findGitDiffEvidence, hasUsableDiffContent, type A
 import { commandMatchesVerification, parseVerificationCommands } from '../../shared/verification-command'
 import { relativeTargetForExecution } from './activity-path'
 import { formatFailureReason } from './failure-message'
+import { taskCost, taskCostLabel } from './task-cost'
 
 /** Marcador que o Main acrescenta ao patch cortado em 60.000 caracteres (git-workspace.ts). */
 export const PATCH_TRUNCATION_MARKER = '… diff truncado'
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
 const FAILED: ReadonlyArray<Execution['status']> = ['failed', 'cancelled', 'timed_out']
+
+/** Mesmo prefixo que o Main grava (main/verify-delivery.ts): resultado do teste rodado pelo app. */
+export const appVerificationPrefix = (executionId: string) => `evidence:${executionId}:verification:`
 
 export type WorkspaceMode = 'Isolada · sem branch' | 'Compartilhada' | 'Não informado'
 export type DiffCompleteness = 'partial' | 'possibly_incomplete' | 'as_recorded'
@@ -23,6 +27,8 @@ export type ReviewState =
 
 export interface ReviewVerification {
   id: string
+  /** `app`: teste que o Mirante rodou; `agent`: comando que o próprio agente rodou. */
+  source: 'app' | 'agent'
   command: string
   status?: 'ok' | 'error'
   exitCode?: number
@@ -40,6 +46,8 @@ export interface TaskReview {
   taskId: string
   taskTitle: string
   taskStatus: Task['status']
+  /** Soma de todas as execuções da tarefa (Dev, nova tentativa e Reviewer); ausente sem execuções. */
+  costLabel?: string
   execution?: Execution
   agentName?: string
   activity?: NonNullable<Agent['currentActivity']>
@@ -49,6 +57,8 @@ export interface TaskReview {
   state: ReviewState
   approvalDiff: ApprovalDiffDecision
   verifications: ReviewVerification[]
+  /** Havia teste salvo, a entrega terminou e o app não rodou nenhum teste nela. */
+  verificationNotRun?: boolean
   reviewerVerdict?: ReviewerVerdict
 }
 
@@ -164,7 +174,8 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
   const latestId = latestImplementationId(task, input.executions, projectId)
   const executionId = pinnedExecutionId ?? latestId
   const execution = input.executions.find((item) => item.id === executionId && item.taskId === task.id && item.projectId === projectId && item.kind === 'implementation')
-  const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
+  const costLabel = taskCostLabel(taskCost(task.id, input.executions.filter((item) => item.projectId === projectId)))
+  const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, ...(costLabel ? { costLabel } : {}), newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
   const approvalDiff = evaluateApprovalDiff({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (!execution) {
     const otherKinds = [...new Set(input.executions.filter((item) => item.taskId === task.id && item.projectId === projectId).map((item) => item.kind))]
@@ -178,13 +189,15 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
     .filter((item) => item.projectId === projectId && item.executionId === execution.id && item.id !== `evidence:${execution.id}:git-diff` && Boolean(item.command) && (
       item.kind === 'test' || configuredChecks.some((cmd) => commandMatchesVerification(item.command!, cmd))
     ))
-    .map((item) => ({
+    .map((item): ReviewVerification => ({
       id: item.id,
+      source: item.id.startsWith(appVerificationPrefix(execution.id)) ? 'app' : 'agent',
       command: item.command!,
       ...(item.status ? { status: item.status } : {}),
       ...(item.exitCode !== undefined ? { exitCode: item.exitCode } : {}),
       ...(item.content ? { content: item.content } : {})
     }))
+    .sort((a, b) => Number(b.source === 'app') - Number(a.source === 'app'))
   const latestReviewEvent = [...(input.events ?? [])]
     .reverse()
     .find((event) => event.type === 'review.completed' && event.projectId === projectId && (
@@ -197,7 +210,9 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
         occurredAt: latestReviewEvent.occurredAt
       }
     : undefined
-  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(reviewerVerdict ? { reviewerVerdict } : {}) }
+  const appRan = input.evidence.some((item) => item.projectId === projectId && item.executionId === execution.id && item.id.startsWith(appVerificationPrefix(execution.id)))
+  const verificationNotRun = configuredChecks.length > 0 && execution.status === 'succeeded' && !appRan
+  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(verificationNotRun ? { verificationNotRun } : {}), ...(reviewerVerdict ? { reviewerVerdict } : {}) }
   const evidence = findGitDiffEvidence({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (evidence && hasUsableDiffContent(evidence)) {
     const content = evidence.content!

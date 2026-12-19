@@ -25,6 +25,8 @@ export interface MiranteBridge {
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
     configureAgent(input: ConfigureAgentInput): Promise<void>
     createAgent(input: CreateAgentInput): Promise<{ agentId: string }>
+    /** Deixa o projeto pronto de uma vez: ferramenta, modelo, Dev, Reviewer, teste e autonomia. */
+    prepareProject(input: PrepareProjectInput): Promise<PrepareProjectResult>
     createConnection(input: CreateConnectionInput): Promise<{ connectionId: string }>
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
     sendMessage(input: SendMessageInput): Promise<{ messageId: string }>
@@ -168,6 +170,16 @@ export interface CreateAgentInput {
   /** Liga as rotas de revisão sozinho: o revisor recebe os agentes sem rota; um agente novo vai para o revisor existente. */
   autoReviewRoute?: boolean
 }
+export interface PrepareProjectInput {
+  provider: 'claude-code' | 'codex-cli'
+  /** Vazio ou ausente: modelo padrão da ferramenta. Vale para Mirante, Dev e Reviewer. */
+  model?: string
+  /** Vazio: sem teste automático. */
+  verificationCommand: string
+  autonomy: 'autonomous' | 'approval'
+  projectId?: string
+}
+export interface PrepareProjectResult { createdAgentIds: string[] }
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 export type CodexStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'completed' | 'failed' | 'cancelled' | 'timed_out'

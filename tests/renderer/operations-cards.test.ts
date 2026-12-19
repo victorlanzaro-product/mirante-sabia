@@ -14,7 +14,7 @@ vi.mock('../../src/renderer/src/store', () => ({
     contexts: Object.values(state.contexts), messages: Object.values(state.messages), policy: Object.values(state.policies).at(-1)
   })
 }))
-const html = renderToStaticMarkup(createElement(Operations, { onSelectTask: () => {}, onDispatchBatch: () => {}, busy: false, workspaceReady: false }))
+const html = renderToStaticMarkup(createElement(Operations, { onSelectTask: () => {}, onDispatchBatch: () => {}, busy: false, workspaceReady: false, awaitingYou: 0 }))
 const styles = readFileSync('src/renderer/src/styles.css', 'utf8')
 const rule = (selector: string) => styles.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
 

@@ -35,7 +35,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, setAgentRuntime, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -65,7 +65,7 @@ describe('Dev -> Reviewer orchestration', () => {
 
     expect(projectEvents(await bus.list('project-a')).projects['project-a'].runtimeProfiles).toMatchObject({ 'codex-cli': 'codex-personal' })
     expect(projectEvents(await bus.list('project-b')).projects['project-b'].runtimeProfiles).toBeUndefined()
-    await expect(service.start(task.taskId, 'run in B')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await expect(service.start(task.taskId, 'run in B')).rejects.toThrow('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto"')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     await service.shutdown()
   })
@@ -83,13 +83,27 @@ describe('Dev -> Reviewer orchestration', () => {
     await service.shutdown()
   })
 
+  it('aponta para as Configurações quando a ferramenta sem perfil não é a do Mirante, e continua bloqueando', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code' })
+    const devName = projectEvents(await bus.list(projectId)).agents['dev'].name
+    const service = registerOrchestrationService(bus, '/workspace')
+    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow(`Falta confirmar a conta do Claude Code para o agente ${devName}. Abra Configurações, em "Ferramentas locais", e confirme o perfil.`)
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+    await service.shutdown()
+  })
+
   it('requires an explicit Codex profile for the selected workspace and records it on the run', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     await recordWorkspaceSelection(bus, '/workspace')
     const service = registerOrchestrationService(bus, '/workspace')
-    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto"')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     expect((await bus.list(projectId)).filter((event) => event.type === 'policy.evaluated')).toEqual(expect.arrayContaining([
       expect.objectContaining({ payload: expect.objectContaining({ decision: expect.objectContaining({ allowed: false, reason: expect.stringContaining('Sem perfil'), resourceId: 'dev' }) }) })
@@ -124,7 +138,7 @@ describe('Dev -> Reviewer orchestration', () => {
 
     await recordWorkspaceSelection(bus, '/another-workspace')
     expect(projectEvents(await bus.list(projectId)).projects[projectId].runtimeProfile).toBeUndefined()
-    await expect(service.proposePlan('new goal')).rejects.toThrow('Selecione o perfil Codex pessoal')
+    await expect(service.proposePlan('new goal')).rejects.toThrow('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto"')
     await service.shutdown()
   })
 

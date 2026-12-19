@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../shared/domain'
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { projectOperations } from './operations-model'
+import { taskCost, taskCostLabel } from './task-cost'
 import { Button } from './ui'
 import './kanban.css'
 
@@ -12,6 +13,8 @@ export interface KanbanBoardProps {
   approvals: readonly Approval[]
   policy?: PolicyConfig
   awaitingIntegrationTaskIds: readonly string[]
+  /** Única contagem de pedidos: `projectOperational(...).counters.awaitingYou`. */
+  awaitingYou: number
   spritesByAgentId?: ReadonlyMap<string, string>
   selectedTaskId?: string
   busy?: boolean
@@ -52,7 +55,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
 
   // Ocupação do limite: conta execuções, não cards. Consulta e planejamento também ocupam vaga.
   const { activeExecutions, maxConcurrentExecutions } = projectOperations([], [...props.executions], [], [], [], props.policy)
-  const needsYouCount = cards.filter((card) => card.column === 'needs_you').length
+  const needsYouCount = props.awaitingYou
   const reviewingCount = cards.filter((card) => card.column === 'reviewing').length
   const readyTasks = dispatchableTasks(cards)
   const hasActiveFilter = quick !== 'all' || agentId !== '' || query.trim() !== ''
@@ -149,6 +152,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
               ) : (
                 items.map((card) => {
                   const selected = card.task.id === props.selectedTaskId
+                  const costLabel = taskCostLabel(taskCost(card.task.id, props.executions))
                   const actionDisabled = Boolean(props.busy) || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
                   return (
                     <article key={card.task.id} className={'kanban-card' + (selected ? ' is-selected' : '')}>
@@ -172,6 +176,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
                       {card.liveActivity && (
                         <p className="kanban-card-activity">{card.liveActivity}</p>
                       )}
+
+                      {costLabel && <p className="kanban-card-cost" title="Custo da tarefa">{costLabel}</p>}
 
                       <div className="kanban-card-foot">
                         <span className="kanban-card-status">{card.statusLabel}</span>

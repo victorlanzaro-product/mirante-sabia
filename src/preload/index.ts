@@ -19,6 +19,7 @@ const bridge: MiranteBridge = {
     setAgentRuntime: (input) => ipcRenderer.invoke('mirante:commands:set-agent-runtime', input),
     configureAgent: (input) => ipcRenderer.invoke('mirante:commands:configure-agent', input),
     createAgent: (input) => ipcRenderer.invoke('mirante:commands:create-agent', input),
+    prepareProject: (input) => ipcRenderer.invoke('mirante:commands:prepare-project', input),
     createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
     createTask: (input) => ipcRenderer.invoke('mirante:commands:create-task', input),
     sendMessage: (input) => ipcRenderer.invoke('mirante:commands:send-message', input),

@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { createProjectOrchestrators, registerOrchestrationIpc, type ProjectOrchestrators } from './orchestration-service'
-import { registerCommandService } from './command-service'
+import { bootstrapProject, registerCommandService } from './command-service'
+import { registerPrepareProjectIpc } from './prepare-project'
 import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
@@ -105,8 +106,11 @@ app.whenReady().then(async () => {
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
   // Projeto que já abre ativo e foi criado antes do squad padrão também ganha Mirante, Dev e Reviewer.
+  // Dados vazios: o projeto inicial precisa existir antes de qualquer tela pedir a lista de projetos.
+  await bootstrapProject(eventBus)
   await ensureDefaultSquad(eventBus, getActiveProjectId())
   registerCommandService(eventBus)
+  registerPrepareProjectIpc(eventBus)
   registerToolDetectionIpc(ipcMain)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
   const pool = createProjectOrchestrators(eventBus, process.cwd())

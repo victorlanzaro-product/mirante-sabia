@@ -42,6 +42,8 @@ import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrad
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
+import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
+import { buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -51,7 +53,7 @@ import { demoProjectStrip } from './project-strip-model'
 import { TaskReviewDialog } from './TaskReviewDialog'
 import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-model'
-import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
+import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestNoticeSurvives, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
@@ -110,7 +112,11 @@ export function App() {
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
   // G5: o percurso guarda só o pedido visitado e a ordem vista; a fila continua derivada dos eventos.
   const [visit, setVisit] = useState<{ projectId: string; key: string; order: string[]; agentId: string; taskId: string } | null>(null)
-  const [requestStatus, setRequestStatus] = useState('')
+  // Aviso "Pedido não está mais pendente" leva o projeto e a fila de quando apareceu (ver requestNoticeSurvives).
+  const [requestNotice, setRequestNotice] = useState<{ text: string; scope?: { projectId?: string; keys: string[] } }>({ text: '' })
+  const requestStatus = requestNotice.text
+  const setRequestStatus = (text: string) => setRequestNotice({ text })
+  const setGoneNotice = (text: string) => setRequestNotice({ text, scope: { projectId: project?.id, keys: requestItemsRef.current.map((item) => item.key) } })
   const [requestFocus, setRequestFocus] = useState<{ target: 'plan' | 'request'; tick: number } | null>(null)
   const visitOrigin = useRef<{ view: AppView; agentId: string; taskId: string; focus: Element | null; centerScroll: number } | null>(null)
   const announcedGone = useRef('')
@@ -142,6 +148,8 @@ export function App() {
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   /** Gaveta "Novo agente": aberta pela mesa livre (com a mesa), pelo Mirante (com sugestão) ou por Configurações. */
+  const [prepareEdits, setPrepareEdits] = useState<Record<string, PrepareProjectEdits>>({})
+  const [prepareErrors, setPrepareErrors] = useState<Record<string, string>>({})
   const [agentCreator, setAgentCreator] = useState<{ seat?: number; suggestionId?: AgentSuggestion['id'] } | null>(null)
   const [toolsError, setToolsError] = useState<string | null>(null)
   const [projectInspection, setProjectInspection] = useState<ProjectInspection | null>(null)
@@ -486,10 +494,14 @@ export function App() {
     if (pendingFocus.current) announcedGone.current = pendingFocus.current.key
     if (step.kind === 'item') { applyRequestStep(step); return }
     pendingFocus.current = null
-    setRequestStatus(`Pedido não está mais pendente. ${EMPTY_TEXT}.`)
+    setGoneNotice(`Pedido não está mais pendente. ${EMPTY_TEXT}.`)
     const active = document.activeElement
     if (!active || active === document.body || !active.isConnected) document.getElementById('next-request')?.focus()
   }
+  // Entrou pedido novo ou trocou de projeto: o aviso antigo não vale mais.
+  useEffect(() => {
+    setRequestNotice((current) => current.scope && !requestNoticeSurvives(current.scope, project?.id, requestItems.map((item) => item.key)) ? { text: '' } : current)
+  }, [requestItems, project?.id])
   // Fila mudou com foco ainda pendente: revalida já, antes do quadro do foco.
   useEffect(() => {
     const pending = pendingFocus.current
@@ -504,7 +516,7 @@ export function App() {
   useEffect(() => {
     if (!currentVisit || requestItems.some((item) => item.key === currentVisit.key) || announcedGone.current === currentVisit.key) return
     announcedGone.current = currentVisit.key
-    setRequestStatus(requestItems.length ? `Pedido não está mais pendente. Restam ${requestItems.length}.` : `Pedido não está mais pendente. ${EMPTY_TEXT}.`)
+    setGoneNotice(requestItems.length ? `Pedido não está mais pendente. Restam ${requestItems.length}.` : `Pedido não está mais pendente. ${EMPTY_TEXT}.`)
     if (!document.activeElement || document.activeElement === document.body) requestAnimationFrame(() => document.getElementById('ade-session-title')?.focus())
   })
   useEffect(() => {
@@ -929,18 +941,56 @@ export function App() {
     return () => window.clearTimeout(timer)
   }, [lastMiranteReply?.id, pendingAnnouncement])
   const miranteControls = { onAction: runMiranteAction, onRetry: retryMirante, onStop: stopMirante, retryableId: retryableMessageId(miranteLog) }
+  const declaredToolProfiles: Partial<Record<ToolProvider, string>> = {
+    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
+    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
+    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {})
+  }
+  const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
+  const hasDeveloper = workers.some((agent) => agent.role === 'developer')
+  const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
+  const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
+  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
+  const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
+  const prepareCard = project && unprepared
+    ? <PrepareProjectCard
+        draft={resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)}
+        readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
+        checkingTools={availability === 'checking'}
+        hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
+        notGit={projectInspection?.hasGit === false}
+        busy={busy}
+        error={prepareErrors[project.id]}
+        onChange={(next) => {
+          const previous = resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)
+          setPrepareEdits((current) => withProjectEntry(current, project.id, recordPrepareEdit(current[project.id], previous, next)))
+          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+        }}
+        onSubmit={() => {
+          const input = buildPrepareInput(resolvePrepareDraft(prepareEdits[project.id], prepareDefaults), project.id)
+          if (!input || !window.mirante || busy) return
+          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+          setBusy(true)
+          window.mirante.commands.prepareProject(input)
+            .then(() => setPrepareEdits((current) => withoutProjectEntry(current, project.id)))
+            .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
+            .finally(() => setBusy(false))
+        }}
+      />
+    : null
+
   const miranteIntro = (fillDraft: (text: string) => void) => {
     const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
       ? <MiranteProjectIntro projectName={project.name} onSuggest={fillDraft} />
       : null
-    const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
     const agentPrompt = project && (isDemo || workspacePath) && workers.length === 0
       ? <MiranteAgentPrompt onCreate={(suggestionId) => setAgentCreator(suggestionId ? { suggestionId } : {})} />
       : null
+    const nextStep = unprepared ? null : agentPrompt
     if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>
     if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
-    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{agentPrompt}</>
-    return <>{projectIntro}{agentPrompt}</>
+    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
+    return <>{projectIntro}{nextStep}</>
   }
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
@@ -990,11 +1040,6 @@ export function App() {
         onDecideApproval={() => setDrawer(null)}
       />
   </div>
-  const declaredToolProfiles: Partial<Record<ToolProvider, string>> = {
-    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
-    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
-    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {})
-  }
   const focusedTask = <>
       {!task && <p className="task-review-empty">Escolha uma tarefa para revisar</p>}
       {task && <section className="focused-task">
@@ -1023,7 +1068,7 @@ export function App() {
     {selectedAgent && selectedAgent.runtime !== 'human' && <details className="office-context"><summary>Detalhes do agente</summary><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></details>}
   </>
 
-  const operationsBoard = <Operations selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds} />
+  const operationsBoard = <Operations awaitingYou={operational.counters.awaitingYou} selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds} />
   const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
   const settingsSummary = <>
     <ToolsSettingsPanel
@@ -1164,7 +1209,7 @@ export function App() {
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
         miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
-        miranteIntro={miranteIntro} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
+        miranteIntro={miranteIntro} unprepared={unprepared} prepareCard={prepareCard} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
@@ -1212,6 +1257,7 @@ export function App() {
           approvals={approvals}
           policy={policy}
           awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds}
+          awaitingYou={operational.counters.awaitingYou}
           spritesByAgentId={new Map(workAgents.map((item) => [item.id, item.member.sprite]))}
           selectedTaskId={selectedTaskId}
           busy={busy}

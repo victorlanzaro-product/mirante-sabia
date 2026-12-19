@@ -82,6 +82,50 @@ describe('G2 · modo da cópia e SHAs só como registrados', () => {
   })
 })
 
+describe('teste salvo que o app não rodou nesta entrega', () => {
+  const notRun = 'O app não rodou o teste nesta entrega.'
+  const appResult: Evidence = { id: 'evidence:i1:verification:0', projectId: P, taskId: 't1', executionId: 'i1', kind: 'test', label: 'Teste do projeto', command: 'npm test', status: 'ok', exitCode: 0, content: 'ok', createdAt: at(4) }
+  const diff = diffEvidence('i1', 't1', 'diff --git a/a.ts b/a.ts\n+ok')
+  const build = (evidence: Evidence[], verificationCommand: string | undefined, status: Execution['status'] = 'succeeded') =>
+    taskReview({ ...input(task('t1', ['i1']), [exec('i1', 't1', { status, isolation: 'git_worktree', commitSha: 'c'.repeat(40) })], evidence), verificationCommand })!
+  it('com comando salvo e sem resultado do app, avisa', () => {
+    const view = build([diff], 'npm test')
+    expect(view.verificationNotRun).toBe(true)
+    expect(html(view)).toContain(notRun)
+  })
+  it('com resultado do app, sem comando salvo ou execução ainda aberta, não avisa', () => {
+    expect(build([diff, appResult], 'npm test').verificationNotRun).toBeFalsy()
+    expect(html(build([diff, appResult], 'npm test'))).not.toContain(notRun)
+    expect(build([diff], undefined).verificationNotRun).toBeFalsy()
+    expect(build([diff], '   ').verificationNotRun).toBeFalsy()
+    expect(build([diff], 'npm test', 'running').verificationNotRun).toBeFalsy()
+  })
+})
+
+describe('revisão: resultado do app antes dos comandos do agente', () => {
+  const agentFail: Evidence = { id: 'evidence:i1:command:1', projectId: P, taskId: 't1', executionId: 'i1', kind: 'test', label: 'Comando executado', command: 'npm test -- --watch', status: 'error', exitCode: 1, content: 'falhou no agente', createdAt: at(3) }
+  const appOk: Evidence = { id: 'evidence:i1:verification:0', projectId: P, taskId: 't1', executionId: 'i1', kind: 'test', label: 'Teste do projeto', command: 'npm test', status: 'ok', exitCode: 0, content: 'passou no app', createdAt: at(4) }
+  const diff = diffEvidence('i1', 't1', 'diff --git a/a.ts b/a.ts\n+ok')
+  const view = (evidence: Evidence[]) => taskReview({ ...input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree', commitSha: 'c'.repeat(40) })], evidence), verificationCommand: 'npm test' })!
+  it('com resultado do app: ele vem primeiro e a falha do agente aparece num grupo separado', () => {
+    const v = view([agentFail, appOk, diff])
+    expect(v.verifications.map((item) => item.id)).toEqual(['evidence:i1:verification:0', 'evidence:i1:command:1'])
+    expect(v.verifications.map((item) => item.source)).toEqual(['app', 'agent'])
+    const markup = html(v)
+    expect(markup.indexOf('Teste do projeto, rodado pelo app')).toBeGreaterThan(-1)
+    expect(markup.indexOf('Teste do projeto, rodado pelo app')).toBeLessThan(markup.indexOf('Comandos do agente'))
+    expect(markup.indexOf('passou no app')).toBeLessThan(markup.indexOf('Comandos do agente'))
+    expect(markup.indexOf('falhou no agente')).toBeGreaterThan(markup.indexOf('Comandos do agente'))
+    expect(markup).toContain('falhou')
+  })
+  it('sem resultado do app mantém a lista como hoje', () => {
+    const markup = html(view([agentFail, diff]))
+    expect(markup).toContain('Verificações registradas (1)')
+    expect(markup).not.toContain('Comandos do agente')
+    expect(markup).not.toContain('rodado pelo app')
+  })
+})
+
 describe('G2 · estados e evidência da mesma execução', () => {
   it('em execução com commit já registrado: mostra o SHA e diz que a comparação não chegou', () => {
     const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'running', commitSha: 'b'.repeat(40) })]))!
