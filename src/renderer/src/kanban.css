@@ -22,34 +22,28 @@
   background: var(--color-bg);
 }
 
-.kanban-summary-pills {
+.kanban-summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.kanban-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
   color: var(--color-text-muted);
-  font: 500 var(--text-xs)/1.2 var(--font-ui);
+  font: 400 var(--text-xs)/1.4 var(--font-ui);
 }
 
-.kanban-pill strong {
+.kanban-summary strong {
   color: var(--color-text);
   font-family: var(--font-mono);
+  font-weight: 600;
 }
 
-.kanban-pill.is-attention {
-  border-color: var(--color-state-needs-you-border);
-  background: var(--color-state-needs-you-bg);
+.kanban-summary strong.is-attention {
   color: var(--color-state-needs-you);
+}
+
+.kanban-summary-sep {
+  color: var(--color-border-strong);
 }
 
 .kanban-toolbar-actions {
@@ -76,7 +70,7 @@
 button.kanban-chip {
   padding: 5px 11px;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text-muted);
   font: 500 var(--text-xs)/1.2 var(--font-ui);
@@ -94,6 +88,22 @@ button.kanban-chip.is-active {
   background: var(--color-surface-raised);
   color: var(--color-text);
   font-weight: 600;
+}
+
+button.kanban-chip.is-active::before {
+  content: '✓ ';
+  color: var(--color-action-text);
+}
+
+button.kanban-clear-filters {
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--color-action-text);
+  font: 500 var(--text-xs)/1.2 var(--font-ui);
+  text-decoration: underline;
+  cursor: pointer;
+  box-shadow: none;
 }
 
 .kanban-filter-controls {
@@ -128,7 +138,7 @@ button.kanban-chip.is-active {
   gap: 10px;
   min-width: 0;
   padding: 10px;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent);
   border-radius: var(--radius-md);
   background: var(--color-bg);
 }
@@ -139,7 +149,7 @@ button.kanban-chip.is-active {
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent);
 }
 
 .kanban-column-title {

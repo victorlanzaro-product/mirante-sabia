@@ -225,13 +225,52 @@ describe('P2 · quadro e contadores', () => {
 
 describe('P2 · stateMeta', () => {
   it('cada estado tem rótulo PT-BR, ícone, token existente na paleta e variável CSS do Cerrado', () => {
-    const states: OperationalState[] = ['running', 'reviewing', 'delivery_ready', 'plan_pending', 'blocked', 'failed', 'no_signal', 'idle', 'unknown']
+    const states: OperationalState[] = ['running', 'reviewing', 'delivery_ready', 'plan_pending', 'needs_you', 'blocked', 'failed', 'no_signal', 'idle', 'unknown']
     expect(Object.keys(stateMeta).sort()).toEqual([...states].sort())
     for (const state of states) {
       expect(palette[stateMeta[state].token]).toMatch(/^#[0-9a-f]{6}$/)
       expect(stateMeta[state].cssVar).toMatch(/^--color-state-/)
     }
-    expect(states.map((state) => stateMeta[state].icon)).toEqual(['▶', '◆', '⏱', '⏱', '⛔', '✕', '?', '–', '?'])
+    expect(states.map((state) => stateMeta[state].icon)).toEqual(['▶', '◆', '⏱', '⏱', '⏱', '⛔', '✕', '?', '–', '?'])
     expect(new Set(states.map((state) => stateMeta[state].label)).size).toBe(states.length)
+  })
+})
+
+describe('pedido para executar o Dev (modo "sempre pedir aprovação")', () => {
+  const policy = (mode: 'allow' | 'ask' | 'deny') =>
+    event(0, 'policy.configured', 'human', { policy: { id: `policy:${P}`, projectId: P, rules: { planning: 'allow', consultation: 'allow', implementation: mode, batch_dispatch: mode, integration: mode, plan_apply: mode }, limits: {}, updatedAt: at(0) } })
+
+  it('tarefa na fila com aprovação humana vira pedido, contado e alcançável pela fila e pelo F8', () => {
+    const events = [agent('lia'), policy('ask'), task('t', 'lia', 'queued', 3)]
+    const result = run(events)
+    expect(result.requests).toHaveLength(1)
+    expect(result.requests[0]).toMatchObject({ kind: 'start_task', reason: 'ready_to_run', agentId: 'lia', taskId: 't', target: { type: 'task', taskId: 't' }, label: 'pronta para executar, aguardando você', needsYou: { action: 'start_dev', taskId: 't' } })
+    expect(result.counters.awaitingYou).toBe(1)
+    expect(result.agents[0]).toMatchObject({ state: 'needs_you', taskId: 't', requestIds: ['task:t'] })
+    expect(projectAttention(events).lia).toMatchObject({ reason: 'ready_to_run', action: 'start_dev', taskId: 't' })
+  })
+
+  it('sem política gravada vale o padrão do app (pedir aprovação)', () => {
+    expect(run([agent('lia'), task('t', 'lia', 'queued', 3)]).requests.map((item) => item.kind)).toEqual(['start_task'])
+  })
+
+  it('no modo autônomo não gera pedido', () => {
+    const result = run([agent('lia'), policy('allow'), task('t', 'lia', 'queued', 3)])
+    expect(result.requests).toEqual([])
+    expect(result.counters.awaitingYou).toBe(0)
+  })
+
+  it('política que nega a implementação não vira pedido ao humano', () => {
+    expect(run([agent('lia'), policy('deny'), task('t', 'lia', 'queued', 3)]).requests).toEqual([])
+  })
+
+  it('tarefa com dependência ainda não aprovada não é pedida', () => {
+    const blocked = event(4, 'task.created', 'human', { task: { id: 'u', projectId: P, title: 'U', objective: 'u', acceptanceCriteria: [], dependencyIds: ['t'], assigneeId: 'lia', status: 'queued', artifactIds: [], executionIds: [], createdAt: at(4), updatedAt: at(4) } })
+    const result = run([agent('lia'), policy('ask'), task('t', 'lia', 'in_progress', 3), blocked])
+    expect(result.requests).toEqual([])
+  })
+
+  it('outros status (rascunho, em curso) não geram o pedido', () => {
+    expect(run([agent('lia'), policy('ask'), task('d', 'lia', 'draft', 3), task('i', 'lia', 'in_progress', 4)]).requests).toEqual([])
   })
 })

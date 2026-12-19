@@ -133,7 +133,9 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
       policy: { id: 'policy:p', projectId: 'p', rules: {} as PolicyConfig['rules'], limits: { timeoutMinutes: 30, maxConcurrentExecutions: 6, consecutiveFailureLimit: 3 }, updatedAt: at },
       onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
     }))
-    expect(html).toContain('Em execução <strong>4/6</strong>')
+    expect(html).toContain('Execuções ativas <strong>4</strong>')
+    expect(html).toContain('limite configurado <strong>6</strong>')
+    expect(html).not.toContain('4/6')
   })
 
   it('formata atividade viva do agente em linguagem legível de operação', () => {
@@ -189,5 +191,41 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
     expect(html).toContain('Todos os agentes')
     expect(html).toContain('Buscar tarefa ou atividade')
     expect(html).toContain('+ Nova tarefa')
+  })
+
+  it('mostra o resumo como texto nomeado e reserva botões para os filtros', () => {
+    const state = projectEvents(createIpeEvents())
+    const html = renderToStaticMarkup(createElement(KanbanBoard, {
+      tasks: Object.values(state.tasks), agents: Object.values(state.agents), executions: Object.values(state.executions),
+      approvals: Object.values(state.approvals), awaitingIntegrationTaskIds: [], workspaceReady: true,
+      onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
+    }))
+    expect(html).not.toContain('kanban-pill')
+    expect(html).toContain('Execuções ativas')
+    expect(html).toContain('limite configurado')
+    expect(html).toContain('no total')
+    // Só os quatro filtros rápidos têm estado selecionado; "Todas" começa marcado.
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3)
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Todas</)
+    expect(html).not.toContain('Limpar filtros')
+  })
+
+  it('limpar os filtros devolve exatamente os resultados sem filtro', () => {
+    const state = projectEvents(createIpeEvents())
+    const cards = buildKanbanCards({
+      tasks: Object.values(state.tasks), agents: Object.values(state.agents), executions: Object.values(state.executions),
+      approvals: Object.values(state.approvals), awaitingIntegrationTaskIds: []
+    })
+    const cleared = { quick: 'all', agentId: '', query: '' } as const
+    const ids = (list: typeof cards) => list.map((card) => card.task.id)
+    expect(ids(filterKanbanCards(cards, cleared))).toEqual(ids(cards))
+    for (const quick of ['needs_you', 'active', 'blocked'] as const) {
+      const filtered = filterKanbanCards(cards, { quick, agentId: cards[0].agentId, query: 'a' })
+      expect(filtered.length).toBeLessThanOrEqual(cards.length)
+      expect(ids(filterKanbanCards(cards, cleared))).toEqual(ids(cards))
+    }
+    // Em andamento = desenvolvimento + revisão.
+    expect(filterKanbanCards(cards, { ...cleared, quick: 'active' }).every((card) => card.column === 'developing' || card.column === 'reviewing')).toBe(true)
   })
 })
