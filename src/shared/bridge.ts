@@ -1,4 +1,4 @@
-import type { ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+import type { AgentSessionItem, ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits, TerminalOpenRequest } from './domain'
 export type { IntegrationPreview, PullRequestPreview } from './domain'
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
@@ -71,10 +71,11 @@ export interface MiranteBridge {
     inspect(): Promise<ProjectInspection>
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
-  /** Terminal por worktree (A1b-1). O renderer só escolhe o worktree; comando, pasta e ambiente ficam no Main. */
+  /** O renderer escolhe a pasta e a CLI; o Main resolve executável, argumentos e ambiente. */
   terminal: {
     worktrees(): Promise<Array<{ id: string; path: string; sessionId: string | null }>>
-    open(input: { worktreeId: string }): Promise<{ sessionId: string; reused: boolean } | { error: string }>
+    open(input: TerminalOpenRequest): Promise<{ sessionId: string; reused: boolean } | { error: string }>
+    sessions(): Promise<AgentSessionItem[]>
     input(input: { sessionId: string; data: string; kind: 'key' | 'paste' }): Promise<void | { error: string }>
     resize(sessionId: string, cols: number, rows: number): Promise<void | { error: string }>
     close(sessionId: string): Promise<void | { error: string }>

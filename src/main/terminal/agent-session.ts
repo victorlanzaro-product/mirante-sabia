@@ -1,0 +1,151 @@
+import { randomUUID } from 'node:crypto'
+import { isAbsolute, normalize } from 'node:path'
+import { TerminalRequestError, type KnownWorktree, type TerminalSessions } from './terminal-sessions'
+import type { AgentSessionItem, SessionAgent, TerminalOpenRequest } from '../../shared/domain'
+export type { AgentSessionItem, SessionAgent, TerminalOpenRequest } from '../../shared/domain'
+
+export interface AgentEvent { type: string; projectId?: string; payload: unknown; occurredAt?: string }
+
+export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversationId: string } | { kind: 'resume'; conversationId?: string }): string[] {
+  if (agent === 'claude-code') {
+    if (mode.kind === 'new') return ['--session-id', mode.conversationId]
+    return mode.conversationId ? ['--resume', mode.conversationId] : ['--resume']
+  }
+  if (mode.kind === 'new') return []
+  return mode.conversationId ? ['resume', mode.conversationId] : ['resume']
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const WORKTREE_ID = /^[\w.-]{1,128}$/
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
+const isAgent = (value: unknown): value is SessionAgent => value === 'claude-code' || value === 'codex-cli'
+const agentMissing = (agent: SessionAgent) => agent === 'claude-code' ? 'Claude Code não encontrado.' : 'Codex não encontrado.'
+
+function parseRequest(input: unknown): TerminalOpenRequest {
+  if (!isRecord(input)) throw new TerminalRequestError('pedido inválido')
+  const keys = Object.keys(input).sort().join(',')
+  if (keys === 'worktreeId') {
+    if (typeof input.worktreeId !== 'string' || !WORKTREE_ID.test(input.worktreeId) || input.worktreeId.includes('..')) throw new TerminalRequestError('pasta de trabalho inválida')
+    return { worktreeId: input.worktreeId }
+  }
+  if (keys === 'agent,worktreeId') {
+    if (typeof input.worktreeId !== 'string' || !WORKTREE_ID.test(input.worktreeId) || input.worktreeId.includes('..')) throw new TerminalRequestError('pasta de trabalho inválida')
+    if (!isAgent(input.agent)) throw new TerminalRequestError('agente inválido')
+    return { worktreeId: input.worktreeId, agent: input.agent }
+  }
+  if (keys === 'resumeSessionId') {
+    if (typeof input.resumeSessionId !== 'string' || !input.resumeSessionId || input.resumeSessionId.length > 200) throw new TerminalRequestError('sessão inválida')
+    return { resumeSessionId: input.resumeSessionId }
+  }
+  throw new TerminalRequestError('pedido de terminal inválido')
+}
+
+interface OpenedAgentSession {
+  sessionId: string
+  agent: SessionAgent
+  conversationId: string
+  worktreeId: string
+  folder: string
+  openedAt: string
+}
+
+export interface AgentSessionServiceDeps {
+  terminal: TerminalSessions
+  projectId: () => string
+  worktrees: () => KnownWorktree[]
+  exists: (path: string) => boolean
+  resolveExecutable: (agent: SessionAgent) => string | undefined | Promise<string | undefined>
+  listEvents: (projectId: string) => Promise<AgentEvent[]>
+  newConversationId?: () => string
+  now?: () => string
+}
+
+export function createAgentSessionService(deps: AgentSessionServiceDeps) {
+  async function executable(agent: SessionAgent): Promise<string> {
+    const command = await deps.resolveExecutable(agent)
+    if (!command || !isAbsolute(command)) throw new TerminalRequestError(agentMissing(agent))
+    return command
+  }
+
+  function worktree(worktreeId: string): KnownWorktree {
+    const found = deps.worktrees().find((item) => item.id === worktreeId)
+    if (!found || !isAbsolute(found.path) || normalize(found.path) !== found.path || !deps.exists(found.path)) throw new TerminalRequestError('A pasta de trabalho não existe mais.')
+    return found
+  }
+
+  async function openedSessions(projectId: string): Promise<OpenedAgentSession[]> {
+    const events = await deps.listEvents(projectId)
+    return events.flatMap((event) => {
+      if (event.projectId && event.projectId !== projectId) return []
+      if (event.type !== 'terminal.opened' || !isRecord(event.payload)) return []
+      const payload = event.payload
+      const openedAt = typeof payload.openedAt === 'string' ? payload.openedAt : event.occurredAt
+      if (typeof payload.sessionId !== 'string' || !payload.sessionId || typeof payload.worktreeId !== 'string' || !isAgent(payload.agent) || typeof payload.conversationId !== 'string' || !UUID.test(payload.conversationId) || typeof payload.path !== 'string' || !isAbsolute(payload.path) || !openedAt) return []
+      return [{ sessionId: payload.sessionId, agent: payload.agent, conversationId: payload.conversationId, worktreeId: payload.worktreeId, folder: payload.path, openedAt }]
+    })
+  }
+
+  async function open(input: unknown): Promise<{ sessionId: string; reused: boolean }> {
+    const request = parseRequest(input)
+    if ('worktreeId' in request && !('agent' in request)) return deps.terminal.open(request)
+    const projectId = deps.projectId()
+
+    if ('agent' in request) {
+      const target = worktree(request.worktreeId)
+      const command = await executable(request.agent)
+      if (projectId !== deps.projectId() || !deps.worktrees().some((item) => item.id === target.id && item.path === target.path)) throw new TerminalRequestError('o projeto ativo mudou; abra a sessão de novo')
+      const conversationId = (deps.newConversationId ?? randomUUID)()
+      if (!UUID.test(conversationId)) throw new TerminalRequestError('conversa inválida')
+      return deps.terminal.openAgent({
+        worktreeId: target.id, agent: request.agent, conversationId, command,
+        args: agentCommand(request.agent, { kind: 'new', conversationId })
+      })
+    }
+
+    const running = deps.terminal.liveAgentSessions(projectId).find((item) => item.sessionId === request.resumeSessionId)
+    if (running) return { sessionId: running.sessionId, reused: true }
+    const previous = (await openedSessions(projectId)).find((item) => item.sessionId === request.resumeSessionId)
+    if (!previous) throw new TerminalRequestError('sessão não encontrada neste projeto')
+    const existing = deps.terminal.runningAgent(previous.conversationId, projectId)
+    if (existing) return { sessionId: existing, reused: true }
+    const target = worktree(previous.worktreeId)
+    if (target.path !== previous.folder) throw new TerminalRequestError('A pasta de trabalho não existe mais.')
+    const command = await executable(previous.agent)
+    if (projectId !== deps.projectId() || !deps.worktrees().some((item) => item.id === target.id && item.path === target.path)) throw new TerminalRequestError('o projeto ativo mudou; abra a sessão de novo')
+    // O Codex escolhe a conversa pela própria lista; o UUID do app só agrupa as sessões no Event Log.
+    const args = previous.agent === 'codex-cli'
+      ? agentCommand(previous.agent, { kind: 'resume' })
+      : agentCommand(previous.agent, { kind: 'resume', conversationId: previous.conversationId })
+    return deps.terminal.openAgent({ worktreeId: target.id, agent: previous.agent, conversationId: previous.conversationId, command, args })
+  }
+
+  async function sessions(): Promise<AgentSessionItem[]> {
+    const projectId = deps.projectId()
+    const opened = await openedSessions(projectId)
+    const newestByConversation = new Map<string, OpenedAgentSession>()
+    for (const item of opened) {
+      const current = newestByConversation.get(item.conversationId)
+      if (!current || item.openedAt >= current.openedAt) newestByConversation.set(item.conversationId, item)
+    }
+    for (const live of deps.terminal.liveAgentSessions(projectId)) {
+      const item: OpenedAgentSession = { ...live, folder: live.folder }
+      const current = newestByConversation.get(item.conversationId)
+      if (!current || item.openedAt >= current.openedAt) newestByConversation.set(item.conversationId, item)
+    }
+    const recent = [...newestByConversation.values()].sort((a, b) => b.openedAt.localeCompare(a.openedAt)).slice(0, 30)
+    const output = await Promise.all(recent.map(async (item) => {
+      const state: AgentSessionItem['state'] = deps.terminal.status(item.sessionId)?.state === 'running' ? 'running' : 'closed'
+      let blockReason: string | undefined
+      if (!deps.exists(item.folder)) blockReason = 'A pasta de trabalho não existe mais.'
+      else {
+        try { if (!(await deps.resolveExecutable(item.agent))) blockReason = agentMissing(item.agent) }
+        catch { blockReason = agentMissing(item.agent) }
+      }
+      return { sessionId: item.sessionId, agent: item.agent, worktreeId: item.worktreeId, folder: item.folder, openedAt: item.openedAt, state, canResume: !blockReason, ...(blockReason ? { blockReason } : {}) }
+    }))
+    if (deps.projectId() !== projectId) return []
+    return recent.map((item, index) => output[index])
+  }
+
+  return { open, sessions }
+}

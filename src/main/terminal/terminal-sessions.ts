@@ -3,6 +3,7 @@
 // diretório e ambiente são decididos aqui. O conteúdo do terminal nunca vai para o Event Log.
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, normalize } from 'node:path'
+import type { SessionAgent } from './agent-session'
 
 export interface KnownWorktree { id: string; path: string }
 
@@ -18,7 +19,7 @@ export interface ShellSpawnOptions { command: string; args: string[]; cwd: strin
 export type ShellFactory = (options: ShellSpawnOptions) => ShellProcess
 
 export type TerminalEvent =
-  | { type: 'terminal.opened'; projectId: string; payload: { sessionId: string; worktreeId: string; openedAt: string } }
+  | { type: 'terminal.opened'; projectId: string; payload: { sessionId: string; worktreeId: string; openedAt: string; agent?: SessionAgent; conversationId?: string; path?: string } }
   | { type: 'terminal.closed'; projectId: string; payload: { sessionId: string; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' } }
 
 export interface TerminalDeps {
@@ -76,7 +77,7 @@ export function parseInput(input: unknown): { sessionId: string; data: string; k
 }
 
 export type SessionStatus = { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }
-interface Session { id: string; projectId: string; worktreeId: string; process: ShellProcess; status: SessionStatus; screen: string; listeners: Set<(data: string) => void>; killTimer?: ReturnType<typeof setTimeout>; closeReason?: 'closed_by_user' | 'app_quit' }
+interface Session { id: string; projectId: string; worktreeId: string; process: ShellProcess; status: SessionStatus; screen: string; listeners: Set<(data: string) => void>; agent?: SessionAgent; conversationId?: string; openedAt: string; path: string; killTimer?: ReturnType<typeof setTimeout>; closeReason?: 'closed_by_user' | 'app_quit' }
 
 export const closedMessage = (exitCode: number | null) => `sessão encerrada (código ${exitCode ?? '?'})`
 
@@ -101,19 +102,17 @@ export class TerminalSessions {
     if (!worktree || !isAbsolute(worktree.path) || normalize(worktree.path) !== worktree.path || !this.deps.exists(worktree.path)) throw new TerminalRequestError('worktree não encontrado')
     const env = minimalEnv(this.deps.sourceEnv)
     const command = env.SHELL && isAbsolute(env.SHELL) ? env.SHELL : '/bin/sh'
-    const shell = this.deps.spawn({ command, args: [], cwd: worktree.path, env, cols: 80, rows: 24 })
-    const id = (this.deps.newId ?? randomUUID)()
-    const session: Session = { id, projectId: typeof this.deps.projectId === 'function' ? this.deps.projectId() : this.deps.projectId, worktreeId, process: shell, status: { state: 'running' }, screen: '', listeners: new Set() }
-    this.sessions.set(id, session)
-    this.byWorktree.set(worktreeId, id)
-    shell.onData((data) => {
-      const cap = this.deps.scrollbackChars ?? 200_000
-      session.screen = (session.screen + data).slice(-cap)
-      for (const listener of session.listeners) listener(data)
-    })
-    shell.onExit((exitCode) => this.finish(session, exitCode))
-    void this.deps.publish({ type: 'terminal.opened', projectId: session.projectId, payload: { sessionId: id, worktreeId, openedAt: this.now() } })
-    return { sessionId: id, reused: false }
+    return this.start({ worktreeId, path: worktree.path, command, args: [] })
+  }
+
+  /** Abre uma CLI selecionada pelo Main, sem ocupar o limite de uma sessão shell por pasta. */
+  openAgent(input: { worktreeId: string; agent: SessionAgent; conversationId: string; command: string; args: string[] }): { sessionId: string; reused: false } {
+    const worktree = this.deps.knownWorktrees().find((item) => item.id === input.worktreeId)
+    if (!worktree || !isAbsolute(worktree.path) || normalize(worktree.path) !== worktree.path || !this.deps.exists(worktree.path)) throw new TerminalRequestError('pasta de trabalho não encontrada')
+    if (input.agent !== 'claude-code' && input.agent !== 'codex-cli') throw new TerminalRequestError('agente inválido')
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.conversationId)) throw new TerminalRequestError('conversa inválida')
+    if (!isAbsolute(input.command) || input.args.some((arg) => typeof arg !== 'string')) throw new TerminalRequestError('CLI inválida')
+    return this.start({ worktreeId: input.worktreeId, path: worktree.path, command: input.command, args: input.args, agent: input.agent, conversationId: input.conversationId })
   }
 
   input(request: unknown): void {
@@ -139,6 +138,15 @@ export class TerminalSessions {
   status(sessionId: string): SessionStatus | undefined { return this.sessions.get(sessionId)?.status ?? this.closed.get(sessionId) }
   hasRunning(): boolean { return [...this.sessions.values()].some((session) => session.status.state === 'running') }
   sessionFor(worktreeId: string): string | undefined { return this.byWorktree.get(worktreeId) }
+  runningAgent(conversationId: string, projectId: string): string | undefined {
+    return [...this.sessions.values()].find((session) => session.projectId === projectId && session.conversationId === conversationId && session.status.state === 'running')?.id
+  }
+  liveAgentSessions(projectId: string) {
+    return [...this.sessions.values()].filter((session) => session.projectId === projectId && session.agent && session.conversationId).map((session) => ({
+      sessionId: session.id, agent: session.agent!, conversationId: session.conversationId!, worktreeId: session.worktreeId,
+      folder: session.path, openedAt: session.openedAt, state: session.status.state
+    }))
+  }
 
   /** Fecha o grupo de processos: primeiro SIGTERM, depois SIGKILL após o prazo. */
   close(sessionId: string, reason: 'closed_by_user' | 'app_quit' = 'closed_by_user'): void {
@@ -178,6 +186,27 @@ export class TerminalSessions {
     this.closed.set(session.id, session.status)
     while (this.closed.size > 50) this.closed.delete(this.closed.keys().next().value!)
     void this.deps.publish({ type: 'terminal.closed', projectId: session.projectId, payload: { sessionId: session.id, worktreeId: session.worktreeId, closedAt: this.now(), exitCode, reason: session.closeReason ?? 'exited' } })
+  }
+
+  private start(input: { worktreeId: string; path: string; command: string; args: string[]; agent?: SessionAgent; conversationId?: string }): { sessionId: string; reused: false } {
+    const env = minimalEnv(this.deps.sourceEnv)
+    const process = this.deps.spawn({ command: input.command, args: input.args, cwd: input.path, env, cols: 80, rows: 24 })
+    const id = (this.deps.newId ?? randomUUID)()
+    const openedAt = this.now()
+    const projectId = typeof this.deps.projectId === 'function' ? this.deps.projectId() : this.deps.projectId
+    const session: Session = { id, projectId, worktreeId: input.worktreeId, process, status: { state: 'running' }, screen: '', listeners: new Set(), agent: input.agent, conversationId: input.conversationId, openedAt, path: input.path }
+    this.sessions.set(id, session)
+    if (!input.agent) this.byWorktree.set(input.worktreeId, id)
+    process.onData((data) => {
+      const cap = this.deps.scrollbackChars ?? 200_000
+      session.screen = (session.screen + data).slice(-cap)
+      for (const listener of session.listeners) listener(data)
+    })
+    process.onExit((exitCode) => this.finish(session, exitCode))
+    const payload: Extract<TerminalEvent, { type: 'terminal.opened' }>['payload'] = { sessionId: id, worktreeId: input.worktreeId, openedAt }
+    if (input.agent && input.conversationId) Object.assign(payload, { agent: input.agent, conversationId: input.conversationId, path: input.path })
+    void this.deps.publish({ type: 'terminal.opened', projectId, payload })
+    return { sessionId: id, reused: false }
   }
 
   private running(sessionId: string): Session {

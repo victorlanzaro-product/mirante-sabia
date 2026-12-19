@@ -28,6 +28,7 @@ import type { TerminalSessions } from './terminal/terminal-sessions'
 import { mkdir } from 'node:fs/promises'
 import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc, type MiranteChatService } from './mirante-chat-service'
 import { detectTools } from './tool-detection'
+import type { SessionAgent } from './terminal/agent-session'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
@@ -157,7 +158,12 @@ app.whenReady().then(async () => {
   miranteChat = chat
   registerMiranteChatIpc(ipcMain, chat, ipcProjectId)
   notifyProjectChanges(eventBus)
-  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  let terminalToolPaths: Promise<Map<SessionAgent, string>> | undefined
+  const resolveTerminalAgent = async (agent: SessionAgent) => {
+    terminalToolPaths ??= detectTools().then((items) => new Map(items.flatMap((item) => item.executablePath ? [[item.provider, item.executablePath] as const] : []))).catch(() => new Map())
+    return (await terminalToolPaths).get(agent)
+  }
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: resolveTerminalAgent })
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)

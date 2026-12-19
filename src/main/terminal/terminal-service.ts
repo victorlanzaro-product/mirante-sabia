@@ -6,6 +6,7 @@ import { isAbsolute, normalize } from 'node:path'
 import type { EventBus } from '../../core/event-bus'
 import { terminalHistory, TerminalSessions, type KnownWorktree, type ShellFactory } from './terminal-sessions'
 import { registerTerminalIpc, TERMINAL_CHANNELS, type IpcLike } from './terminal-ipc'
+import { createAgentSessionService, type SessionAgent } from './agent-session'
 
 export const worktreeId = (path: string) => `wt-${createHash('sha256').update(path).digest('hex').slice(0, 16)}`
 
@@ -36,9 +37,12 @@ export function sessionMembers(sid: number, platform: NodeJS.Platform = process.
   }
 }
 
-export interface TerminalServiceOptions { bus: EventBus; projectId: string | (() => string); workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike }
+export interface TerminalServiceOptions {
+  bus: EventBus; projectId: string | (() => string); workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike
+  resolveAgentExecutable?: (agent: SessionAgent) => string | undefined | Promise<string | undefined>
+}
 
-export function registerTerminalService({ bus, projectId, workspace, spawn, ipc }: TerminalServiceOptions) {
+export function registerTerminalService({ bus, projectId, workspace, spawn, ipc, resolveAgentExecutable }: TerminalServiceOptions) {
   const activeId = () => typeof projectId === 'function' ? projectId() : projectId
   let owner: string | undefined
   let known: KnownWorktree[] = []
@@ -46,16 +50,31 @@ export function registerTerminalService({ bus, projectId, workspace, spawn, ipc 
     projectId, spawn, knownWorktrees: () => owner === activeId() ? known : [], exists: existsSync, sourceEnv: process.env, kill: process.kill.bind(process), sessionMembers,
     publish: (event) => bus.publish({ id: randomUUID(), type: event.type, projectId: event.projectId, actorId: 'user', correlationId: event.payload.sessionId, occurredAt: new Date().toISOString(), payload: event.payload })
   })
-  ipc.handle(TERMINAL_CHANNELS.worktrees, async () => {
+  const refreshWorktrees = async () => {
     const requested = activeId()
     const path = await workspace()
     if (requested !== activeId()) return []
     owner = requested
     known = listWorktrees(path)
-    return known.map(({ id, path }) => ({ id, path, sessionId: sessions.sessionFor(id) ?? null }))
+    return known
+  }
+  ipc.handle(TERMINAL_CHANNELS.worktrees, async () => (await refreshWorktrees()).map(({ id, path }) => ({ id, path, sessionId: sessions.sessionFor(id) ?? null })))
+  const agents = createAgentSessionService({
+    terminal: sessions, projectId: activeId,
+    worktrees: () => owner === activeId() ? known : [], exists: existsSync,
+    resolveExecutable: resolveAgentExecutable ?? (() => undefined),
+    listEvents: async (id) => await bus.list(id),
   })
-  registerTerminalIpc(ipc, sessions)
-  return { sessions, ready: closeInterrupted(bus, activeId()) }
+  const agentApi = {
+    open: async (input: import('../../shared/domain').TerminalOpenRequest) => {
+      const shellOnly = Boolean(input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length === 1 && 'worktreeId' in input)
+      if (!shellOnly) await refreshWorktrees()
+      return agents.open(input)
+    },
+    sessions: async () => { await refreshWorktrees(); return agents.sessions() }
+  }
+  registerTerminalIpc(ipc, sessions, agentApi)
+  return { sessions, agents, ready: closeInterrupted(bus, activeId()) }
 }
 
 /**

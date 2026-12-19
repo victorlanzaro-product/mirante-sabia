@@ -67,6 +67,7 @@ const bridge: MiranteBridge = {
   terminal: {
     worktrees: () => ipcRenderer.invoke('mirante:terminal:worktrees'),
     open: (input) => ipcRenderer.invoke('mirante:terminal:open', input),
+    sessions: () => ipcRenderer.invoke('mirante:terminal:sessions'),
     input: (input) => ipcRenderer.invoke('mirante:terminal:input', input),
     resize: (sessionId, cols, rows) => ipcRenderer.invoke('mirante:terminal:resize', sessionId, cols, rows),
     close: (sessionId) => ipcRenderer.invoke('mirante:terminal:close', sessionId),
