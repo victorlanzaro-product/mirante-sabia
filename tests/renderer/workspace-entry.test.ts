@@ -10,6 +10,7 @@ import { castFor } from '../../src/renderer/src/cerrado/cast'
 import { Workspace, type WorkAgent, type WorkspaceProps } from '../../src/renderer/src/cerrado/Workspace'
 import type { ChangedFile } from '../../src/renderer/src/cerrado/session-model'
 import type { UiState } from '../../src/renderer/src/ui'
+import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
 
 const PROJECT_ID = 'projeto-entrada-ficticio'
 const AT = '2026-12-16T10:00:00.000Z'
@@ -158,5 +159,78 @@ describe('ponto de entrada na tela Trabalho', () => {
     const filledHtml = renderToStaticMarkup(createElement(Workspace, buildProps({ files: [changedFile] })))
     expect(filledHtml).not.toContain('class="cz-explorer is-closed"')
     expect(filledHtml).toContain('exemplo-ficticio.ts')
+  })
+})
+
+describe('Preparar projeto na tela Trabalho (projeto novo)', () => {
+  const card = createElement(PrepareProjectCard, { draft: { provider: 'codex-cli', model: '', verificationCommand: '', autonomy: 'approval' }, readyTools: ['codex-cli'], hasTestSuggestion: false, busy: false, onChange: noop, onSubmit: noop })
+  const intro = () => createElement('p', { className: 'intro-ficticia' }, 'Boas-vindas fictícias')
+  const unprepared = (overrides: Partial<WorkspaceProps> = {}) => buildProps({ unprepared: true, prepareCard: card, miranteIntro: intro, ...overrides })
+  const render = (props: WorkspaceProps) => renderToStaticMarkup(createElement(Workspace, props))
+  const cards = (html: string) => html.split('class="cz-welcome cz-prepare"').length - 1
+  const buttons = (html: string) => html.split('class="cz-prepare-open"').length - 1
+  const message = { id: 'm1', from: 'human' as const, body: 'Oi, Mirante', occurredAt: AT }
+
+  it('projeto novo com o Mirante selecionado mostra o cartão no centro, uma vez, sem o bloco Me diga o que você precisa', () => {
+    const html = render(unprepared())
+    expect(cards(html)).toBe(1)
+    expect(buttons(html)).toBe(0)
+    expect(html).not.toContain('Me diga o que você precisa</h3>')
+    expect(html).not.toContain('cz-start-here')
+    const centerEnd = html.indexOf('<aside class="cz-right"')
+    expect(html.indexOf('cz-prepare')).toBeLessThan(centerEnd)
+    expect(html.indexOf('Boas-vindas fictícias')).toBeLessThan(html.indexOf('cz-prepare'))
+    expect(html).toContain('id="agent-message"')
+  })
+
+  it('com conversa existente o cartão aparece antes das mensagens', () => {
+    const html = render(unprepared({ timeline: [{ kind: 'message', id: 'm1', from: 'human', body: 'Oi, Mirante', occurredAt: AT } as WorkspaceProps['timeline'][number]] }))
+    expect(cards(html)).toBe(1)
+    expect(html.indexOf('cz-prepare')).toBeLessThan(html.indexOf('Oi, Mirante'))
+    void message
+  })
+
+  it('Trabalho e Dividido com outro agente selecionado: só o botão na coluna direita, sem o cartão', () => {
+    for (const mode of ['ade', 'split'] as const) {
+      const html = render(unprepared({ mode, selectedAgentId: 'capivara' }))
+      expect(cards(html)).toBe(0)
+      expect(buttons(html)).toBe(1)
+      expect(html.indexOf('cz-prepare-open')).toBeGreaterThan(html.indexOf('<aside class="cz-right"'))
+    }
+  })
+
+  it('o botão seleciona o Mirante e abre a conversa', () => {
+    const onSelectAgent = vi.fn()
+    const open = expandWorkspace(unprepared({ selectedAgentId: 'capivara', onSelectAgent })).find((el) => el.type === 'button' && el.props.className === 'cz-prepare-open')
+    ;(open?.props.onClick as () => void)()
+    expect(onSelectAgent).toHaveBeenCalledWith('maestro')
+  })
+
+  it('Escritório: o botão aparece na cena e leva à conversa do Mirante', () => {
+    const onStartMiranteConversation = vi.fn()
+    const props = unprepared({ mode: 'office', onStartMiranteConversation })
+    const html = render(props)
+    expect(buttons(html)).toBe(1)
+    expect(cards(html)).toBe(0)
+    const open = expandWorkspace(props).find((el) => el.type === 'button' && el.props.className === 'cz-prepare-open')
+    ;(open?.props.onClick as () => void)()
+    expect(onStartMiranteConversation).toHaveBeenCalledWith('maestro')
+  })
+
+  it('projeto preparado e demonstração não mostram cartão nem botão', () => {
+    for (const props of [buildProps(), buildProps({ selectedAgentId: 'capivara' }), buildProps({ mode: 'office' }), unprepared({ demo: true })]) {
+      const html = render(props)
+      expect(cards(html)).toBe(0)
+      expect(buttons(html)).toBe(0)
+    }
+  })
+
+  it('atalhos no centro preenchem o campo do centro', () => {
+    const onDraft = vi.fn()
+    const fill = vi.fn()
+    const props = unprepared({ onDraft, miranteIntro: (fillDraft) => { fill.mockImplementation(fillDraft); return intro() } })
+    render(props)
+    fill('texto')
+    expect(onDraft).toHaveBeenCalledWith('texto')
   })
 })

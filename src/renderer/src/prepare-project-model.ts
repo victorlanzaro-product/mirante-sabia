@@ -85,3 +85,12 @@ export function withoutProjectEntry<T>(all: Readonly<Record<string, T>>, project
   const { [projectId]: _removed, ...rest } = all
   return rest
 }
+
+export type PrepareEntry = { card: boolean; button: 'right' | 'office' | null }
+
+/** Onde o "Preparar projeto" aparece: o cartão só no centro, com o Mirante selecionado; nos outros casos, um botão que leva até ele. */
+export function prepareEntry(input: { unprepared: boolean; demo: boolean; mode: 'ade' | 'split' | 'office'; miranteSelected: boolean }): PrepareEntry {
+  if (!input.unprepared || input.demo) return { card: false, button: null }
+  if (input.mode === 'office') return { card: false, button: 'office' }
+  return input.miranteSelected ? { card: true, button: null } : { card: false, button: 'right' }
+}

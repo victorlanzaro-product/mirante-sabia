@@ -941,45 +941,51 @@ export function App() {
     return () => window.clearTimeout(timer)
   }, [lastMiranteReply?.id, pendingAnnouncement])
   const miranteControls = { onAction: runMiranteAction, onRetry: retryMirante, onStop: stopMirante, retryableId: retryableMessageId(miranteLog) }
+  const declaredToolProfiles: Partial<Record<ToolProvider, string>> = {
+    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
+    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
+    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {})
+  }
+  const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
+  const hasDeveloper = workers.some((agent) => agent.role === 'developer')
+  const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
+  const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
+  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: autonomyDraft }
+  const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
+  const prepareCard = project && unprepared
+    ? <PrepareProjectCard
+        draft={resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)}
+        readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
+        checkingTools={availability === 'checking'}
+        hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
+        busy={busy}
+        error={prepareErrors[project.id]}
+        onChange={(next) => {
+          const previous = resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)
+          setPrepareEdits((current) => withProjectEntry(current, project.id, recordPrepareEdit(current[project.id], previous, next)))
+          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+        }}
+        onSubmit={() => {
+          const input = buildPrepareInput(resolvePrepareDraft(prepareEdits[project.id], prepareDefaults), project.id)
+          if (!input || !window.mirante || busy) return
+          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+          setBusy(true)
+          window.mirante.commands.prepareProject(input)
+            .then(() => setPrepareEdits((current) => withoutProjectEntry(current, project.id)))
+            .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
+            .finally(() => setBusy(false))
+        }}
+      />
+    : null
+
   const miranteIntro = (fillDraft: (text: string) => void) => {
     const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
       ? <MiranteProjectIntro projectName={project.name} onSuggest={fillDraft} />
       : null
-    const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
     const agentPrompt = project && (isDemo || workspacePath) && workers.length === 0
       ? <MiranteAgentPrompt onCreate={(suggestionId) => setAgentCreator(suggestionId ? { suggestionId } : {})} />
       : null
-    const hasDeveloper = workers.some((agent) => agent.role === 'developer')
-    const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
-    const mirantePrepared = needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
-    const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: autonomyDraft }
-    const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
-    const prepareCard = !isDemo && project && mirantePrepared
-      ? <PrepareProjectCard
-          draft={resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)}
-          readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
-          checkingTools={availability === 'checking'}
-          hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
-          busy={busy}
-          error={prepareErrors[project.id]}
-          onChange={(next) => {
-            const previous = resolvePrepareDraft(prepareEdits[project.id], prepareDefaults)
-            setPrepareEdits((current) => withProjectEntry(current, project.id, recordPrepareEdit(current[project.id], previous, next)))
-            setPrepareErrors((current) => withoutProjectEntry(current, project.id))
-          }}
-          onSubmit={() => {
-            const input = buildPrepareInput(resolvePrepareDraft(prepareEdits[project.id], prepareDefaults), project.id)
-            if (!input || !window.mirante || busy) return
-            setPrepareErrors((current) => withoutProjectEntry(current, project.id))
-            setBusy(true)
-            window.mirante.commands.prepareProject(input)
-              .then(() => setPrepareEdits((current) => withoutProjectEntry(current, project.id)))
-              .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
-              .finally(() => setBusy(false))
-          }}
-        />
-      : null
-    const nextStep = prepareCard ?? agentPrompt
+    const nextStep = unprepared ? null : agentPrompt
     if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>
     if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
     if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
@@ -1033,11 +1039,6 @@ export function App() {
         onDecideApproval={() => setDrawer(null)}
       />
   </div>
-  const declaredToolProfiles: Partial<Record<ToolProvider, string>> = {
-    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
-    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
-    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {})
-  }
   const focusedTask = <>
       {!task && <p className="task-review-empty">Escolha uma tarefa para revisar</p>}
       {task && <section className="focused-task">
@@ -1207,7 +1208,7 @@ export function App() {
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
         miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
-        miranteIntro={miranteIntro} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
+        miranteIntro={miranteIntro} unprepared={unprepared} prepareCard={prepareCard} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}

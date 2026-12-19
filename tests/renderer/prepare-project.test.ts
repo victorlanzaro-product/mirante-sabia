@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
-import { buildPrepareInput, initialPrepareDraft, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
+import { buildPrepareInput, initialPrepareDraft, needsPreparation, prepareEntry, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
 const detection = (provider: ToolDetection['provider'], state: ToolDetection['state']): ToolDetection =>
@@ -118,5 +118,25 @@ describe('estado por projeto', () => {
     const errors = withProjectEntry<string>({}, 'a', 'Falhou.')
     expect(errors['b']).toBeUndefined()
     expect(withoutProjectEntry(errors, 'a')).toEqual({})
+  })
+})
+
+describe('prepareEntry: onde o Preparar projeto aparece', () => {
+  const base = { unprepared: true, demo: false, mode: 'ade' as const, miranteSelected: true }
+  it('cartão só no centro com o Mirante selecionado', () => {
+    expect(prepareEntry(base)).toEqual({ card: true, button: null })
+    expect(prepareEntry({ ...base, mode: 'split' })).toEqual({ card: true, button: null })
+  })
+  it('outro agente: só o botão na coluna direita', () => {
+    expect(prepareEntry({ ...base, miranteSelected: false })).toEqual({ card: false, button: 'right' })
+    expect(prepareEntry({ ...base, mode: 'split', miranteSelected: false })).toEqual({ card: false, button: 'right' })
+  })
+  it('Escritório: botão na cena, nunca o cartão', () => {
+    expect(prepareEntry({ ...base, mode: 'office' })).toEqual({ card: false, button: 'office' })
+    expect(prepareEntry({ ...base, mode: 'office', miranteSelected: false })).toEqual({ card: false, button: 'office' })
+  })
+  it('preparado ou demonstração: nada', () => {
+    expect(prepareEntry({ ...base, unprepared: false })).toEqual({ card: false, button: null })
+    expect(prepareEntry({ ...base, demo: true })).toEqual({ card: false, button: null })
   })
 })

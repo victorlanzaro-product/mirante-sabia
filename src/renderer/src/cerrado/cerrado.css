@@ -300,6 +300,10 @@
 
 /* Cartão "Preparar projeto": cabe numa coluna estreita; ids e rótulos vêm de ui/Field. */
 .cz-prepare { gap: 10px; min-width: 0; }
+.cz-prepare-cta { display: flex; }
+.cz-office-stage > .cz-prepare-cta { position: absolute; left: 20px; bottom: 16px; z-index: 40; }
+.cz.cz .cz-prepare-open { min-height: 40px; padding: 0 18px; border: 1px solid var(--color-action-primary); border-radius: var(--radius-sm); background: var(--color-action-primary); color: #fff; font: 600 15px/1.2 var(--font-ui); cursor: pointer; }
+.cz-turn-intro > div { min-width: 0; }
 .cz-prepare > strong { font-size: 15px; }
 .cz-prepare .ui-field-control { background: var(--color-bg); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); font-family: var(--font-ui); }
 .cz-prepare-autonomy { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
