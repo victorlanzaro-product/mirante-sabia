@@ -1,4 +1,5 @@
 import type { OfficeSceneModel } from '../office-scene-model'
+import type { RequestKind } from '../operational-projection'
 import type { UiState } from '../ui'
 
 const SPEAKING: ReadonlySet<UiState> = new Set(['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed', 'running', 'reviewing'])
@@ -22,13 +23,31 @@ export function screenName(target: string | undefined): string | undefined {
   return oneLine(base, 14)
 }
 
+const REQUEST_BUBBLE: Partial<Record<RequestKind, { state: UiState; text: string }>> = {
+  delivery_approval: { state: 'delivery_ready', text: 'Revisar entrega' },
+  delivery_integration: { state: 'delivery_ready', text: 'Integrar entrega' },
+  plan: { state: 'plan_pending', text: 'Revisar plano' }
+}
+
+/**
+ * Texto curto do balão para um pedido de decisão, pelo tipo real do pedido. Só vale para
+ * entrega e plano, e só quando o estado do agente é o do mesmo pedido. Falha, bloqueio e
+ * os outros estados seguem com o motivo. O motivo completo fica na placa e no nome acessível.
+ */
+export function requestBubbleText(state: UiState, kind: RequestKind | undefined): string | undefined {
+  const entry = kind ? REQUEST_BUBBLE[kind] : undefined
+  return entry && entry.state === state ? entry.text : undefined
+}
+
 /**
  * Frase do balão. Sem sinal é fixo. Falha e bloqueio preferem o motivo.
  * Pendência usa o detalhe, a última instrução ou o rótulo. Em execução, só a instrução.
  */
-export function deskLine(input: { state: UiState; reason?: string; detail?: string; instruction?: string }): string | undefined {
+export function deskLine(input: { state: UiState; reason?: string; detail?: string; instruction?: string; requestKind?: RequestKind }): string | undefined {
   if (input.state === 'no_signal') return 'Sem sinal'
   if (!SPEAKING.has(input.state)) return undefined
+  const short = requestBubbleText(input.state, input.requestKind)
+  if (short) return short
   const text = input.state === 'failed' || input.state === 'blocked'
     ? input.detail || input.reason
     : input.state === 'running' || input.state === 'reviewing'

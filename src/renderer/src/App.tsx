@@ -195,7 +195,8 @@ export function App() {
       const requests = operational.requests.filter((request) => request.agentId === agent.id)
       const state = agent.state as UiState
       const since = sinceByAgent.get(agent.id)
-      const line = deskLine({ state, reason: agent.reason, detail: primaryRequest(requests)?.detail, instruction: instructionByAgent.get(agent.id) })
+      const primary = primaryRequest(requests)
+      const line = deskLine({ state, reason: agent.reason, detail: primary?.detail, requestKind: primary?.kind, instruction: instructionByAgent.get(agent.id) })
       const screen = deskScreen(state, activityByAgent.get(agent.id))
       const fatigue = deskFatigue({ state, lastSignalAt: since, now: operationalNow })
       const visit = visitByGuest.get(agent.id)
