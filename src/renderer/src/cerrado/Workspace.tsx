@@ -194,7 +194,7 @@ function Timeline({ props, agent, onOpenFile }: { props: WorkspaceProps; agent: 
       <div>
         <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'delivery_integration' ? 'A entrega foi aprovada e aguarda sua confirmação para integrar.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
         <div className="cz-actions">
-          <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
+          <button type="button" className={index ? 'cz-outline' : 'cz-primary'} onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
           {request.kind === 'delivery_approval' && <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request, true)}><Icon name="pencil" />Pedir ajustes</button>}
         </div>
       </div>
@@ -294,12 +294,13 @@ export function Workspace(props: WorkspaceProps) {
     {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
   </section>
 
-  const queue = <section className="cz-panel cz-queue" aria-labelledby="cz-queue-title">
+  const queue = <section className={'cz-panel cz-queue' + (agent?.requests.length ? '' : ' is-unfocused')} aria-labelledby="cz-queue-title">
     <header><Icon name="bell" size={24} /><h2 id="cz-queue-title">Precisa de você</h2>{props.nextRequestControl}</header>
     {requests.length ? <ul className="cz-scroll">{requests.map((request) => {
       const owner = agents.find((item) => item.id === request.agentId)
-      return <li key={request.id}>{owner && <Avatar src={owner.member.sprite} size="md" />}<span title={request.detail}><strong>{owner?.name ?? request.agentId}</strong><small>{requestText(request)}</small></span>
-        <button type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button></li>
+      const inFocus = agent?.requests.some((item) => item.id === request.id)
+      return <li key={request.id} className={inFocus ? 'is-focus' : undefined}>{owner && <Avatar src={owner.member.sprite} size="md" />}<span title={request.detail}><strong>{owner?.name ?? request.agentId}</strong><small>{requestText(request)}</small></span>
+        <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button></li>
     })}</ul> : <p className="cz-empty">Nenhum pedido agora. O squad segue sozinho.</p>}
   </section>
 
