@@ -14,7 +14,7 @@ import { KanbanBoard } from './KanbanBoard'
 import { latestPulse, projectOfficeScene } from './office-scene-model'
 import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, type AutonomyMode } from '../../shared/mirante-intent'
-import { applyMiranteChatEvent, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage, type MiranteLive } from './mirante-chat-model'
+import { applyMiranteChatEvent, createStampClock, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage, type MiranteLive } from './mirante-chat-model'
 import type { MiranteAction } from '../../shared/mirante-chat'
 import { ActivityPage } from './ActivityPage'
 import { SettingsPage } from './SettingsPage'
@@ -85,6 +85,7 @@ export function App() {
   /** Resposta terminada cujo texto final ainda vai chegar pelo Event Log; o anúncio sai quando chegar. */
   const [pendingAnnouncement, setPendingAnnouncement] = useState<{ status: 'succeeded' | 'failed' | 'stopped'; since: number } | null>(null)
   const demoTimer = useRef<number | undefined>(undefined)
+  const demoClock = useRef<(() => string) | undefined>(undefined)
   const demoStop = useRef<(() => void) | undefined>(undefined)
   const [messageAct, setMessageAct] = useState<'request' | 'query' | 'propose' | 'inform'>('inform')
   const [busy, setBusy] = useState(false)
@@ -801,7 +802,11 @@ export function App() {
     </div>
   </section>
 
-  const stampNow = () => new Date(isDemo ? operationalNow + Date.now() % 100_000 : Date.now()).toISOString()
+  const stampNow = () => {
+    if (!isDemo) return new Date().toISOString()
+    demoClock.current ??= createStampClock(operationalNow)
+    return demoClock.current()
+  }
   /** Demonstração: resposta roteirizada e fictícia, escrita aos poucos, sem gravar nada. */
   const runDemoReply = (body: string) => {
     const projectId = project?.id ?? 'demo'

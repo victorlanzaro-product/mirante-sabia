@@ -961,3 +961,14 @@
 .cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-idle { display: none; }
 .cz-pod-empty.is-creatable:hover .cz-pod-empty-create,
 .cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-create { display: inline; }
+
+/* Tema claro: as pílulas do Escritório eram escuras fixas (texto escuro sobre fundo escuro). Superfície clara, contraste AA. */
+:root[data-theme='cerrado-morning'] .cz-office-stat,
+:root[data-theme='cerrado-morning'] .cz-office-filters,
+:root[data-theme='cerrado-morning'] .cz-office-city {
+  border-color: var(--color-border-strong);
+  background: rgba(255, 255, 255, 0.92);
+}
+:root[data-theme='cerrado-morning'] .cz-office-stat.is-attention {
+  background: var(--color-state-needs-you-bg);
+}
