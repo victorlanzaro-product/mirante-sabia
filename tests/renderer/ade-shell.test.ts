@@ -39,6 +39,7 @@ function expandWithParent(props: WorkspaceProps): Array<{ el: ReactElement<Recor
   internals.H = {
     useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, () => {}],
     useEffect: () => {},
+    useLayoutEffect: () => {},
     useRef: (init: unknown) => ({ current: init }),
     useMemo: (fn: () => unknown) => fn()
   }

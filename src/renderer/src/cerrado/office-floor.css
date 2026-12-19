@@ -117,8 +117,46 @@
 }
 
 .is-compact .cz-office-floor {
-  gap: 8px;
-  padding: 58px 10px 16px;
+  gap: 2px;
+  padding: 46px 12px 8px;
+  overflow: hidden;
+}
+
+.is-compact .cz-row-switch {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(16, 18, 32, 0.72);
+}
+
+.cz.cz .cz-row-switch button {
+  min-height: 22px;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text);
+  font: 600 14px/1 var(--font-ui);
+  box-shadow: none;
+}
+
+.cz.cz .cz-row-switch button:disabled {
+  opacity: 0.35;
+}
+
+.cz-row-switch span {
+  min-width: 3.2em;
+  color: var(--color-text-muted);
+  font: 600 11px/1 var(--font-ui);
+  text-align: center;
 }
 
 /* Pódio do Mirante no início do tapete central, abaixo da janela */
@@ -234,8 +272,28 @@
 }
 
 .is-compact .cz-office-wings {
-  grid-template-columns: repeat(3, minmax(110px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.is-compact .cz-mirante-stage {
+  width: 58px;
+  height: 62px;
+}
+
+.is-compact .cz-mirante-perch {
+  width: 54px;
+}
+
+.is-compact .cz-mirante-bird,
+.is-compact .cz-mirante-perched {
+  width: 46px;
+  height: 46px;
+}
+
+.is-compact .cz-pod-plate {
+  gap: 4px;
+  padding: 3px 6px;
 }
 
 .is-compact .cz-office-wings .is-right-wing:nth-child(4n + 3),
@@ -309,8 +367,8 @@
 }
 
 .is-compact .cz-workstation {
-  width: 108px;
-  height: 84px;
+  width: 120px;
+  height: 90px;
 }
 
 .cz-workstation-svg {
@@ -336,8 +394,8 @@
 
 .is-compact .cz-workstation-actor {
   top: 8px;
-  width: 48px;
-  height: 48px;
+  width: 50px;
+  height: 50px;
 }
 
 .cz-workstation-desk-front {
@@ -402,6 +460,15 @@
   height: 40px;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* Na fila: parado ao lado, sem ocupar a cadeira. Quando começa, entra na mesa. */
+.cz-visitor[data-phase='waiting'] {
+  transform: translateX(-18px);
+}
+
+.cz-visitor[data-phase='joined'] {
+  transform: translate(16px, -10px);
 }
 
 .cz-pod.is-away .cz-workstation-actor {
@@ -516,6 +583,20 @@
   opacity: 0.55;
 }
 
+.cz-pod[data-fatigue='tiring'] .cz-workstation-actor {
+  animation-duration: 1.5s;
+}
+
+.cz-pod[data-fatigue='slumped'] .cz-workstation-actor {
+  animation-duration: 2.6s;
+  opacity: 0.78;
+}
+
+.cz-pod.is-forward {
+  transform: scale(1.08);
+  transform-origin: center bottom;
+}
+
 .cz-screen-name {
   font-weight: 700;
 }
@@ -532,7 +613,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
-  .cz-mirante-pod .cz-mirante-perched,
   .cz-pod-bubble {
     animation: none !important;
   }
@@ -603,12 +683,23 @@
 /*
  * Voo do Mirante. Só o sabiá se move; o pódio (botão, poleiro e placa) fica no lugar, então
  * ele continua clicável em voo, e passar o mouse pausa tudo para facilitar o clique.
- * is-sortie: voos curtos sobre o tapete enquanto orquestra (14 s, a maior parte pousado).
+ * is-sortie: cruza a sala em arco, com as asas abertas na maior parte do tempo.
  */
-.cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 14s ease-in-out infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-perched { animation: cz-mirante-sortie-perched 14s step-end infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.32s step-end infinite, cz-mirante-sortie-flier 14s step-end infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 14s ease-in-out infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-sortie-flier 8s step-end infinite; }
+.cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 8s ease-in-out infinite; }
+
+/* Em voo o pássaro sai da sala: na frente das mesas e do cartão, sem roubar o clique. */
+.cz-mirante-zone.is-sortie .cz-mirante-bird,
+.cz-mirante-zone.is-delegating .cz-mirante-bird {
+  position: fixed;
+  left: var(--cz-bird-left, 0px);
+  top: var(--cz-bird-top, 0px);
+  bottom: auto;
+  z-index: 50;
+  pointer-events: none;
+}
 
 /* Delegação: voa até a mesa do agente (--cz-fly-x/y medidos na tela), pousa e volta. */
 .cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both; }
@@ -628,35 +719,41 @@
 }
 
 @keyframes cz-mirante-sortie {
-  0%, 34% { transform: translate(0, 0); }
-  40% { transform: translate(-24px, -18px); }
-  52% { transform: translate(-34px, 64px); }
-  64% { transform: translate(30px, 112px); }
-  75% { transform: translate(34px, 36px); }
-  84%, 100% { transform: translate(0, 0); }
+  0%, 6% { transform: translate(0, 0); }
+  16% { transform: translate(-6vw, -36px); }
+  32% { transform: translate(-20vw, 16vh); }
+  48% { transform: translate(-6vw, 30vh); }
+  64% { transform: translate(16vw, 28vh); }
+  78% { transform: translate(22vw, 12vh); }
+  90% { transform: translate(4vw, -28px); }
+  100% { transform: translate(0, 0); }
 }
 
 @keyframes cz-mirante-sortie-perched {
-  0% { opacity: 1; }
-  35% { opacity: 0; }
-  84% { opacity: 1; }
+  0%, 6% { opacity: 1; }
+  12%, 90% { opacity: 0; }
+  96%, 100% { opacity: 1; }
 }
 
 @keyframes cz-mirante-sortie-flier {
-  0% { opacity: 0; transform: scaleX(1); }
-  35% { opacity: 1; transform: scaleX(-1); }
-  53% { transform: scaleX(1); }
-  70% { transform: scaleX(-1); }
-  84% { opacity: 0; transform: scaleX(1); }
+  0%, 6% { opacity: 0; transform: scaleX(1); }
+  14% { opacity: 1; transform: scaleX(-1); }
+  44% { opacity: 1; transform: scaleX(-1); }
+  52% { opacity: 1; transform: scaleX(1); }
+  80% { opacity: 1; transform: scaleX(1); }
+  90% { opacity: 1; transform: scaleX(-1); }
+  96%, 100% { opacity: 0; transform: scaleX(1); }
 }
 
 @keyframes cz-mirante-sortie-shadow {
-  0%, 35% { opacity: 0; transform: translate(0, 0) scale(0.6); }
-  40% { opacity: 0.35; transform: translate(-24px, 30px) scale(0.6); }
-  52% { opacity: 0.45; transform: translate(-34px, 96px) scale(0.8); }
-  64% { opacity: 0.5; transform: translate(30px, 132px) scale(0.9); }
-  75% { opacity: 0.4; transform: translate(34px, 70px) scale(0.7); }
-  83%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  0%, 8% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  18% { opacity: 0.35; transform: translate(-6vw, 8px) scale(0.55); }
+  32% { opacity: 0.45; transform: translate(-20vw, calc(16vh + 36px)) scale(0.75); }
+  48% { opacity: 0.55; transform: translate(-6vw, calc(30vh + 28px)) scale(0.9); }
+  64% { opacity: 0.5; transform: translate(16vw, calc(28vh + 28px)) scale(0.85); }
+  78% { opacity: 0.4; transform: translate(22vw, calc(12vh + 20px)) scale(0.7); }
+  90% { opacity: 0.3; transform: translate(4vw, 6px) scale(0.55); }
+  96%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
 }
 
 @keyframes cz-mirante-delegate {
@@ -702,10 +799,21 @@
   .cz-bondinho,
   .cz-drizzle,
   .cz-city-light,
-  .cz-farol-light,
-  .cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-perched, .cz-mirante-flier, .cz-mirante-shadow) {
+  .cz-farol-light {
     animation: none !important;
   }
+}
+
+/* O sabiá voa mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição. */
+@media (prefers-reduced-motion: reduce) {
+  .cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite !important; }
+  .cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite !important; }
+  .cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-sortie-flier 8s step-end infinite !important; }
+  .cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 8s ease-in-out infinite !important; }
+  .cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both !important; }
+  .cz-mirante-bird.is-delegate-flight .cz-mirante-perched { animation: cz-mirante-delegate-perched 5.2s step-end 1 both !important; }
+  .cz-mirante-bird.is-delegate-flight .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-delegate-flier 5.2s step-end 1 both !important; }
+  .cz-mirante-zone.is-delegating .cz-mirante-shadow { animation: cz-mirante-delegate-shadow 5.2s ease-in-out 1 both !important; }
 }
 
 /* Vista da janela: animações próprias de cada cidade */
