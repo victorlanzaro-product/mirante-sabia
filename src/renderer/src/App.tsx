@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { sendQuick } from './quick-mode-model'
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MiranteCommandCenter } from './MiranteCommandCenter'
@@ -79,6 +80,8 @@ export function App() {
   const [resumeRefusal, setResumeRefusal] = useState<{ taskId: string; executionId?: string; reason: string } | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
+  const [quick, setQuick] = useState(false)
+  const [quickNotice, setQuickNotice] = useState('')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
   /** Resposta do Mirante sendo escrita agora (desktop pela ponte; demonstração por roteiro). */
@@ -852,6 +855,20 @@ export function App() {
       setMiranteLive((live) => live && live.turnId === turnId ? { ...live, raw: live.raw + chunk } : live)
     }, 60)
   }
+  const submitMirante = (text: string, clear: () => void) => {
+    setQuickNotice('')
+    if (quick && hasDeveloper && !isDemo) {
+      void execute(async () => {
+        setQuickNotice(await sendQuick(() => window.mirante!.commands.startQuickTask({ body: text, projectId: project?.id }), () => {
+          clear()
+          setQuick(false)
+        }))
+      })
+      return
+    }
+    sendToMirante(text)
+    clear()
+  }
   const sendToMirante = (text: string) => {
     const body = text.trim()
     if (!body || miranteLive) return
@@ -1214,8 +1231,8 @@ export function App() {
           agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}
-        onSend={() => { if (isMirante) { sendToMirante(messageDraft.trim()); setMessageDraft('') } else void sendMessage() }}
-        onMiranteSend={sendToMirante} onDrawer={openDrawer} usage={usage} />
+        onSend={() => { if (isMirante) { submitMirante(messageDraft, () => setMessageDraft('')) } else void sendMessage() }}
+        quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage />}

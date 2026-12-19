@@ -170,7 +170,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                         aria-current={selected ? 'true' : undefined}
                         onClick={() => props.onSelectTask(card.task.id)}
                       >
-                        {card.task.title}
+                        {card.task.title} {card.task.mode === 'quick' && <small>Rápido</small>}
                       </button>
 
                       {card.liveActivity && (

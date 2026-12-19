@@ -310,3 +310,11 @@ describe('aprovar exige diff visível em worktree Git', () => {
     expect(markup).toMatch(/Projeto sem Git.*não há diff para conferir/i)
   })
 })
+
+it('explica tarefa rápida sem teste nem parecer',()=>{
+  const view=taskReview(input({...task('t',['i']),mode:'quick'},[exec('i','t')]))!
+  expect(view.quick).toBe(true)
+  expect(html(view)).toContain('Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.')
+  expect(html(view)).toContain('Este projeto não tem teste automático.')
+  expect(html(view)).not.toContain('Parecer do Reviewer')
+})

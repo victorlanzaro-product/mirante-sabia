@@ -314,3 +314,7 @@
 .cz-prepare-error { color: var(--color-state-failed, #ff8a8a); font-weight: 600; }
 .cz-prepare-note { color: var(--color-text-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .cz-prepare .ui-button { max-width: 100%; }
+
+.cz .cz-composer .cz-quick { flex: none; padding: 6px 9px; }
+.cz .cz-composer .cz-quick[aria-pressed="true"] { background: #195841; color: white; }
+.cz.cz .cz-composer textarea { min-width: min(120px, 100%); }

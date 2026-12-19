@@ -302,6 +302,8 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
           </>}
         </dl>
         {integration && <IntegrationForm integration={integration} />}
+        {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
+        {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
         {review.reviewerVerdict && (
           <section className="task-review-verdict" aria-label="Parecer do Reviewer">
             <strong>{review.reviewerVerdict.approved ? 'Parecer do Reviewer: Aprovado' : 'Parecer do Reviewer: Reprovado'}</strong>

@@ -1,3 +1,4 @@
+import { quickToggle } from '../quick-mode-model'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
@@ -72,7 +73,9 @@ export interface WorkspaceProps {
   /** Aviso honesto do que enviar faz (instrução interrompe execução ativa). */
   sendHint?: string
   busy: boolean
-  onMiranteSend: (text: string) => void
+  onMiranteSend: (text: string, clear: () => void) => void
+  hasDeveloper?: boolean
+  quick?: { enabled: boolean; toggle(): void; notice: string }
   /** Mensagem do Mirante fixa no topo da conversa (boas-vindas ou abertura de projeto). Recebe como preencher o campo. */
   miranteIntro?: (fillDraft: (text: string) => void) => ReactNode
   /** O projeto ainda precisa do "Preparar projeto". Quem decide onde isso aparece é o Workspace. */
@@ -122,14 +125,16 @@ function Tree({ nodes, depth, selected, onOpen }: { nodes: TreeNode[]; depth: nu
   })}</ul>
 }
 
-function Composer({ id, label, placeholder, value, onChange, onSend, disabled, hint, attach }: { id: string; label: string; placeholder?: string; value: string; onChange: (value: string) => void; onSend: () => void; disabled: boolean; hint?: string; attach?: () => void }) {
+function Composer({ quick, id, label, placeholder, value, onChange, onSend, disabled, hint, attach }: { id: string; label: string; placeholder?: string; value: string; onChange: (value: string) => void; onSend: () => void; disabled: boolean; hint?: string; attach?: () => void; quick?: WorkspaceProps["quick"] }) {
   const submit = (event?: FormEvent) => { event?.preventDefault(); if (!disabled && value.trim()) onSend() }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit() } }
   return <form className="cz-composer" onSubmit={submit}>
     {attach && <button type="button" className="cz-icon-button" aria-label="Compartilhar contexto" title="Compartilhar contexto" onClick={attach}><Icon name="clip" size={24} /></button>}
     <label className="sr-only" htmlFor={id}>{label}</label>
     <textarea id={id} rows={1} value={value} placeholder={placeholder ?? `${label}...`} aria-describedby={hint && value ? `${id}-hint` : undefined} onChange={(event) => onChange(event.target.value)} onKeyDown={onKeyDown} />
+    {quick && <button type="button" className="cz-quick" disabled={disabled} aria-pressed={quick.enabled} onClick={quick.toggle} title="Vira tarefa na hora: o Dev faz, o app testa e você aprova.">Rápido</button>}
     <button type="submit" className="cz-send" aria-label="Enviar" disabled={disabled || !value.trim()}><Icon name="send" size={22} /></button>
+    {quick?.notice && <small role="status">{quick.notice}</small>}
     {hint && value && <small id={`${id}-hint`}>{hint}</small>}
   </form>
 }
@@ -244,6 +249,7 @@ export function Workspace(props: WorkspaceProps) {
   const file = props.files.find((item) => item.path === shownPath)
   useEffect(() => setFilePath(undefined), [props.selectedAgentId])
   const openFile = (path: string) => { setFilePath(path); setTab('code') }
+  const quickFor = (miranteSelected: boolean) => quickToggle({ hasDeveloper: Boolean(props.hasDeveloper), demo: props.demo, miranteSelected }).visible ? props.quick : undefined
   const entry = prepareEntry({ unprepared: Boolean(props.unprepared), demo: props.demo, mode, miranteSelected: Boolean(agent?.member.mirante) })
   const scroll = useRef<HTMLDivElement>(null)
   // Com o cartão no alto, a rolagem só vai a ele ao abrir a conversa ou quando chega um erro que o cita; senão vai ao fim.
@@ -315,7 +321,7 @@ export function Workspace(props: WorkspaceProps) {
         <pre tabIndex={0}>{file.lines.filter((line) => !/^(---|\+\+\+|index |new file|deleted file)/.test(line.text)).map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.text || ' '}{'\n'}</span>)}</pre>
       </section> : <p className="cz-empty">Sem alterações registradas para mostrar.</p>)}
     </div>
-    {agent && tab === 'chat' && <Composer id="agent-message" label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
+    {agent && tab === 'chat' && <Composer id="agent-message" quick={quickFor(Boolean(agent.member.mirante))} label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
   </section>
 
   const queue = <section className={'cz-panel cz-queue' + (agent?.requests.length ? '' : ' is-unfocused')} aria-labelledby="cz-queue-title">
@@ -346,7 +352,7 @@ export function Workspace(props: WorkspaceProps) {
       <div ref={miranteLog} className="cz-scroll cz-mirante-log">{intro}{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
         : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><MiranteReplyBody message={message} controls={panelControls} /></div></div>) : !intro && !props.miranteLive && <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}
         {props.miranteLive && panelControls && <div className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong><MiranteLiveBody text={props.miranteLive.text} onStop={panelControls.onStop} /></div></div>}</div>
-      <Composer id="mirante-message" label="Mensagem para o Mirante" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy || Boolean(props.miranteLive)} onSend={() => { props.onMiranteSend(miranteDraft.trim()); setMiranteDraft('') }} />
+      <Composer id="mirante-message" quick={quickFor(true)} label="Mensagem para o Mirante" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy || Boolean(props.miranteLive)} onSend={() => { props.onMiranteSend(miranteDraft, () => setMiranteDraft('')) }} />
     </>}
   </section>
 
