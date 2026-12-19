@@ -7,7 +7,6 @@ export interface OperationsProjection {
   lanes: Record<OperationsLane, OperationsTask[]>
   activeExecutions: number
   maxConcurrentExecutions: number
-  pendingGates: number
   contextCount: number
   handoffCount: number
   outputBytes: number
@@ -46,7 +45,6 @@ export function projectOperations(tasks: Task[], executions: Execution[], approv
     tasks: operationalTasks, lanes,
     activeExecutions: executions.filter((execution) => activeStatuses.has(execution.status)).length,
     maxConcurrentExecutions: policy?.limits?.maxConcurrentExecutions ?? 4,
-    pendingGates: approvals.filter((approval) => approval.status === 'pending').length,
     contextCount: contexts.length,
     handoffCount: messages.filter((message) => ['request', 'query', 'propose', 'done'].includes(message.act)).length,
     outputBytes: executions.reduce((sum, execution) => sum + (execution.usage?.outputBytes ?? 0), 0),

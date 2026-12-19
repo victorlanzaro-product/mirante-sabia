@@ -90,7 +90,7 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
   })
 
   const renderBoard = (tasks: Task[], onDispatchBatch: (tasks: Task[]) => void) => renderToStaticMarkup(createElement(KanbanBoard, {
-    tasks, agents, executions: [], approvals: [], awaitingIntegrationTaskIds: [], workspaceReady: true,
+    tasks, agents, executions: [], approvals: [], awaitingIntegrationTaskIds: [], awaitingYou: 0, workspaceReady: true,
     onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop, onDispatchBatch
   }))
 
@@ -129,7 +129,7 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
         fakeExecution('plano', 'planning', 'running', { taskId: 'sem-card' }),
         fakeExecution('antiga', 'implementation', 'failed')
       ],
-      approvals: [], awaitingIntegrationTaskIds: [],
+      approvals: [], awaitingIntegrationTaskIds: [], awaitingYou: 0,
       policy: { id: 'policy:p', projectId: 'p', rules: {} as PolicyConfig['rules'], limits: { timeoutMinutes: 30, maxConcurrentExecutions: 6, consecutiveFailureLimit: 3 }, updatedAt: at },
       onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
     }))
@@ -178,7 +178,7 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
       agents: Object.values(state.agents),
       executions: Object.values(state.executions),
       approvals: Object.values(state.approvals),
-      awaitingIntegrationTaskIds: [],
+      awaitingIntegrationTaskIds: [], awaitingYou: 0,
       workspaceReady: true,
       onSelectTask: noop,
       onOpenAgentSession: noop,
@@ -197,7 +197,7 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
     const state = projectEvents(createIpeEvents())
     const html = renderToStaticMarkup(createElement(KanbanBoard, {
       tasks: Object.values(state.tasks), agents: Object.values(state.agents), executions: Object.values(state.executions),
-      approvals: Object.values(state.approvals), awaitingIntegrationTaskIds: [], workspaceReady: true,
+      approvals: Object.values(state.approvals), awaitingIntegrationTaskIds: [], awaitingYou: 0, workspaceReady: true,
       onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
     }))
     expect(html).not.toContain('kanban-pill')

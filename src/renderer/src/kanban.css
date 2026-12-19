@@ -271,6 +271,13 @@ button.kanban-card-title:hover {
   overflow-wrap: anywhere;
 }
 
+.kanban-card-cost {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: 400 var(--text-xs)/1.35 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
 .kanban-card-foot {
   display: flex;
   align-items: center;

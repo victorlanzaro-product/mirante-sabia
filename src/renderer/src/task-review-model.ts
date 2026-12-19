@@ -3,6 +3,7 @@ import { evaluateApprovalDiff, findGitDiffEvidence, hasUsableDiffContent, type A
 import { commandMatchesVerification, parseVerificationCommands } from '../../shared/verification-command'
 import { relativeTargetForExecution } from './activity-path'
 import { formatFailureReason } from './failure-message'
+import { taskCost, taskCostLabel } from './task-cost'
 
 /** Marcador que o Main acrescenta ao patch cortado em 60.000 caracteres (git-workspace.ts). */
 export const PATCH_TRUNCATION_MARKER = '… diff truncado'
@@ -40,6 +41,8 @@ export interface TaskReview {
   taskId: string
   taskTitle: string
   taskStatus: Task['status']
+  /** Soma de todas as execuções da tarefa (Dev, nova tentativa e Reviewer); ausente sem execuções. */
+  costLabel?: string
   execution?: Execution
   agentName?: string
   activity?: NonNullable<Agent['currentActivity']>
@@ -164,7 +167,8 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
   const latestId = latestImplementationId(task, input.executions, projectId)
   const executionId = pinnedExecutionId ?? latestId
   const execution = input.executions.find((item) => item.id === executionId && item.taskId === task.id && item.projectId === projectId && item.kind === 'implementation')
-  const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
+  const costLabel = taskCostLabel(taskCost(task.id, input.executions.filter((item) => item.projectId === projectId)))
+  const base = { projectId, taskId: task.id, taskTitle: task.title, taskStatus: task.status, ...(costLabel ? { costLabel } : {}), newerAttempt: Boolean(execution && latestId && latestId !== execution.id) }
   const approvalDiff = evaluateApprovalDiff({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (!execution) {
     const otherKinds = [...new Set(input.executions.filter((item) => item.taskId === task.id && item.projectId === projectId).map((item) => item.kind))]

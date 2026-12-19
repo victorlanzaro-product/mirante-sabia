@@ -269,6 +269,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
         <dl className="task-review-facts">
           <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
+          {review.costLabel && <div><dt>Custo da tarefa</dt><dd>{review.costLabel}</dd></div>}
           {execution && <>
             <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
             <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>

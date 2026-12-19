@@ -18,7 +18,6 @@ describe('operations projection', () => {
     const result = projectOperations(tasks, executions, approvals, contexts, messages, policy)
     expect(result.lanes.backlog.map((item) => item.task.id)).toEqual(['queued'])
     expect(result.lanes.active.map((item) => item.task.id)).toEqual(['running'])
-    expect(result.pendingGates).toBe(1)
     expect(result.activeExecutions).toBe(1)
     expect(result.maxConcurrentExecutions).toBe(2)
     expect(result.contextCount).toBe(1)

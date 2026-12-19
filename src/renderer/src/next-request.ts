@@ -76,6 +76,16 @@ export function revalidatePending(queue: RequestItem[], pending: { key: string; 
   return nextRequest(queue, false, pending)
 }
 
+/**
+ * O aviso "Pedido não está mais pendente" guarda o projeto e as chaves da fila do momento em que apareceu.
+ * Continua enquanto nada novo entra na fila; some quando entra um pedido que não estava nela ou o projeto muda.
+ * A fila que só encolhe ou se refaz não apaga o aviso.
+ */
+export function requestNoticeSurvives(notice: { projectId?: string; keys: readonly string[] }, projectId: string | undefined, queueKeys: readonly string[]): boolean {
+  if (notice.projectId !== projectId) return false
+  return queueKeys.every((key) => notice.keys.includes(key))
+}
+
 /** Atalho de próximo pedido (padrão F8, ou Alt+N / Alt+J), sem repetição e fora de composição de texto. */
 export function isNextRequestKey(
   event: { type?: string; key: string; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean; repeat: boolean; isComposing?: boolean; keyCode?: number; defaultPrevented?: boolean },
