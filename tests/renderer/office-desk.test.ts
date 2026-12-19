@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
 import { spriteForPose } from '../../src/renderer/src/cerrado/cast'
-import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, collaborationVisits, deskFatigue, deskLine, deskScreen, forwardDesk, miranteWatch, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
+import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, miranteWatch, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 import type { Agent, Execution, Task } from '../../src/shared/domain'
 
@@ -32,6 +32,23 @@ describe('frase e monitor da mesa', () => {
     expect(deskLine({ state: 'running' })).toBeUndefined()
     expect(deskLine({ state: 'idle', reason: 'ocioso' })).toBeUndefined()
     expect(oneLine('um texto longo demais para o balão da mesa do cerrado', 18)).toBe('um texto longo…')
+  })
+
+  it('mostra no balão o texto curto do tipo real do pedido, sem cortar frase', () => {
+    expect(deskLine({ state: 'delivery_ready', reason: 'entrega pronta para sua aprovação', requestKind: 'delivery_approval' })).toBe('Revisar entrega')
+    expect(deskLine({ state: 'delivery_ready', reason: 'entrega aprovada aguardando integração', requestKind: 'delivery_integration' })).toBe('Integrar entrega')
+    expect(deskLine({ state: 'plan_pending', reason: 'plano proposto aguardando decisão', requestKind: 'plan' })).toBe('Revisar plano')
+    // Sem o tipo, ou com um tipo que não combina com o estado, o balão segue com o motivo.
+    expect(deskLine({ state: 'delivery_ready', reason: 'entrega pronta para sua aprovação' })).toBe('entrega pronta para sua aprovação')
+    expect(deskLine({ state: 'plan_pending', reason: 'plano proposto', requestKind: 'delivery_approval' })).toBe('plano proposto')
+    // Erros e bloqueios não ganham texto de revisão.
+    expect(deskLine({ state: 'failed', reason: 'execução falhou', detail: 'npm test não passou', requestKind: 'failure' })).toBe('npm test não passou')
+    expect(deskLine({ state: 'blocked', reason: 'sem login', requestKind: 'block' })).toBe('sem login')
+    expect(deskLine({ state: 'no_signal', requestKind: 'plan' })).toBe('Sem sinal')
+    expect(requestBubbleText('running', 'plan')).toBeUndefined()
+    expect(requestBubbleText('failed', 'failure')).toBeUndefined()
+    expect(requestBubbleText('plan_pending', undefined)).toBeUndefined()
+    for (const text of ['Revisar entrega', 'Integrar entrega', 'Revisar plano']) expect(text.length).toBeLessThanOrEqual(16)
   })
 
   it('põe no monitor só o nome do arquivo, e só enquanto há trabalho', () => {
