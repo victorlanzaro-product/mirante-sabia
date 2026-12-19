@@ -130,6 +130,9 @@ export function createPullRequestService(bus: EventBus, github: ReturnType<typeo
         const original = state.executions[task.ciFix.executionId]
         const originalPr = original?.pullRequest
         if (!original || !originalPr || !repository || !branch) throw Error('PR indisponível para atualizar esta correção.')
+        const currentPr = await github.view(cwd, repository, originalPr.number)
+        if (currentPr.state !== 'open') throw Error('PR indisponível para atualizar esta correção.')
+        if (currentPr.headSha !== task.ciFix.sha) throw Error('O PR recebeu outro commit. Atualize e confira no GitHub.')
         await github.pushUpdate(cwd, task.ciFix.sha, sha, branch, repository)
         const alreadyRecorded = (await bus.list(projectId)).some((event) => event.type === 'execution.pull_request.commit_added' &&
           event.payload.executionId === original.id && event.payload.fixExecutionId === executionId && event.payload.headSha === sha)
