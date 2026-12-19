@@ -1,3 +1,4 @@
+import type { PrepareProjectInput } from '../../shared/bridge'
 import type { AutonomyMode } from '../../shared/mirante-intent'
 import { preferredReadyTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
 
@@ -35,4 +36,52 @@ export function initialPrepareDraft(input: {
     verificationCommand: input.savedCommand?.trim() || input.suggestedCommand?.trim() || '',
     autonomy: input.autonomy
   }
+}
+
+/** Só o que a pessoa mexeu; o resto continua vindo dos padrões, que podem chegar depois. */
+export type PrepareProjectEdits = Partial<PrepareProjectDraft>
+
+type DraftDefaults = Parameters<typeof initialPrepareDraft>[0]
+
+export function resolvePrepareDraft(edits: PrepareProjectEdits | undefined, defaults: DraftDefaults): PrepareProjectDraft {
+  const base = initialPrepareDraft(defaults)
+  if (!edits) return base
+  return {
+    ...base,
+    ...(edits.provider !== undefined ? { provider: edits.provider } : {}),
+    ...(edits.model !== undefined ? { model: edits.model } : {}),
+    ...(edits.verificationCommand !== undefined ? { verificationCommand: edits.verificationCommand } : {}),
+    ...(edits.autonomy !== undefined ? { autonomy: edits.autonomy } : {})
+  }
+}
+
+/** Compara o rascunho novo com o anterior e guarda só os campos que mudaram. */
+export function recordPrepareEdit(edits: PrepareProjectEdits | undefined, previous: PrepareProjectDraft, next: PrepareProjectDraft): PrepareProjectEdits {
+  const result: PrepareProjectEdits = { ...edits }
+  if (next.provider !== previous.provider && next.provider !== undefined) result.provider = next.provider
+  if (next.model !== previous.model) result.model = next.model
+  if (next.verificationCommand !== previous.verificationCommand) result.verificationCommand = next.verificationCommand
+  if (next.autonomy !== previous.autonomy) result.autonomy = next.autonomy
+  return result
+}
+
+export function buildPrepareInput(draft: PrepareProjectDraft, projectId: string): PrepareProjectInput | undefined {
+  if (!draft.provider) return undefined
+  return { projectId, provider: draft.provider, model: draft.model.trim(), verificationCommand: draft.verificationCommand.trim(), autonomy: draft.autonomy }
+}
+
+/** 'checking': ainda não verificou; 'none': terminou (ou falhou) sem nenhuma pronta. */
+export function toolAvailability(input: { detections: readonly ToolDetection[] | null; toolsFailed: boolean }): 'checking' | 'ready' | 'none' {
+  if (input.detections === null) return input.toolsFailed ? 'none' : 'checking'
+  return input.detections.some((item) => item.state === 'ready') ? 'ready' : 'none'
+}
+
+/** Estado por projeto: editar ou falhar num projeto nunca toca nos outros. */
+export function withProjectEntry<T>(all: Readonly<Record<string, T>>, projectId: string, value: T): Record<string, T> {
+  return { ...all, [projectId]: value }
+}
+
+export function withoutProjectEntry<T>(all: Readonly<Record<string, T>>, projectId: string): Record<string, T> {
+  const { [projectId]: _removed, ...rest } = all
+  return rest
 }

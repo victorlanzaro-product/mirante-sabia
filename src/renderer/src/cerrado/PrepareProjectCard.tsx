@@ -10,6 +10,8 @@ export interface PrepareProjectCardProps {
   draft: PrepareProjectDraft
   /** Ferramentas conectadas neste computador. */
   readyTools: readonly ToolProvider[]
+  /** Verificação das ferramentas ainda em andamento: não é o mesmo que nenhuma pronta. */
+  checkingTools?: boolean
   hasTestSuggestion: boolean
   busy: boolean
   error?: string
@@ -23,16 +25,17 @@ const AUTONOMY_OPTIONS: ReadonlyArray<{ mode: AutonomyMode; label: string }> = [
 ]
 
 /** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
-export function PrepareProjectCard({ draft, readyTools, hasTestSuggestion, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
+export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
   const base = useId()
   const test = verificationFieldState(draft.verificationCommand)
-  const noTool = readyTools.length === 0
-  const canSubmit = !busy && !noTool && Boolean(draft.provider) && test.valid
+  const noTool = readyTools.length === 0 && !checkingTools
+  const canSubmit = !busy && !checkingTools && !noTool && Boolean(draft.provider) && test.valid
   const update = (patch: Partial<PrepareProjectDraft>) => onChange({ ...draft, ...patch })
   return <form className="cz-welcome cz-prepare" aria-labelledby={`${base}-title`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit() }}>
     <strong id={`${base}-title`}>Preparar projeto</strong>
     <p>Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.</p>
-    <Field id={`${base}-tool`} control="select" label="Ferramenta" value={draft.provider ?? ''} disabled={busy || noTool} onChange={(event) => update({ provider: event.target.value as ToolProvider })}>
+    <Field id={`${base}-tool`} control="select" label="Ferramenta" value={draft.provider ?? ''} disabled={busy || checkingTools || noTool} onChange={(event) => update({ provider: event.target.value as ToolProvider })}>
+      {checkingTools && readyTools.length === 0 && <option value="">Verificando…</option>}
       {noTool && <option value="">Nenhuma conectada</option>}
       {TOOL_CATALOG.filter((tool) => readyTools.includes(tool.provider)).map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}</option>)}
     </Field>
@@ -51,6 +54,7 @@ export function PrepareProjectCard({ draft, readyTools, hasTestSuggestion, busy,
         <span>{option.label}</span>
       </label>)}
     </fieldset>
+    {checkingTools && readyTools.length === 0 && <p className="cz-prepare-warning" role="status">Verificando as ferramentas…</p>}
     {noTool && <p className="cz-prepare-warning">Conecte uma ferramenta para começar.</p>}
     {error && <p className="cz-prepare-error" role="alert">{error}</p>}
     <small className="cz-prepare-note">{PROFILE_DECLARATION_NOTICE}</small>

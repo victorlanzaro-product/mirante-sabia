@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
-import { initialPrepareDraft, needsPreparation } from '../../src/renderer/src/prepare-project-model'
+import { buildPrepareInput, initialPrepareDraft, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
 const detection = (provider: ToolDetection['provider'], state: ToolDetection['state']): ToolDetection =>
@@ -69,5 +69,54 @@ describe('PrepareProjectCard', () => {
     const both = renderToStaticMarkup(createElement('div', null, element(), element()))
     const ids = [...both.matchAll(/ id="([^"]+)"/g)].map((match) => match[1])
     expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('rascunho por edição', () => {
+  const defaults = { detections: null, autonomy: 'approval' as const }
+  const late = { detections: [detection('claude-code', 'ready')], suggestedCommand: 'npm test', savedCommand: undefined, autonomy: 'approval' as const }
+
+  it('padrões que chegam depois preenchem o que a pessoa não mexeu', () => {
+    const edits = recordPrepareEdit(undefined, resolvePrepareDraft(undefined, defaults), { ...resolvePrepareDraft(undefined, defaults), model: 'haiku' })
+    expect(edits).toEqual({ model: 'haiku' })
+    expect(resolvePrepareDraft(edits, late)).toMatchObject({ provider: 'claude-code', verificationCommand: 'npm test', model: 'haiku' })
+  })
+  it('campo editado ou apagado de propósito é mantido', () => {
+    const before = resolvePrepareDraft(undefined, late)
+    const cleared = recordPrepareEdit(undefined, before, { ...before, verificationCommand: '' })
+    expect(resolvePrepareDraft(cleared, late).verificationCommand).toBe('')
+    const chosen = recordPrepareEdit(cleared, before, { ...before, provider: 'codex-cli', autonomy: 'autonomous' })
+    expect(resolvePrepareDraft(chosen, late)).toMatchObject({ provider: 'codex-cli', autonomy: 'autonomous', verificationCommand: '' })
+  })
+  it('buildPrepareInput usa o mesmo rascunho do envio e exige ferramenta', () => {
+    const draft = resolvePrepareDraft({ verificationCommand: ' npm run check ', model: ' x ' }, late)
+    expect(buildPrepareInput(draft, 'p1')).toEqual({ projectId: 'p1', provider: 'claude-code', model: 'x', verificationCommand: 'npm run check', autonomy: 'approval' })
+    expect(buildPrepareInput(resolvePrepareDraft(undefined, defaults), 'p1')).toBeUndefined()
+  })
+})
+
+describe('ferramentas: verificando x nenhuma pronta', () => {
+  it('distingue pendente, pronta, nenhuma e falha', () => {
+    expect(toolAvailability({ detections: null, toolsFailed: false })).toBe('checking')
+    expect(toolAvailability({ detections: null, toolsFailed: true })).toBe('none')
+    expect(toolAvailability({ detections: [detection('codex-cli', 'missing')], toolsFailed: false })).toBe('none')
+    expect(toolAvailability({ detections: [detection('codex-cli', 'ready')], toolsFailed: false })).toBe('ready')
+  })
+  it('o cartão mostra Verificando e mantém o botão desabilitado, sem pedir para conectar', () => {
+    const html = renderToStaticMarkup(createElement(PrepareProjectCard, { draft: { model: '', verificationCommand: '', autonomy: 'approval' }, readyTools: [], checkingTools: true, hasTestSuggestion: false, busy: false, onChange: () => undefined, onSubmit: () => undefined }))
+    expect(html).toContain('Verificando as ferramentas…')
+    expect(html).not.toContain('Conecte uma ferramenta')
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+  })
+})
+
+describe('estado por projeto', () => {
+  it('edições e erros ficam isolados por projeto e podem ser limpos', () => {
+    const edits = withProjectEntry(withProjectEntry({}, 'a', { model: 'x' }), 'b', { model: 'y' })
+    expect(edits).toEqual({ a: { model: 'x' }, b: { model: 'y' } })
+    expect(withoutProjectEntry(edits, 'a')).toEqual({ b: { model: 'y' } })
+    const errors = withProjectEntry<string>({}, 'a', 'Falhou.')
+    expect(errors['b']).toBeUndefined()
+    expect(withoutProjectEntry(errors, 'a')).toEqual({})
   })
 })

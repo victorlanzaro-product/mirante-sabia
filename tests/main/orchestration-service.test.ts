@@ -35,7 +35,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { bootstrapProject, setAgentRuntime, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -80,6 +80,20 @@ describe('Dev -> Reviewer orchestration', () => {
     const choose = handle.mock.calls.find(([channel]) => channel === 'mirante:workspace:choose')![1] as (event: unknown, projectId?: string) => Promise<string | null>
     await expect(choose({}, 'missing-project')).rejects.toThrow('project rejected')
     expect(await service.currentWorkspace()).toBe('/fallback')
+    await service.shutdown()
+  })
+
+  it('aponta para as Configurações quando a ferramenta sem perfil não é a do Mirante, e continua bloqueando', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code' })
+    const devName = projectEvents(await bus.list(projectId)).agents['dev'].name
+    const service = registerOrchestrationService(bus, '/workspace')
+    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow(`Falta confirmar a conta do Claude Code para o agente ${devName}. Abra Configurações, em "Ferramentas locais", e confirme o perfil.`)
+    expect(runtimeInstances[0].starts).toHaveLength(0)
     await service.shutdown()
   })
 
