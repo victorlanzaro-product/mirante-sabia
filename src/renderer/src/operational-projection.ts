@@ -10,7 +10,7 @@ import type { OperationalState } from './operational-state-meta'
  * Lista de agentes, fila de pedidos, quadro e rodapé leem daqui, então contam a mesma coisa.
  */
 
-export type RequestKind = 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block'
+export type RequestKind = 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task'
 export type RequestTarget =
   | { type: 'approval'; approvalId: string }
   | { type: 'integration'; executionId: string }
@@ -104,10 +104,10 @@ export function operationalBoard(tasks: Task[], awaitingIntegration: ReadonlySet
 }
 
 /** Prioridade de um pedido para decidir o estado do agente (menor vence). */
-export const requestPriority: Record<AttentionReason, number> = { gate: 0, integration: 1, plan: 2, failed: 3, timed_out: 3, provider_unavailable: 4, missing_profile: 4, blocked: 5 }
+export const requestPriority: Record<AttentionReason, number> = { gate: 0, integration: 1, plan: 2, failed: 3, timed_out: 3, provider_unavailable: 4, missing_profile: 4, blocked: 5, ready_to_run: 6 }
 
 const kindFor: Record<AttentionReason, RequestKind> = {
-  gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block'
+  gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task'
 }
 
 const blockLabel: Record<BlockEvidence, string> = {
@@ -167,6 +167,14 @@ export function pendingIntegrations(state: Projection): Array<{ approval: Approv
   return out
 }
 
+/** Mesmo padrão do app: sem política gravada vale `ask`. `allow` roda sozinho e `deny` nem chega ao humano. */
+function startNeedsHuman(state: Projection, task: Task): boolean {
+  const effect = state.policies[`policy:${task.projectId}`]?.rules.implementation ?? 'ask'
+  if (effect !== 'ask') return false
+  if (task.currentExecutionId && ACTIVE.includes(state.executions[task.currentExecutionId]?.status)) return false
+  return task.dependencyIds.every((id) => state.tasks[id]?.status === 'completed')
+}
+
 /**
  * Todos os pedidos abertos do log, um por fato (aprovação, plano, execução, recusa, bloqueio),
  * sem filtrar projeto nem agente. Mesmas regras de abertura e resolução do G1.
@@ -218,6 +226,10 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
     out.push(request(agentId, { reason: 'failed', since: failedEvent.occurredAt, action: 'view_error', taskId: task.id, ...(executionId ? { executionId } : {}), ...(detail ? { detail } : {}) },
       target, targetId, 'execução falhou'))
   }
+  // Aprovação humana ligada: tarefa pronta na fila (dependências aprovadas) só começa no clique do humano.
+  for (const task of Object.values(state.tasks).filter((item) => item.status === 'queued' && startNeedsHuman(state, item))) {
+    out.push(request(task.assigneeId, { reason: 'ready_to_run', since: task.updatedAt, action: 'start_dev', taskId: task.id }, { type: 'task', taskId: task.id }, task.id, 'pronta para executar, aguardando você'))
+  }
   for (const decision of Object.values(state.policyDecisions).filter((item) => !item.allowed)) {
     const text = decision.reason.toLowerCase()
     const reason: AttentionReason | undefined = /indispon|unavailable/.test(text) || LOGIN_TEXT.test(text) ? 'provider_unavailable' : /perfil|profile/.test(text) ? 'missing_profile' : undefined
@@ -267,7 +279,7 @@ export function primaryRequest(requests: OperationalRequest[]): OperationalReque
 }
 
 const stateForRequest: Record<AttentionReason, OperationalState> = {
-  gate: 'delivery_ready', integration: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked'
+  gate: 'delivery_ready', integration: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you'
 }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']

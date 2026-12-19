@@ -89,7 +89,7 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
   return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
-const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio' }
+const requestAction: Record<OperationalRequest['kind'], string> = { delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Executar Dev' }
 const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'delivery_integration' ? 'Pronta para integrar' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {

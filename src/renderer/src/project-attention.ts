@@ -2,13 +2,13 @@ import type { DomainEvent } from '../../shared/domain'
 import { projectEvents } from '../../core/projector'
 import { collectRequests, primaryRequest, type OperationalRequest } from './operational-projection'
 
-export type AttentionReason = 'gate' | 'integration' | 'plan' | 'failed' | 'timed_out' | 'provider_unavailable' | 'missing_profile' | 'blocked'
-export type AttentionAction = 'decide' | 'integrate' | 'review_plan' | 'view_error' | 'open_settings' | 'view_block'
+export type AttentionReason = 'gate' | 'integration' | 'plan' | 'failed' | 'timed_out' | 'provider_unavailable' | 'missing_profile' | 'blocked' | 'ready_to_run'
+export type AttentionAction = 'decide' | 'integrate' | 'review_plan' | 'view_error' | 'open_settings' | 'view_block' | 'start_dev'
 export interface NeedsYou { reason: AttentionReason; since: string; action: AttentionAction; taskId?: string; executionId?: string; approvalId?: string; planId?: string; detail?: string }
 
 const messageFor: Record<AttentionReason, string> = {
   gate: 'aprovação de entrega pendente', integration: 'entrega aprovada aguardando integração', plan: 'plano proposto aguardando decisão', failed: 'execução falhou', timed_out: 'execução expirou',
-  provider_unavailable: 'provider indisponível', missing_profile: 'sem perfil para o provider', blocked: 'agente bloqueado'
+  provider_unavailable: 'provider indisponível', missing_profile: 'sem perfil para o provider', blocked: 'agente bloqueado', ready_to_run: 'tarefa pronta aguardando você executar'
 }
 
 /**
