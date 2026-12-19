@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path'
 import { isProjectBadgeColor, isProviderId, LEGACY_PROJECT_ID } from '../shared/domain'
 import { isOfficeAnimal, isOfficeSeat } from '../shared/animals'
 import { evaluateApprovalDiff } from '../shared/approval-diff'
+import { resolvePlanSpecialistAgents } from '../shared/plan-agents'
 import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
@@ -721,7 +722,10 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   }
   await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
   const agentIdsByKey = new Map<string, string>()
+  const existingAgents = resolvePlanSpecialistAgents(plan.specialists, Object.values(state.agents).filter((agent) => agent.projectId === projectId))
   for (const specialist of plan.specialists) {
+    const existing = existingAgents.get(specialist.key)
+    if (existing) { agentIdsByKey.set(specialist.key, existing.id); continue }
     const agentId = `plan-agent:${plan.id}:${specialist.key}`
     agentIdsByKey.set(specialist.key, agentId)
     const specialistId = `plan-specialist:${plan.id}:${specialist.key}`
@@ -731,11 +735,14 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
     const agent: Agent = { id: agentId, projectId, name: specialist.name, role: specialist.role, runtime: provider, ...(model ? { model } : {}), status: 'idle', mission: specialist.mission, specialistId, specialistVersion: definition.version }
     await emit(bus, 'agent.created', 'maestro', { agent }, `plan:${plan.id}`)
   }
+  const hasConnection = (sourceId: string, targetId: string, kind: Connection['kind']) =>
+    Object.values(state.connections).some((item) => item.sourceId === sourceId && item.targetId === targetId && item.kind === kind)
   const delegationKeys = new Set<string>()
   for (const specialist of plan.specialists.filter((candidate) => candidate.role === 'developer')) {
     const targetId = agentIdsByKey.get(specialist.key)!
     if (delegationKeys.has(targetId)) continue
     delegationKeys.add(targetId)
+    if (hasConnection('maestro', targetId, 'delegates')) continue
     const connection: Connection = { id: `delegates:maestro:${targetId}`, projectId, sourceId: 'maestro', targetId, kind: 'delegates' }
     await emit(bus, 'connection.created', 'maestro', { connection }, `plan:${plan.id}`)
   }
@@ -744,15 +751,18 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   for (const proposed of plan.tasks) {
     const sourceId = agentIdsByKey.get(proposed.developerKey)!
     const targetId = agentIdsByKey.get(proposed.reviewerKey)!
-    const routeKey = `${sourceId}:${targetId}`
-    if (routeKeys.has(routeKey)) continue
-    routeKeys.add(routeKey)
-    const connection: Connection = { id: `review-route:${sourceId}`, projectId, sourceId, targetId, kind: 'reviews' }
-    await emit(bus, 'connection.created', 'maestro', { connection }, `plan:${plan.id}`)
+    if (routeKeys.has(sourceId)) continue
+    routeKeys.add(sourceId)
+    if (!hasConnection(sourceId, targetId, 'reviews')) {
+      const connection: Connection = { id: `review-route:${sourceId}`, projectId, sourceId, targetId, kind: 'reviews' }
+      await emit(bus, 'connection.created', 'maestro', { connection }, `plan:${plan.id}`)
+    }
     if (!approvalKeys.has(targetId)) {
       approvalKeys.add(targetId)
-      const approvalConnection: Connection = { id: `approves:${targetId}:human`, projectId, sourceId: targetId, targetId: 'human', kind: 'approves' }
-      await emit(bus, 'connection.created', 'maestro', { connection: approvalConnection }, `plan:${plan.id}`)
+      if (!hasConnection(targetId, 'human', 'approves')) {
+        const approvalConnection: Connection = { id: `approves:${targetId}:human`, projectId, sourceId: targetId, targetId: 'human', kind: 'approves' }
+        await emit(bus, 'connection.created', 'maestro', { connection: approvalConnection }, `plan:${plan.id}`)
+      }
     }
   }
   const taskIdsByKey = new Map<string, string>()

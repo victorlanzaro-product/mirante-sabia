@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PlanProposal } from '../../shared/domain'
+import type { Agent, PlanProposal } from '../../shared/domain'
+import { resolvePlanSpecialistAgents } from '../../shared/plan-agents'
 
 /** Seleciona o plano do pedido clicado quando ainda está pendente; aberto sem pedido, mantém o último proposto. */
 export function selectPendingPlan(plans: PlanProposal[], requestedPlanId?: string | null): PlanProposal | undefined {
@@ -13,11 +14,13 @@ export function selectPendingPlan(plans: PlanProposal[], requestedPlanId?: strin
 export interface PlanProposalPanelProps {
   plan: PlanProposal
   busy: boolean
+  agents?: readonly Agent[]
   onEdit: () => void
   onDecide: (approved: boolean, reason?: string) => void
 }
 
-export function PlanProposalPanel({ plan, busy, onEdit, onDecide }: PlanProposalPanelProps) {
+export function PlanProposalPanel({ plan, busy, agents = [], onEdit, onDecide }: PlanProposalPanelProps) {
+  const executors = resolvePlanSpecialistAgents(plan.specialists, agents)
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const reasonField = useRef<HTMLTextAreaElement>(null)
@@ -52,7 +55,7 @@ export function PlanProposalPanel({ plan, busy, onEdit, onDecide }: PlanProposal
         <h4>Especialistas ({plan.specialists.length})</h4>
         {plan.specialists.map((specialist) => <article key={specialist.key}>
           <strong>{specialist.name}</strong>
-          <small>{specialist.role}</small>
+          <small>{specialist.role} · {executors.get(specialist.key) ? `executa com ${executors.get(specialist.key)!.name} (já no squad)` : 'agente novo'}</small>
           <p>{specialist.mission}</p>
         </article>)}
       </div>
