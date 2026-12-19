@@ -164,6 +164,8 @@ export interface Execution {
   isolation?: 'shared' | 'git_worktree'
   isolationBaseSha?: string
   commitSha?: string
+  pullRequest?: { url: string; number: number; branch: string; baseBranch: string; state: 'open' | 'closed' | 'merged'; openedAt: string }
+  lastPullRequestError?: { reason: string; occurredAt: string }
   integratedAt?: string
   integratedBranch?: string
   integratedHeadSha?: string
@@ -275,6 +277,7 @@ export type EventType =
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
+  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.failed'
   | 'execution.commit.created' | 'execution.integrated' | 'execution.integration.failed'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
@@ -326,6 +329,9 @@ export interface EventPayloadMap {
   'execution.started': { executionId: Id; taskId: Id; startedAt?: string }
   'execution.succeeded': { executionId: Id; taskId: Id; summary?: string; evidenceIds?: Id[]; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string; exitCode?: number; actionCount: number; status?: 'ok' | 'error' }
+  'execution.pull_request.opened': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
+  'execution.pull_request.updated': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
+  'execution.pull_request.failed': { executionId: Id; taskId: Id; reason: string; occurredAt: string }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string; targetBranch?: string; targetHeadBefore?: string; targetHeadAfter?: string }
   'execution.integration.failed': { executionId: Id; taskId: Id; sourceCommitSha: string; targetBranch: string; targetHeadSha: string; reason: string; occurredAt: string }

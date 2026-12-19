@@ -507,7 +507,7 @@ function isDependencyReadyForDependents(state: ReturnType<typeof import('../core
   return true
 }
 
-async function unlockReadyDependentTasks(bus: EventBus, requestedProjectId: string, completedTaskId: string): Promise<void> {
+export async function unlockReadyDependentTasks(bus: EventBus, requestedProjectId: string, completedTaskId: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
   const completedState = await projection(bus)
   const readyTasks = Object.values(completedState.tasks).filter((candidate) =>

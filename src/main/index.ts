@@ -1,4 +1,6 @@
 /// <reference types="electron-vite/node" />
+import { createGitHub } from './github'
+import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
@@ -13,7 +15,7 @@ import { closeInterrupted, registerTerminalService } from './terminal/terminal-s
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
-import { fallbackToLegacy, getActiveProjectId, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
+import { fallbackToLegacy, getActiveProjectId, ipcScoped, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
 import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { createAttentionNotifier } from './attention-notifier'
@@ -116,6 +118,10 @@ app.whenReady().then(async () => {
   gateway = createPermissionGateway(permissions)
   await gateway.ready
   registerCommandService(eventBus, permissions)
+  const prs = createPullRequestService(eventBus, createGitHub())
+  ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
+  ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
+  ipcMain.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
   registerPrepareProjectIpc(eventBus)
   registerToolDetectionIpc(ipcMain)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.

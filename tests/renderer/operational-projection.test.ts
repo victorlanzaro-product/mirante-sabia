@@ -281,3 +281,11 @@ it.each(['expired','deny','allow_once'])('pedido de permissão até %s',decision
   expect(run(events).counters.awaitingYou).toBe(1)
   expect(run([...events,event(2,'permission.decided','human',{requestId:'r',decision})]).counters.awaitingYou).toBe(0)
 })
+
+it('PR aberto ou mergeado sai da fila de integração e fechado volta',()=>{
+  const events=[agent('lia'),task('t','lia','in_review'),execution(1,'run-a','lia','t','succeeded','implementation',{isolation:'git_worktree',commitSha:'abc'}),event(2,'approval.requested','human',{approval:{id:'a',taskId:'t',executionId:'run-a',status:'pending',requestedBy:'maestro'}}),event(2,'approval.granted','human',{approvalId:'a',taskId:'t',executionId:'run-a'})]
+  for(const state of ['open','merged','closed']){
+    const pr=event(3,'execution.pull_request.opened','human',{executionId:'run-a',pullRequest:{state,number:12,url:'https://github.com/ficticio/app/pull/12'}})
+    expect(run([...events,pr]).awaitingIntegrationTaskIds).toEqual(state==='closed'?['t']:[])
+  }
+})

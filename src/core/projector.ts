@@ -483,6 +483,16 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         } : {})
       } } }
     }
+    case 'execution.pull_request.opened':
+    case 'execution.pull_request.updated':
+    case 'execution.pull_request.failed': {
+      const execution = next.executions[executionIdFrom(event) ?? '']
+      if (!execution || execution.projectId !== event.projectId) return next
+      const patch = event.type === 'execution.pull_request.failed'
+        ? { lastPullRequestError: { reason: stringValue(payload.reason) ?? '', occurredAt: event.occurredAt } }
+        : { pullRequest: payload.pullRequest as Execution['pullRequest'], lastPullRequestError: undefined }
+      return { ...next, executions: { ...next.executions, [execution.id]: { ...execution, ...patch } } }
+    }
     case 'execution.integration.failed': {
       const executionId = executionIdFrom(event)
       const execution = executionId ? next.executions[executionId] : undefined
