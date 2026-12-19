@@ -353,4 +353,24 @@ describe('handleTerminalKey · copiar e colar sem colar duas vezes', () => {
     expect(handleTerminalKey(event('a'), deps)).toBe(true)
     expect(calls.prevented).toBe(0)
   })
+  it('aceita um KeyboardEvent real, cujos campos vivem no protótipo (getters), sem lançar', async () => {
+    class FakeKeyboardEvent {
+      constructor(private readonly init: { key: string; type: string; ctrlKey?: boolean; shiftKey?: boolean; metaKey?: boolean; altKey?: boolean }) {}
+      get key() { return this.init.key }
+      get type() { return this.init.type }
+      get ctrlKey() { return !!this.init.ctrlKey }
+      get shiftKey() { return !!this.init.shiftKey }
+      get metaKey() { return !!this.init.metaKey }
+      get altKey() { return !!this.init.altKey }
+      preventDefault() {}
+    }
+    const { calls, deps } = setup()
+    const ev = (key: string, mods: { metaKey?: boolean } = {}) => new FakeKeyboardEvent({ key, type: 'keydown', ...mods })
+    expect(handleTerminalKey(ev('a'), deps)).toBe(true)
+    expect(handleTerminalKey(ev('c', { metaKey: true }), deps)).toBe(false)
+    expect(calls.write).toEqual(['texto selecionado'])
+    expect(handleTerminalKey(ev('v', { metaKey: true }), deps)).toBe(false)
+    await Promise.resolve(); await Promise.resolve()
+    expect(calls.paste).toEqual(['texto colado'])
+  })
 })
