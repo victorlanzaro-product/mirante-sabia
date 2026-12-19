@@ -913,7 +913,11 @@ export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?
   return { removedCount: removed.length }
 }
 
-export function registerCommandService(bus: EventBus) {
+export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>) {
+  if (permissions) {
+    ipcMain.handle('mirante:commands:decide-permission', (_, input: Parameters<typeof permissions.decide>[0]) => permissions.decide(ipcScoped(input)))
+    ipcMain.handle('mirante:commands:remove-allowed-command', (_, input: Parameters<typeof permissions.remove>[0]) => permissions.remove(ipcScoped(input)))
+  }
   // The renderer can only bootstrap the legacy/default project. New projects
   // are created by createProject after Main validates their folder.
   ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))

@@ -98,6 +98,8 @@ export async function recordWorkspaceSelection(bus: EventBus, workspacePath: str
  * roda por baixo: argv, streaming e sessao sao problema do adapter.
  */
 export interface OrchestrationOptions {
+  gateway?: ReturnType<typeof import('./permission-gateway').createPermissionGateway>
+  permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>
   /** Troca o executor do teste do projeto; usado só nos testes. */
   runVerification?: typeof defaultRunVerification
 }
@@ -106,6 +108,10 @@ export interface OrchestrationOptions {
 const VERIFICATION_KILL_GRACE_MS = 500
 
 export function createOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID, options: OrchestrationOptions = {}): OrchestrationService {
+  const closePermissions = (id: string) => {
+    options.gateway?.close(id)
+    options.permissions?.close(id)
+  }
   const runVerification = options.runVerification ?? defaultRunVerification
   // Escopo fixo: um orquestrador por projeto. Trocar de projeto não interrompe as execuções dos outros.
   let workspace = defaultWorkspace
@@ -344,6 +350,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       }
       return { id: run.id, runId: run.id, executionId, taskId: run.taskId, status: run.status, startedAt: run.startedAt, pid: run.pid }
     } catch (error) {
+      closePermissions(executionId)
       const cancelledHandle = await failPreparedExecution(executionId, taskId, kind, agentId, provider, error, { executionCreated, executionStarting, adapterStarted })
       if (cancelledHandle) return cancelledHandle
       if (adapterStarted) throw error
@@ -526,6 +533,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   }
 
   const onExit = (exit: RuntimeExit) => {
+    closePermissions(exit.runId)
     const capturedRun = activeRuns.get(exit.runId)
     const effect = (async () => {
       await outputEffects.get(exit.runId)
@@ -732,7 +740,15 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const adapterFor = (provider: ProviderId) => {
     const existing = adapters.get(provider)
     if (existing) return existing
-    const adapter = runtimeRegistry.create(provider, { cwd: defaultWorkspace, onOutput, onExit, onActivity })
+    const permissionHook = (id: string) => {
+      const run = activeRuns.get(id)
+      if (!options.gateway || !options.permissions) return undefined
+      if (!run || closed || humanCancelledRuns.has(id)) throw Error('Execução encerrada.')
+      options.permissions.register(id, { projectId, taskId: run.taskId, agentId: run.agentId,
+        hold: held => adapters.get(provider)?.holdTimeout?.(id, held) })
+      return options.gateway.open(id)
+    }
+    const adapter = runtimeRegistry.create(provider, { cwd: defaultWorkspace, onOutput, onExit, onActivity, permissionHook })
     adapters.set(provider, adapter)
     return adapter
   }
@@ -773,6 +789,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       verifying.controller.abort()
       return
     }
+    closePermissions(active.executionId)
     void adapterFor(active.provider).cancel(active.executionId).catch(() => undefined)
   })
   /**
@@ -1096,6 +1113,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const cancel = async (runId: string): Promise<void> => {
     if (typeof runId !== 'string' || !runId.trim()) throw new Error('runId is required.')
     const active = activeRuns.get(runId)
+    if (active) closePermissions(runId)
     const targetTaskId = active?.taskId ?? preparingTaskIds.get(runId)
     let persistError: unknown
     const verifying = verifications.get(runId)
@@ -1187,6 +1205,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     shutdown: async () => {
       if (closed) return
       closed = true
+      for (const id of activeRuns.keys()) closePermissions(id)
       unsubscribeCoordination()
       unsubscribeInstruction()
       // Teste do projeto em andamento: encerra, não começa nada novo e deixa a execução para o `reconcile`.

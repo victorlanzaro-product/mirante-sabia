@@ -16,6 +16,7 @@ export interface Projection {
   tasks: Record<string, Task>
   executions: Record<string, Execution>
   evidence: Record<string, Evidence>
+  permissions: Record<string, import('../shared/domain').PermissionRequest>
   approvals: Record<string, Approval>
   contexts: Record<string, Context>
   artifacts: Record<string, Artifact>
@@ -29,7 +30,7 @@ export interface Projection {
 
 export function emptyProjection(): Projection {
   return {
-    projects: {}, specialists: {}, agents: {}, connections: {}, tasks: {}, executions: {}, evidence: {}, approvals: {},
+    projects: {}, specialists: {}, agents: {}, connections: {}, tasks: {}, executions: {}, evidence: {}, permissions: {}, approvals: {},
     contexts: {}, artifacts: {}, messages: {}, plans: {}, policies: {}, policyDecisions: {}, events: [], seenEventIds: {}
   }
 }
@@ -294,13 +295,31 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const workspacePath = stringValue(payload.workspacePath)
       if (!project || !workspacePath) return next
       const sameWorkspace = project.workspacePath === workspacePath
-      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined, verificationCommand: undefined }) } } }
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, workspacePath, ...(sameWorkspace ? {} : { runtimeProfile: undefined, runtimeProfiles: undefined, verificationCommand: undefined, allowedCommands: undefined }) } } }
     }
     case 'project.runtime.profile.selected': {
       const project = next.projects[event.projectId]
       if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal')) return next
       const provider = payload.provider === 'claude-code' || payload.provider === 'openai-compatible' ? payload.provider : 'codex-cli'
       return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfiles: { ...project.runtimeProfiles, [provider]: payload.profile }, runtimeProfile: provider === 'codex-cli' ? payload.profile : project.runtimeProfile } } }
+    }
+    case 'project.allowed_commands.changed': {
+      const project = next.projects[event.projectId]
+      if (!project || event.actorId !== 'human') return next
+      return { ...next, projects: { ...next.projects, [project.id]: { ...project, allowedCommands: stringArray(payload.commands) } } }
+    }
+    case 'permission.requested': {
+      const request = payload.request as import('../shared/domain').PermissionRequest
+      if (!request?.id || request.projectId !== event.projectId) return next
+      const run = next.executions[request.executionId]
+      const expired = run && !['queued', 'starting', 'running'].includes(run.status)
+      return { ...next, permissions: { ...next.permissions, [request.id]: expired ? { ...request, status: 'expired' } : request } }
+    }
+    case 'permission.decided': {
+      const r = next.permissions[stringValue(payload.requestId) ?? '']
+      if (!r || r.status !== 'pending' || r.projectId !== event.projectId) return next
+      const status = payload.decision === 'expired' ? 'expired' : payload.decision === 'allow_once' || payload.decision === 'allow_always' ? 'allowed' : 'denied'
+      return { ...next, permissions: { ...next.permissions, [r.id]: { ...r, status, decidedAt: event.occurredAt } } }
     }
     case 'project.models.changed': {
       const project = next.projects[event.projectId]
@@ -424,6 +443,11 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const execution = next.executions[executionId]
       if (!execution) return next
       if (['execution.succeeded', 'execution.failed', 'execution.cancelled', 'execution.timed_out'].includes(event.type)) {
+        for (const r of Object.values(next.permissions)) {
+          if (r.executionId === executionId && r.status === 'pending') {
+            next.permissions = { ...next.permissions, [r.id]: { ...r, status: 'expired', decidedAt: event.occurredAt } }
+          }
+        }
         const owner = next.agents[execution.agentId]
         if (owner?.currentActivity?.executionId === executionId) next = { ...next, agents: { ...next.agents, [owner.id]: { ...owner, currentActivity: undefined } } }
       }

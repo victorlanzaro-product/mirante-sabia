@@ -39,6 +39,7 @@ export interface Project {
   status: 'active' | 'completed'
   createdAt: string
   workspacePath?: string
+  allowedCommands?: string[]
   models?: import('./work-models').ProjectModels
   verificationCommand?: string
   runtimeProfile?: RuntimeProfileId
@@ -270,7 +271,7 @@ export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyActio
 export interface PolicyDecision { id: Id; projectId: Id; action: PolicyAction; effect: PolicyEffect; allowed: boolean; actorId: Id; resourceId?: Id; reason: string; occurredAt: string }
 
 export type EventType =
-  | 'project.models.changed' | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
+  | 'permission.requested' | 'permission.decided' | 'project.allowed_commands.changed' | 'project.models.changed' | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
@@ -294,6 +295,9 @@ export interface EventPayloadMap {
   'project.workspace.selected': { workspacePath: string }
   'project.runtime.profile.selected': { profile: RuntimeProfileId; provider?: ProviderId; workspacePath: string }
   /** `command` ausente retira a permissão. */
+  'permission.requested': { request: PermissionRequest }
+  'permission.decided': { requestId: Id; decision: PermissionDecision | 'expired' }
+  'project.allowed_commands.changed': { commands: string[] }
   'project.models.changed': { models: import('./work-models').ProjectModels }
   'project.verification.changed': { command?: string; workspacePath: string }
   'agent.runtime.changed': { agentId: Id; provider: ProviderId; model?: string }
@@ -363,3 +367,13 @@ export function normalizeEventProjectId(event: DomainEvent | { projectId?: unkno
 
 export type TypedDomainEvent<K extends EventType> = Omit<DomainEvent<EventPayloadMap[K]>, 'type'> & { type: K }
 export type AnyDomainEvent = { [K in EventType]: TypedDomainEvent<K> }[EventType]
+
+export type PermissionDecision = 'allow_once' | 'allow_always' | 'deny'
+export interface PermissionRequest {
+  id: Id; projectId: Id; taskId: Id; executionId: Id; agentId: Id
+  tool: string; command?: string; target?: string; description?: string
+  canAlwaysAllow: boolean
+  warning?: string
+  status: 'pending' | 'allowed' | 'denied' | 'expired'
+  requestedAt: string; decidedAt?: string
+}
