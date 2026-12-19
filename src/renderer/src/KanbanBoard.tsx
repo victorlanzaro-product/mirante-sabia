@@ -152,6 +152,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
               ) : (
                 items.map((card) => {
                   const selected = card.task.id === props.selectedTaskId
+                  const pr = props.executions.filter(e => e.taskId === card.task.id && e.kind === 'implementation').at(-1)?.pullRequest
                   const costLabel = taskCostLabel(taskCost(card.task.id, props.executions))
                   const actionDisabled = Boolean(props.busy) || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
                   return (
@@ -170,7 +171,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                         aria-current={selected ? 'true' : undefined}
                         onClick={() => props.onSelectTask(card.task.id)}
                       >
-                        {card.task.title} {card.task.mode === 'quick' && <small>Rápido</small>}
+                        {pr && <small>PR #{pr.number} </small>}{card.task.title} {card.task.mode === 'quick' && <small>Rápido</small>}
                       </button>
 
                       {card.liveActivity && (

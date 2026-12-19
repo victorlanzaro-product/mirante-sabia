@@ -234,3 +234,14 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
 }
 
 export const shortSha = (sha: string) => sha.slice(0, 7)
+
+export interface PublishActions {
+  preview?: import('../../shared/domain').PullRequestPreview
+  opening: boolean
+  busy: boolean
+  message?: string
+  error?: string
+  open(confirmed: boolean): void
+  visit(): void
+  refresh(): void
+}

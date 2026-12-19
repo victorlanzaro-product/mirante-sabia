@@ -1,5 +1,5 @@
-import type { ConnectionKind, DomainEvent, IntegrationPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
-export type { IntegrationPreview } from './domain'
+import type { ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+export type { IntegrationPreview, PullRequestPreview } from './domain'
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
@@ -23,6 +23,7 @@ export interface MiranteBridge {
     /** Texto vazio retira a permissão. */
     decidePermission(input: { requestId: string; decision: import('./domain').PermissionDecision; projectId?: string }): Promise<void>
     removeAllowedCommand(input: { command: string; projectId?: string }): Promise<void>
+    openPullRequestPage(input: { executionId: string }): Promise<void>
     previewPullRequest(input: PullRequestInput): Promise<PullRequestPreview>
     openPullRequest(input: OpenPullRequestInput): Promise<OpenPullRequestResult>
     refreshPullRequest(input: PullRequestInput): Promise<string>
@@ -220,11 +221,6 @@ declare global { interface Window { mirante?: MiranteBridge } }
 export type TerminalSessionStatus = { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }
 
 export interface PullRequestInput { executionId: string; projectId?: string }
-export interface PullRequestPreview {
-  executionId: string; available: boolean; hasGitHub: boolean
-  blockReason?: string; repository?: string; branch?: string; baseBranch?: string; title?: string
-  commitSha: string; possibleSecret: boolean
-}
 export interface OpenPullRequestInput extends PullRequestInput {
   approvalId?: string; commitSha: string; baseBranch: string; humanConfirmed: true; secretConfirmed?: boolean; repository?: string
 }

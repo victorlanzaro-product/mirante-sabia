@@ -16,6 +16,7 @@ const bridge: MiranteBridge = {
     selectCodexPersonalProfile: (projectId) => ipcRenderer.invoke('mirante:commands:select-codex-personal', projectId),
     decidePermission: input => ipcRenderer.invoke('mirante:commands:decide-permission', input),
     removeAllowedCommand: input => ipcRenderer.invoke('mirante:commands:remove-allowed-command', input),
+    openPullRequestPage: ({ executionId }) => ipcRenderer.invoke('mirante:shell:open-pull-request', { executionId }),
     previewPullRequest: input => ipcRenderer.invoke('mirante:commands:preview-pull-request', input),
     openPullRequest: input => ipcRenderer.invoke('mirante:commands:open-pull-request', input),
     refreshPullRequest: input => ipcRenderer.invoke('mirante:commands:refresh-pull-request', input),

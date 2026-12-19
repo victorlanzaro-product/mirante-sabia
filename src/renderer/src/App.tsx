@@ -275,6 +275,7 @@ export function App() {
   const reviewIntegrableExecution = useMemo(() => {
     if (!reviewTarget || !review?.execution) return undefined
     const exec = review.execution
+    if (exec.pullRequest && exec.pullRequest.state !== 'closed') return undefined
     if (exec.isolation !== 'git_worktree' || !exec.commitSha || exec.integratedAt) return undefined
     if (review.taskStatus !== 'completed') return undefined
     const granted = approvals.some((item) => item.status === 'granted' && item.taskId === review.taskId && item.executionId === exec.id)
@@ -308,6 +309,21 @@ export function App() {
     })
     return () => { cancelled = true }
   }, [reviewIntegrableExecution?.id, integrationTick])
+  const [prPreview, setPrPreview] = useState<import('../../shared/bridge').PullRequestPreview>()
+  const [opening, setOpening] = useState(false)
+  const [prMessage, setPrMessage] = useState('')
+  const reviewedId = review?.execution?.id
+  const previewId = reviewApproval || reviewIntegrableExecution ? reviewedId : undefined
+  useEffect(() => {
+    setPrPreview(undefined)
+    if (opening || !previewId || !window.mirante?.commands.previewPullRequest || review?.execution?.isolation !== 'git_worktree') return
+    let cancelled = false
+    void window.mirante.commands.previewPullRequest({ executionId: previewId, projectId: project?.id })
+      .then(value => { if (!cancelled) setPrPreview(value) })
+      .catch(error => { if (!cancelled) setLaunchError(error instanceof Error ? error.message : String(error)) })
+    return () => { cancelled = true }
+  }, [previewId, opening, project?.id, reviewApproval?.id, review?.execution?.commitSha])
+  useEffect(() => { setPrMessage('') }, [reviewedId])
   const closeReview = () => {
     setReviewTarget(null)
     requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('ade-request-title') ?? document.getElementById('ade-session-title'))?.focus())
@@ -1316,7 +1332,22 @@ export function App() {
         />
         {focusedTask}{commandCenter}</>}
     </Drawer>}
-    {review && <TaskReviewDialog review={review} onClose={closeReview} decision={reviewApproval ? {
+    {review && <TaskReviewDialog key={reviewedId} publish={reviewedId ? {
+      preview: prPreview?.executionId === reviewedId ? prPreview : undefined, opening, busy,
+      error: !reviewApproval ? launchError ?? undefined : undefined, message: prMessage,
+      open: secretConfirmed => {
+        if (!prPreview?.available || !prPreview.baseBranch || prPreview.executionId !== reviewedId || busy) return
+        const baseBranch = prPreview.baseBranch
+        setOpening(true)
+        setPrMessage('')
+        void execute(async () => {
+          await window.mirante!.commands.openPullRequest({ executionId: reviewedId, projectId: project?.id, approvalId: reviewApproval?.id,
+            commitSha: prPreview.commitSha, repository: prPreview.repository, baseBranch, humanConfirmed: true, secretConfirmed })
+        }).finally(() => setOpening(false))
+      },
+      refresh: () => void execute(async () => setPrMessage(await window.mirante!.commands.refreshPullRequest({ executionId: reviewedId, projectId: project?.id }))),
+      visit: () => void execute(() => window.mirante!.commands.openPullRequestPage({ executionId: reviewedId }))
+    } : undefined} review={review} onClose={closeReview} decision={reviewApproval ? {
       busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined,
       onDecide: (approved, reason) => {
         if (approved && !review.approvalDiff.allowed) return

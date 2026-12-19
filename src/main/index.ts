@@ -3,7 +3,7 @@ import { createGitHub } from './github'
 import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
@@ -118,6 +118,15 @@ app.whenReady().then(async () => {
   gateway = createPermissionGateway(permissions)
   await gateway.ready
   registerCommandService(eventBus, permissions)
+  ipcMain.handle('mirante:shell:open-pull-request', async (_, { executionId }: { executionId: string }) => {
+    const projectId = ipcProjectId(undefined)
+    const address = projectEvents(await eventBus.list(projectId)).executions[executionId]?.pullRequest?.url
+    if (!address) throw Error('PR não encontrado.')
+    const url = new URL(address)
+    if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password ||
+        !/^\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url.pathname)) throw Error('Endereço do PR inválido.')
+    await shell.openExternal(url.href)
+  })
   const prs = createPullRequestService(eventBus, createGitHub())
   ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))

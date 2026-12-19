@@ -383,3 +383,9 @@ export interface PermissionRequest {
   status: 'pending' | 'allowed' | 'denied' | 'expired'
   requestedAt: string; decidedAt?: string
 }
+
+export interface PullRequestPreview {
+  executionId: string; available: boolean; hasGitHub: boolean
+  blockReason?: string; repository?: string; branch?: string; baseBranch?: string; title?: string
+  commitSha: string; possibleSecret: boolean
+}
