@@ -121,6 +121,29 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     expect(existsSync(item.path)).toBe(true)
   })
 
+  it('sweep não força a remoção se aparece um arquivo não salvo no último instante', async () => {
+    writeFileSync(join(repo, '.gitignore'), '.env\n')
+    git(repo, 'add', '.gitignore')
+    git(repo, 'commit', '-qm', 'ignora segredo fictício')
+    baseSha = git(repo, 'rev-parse', 'HEAD')
+    const item = await candidate('race-sweep', { integrated: true })
+    const lateFile = join(item.path, '.env')
+    let attempts = 0
+    let force: boolean | undefined
+    const service = cleanup({ removeWorkspace: async (workspace, options) => {
+      attempts += 1
+      force = options?.force
+      writeFileSync(lateFile, 'segredo fictício criado durante a limpeza\n')
+      await removeWriterWorkspace(workspace, options)
+    } })
+
+    expect(await service.sweep(projectId)).toBe(0)
+    expect(attempts).toBe(1)
+    expect(force).toBe(false)
+    expect(existsSync(item.path)).toBe(true)
+    expect(existsSync(lateFile)).toBe(true)
+  })
+
   it('rejeita confirmação desatualizada quando aparece um arquivo não salvo', async () => {
     const item = await candidate('changed', { integrated: true })
     const row = (await cleanup().list({ projectId }))[0]

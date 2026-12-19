@@ -221,7 +221,14 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
           const execution = latest.executions[id]
           const managed = execution && await managedPaths(execution)
           if (!execution || !managed) continue
-          await remove({ path: managed.path, basePath: managed.basePath, isolation: 'git_worktree' })
+          await remove({ path: managed.path, basePath: managed.basePath, isolation: 'git_worktree' }, {
+            force: false,
+            ensureClean: async () => {
+              const finalState = await stateFor(projectId)
+              if (finalState.projects[projectId]?.autoCleanupWorktree === false) return false
+              return Boolean((await describe(projectId, id, false))?.safe)
+            }
+          })
           await pruneWorktreeRegistrations(managed.basePath).catch(() => undefined)
           removed += 1
         } catch { /* uma pasta inacessível não impede a limpeza das demais */ }
