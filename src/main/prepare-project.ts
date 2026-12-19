@@ -4,7 +4,7 @@ import type { EventBus } from '../core/event-bus'
 import type { Agent } from '../shared/domain'
 import type { PrepareProjectInput, PrepareProjectResult } from '../shared/bridge'
 import { isVerificationCommand } from '../shared/verification-command'
-import { autonomyRules } from '../shared/mirante-intent'
+import { autonomyModeForPolicy, autonomyRules } from '../shared/mirante-intent'
 import { agentSuggestion } from '../renderer/src/agent-suggestions'
 import { ipcScoped } from './active-project'
 import { projectScope } from './project-context'
@@ -56,7 +56,9 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
     if (project.runtimeProfiles?.[provider] !== (provider === 'claude-code' ? 'claude-personal' : 'codex-personal')) await selectRuntimePersonalProfile(bus, provider, projectId)
     if ((project.verificationCommand ?? '') !== command) await setVerificationCommand(bus, command, projectId)
     if (mirante && mirantePending) await configureAgent(bus, { projectId, agentId: mirante.id, provider, model: model ?? '' })
-    await configurePolicy(bus, autonomyRules(raw.autonomy), undefined, projectId)
+    // Política que a pessoa já ajustou (por exemplo, integração pedindo confirmação) só muda se ela escolher outro modo.
+    const currentPolicy = state.policies[`policy:${projectId}`]
+    if (!currentPolicy || autonomyModeForPolicy(currentPolicy) !== raw.autonomy) await configurePolicy(bus, autonomyRules(raw.autonomy), undefined, projectId)
 
     const createdAgentIds: string[] = []
     const agents = Object.values(state.agents)

@@ -6,6 +6,7 @@ import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
 import { bootstrapProject, createAgent } from '../../src/main/command-service'
 import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
+import { configurePolicy } from '../../src/main/policy-service'
 import { prepareProject } from '../../src/main/prepare-project'
 import { createProjectService } from '../../src/main/project-service'
 import { autonomyModeForPolicy } from '../../src/shared/mirante-intent'
@@ -93,6 +94,37 @@ describe('prepareProject', () => {
     const before = (await bus.list(projectId)).length
     await expect(prepareProject(bus, input)).rejects.toThrow('Escolha a pasta do projeto antes de começar.')
     expect((await bus.list(projectId)).length).toBe(before)
+  })
+})
+
+describe('prepareProject e a política de um projeto que já tinha uma', () => {
+  const rulesOf = async (bus: EventBus) => (await state(bus)).policies[`policy:${projectId}`]?.rules
+  it('modo autônomo mantém implementação liberada e integração pedindo confirmação', async () => {
+    const bus = await projectWithFolder()
+    await configurePolicy(bus, { implementation: 'allow', integration: 'ask' }, undefined, projectId)
+    await prepareProject(bus, { ...input, autonomy: 'autonomous' })
+    const rules = await rulesOf(bus)
+    expect(rules?.implementation).toBe('allow')
+    expect(rules?.integration).toBe('ask')
+  })
+  it('implementação bloqueada não vira pedir confirmação quando o modo não mudou', async () => {
+    const bus = await projectWithFolder()
+    await configurePolicy(bus, { implementation: 'deny', integration: 'deny' }, undefined, projectId)
+    await prepareProject(bus, { ...input, autonomy: 'approval' })
+    const rules = await rulesOf(bus)
+    expect(rules?.implementation).toBe('deny')
+    expect(rules?.integration).toBe('deny')
+  })
+  it('projeto sem política recebe a política do modo escolhido', async () => {
+    const bus = await projectWithFolder()
+    await prepareProject(bus, { ...input, autonomy: 'autonomous' })
+    expect(await rulesOf(bus)).toMatchObject({ implementation: 'allow', batch_dispatch: 'allow', integration: 'allow', plan_apply: 'allow' })
+  })
+  it('trocar de modo grava as quatro regras', async () => {
+    const bus = await projectWithFolder()
+    await configurePolicy(bus, { implementation: 'ask', integration: 'deny' }, undefined, projectId)
+    await prepareProject(bus, { ...input, autonomy: 'autonomous' })
+    expect(await rulesOf(bus)).toMatchObject({ implementation: 'allow', batch_dispatch: 'allow', integration: 'allow', plan_apply: 'allow' })
   })
 })
 
