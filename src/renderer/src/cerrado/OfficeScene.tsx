@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
-import { visibleBubble } from './office-desk'
+import { forwardDesk, miranteWatch, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
 import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
@@ -44,6 +44,12 @@ export interface SceneSeat {
   /** Mesa do anfitrião enquanto a consulta ou a revisão dura. A própria mesa fica vazia. */
   visitHostId?: string
   visitKind?: 'consultation' | 'review'
+  /** `waiting` fica parado ao lado; `joined` entra na mesa. */
+  visitPhase?: 'waiting' | 'joined'
+  /** Cansaço antes do corte de sem sinal. Ausente = digitação firme. */
+  fatigue?: DeskFatigue
+  /** Quando o último sinal chegou, para o sabiá escolher quem está calado há mais tempo. */
+  since?: string
 }
 /** Última instrução do Mirante a um agente (pulso do Event Log). Mudança de `id` dispara o voo até a mesa. */
 export interface SceneDelegation { id: string; agentId: string }
@@ -69,28 +75,51 @@ export const MIRANTE_FLIGHT_MIN_WIDTH = 1081
 /** Quanto tempo o sabiá fica na mesa do agente quando o movimento está reduzido. */
 export const MIRANTE_PERCH_SWAP_MS = 3200
 const FLIGHT_QUERY = `(min-width: ${MIRANTE_FLIGHT_MIN_WIDTH}px)`
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
-/** O Mirante faz voos curtos sobre o tapete quando orquestra: há gente trabalhando e ele não espera nem está bloqueado. */
+/** O Mirante voa pela sala quando há alguém nela. Parado só no Dividido, no convite ocioso ou bloqueado. */
 export function shouldMiranteSortie(input: { compact?: boolean; showIdleCta: boolean; workers: number; pose: AgentPose }): boolean {
-  return !input.compact && !input.showIdleCta && input.workers > 0 && input.pose !== 'esperando' && input.pose !== 'bloqueado'
+  return !input.compact && !input.showIdleCta && input.workers > 0 && input.pose !== 'bloqueado'
 }
 
 interface MiranteFlight { key: string; dx: number; dy: number; reduced: boolean }
 
 const matches = (query: string) => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 
+/** O arco em CSS não entra na conta: o voo sempre parte do poleiro, mesmo no meio do caminho. */
+export function flightOffset(
+  bird: { left: number; top: number; width: number; height: number },
+  desk: { left: number; top: number }
+): { dx: number; dy: number } {
+  return {
+    dx: Math.round(desk.left + 30 - (bird.left + bird.width / 2)),
+    dy: Math.round(desk.top + 70 - (bird.top + bird.height))
+  }
+}
+
 /**
  * Deslocamento do sabiá do poleiro até a borda esquerda da mesa do agente (pousa no tampo,
  * longe do monitor). `null` quando a mesa não está na tela.
+ * O retângulo do pássaro é o do layout (offset), não o da transformação do arco.
  */
 function measureFlight(root: HTMLElement | null, bird: HTMLElement | null, agentId: string): { dx: number; dy: number } | null {
-  if (!root || !bird) return null
+  const stage = bird?.parentElement
+  if (!root || !bird || !(stage instanceof HTMLElement)) return null
   const station = root.querySelector<HTMLElement>(`[data-agent-id="${CSS.escape(agentId)}"] .cz-workstation`)
   if (!station) return null
-  const from = bird.getBoundingClientRect()
-  const to = station.getBoundingClientRect()
-  return { dx: Math.round(to.left + 30 - (from.left + from.width / 2)), dy: Math.round(to.top + 70 - from.bottom) }
+  const stageBox = stage.getBoundingClientRect()
+  const desk = station.getBoundingClientRect()
+  const zone = bird.closest('.cz-mirante-zone')
+  const anchorLeft = zone instanceof HTMLElement ? Number.parseFloat(zone.style.getPropertyValue('--cz-bird-left')) : Number.NaN
+  const anchorTop = zone instanceof HTMLElement ? Number.parseFloat(zone.style.getPropertyValue('--cz-bird-top')) : Number.NaN
+  return flightOffset(
+    {
+      left: Number.isFinite(anchorLeft) ? anchorLeft : stageBox.left + bird.offsetLeft,
+      top: Number.isFinite(anchorTop) ? anchorTop : stageBox.top + bird.offsetTop,
+      width: bird.offsetWidth,
+      height: bird.offsetHeight
+    },
+    { left: desk.left, top: desk.top }
+  )
 }
 
 export function sceneScale(width: number, height: number, ratio = 1): number {
@@ -99,6 +128,9 @@ export function sceneScale(width: number, height: number, ratio = 1): number {
   const steps = Math.max(1, Math.floor(maxScale * dpr))
   return steps / dpr
 }
+
+/** No Dividido cabe uma fileira de mesas, no tamanho da sala, sem encolher o escritório inteiro. */
+export const COMPACT_PER_ROW = 4
 
 export function seatPosition(seat: number) {
   const slot = seat % SEATS_PER_PAGE
@@ -179,9 +211,10 @@ function WorkstationChair({ muted }: { muted?: boolean }) {
 }
 
 /** Mesa limpa na frente do animal sentado. O monitor só acende quando há um arquivo ou comando. */
-function WorkstationDesk({ pose, screen, dark, muted }: { pose?: AgentPose; screen?: string; dark?: boolean; muted?: boolean }) {
+function WorkstationDesk({ pose, screen, dark, muted, fatigue }: { pose?: AgentPose; screen?: string; dark?: boolean; muted?: boolean; fatigue?: DeskFatigue }) {
   const screenColor = pose === 'trabalhando' ? '#86e5cc' : pose === 'revisando' ? '#b89cff' : pose === 'esperando' ? '#ffd181' : pose === 'bloqueado' ? '#ff9db4' : '#64748b'
   const live = Boolean(screen) && !dark && !muted
+  const dim = fatigue === 'slumped' ? 0.4 : fatigue === 'tiring' ? 0.7 : 1
   return (
     <svg className="cz-workstation-desk-front" viewBox="0 0 148 112" aria-hidden="true">
       {/* Tampo da mesa de madeira */}
@@ -201,7 +234,7 @@ function WorkstationDesk({ pose, screen, dark, muted }: { pose?: AgentPose; scre
 
       {/* Conteúdo vivo na tela do monitor: o nome do que está aberto, ou tela apagada. */}
       {live && (
-        <g>
+        <g opacity={dim}>
           <rect className="cz-monitor-glow" x="96" y="44" width="34" height="22" rx="3" fill={screenColor} opacity="0.22" />
           <text className="cz-screen-name" x="113" y="57" textAnchor="middle" fill={screenColor} fontSize="3.6" fontFamily="ui-sans-serif, sans-serif">{screen}</text>
         </g>
@@ -230,7 +263,7 @@ function seatLabel(seat: SceneSeat, seats: readonly SceneSeat[]): string {
   if (seat.reason) parts.push(seat.reason)
   if (seat.visitHostId) {
     const host = seats.find((item) => item.member.agentId === seat.visitHostId)
-    if (host) parts.push(`na mesa de ${host.name}`)
+    if (host) parts.push(`${seat.visitPhase === 'waiting' ? 'esperando ao lado de' : 'na mesa de'} ${host.name}`)
   }
   const visitors = visitorsOf(seats, seat.member.agentId)
   if (visitors.length) parts.push(`com visita de ${visitors.map((item) => item.name).join(' e ')}`)
@@ -242,10 +275,11 @@ function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
   return (
     <span className="cz-visitors">
       {visitors.map((visitor) => {
-        const pose = poseForState[visitor.state]
+        const waiting = visitor.visitPhase === 'waiting'
+        const pose = waiting ? 'ocioso' : poseForState[visitor.state]
         const sprite = spriteForPose(visitor.member.animal, pose) || visitor.member.sprite
         return (
-          <span key={visitor.member.agentId} className="cz-visitor" data-visit={visitor.visitKind} data-agent-id={visitor.member.agentId}>
+          <span key={visitor.member.agentId} className="cz-visitor" data-visit={visitor.visitKind} data-phase={waiting ? 'waiting' : 'joined'} data-agent-id={visitor.member.agentId}>
             {visitor.line && <span className="cz-pod-bubble">{visitor.line}</span>}
             <img src={sprite} alt="" draggable={false} />
           </span>
@@ -259,20 +293,60 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   const [filter, setFilter] = useState<OfficeFilter>('all')
   const rootRef = useRef<HTMLDivElement>(null)
   const birdRef = useRef<HTMLSpanElement>(null)
+  const birdAnchor = useRef({ left: 4, top: 4 })
   const [flight, setFlight] = useState<MiranteFlight | null>(null)
   const seenDelegation = useRef<string | undefined>(replayDelegation ? undefined : delegation?.id)
+  const seenWatch = useRef<string | undefined>(undefined)
+  const cues = useMemo<DeskCue[]>(() => seats.map((seat) => ({
+    agentId: seat.member.agentId, state: seat.state, since: seat.since, fatigue: seat.fatigue, mirante: seat.member.mirante
+  })), [seats])
+  const watch = useMemo(() => (compact ? undefined : miranteWatch(cues)), [compact, cues])
+  const forwardId = forwardDesk(cues)
+  // O pássaro em voo sai do empilhamento da sala (position: fixed) para passar na frente
+  // das mesas e do cartão. A âncora é o poleiro, não o quadro atual do arco.
+  useLayoutEffect(() => {
+    const bird = birdRef.current
+    const stage = bird?.parentElement
+    const zone = bird?.closest('.cz-mirante-zone')
+    if (!bird || !(stage instanceof HTMLElement) || !(zone instanceof HTMLElement)) return
+    const place = () => {
+      if (getComputedStyle(bird).position !== 'fixed') {
+        birdAnchor.current = { left: bird.offsetLeft, top: bird.offsetTop }
+      }
+      const box = stage.getBoundingClientRect()
+      zone.style.setProperty('--cz-bird-left', `${box.left + birdAnchor.current.left}px`)
+      zone.style.setProperty('--cz-bird-top', `${box.top + birdAnchor.current.top}px`)
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(stage)
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+    }
+  })
   useEffect(() => {
-    if (!delegation || delegation.id === seenDelegation.current) return
-    seenDelegation.current = delegation.id
+    const delegationFresh = Boolean(delegation && delegation.id !== seenDelegation.current)
+    const watchFresh = Boolean(watch && watch.id !== seenWatch.current)
+    const next = delegationFresh && delegation
+      ? { key: delegation.id, agentId: delegation.agentId, kind: 'delegation' as const }
+      : watchFresh && watch
+        ? { key: watch.id, agentId: watch.agentId, kind: 'watch' as const }
+        : undefined
+    if (!next) return
+    if (next.kind === 'delegation' && delegation) seenDelegation.current = delegation.id
+    else if (watch) seenWatch.current = watch.id
     if (compact || !matches(FLIGHT_QUERY)) return
-    const reduced = matches(REDUCED_MOTION_QUERY)
-    // Espera um quadro para a mesa recém-criada já estar no layout.
+    // O voo até a mesa também acontece com "reduzir movimento": sem ele o sabiá só troca de lugar.
     const frame = window.requestAnimationFrame(() => {
-      const offset = measureFlight(rootRef.current, birdRef.current, delegation.agentId)
-      if (offset) setFlight({ key: delegation.id, ...offset, reduced })
+      const offset = measureFlight(rootRef.current, birdRef.current, next.agentId)
+      if (offset) setFlight({ key: next.key, ...offset, reduced: false })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [delegation, compact])
+  }, [delegation, watch, compact])
   // Movimento reduzido: não há animação (o CSS global zera todas); o sabiá só aparece pousado na
   // mesa do agente por alguns segundos e volta ao poleiro.
   useEffect(() => {
@@ -309,6 +383,21 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
     for (let i = 0; i < trailing; i++) result.push({ kind: 'free', castSeat: cursor++ })
     return result
   }, [workerSeats, page, compact])
+  const orderedWorkers = useMemo(
+    () => cells.flatMap((cell) => cell.kind === 'worker' ? [cell.seat] : []),
+    [cells]
+  )
+  const followedIndex = (() => {
+    const selectedIndex = orderedWorkers.findIndex((seat) => seat.member.agentId === selectedAgentId)
+    if (selectedIndex >= 0) return selectedIndex
+    return orderedWorkers.findIndex((seat) => seat.member.agentId === forwardId)
+  })()
+  const followedRow = followedIndex >= 0 ? Math.floor(followedIndex / COMPACT_PER_ROW) : 0
+  const [rowOverride, setRowOverride] = useState<number | null>(null)
+  useEffect(() => setRowOverride(null), [selectedAgentId])
+  const compactRows = Math.max(1, Math.ceil(orderedWorkers.length / COMPACT_PER_ROW))
+  const row = Math.min(rowOverride ?? followedRow, compactRows - 1)
+  const shownCells = compact ? cells.slice(row * COMPACT_PER_ROW, row * COMPACT_PER_ROW + COMPACT_PER_ROW) : cells
   const freeDesksCount = cells.filter((cell) => cell.kind === 'free').length
 
   const workingCount = seats.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length
@@ -377,6 +466,13 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
       )}
 
       <div className="cz-office-floor">
+        {compact && compactRows > 1 && (
+          <div className="cz-row-switch" role="group" aria-label="Fileiras do Escritório">
+            <button type="button" aria-label="Fileira anterior" disabled={row === 0} onClick={() => setRowOverride(row - 1)}>‹</button>
+            <span>{row + 1} de {compactRows}</span>
+            <button type="button" aria-label="Próxima fileira" disabled={row >= compactRows - 1} onClick={() => setRowOverride(row + 1)}>›</button>
+          </div>
+        )}
         {miranteSeat && (() => {
           const { member, name, state, reason, line } = miranteSeat
           const meta = stateMeta[state]
@@ -443,7 +539,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
         })()}
 
         <div className="cz-office-wings">
-          {cells.map((cell, index) => {
+          {shownCells.map((cell, index) => {
             if (cell.kind === 'free') {
               const isRightWing = (index % 4) >= 2
               const desk = <>
@@ -458,7 +554,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                 ? <button key={`free-${cell.castSeat}`} type="button" className={'cz-pod-empty is-creatable' + (isRightWing ? ' is-right-wing' : '')} aria-label="Criar agente nesta mesa livre" onClick={() => onCreateAgentAtSeat(cell.castSeat - 1)}>{desk}</button>
                 : <div key={`free-${cell.castSeat}`} className={'cz-pod-empty' + (isRightWing ? ' is-right-wing' : '')} aria-hidden="true">{desk}</div>
             }
-            const { member, name, state, reason, line, screen, visitHostId } = cell.seat
+            const { member, name, state, reason, line, screen, visitHostId, fatigue } = cell.seat
             const meta = stateMeta[state]
             const pose = poseForState[state]
             const sprite = spriteForPose(member.animal, pose) || member.sprite
@@ -474,26 +570,28 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
             const borrowed = !away && !silent && !screen ? visitors.find((visitor) => visitor.screen) : undefined
             const monitor = away || silent ? undefined : screen ?? borrowed?.screen
             const monitorPose = borrowed ? poseForState[borrowed.state] : pose
+            const forward = member.agentId === forwardId
 
             return (
               <button
                 key={member.agentId}
                 type="button"
                 data-agent-id={member.agentId}
-                className={`cz-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${isRightWing ? ' is-right-wing' : ''}${away ? ' is-away' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
+                className={`cz-pod ui-state--${meta.tone}${selected ? ' is-selected' : ''}${isRightWing ? ' is-right-wing' : ''}${away ? ' is-away' : ''}${forward ? ' is-forward' : ''}${matchesFilter(state) ? '' : ' is-dimmed'}`}
                 data-pose={pose}
                 data-signal={silent ? 'off' : undefined}
+                data-fatigue={fatigue}
                 aria-current={selected ? 'true' : undefined}
-                aria-label={seatLabel(cell.seat, seats)}
+                aria-label={`${seatLabel(cell.seat, seats)}${forward ? ', em primeiro plano' : ''}`}
                 title={reason || line}
-                style={{ zIndex: pos.y, ['--cz-delay' as string]: staggerDelay }}
+                style={{ zIndex: forward ? 800 : pos.y, ['--cz-delay' as string]: staggerDelay }}
                 onClick={() => onSelect(member.agentId)}
               >
                 {bubble && <span className="cz-pod-bubble" aria-hidden="true">{bubble}</span>}
                 <div className="cz-workstation">
                   <WorkstationChair />
                   {!away && <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} />}
-                  <WorkstationDesk pose={monitorPose} screen={monitor} dark={silent} />
+                  <WorkstationDesk pose={monitorPose} screen={monitor} dark={silent} fatigue={fatigue} />
                   <DeskVisitors visitors={visitors} />
                 </div>
                 <span className="cz-pod-plate">

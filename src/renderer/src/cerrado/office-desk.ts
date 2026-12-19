@@ -49,19 +49,75 @@ export function visibleBubble(line: string | undefined, away: boolean, hostOnThi
   return line
 }
 
+/** Depois disto a digitação desacelera. Antes dos dois minutos de "Sem sinal". */
+export const FATIGUE_TIRING_MS = 40_000
+/** Depois disto o ombro cai e o monitor enfraquece. */
+export const FATIGUE_SLUMPED_MS = 80_000
+
+export type DeskFatigue = 'tiring' | 'slumped'
+
+/**
+ * Cansaço de quem ainda está em execução. `undefined` é digitação firme
+ * (ou um estado que não trabalha). O corte de "Sem sinal" continua em dois minutos.
+ */
+export function deskFatigue(input: { state: UiState; lastSignalAt?: string; now: number }): DeskFatigue | undefined {
+  if (input.state !== 'running' && input.state !== 'reviewing') return undefined
+  const elapsed = input.now - Date.parse(input.lastSignalAt ?? '')
+  if (!input.lastSignalAt || Number.isNaN(elapsed) || elapsed < FATIGUE_TIRING_MS) return undefined
+  return elapsed < FATIGUE_SLUMPED_MS ? 'tiring' : 'slumped'
+}
+
+const ATTENTION_STATES: ReadonlySet<UiState> = new Set(['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'])
+
+export interface DeskCue {
+  agentId: string
+  state: UiState
+  since?: string
+  fatigue?: DeskFatigue
+  mirante?: boolean
+}
+
+function oldest(items: readonly DeskCue[]): DeskCue | undefined {
+  return [...items].sort((left, right) => (left.since ?? '\uffff').localeCompare(right.since ?? '\uffff') || left.agentId.localeCompare(right.agentId))[0]
+}
+
+/** A mesa que espera há mais tempo vem para a frente. */
+export function forwardDesk(seats: readonly DeskCue[]): string | undefined {
+  return oldest(seats.filter((seat) => !seat.mirante && ATTENTION_STATES.has(seat.state)))?.agentId
+}
+
+/** O sabiá pousa em quem precisa de você; se ninguém precisa, em quem está calado há mais tempo. */
+export function miranteWatch(seats: readonly DeskCue[]): { id: string; agentId: string } | undefined {
+  const people = seats.filter((seat) => !seat.mirante)
+  const attention = oldest(people.filter((seat) => ATTENTION_STATES.has(seat.state)))
+  if (attention) return { id: `attention:${attention.agentId}`, agentId: attention.agentId }
+  const quiet = oldest(people.filter((seat) => seat.fatigue === 'tiring' || seat.fatigue === 'slumped'))
+  if (quiet) return { id: `quiet:${quiet.agentId}:${quiet.fatigue}`, agentId: quiet.agentId }
+  return undefined
+}
+
+export function needsApproach(state: UiState): boolean {
+  return ATTENTION_STATES.has(state)
+}
+
+export type VisitPhase = 'waiting' | 'joined'
+
 export interface DeskVisit {
   guestId: string
   hostId: string
   kind: 'consultation' | 'review'
+  /** `waiting`: execução na fila, parado ao lado. `joined`: já entrou na mesa. */
+  phase: VisitPhase
 }
 
 /**
  * Quem está em consulta ou revisão aparece na mesa do responsável pela tarefa.
- * Sem execução ativa não há visita, e ninguém visita a própria mesa.
+ * Na fila, fica parado ao lado; quando a execução começa, entra. Ninguém visita a própria mesa.
  */
 export function collaborationVisits(
   scene: Pick<OfficeSceneModel, 'rooms' | 'agents'>,
-  assigneeByTask: ReadonlyMap<string, string>
+  assigneeByTask: ReadonlyMap<string, string>,
+  executionStatus: ReadonlyMap<string, string> = new Map()
 ): DeskVisit[] {
   const visits: DeskVisit[] = []
   for (const room of scene.rooms) {
@@ -71,7 +127,8 @@ export function collaborationVisits(
       if (guestId === hostId) continue
       const guest = scene.agents.find((agent) => agent.id === guestId)
       if (!guest || (guest.visualState !== 'reviewing' && guest.visualState !== 'consulting')) continue
-      visits.push({ guestId, hostId, kind: room.sessionKind })
+      const phase: VisitPhase = guest.executionId && executionStatus.get(guest.executionId) === 'queued' ? 'waiting' : 'joined'
+      visits.push({ guestId, hostId, kind: room.sessionKind, phase })
     }
   }
   return visits

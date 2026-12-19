@@ -6,6 +6,7 @@ import { renderInlineMarkdown } from '../inline-markdown'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
+import { needsApproach } from './office-desk'
 import type { OfficeCityId } from './office-cities'
 import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
 import { MiranteLiveBody, MiranteReplyBody, type MiranteChatControls } from './MiranteChat'
@@ -27,6 +28,9 @@ export interface WorkAgent {
   /** Mesa onde o sprite aparece durante consulta ou revisão. */
   visitHostId?: string
   visitKind?: 'consultation' | 'review'
+  visitPhase?: 'waiting' | 'joined'
+  fatigue?: 'tiring' | 'slumped'
+  since?: string
 }
 
 export interface WorkspaceProps {
@@ -36,6 +40,8 @@ export interface WorkspaceProps {
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onOpenSession: (id: string) => void
+  /** Longe, meio e perto: a mesma sala em distâncias diferentes. */
+  onDistance?: (mode: WorkMode) => void
   onStartMiranteConversation?: (agentId: string) => void
   /** Cidade vista pela janela do Escritório e como trocá-la ali mesmo. */
   officeCity?: OfficeCityId
@@ -254,7 +260,9 @@ export function Workspace(props: WorkspaceProps) {
     reason: item.reason,
     ...(item.line ? { line: item.line } : {}),
     ...(item.screen ? { screen: item.screen } : {}),
-    ...(item.visitHostId ? { visitHostId: item.visitHostId, visitKind: item.visitKind } : {})
+    ...(item.visitHostId ? { visitHostId: item.visitHostId, visitKind: item.visitKind, visitPhase: item.visitPhase } : {}),
+    ...(item.fatigue ? { fatigue: item.fatigue } : {}),
+    ...(item.since ? { since: item.since } : {})
   }))
   const left = <nav className="cz-left" aria-label="Arquivos e agentes">
     <section className={'cz-explorer' + (explorerOpen ? '' : ' is-closed')}>
@@ -317,8 +325,20 @@ export function Workspace(props: WorkspaceProps) {
   </section>
 
   const { counters } = projection
-  return <div className={`cz-work-area is-${mode}`}>
-    {isOffice && <OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} onSelect={props.onOpenSession} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />}
+  const distance = mode === 'office' ? 'far' : mode === 'split' ? 'mid' : 'near'
+  const approached = isOffice && agent && needsApproach(agent.state)
+  const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
+    <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
+    <p>{agent.line || agent.reason}</p>
+    {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request) => <button key={request.id} type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
+    <div className="cz-distance" role="group" aria-label="Distância da sala">
+      <button type="button" aria-pressed="true" onClick={() => props.onDistance?.('office')}>Longe</button>
+      <button type="button" onClick={() => props.onDistance?.('split')}>Meio</button>
+      <button type="button" onClick={() => props.onOpenSession(agent.id)}>Perto</button>
+    </div>
+  </aside> : null
+  return <div className={`cz-work-area is-${mode}`} data-distance={distance}>
+    {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} onSelect={(agentId) => { props.onSelectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{deskSession}</div>}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
