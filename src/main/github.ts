@@ -13,8 +13,10 @@ function run(cwd: string, command: string, args: string[], input = '') {
       cwd, shell: false, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8',
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1', GIT_NO_REPLACE_OBJECTS: '1', GH_HOST: 'github.com' }
     }, (error, stdout) => error ? reject(error) : resolve(stdout))
-    child.stdin?.on('error', reject)
-    child.stdin?.end(input)
+    // O comando pode terminar sem ler a entrada (EPIPE). Quem decide se deu certo é o código de saída.
+    child.stdin?.on('error', (error: NodeJS.ErrnoException) => { if (error.code !== 'EPIPE') reject(error) })
+    if (input) child.stdin?.end(input)
+    else child.stdin?.end()
   })
 }
 

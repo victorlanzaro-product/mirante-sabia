@@ -52,3 +52,15 @@ it('remoto bare fictício, base publicada e gh falso',async()=>{
     expect(readFileSync(join(dir,'corpo'),'utf8')).toBe('texto fictício')
   } finally {rmSync(dir,{recursive:true,force:true})}
 },20000)
+it('comando que termina sem ler a entrada vale pelo código de saída, não pelo EPIPE',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'mirante-epipe-'))
+  try {
+    const gh=join(dir,'gh')
+    const body='x'.repeat(4*1024*1024)
+    const create=()=>createGitHub(gh).create(dir,'ficticio/app','main','mirante/teste','Teste',body)
+    writeFileSync(gh,'#!/bin/sh\necho https://github.com/ficticio/app/pull/12\n',{mode:0o755})
+    expect((await create()).number).toBe(12)
+    writeFileSync(gh,'#!/bin/sh\necho "motivo fictício" >&2\nexit 4\n',{mode:0o755})
+    await expect(create()).rejects.toThrow('motivo fictício')
+  } finally {rmSync(dir,{recursive:true,force:true})}
+},20000)
