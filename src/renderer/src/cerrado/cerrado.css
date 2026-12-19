@@ -247,6 +247,10 @@
 .task-review-summary { width: 100%; } .task-review-summary summary { cursor: pointer; font-size: 13px; } .task-review-summary > div { display: block; max-height: 9rem; overflow-y: auto; margin-top: 6px; padding: 8px 10px; background: var(--color-bg); border-radius: var(--radius-sm); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; } .task-review-summary ul { margin: 4px 0; padding-left: 20px; }
 .cz-md { overflow-wrap: anywhere; } .cz-md ul { margin: 4px 0; padding-left: 20px; } .cz-md code { font-family: var(--font-mono); }
 .task-review-decision { margin-bottom: 14px; }
+.task-review-failed-checks { margin: 0; padding-left: 22px; color: var(--color-text); }
+.task-review-ci-fix { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.task-review-ci-fix small { color: var(--color-text-muted, var(--ade-text-muted)); }
+.task-review-ci-fix [role="alert"] { flex-basis: 100%; margin: 0; }
 
 /* Boas-vindas do Mirante na conversa vazia */
 .cz-start-here { display: flex; flex-direction: column; gap: 10px; max-width: 560px; margin: 12px 4px; padding: 20px 22px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }

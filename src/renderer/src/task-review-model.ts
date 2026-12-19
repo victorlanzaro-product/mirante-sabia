@@ -235,6 +235,16 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
 
 export const shortSha = (sha: string) => sha.slice(0, 7)
 
+/** Rótulo textual do estado do CI que pode aparecer no Quadro e nos detalhes do PR. */
+export function pullRequestCiLabel(pullRequest: Pick<NonNullable<Execution['pullRequest']>, 'number' | 'checks'> | undefined): string | undefined {
+  if (!pullRequest) return undefined
+  const state = pullRequest.checks?.state
+  if (state === 'pending') return `PR #${pullRequest.number} · CI rodando`
+  if (state === 'passed') return `PR #${pullRequest.number} · CI passou`
+  if (state === 'failed') return `PR #${pullRequest.number} · CI falhou`
+  return `PR #${pullRequest.number}`
+}
+
 export interface PublishActions {
   preview?: import('../../shared/domain').PullRequestPreview
   opening: boolean

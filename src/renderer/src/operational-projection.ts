@@ -10,7 +10,7 @@ import type { OperationalState } from './operational-state-meta'
  * Lista de agentes, fila de pedidos, quadro e rodapé leem daqui, então contam a mesma coisa.
  */
 
-export type RequestKind = 'permission' | 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task'
+export type RequestKind = 'permission' | 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task' | 'ci_fix'
 export type RequestTarget =
   | { type: 'permission'; requestId: string }
   | { type: 'approval'; approvalId: string }
@@ -22,6 +22,7 @@ export type RequestTarget =
   | { type: 'policy_decision'; decisionId: string }
   /** Bloqueio declarado em `agent.status.changed`. */
   | { type: 'agent_status'; eventId: string }
+  | { type: 'ci_fix'; executionId: string; sha: string }
 
 /** De onde vem o rótulo de um bloqueio. "Sem login" só com evidência explícita. */
 export type BlockEvidence = 'not_logged_in' | 'not_found' | 'provider_unavailable' | 'missing_profile' | 'reported' | 'unreported'
@@ -105,10 +106,10 @@ export function operationalBoard(tasks: Task[], awaitingIntegration: ReadonlySet
 }
 
 /** Prioridade de um pedido para decidir o estado do agente (menor vence). */
-export const requestPriority: Record<AttentionReason, number> = { permission: 0, gate: 0, integration: 1, plan: 2, failed: 3, timed_out: 3, provider_unavailable: 4, missing_profile: 4, blocked: 5, ready_to_run: 6 }
+export const requestPriority: Record<AttentionReason, number> = { permission: 0, gate: 0, integration: 1, ci_failed: 2, plan: 3, failed: 4, timed_out: 4, provider_unavailable: 5, missing_profile: 5, blocked: 6, ready_to_run: 7 }
 
 const kindFor: Record<AttentionReason, RequestKind> = {
-  permission: 'permission', gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task'
+  permission: 'permission', gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', ci_failed: 'ci_fix', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task'
 }
 
 const blockLabel: Record<BlockEvidence, string> = {
@@ -132,9 +133,9 @@ export function classifyUnavailable(provider: string | undefined, recordedReason
   return 'provider_unavailable'
 }
 
-function request(agentId: string, needsYou: NeedsYou, target: RequestTarget, targetId: string, label: string, block?: BlockEvidence): OperationalRequest {
+function request(agentId: string, needsYou: NeedsYou, target: RequestTarget, targetId: string, label: string, block?: BlockEvidence, requestId?: string): OperationalRequest {
   return {
-    id: `${target.type}:${targetId}`, kind: kindFor[needsYou.reason], reason: needsYou.reason, agentId, since: needsYou.since, target, targetId, label,
+    id: requestId ?? `${target.type}:${targetId}`, kind: kindFor[needsYou.reason], reason: needsYou.reason, agentId, since: needsYou.since, target, targetId, label,
     ...(needsYou.taskId ? { taskId: needsYou.taskId } : {}), ...(needsYou.detail ? { detail: needsYou.detail } : {}), ...(block ? { block } : {}), needsYou
   }
 }
@@ -204,6 +205,21 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
   for (const plan of Object.values(state.plans).filter((item) => item.status === 'proposed')) {
     const agentId = events.find((event) => event.type === 'plan.proposed' && (payloadOf(event).plan as { id?: string } | undefined)?.id === plan.id)?.actorId ?? 'maestro'
     out.push(request(agentId, { reason: 'plan', since: plan.createdAt, action: 'review_plan', planId: plan.id }, { type: 'plan', planId: plan.id }, plan.id, 'plano proposto aguardando decisão'))
+  }
+  for (const execution of Object.values(state.executions)) {
+    const pullRequest = execution.pullRequest
+    const task = state.tasks[execution.taskId]
+    const checks = pullRequest?.checks
+    if (!task || task.projectId !== execution.projectId || !pullRequest || pullRequest.state !== 'open' || checks?.state !== 'failed' ||
+        checks.sha !== (pullRequest.headSha ?? execution.commitSha)) continue
+    const correctionExists = Object.values(state.tasks).some((candidate) => candidate.projectId === execution.projectId &&
+      candidate.ciFix?.executionId === execution.id && candidate.ciFix.sha === checks.sha && candidate.status !== 'failed')
+    if (correctionExists) continue
+    const names = checks.failed.map((check) => check.name).filter(Boolean)
+    const detail = names.join(', ')
+    out.push(request(task.assigneeId ?? execution.agentId, {
+      reason: 'ci_failed', since: checks.checkedAt, action: 'start_ci_fix', taskId: task.id, executionId: execution.id, ...(detail ? { detail } : {})
+    }, { type: 'ci_fix', executionId: execution.id, sha: checks.sha }, `${execution.id}:${checks.sha}`, `CI do PR #${pullRequest.number} falhou`, undefined, `ci:${execution.id}:${checks.sha}`))
   }
   const createdIndex = (id: string) => events.findIndex((event) => event.type === 'execution.created' && executionIdOfCreated(event) === id)
   for (const execution of Object.values(state.executions)) {
@@ -293,7 +309,7 @@ export function primaryRequest(requests: OperationalRequest[]): OperationalReque
 }
 
 const stateForRequest: Record<AttentionReason, OperationalState> = {
-  permission: 'needs_you', gate: 'delivery_ready', integration: 'delivery_ready', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you'
+  permission: 'needs_you', gate: 'delivery_ready', integration: 'delivery_ready', ci_failed: 'needs_you', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you'
 }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']

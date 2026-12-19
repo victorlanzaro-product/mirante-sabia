@@ -3,7 +3,7 @@ import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { paletteCssVariables } from './palette'
-import { compileAdjustmentReason, diffFileForLine, shortSha, type PublishActions, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
+import { compileAdjustmentReason, diffFileForLine, pullRequestCiLabel, shortSha, type PublishActions, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
 import './task-review-comments.css'
 
 const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento', conversation: 'conversa' }
@@ -105,14 +105,16 @@ function PublishButton({ publish, pending, blocked }: { publish: PublishActions;
   const { preview, opening } = publish
   if (!preview?.hasGitHub && !opening) return null
   return <>
-    {preview?.baseBranch && <p style={{ flexBasis: '100%' }}>Vai para {preview.repository}, branch {preview.baseBranch}. O merge continua com você.</p>}
+    {preview?.updates ? <p style={{ flexBasis: '100%' }}>Vai atualizar o PR #{preview.updates.number}. O merge continua com você.</p>
+      : preview?.baseBranch && <p style={{ flexBasis: '100%' }}>Vai para {preview.repository}, branch {preview.baseBranch}. O merge continua com você.</p>}
     {preview?.blockReason && <p role="alert">{preview.blockReason}</p>}
     {preview?.possibleSecret && <>
       <p className="task-review-warning">O diff parece conter uma senha ou chave.</p>
       <label><input type="checkbox" checked={confirmed} disabled={publish.busy} onChange={e => setConfirmed(e.target.checked)} />Conferi e quero publicar mesmo assim</label>
     </>}
     <button type="button" className="cz-primary" disabled={opening || publish.busy || blocked || !preview?.available || (preview.possibleSecret && !confirmed)}
-      onClick={() => publish.open(confirmed)}>{opening ? 'Abrindo PR…' : pending ? 'Aprovar e abrir PR' : 'Abrir PR'}</button>
+      onClick={() => publish.open(confirmed)}>{opening ? preview?.updates ? `Atualizando PR #${preview.updates.number}…` : 'Abrindo PR…'
+        : preview?.updates ? `Aprovar e atualizar PR #${preview.updates.number}` : pending ? 'Aprovar e abrir PR' : 'Abrir PR'}</button>
   </>
 }
 
@@ -193,6 +195,8 @@ export interface ReviewTerminalContinuation {
   error?: string
   onContinue: () => void
 }
+
+export interface ReviewCiFixAction { onStart: () => Promise<void> }
 
 type ReviewFolderEditorId = 'cursor' | 'vscode' | 'zed' | 'folder'
 interface ReviewFolderEditorOption { id: ReviewFolderEditorId; label: string }
@@ -287,18 +291,28 @@ function VerificationGroup({ title, items }: { title: string; items: ReviewVerif
   </>
 }
 
-export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions }) {
+export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder, ciFix }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions; ciFix?: ReviewCiFixAction }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [comments, setComments] = useState<DiffComment[]>([])
   const [selectedLineIndex, setSelectedLineIndex] = useState<number | null>(null)
   const [commentDraft, setCommentDraft] = useState('')
+  const [ciFixBusy, setCiFixBusy] = useState(false)
+  const [ciFixError, setCiFixError] = useState<string>()
   useEffect(() => { if (!decision?.adjust) titleRef.current?.focus() }, [])
   useEffect(() => { setComments([]); setSelectedLineIndex(null); setCommentDraft('') }, [review.taskId, review.execution?.id])
   const execution = review.execution
   const diffState = review.state.kind === 'diff' ? review.state : null
   const pr = execution?.pullRequest
   const published = pr && pr.state !== 'closed'
+  const requestCiFix = async () => {
+    if (!ciFix || ciFixBusy) return
+    setCiFixBusy(true)
+    setCiFixError(undefined)
+    try { await ciFix.onStart() }
+    catch (error) { setCiFixError(error instanceof Error ? error.message : String(error)) }
+    finally { setCiFixBusy(false) }
+  }
   const canComment = Boolean(decision && diffState && !publish?.opening)
   const commentedLines = new Set(comments.map((comment) => comment.lineIndex))
   const selectedLine = selectedLineIndex !== null && diffState ? diffState.lines[selectedLineIndex] : undefined
@@ -366,8 +380,17 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
         {publish?.error && <p role="alert">{publish.error}</p>}
         {published && <section className="task-review-decision">
           <h3>PR #{pr.number} {pr.state === 'open' ? 'aberto' : 'mergeado'}</h3>
-          <button type="button" disabled={publish?.busy} onClick={publish?.visit}>Abrir no GitHub</button>
+          {pr.checks?.state === 'failed' && <>
+            <p>{pullRequestCiLabel(pr)}</p>
+            <ul className="task-review-failed-checks" aria-label="Checks de CI que falharam">{pr.checks.failed.map((check, index) => <li key={`${check.name}-${index}`}>{check.name}</li>)}</ul>
+          </>}
+          <button type="button" disabled={publish?.busy} onClick={publish?.visit}>{pr.checks?.state === 'failed' ? 'Ver no GitHub' : 'Abrir no GitHub'}</button>
           {!execution?.integratedAt && <button type="button" disabled={publish?.busy} onClick={publish?.refresh}>Conferir se já foi mergeado</button>}
+          {pr.state === 'open' && pr.checks?.state === 'failed' && ciFix && <section className="task-review-ci-fix" aria-label="Corrigir falha de CI">
+            <button type="button" disabled={ciFixBusy || Boolean(publish?.busy || publish?.opening)} onClick={() => { void requestCiFix() }}>{ciFixBusy ? 'Pedindo correção…' : 'Pedir correção ao Dev'}</button>
+            <small>Usa uma rodada de IA.</small>
+            {ciFixError && <p role="alert">{ciFixError}</p>}
+          </section>}
         </section>}
         {!published && integration && <>
           {execution?.lastPullRequestError && <p role="alert">{execution.lastPullRequestError.reason}</p>}

@@ -275,6 +275,45 @@ describe('pedido para executar o Dev (modo "sempre pedir aprovação")', () => {
   })
 })
 
+describe('pedido de correção de CI no PR', () => {
+  const sha = 'a'.repeat(40)
+  const failedPr = () => [
+    agent('lia'), task('entrega', 'lia'),
+    execution(2, 'run-pr', 'lia', 'entrega', 'succeeded', 'implementation', { commitSha: sha }),
+    event(3, 'execution.pull_request.opened', 'human', { executionId: 'run-pr', taskId: 'entrega', pullRequest: { url: 'https://github.com/ficticio/app/pull/12', number: 12, branch: 'mirante/entrega', baseBranch: 'main', state: 'open', openedAt: at(3), headSha: sha } }),
+    event(4, 'execution.pull_request.checked', 'system', { executionId: 'run-pr', taskId: 'entrega', checks: { sha, state: 'failed', failed: [{ name: 'npm test' }, { name: 'typecheck' }], checkedAt: at(4) } })
+  ] as DomainEvent[]
+
+  it('cria um pedido estável por SHA para PR aberto com CI falho', () => {
+    const result = run(failedPr())
+    const request = result.requests.find((item) => item.kind === 'ci_fix')
+    expect(request).toMatchObject({
+      id: `ci:run-pr:${sha}`, kind: 'ci_fix', reason: 'ci_failed', agentId: 'lia', taskId: 'entrega', targetId: `run-pr:${sha}`,
+      target: { type: 'ci_fix', executionId: 'run-pr', sha }, label: 'CI do PR #12 falhou',
+      detail: 'npm test, typecheck', needsYou: { action: 'start_ci_fix', executionId: 'run-pr', taskId: 'entrega' }
+    })
+    expect(result.counters.awaitingYou).toBe(1)
+    expect(projectAttention(failedPr()).lia).toMatchObject({ reason: 'ci_failed', action: 'start_ci_fix' })
+  })
+
+  it('não pede correção com CI pendente ou PR fechado e esconde enquanto existe correção para o mesmo SHA', () => {
+    const events = failedPr()
+    const pending = events.map((item) => item.id === events.at(-1)!.id ? { ...item, payload: { executionId: 'run-pr', taskId: 'entrega', checks: { sha, state: 'pending', failed: [], checkedAt: at(4) } } } : item)
+    expect(run(pending).requests.some((item) => item.kind === 'ci_fix')).toBe(false)
+    const closed = failedPr().map((item) => item.type === 'execution.pull_request.opened' ? { ...item, payload: { ...item.payload, pullRequest: { ...(item.payload.pullRequest as object), state: 'closed' } } } : item)
+    expect(run(closed).requests.some((item) => item.kind === 'ci_fix')).toBe(false)
+    for (const status of ['queued', 'awaiting_human', 'completed'] as const) {
+      const correction = event(5, 'task.created', 'human', { task: { id: `fix-${status}`, projectId: P, title: 'Corrigir CI', objective: 'fictício', acceptanceCriteria: [], dependencyIds: [], assigneeId: 'lia', ciFix: { executionId: 'run-pr', sha }, status, artifactIds: [], executionIds: [], createdAt: at(5), updatedAt: at(5) } })
+      expect(run([...failedPr(), correction]).requests.some((item) => item.kind === 'ci_fix')).toBe(false)
+    }
+    const failedCorrection = event(5, 'task.created', 'human', { task: { id: 'fix-falhou', projectId: P, title: 'Corrigir CI', objective: 'fictício', acceptanceCriteria: [], dependencyIds: [], assigneeId: 'lia', ciFix: { executionId: 'run-pr', sha }, status: 'failed', artifactIds: [], executionIds: [], createdAt: at(5), updatedAt: at(5) } })
+    expect(run([...failedPr(), failedCorrection]).requests.filter((item) => item.kind === 'ci_fix')).toHaveLength(1)
+    const newSha = 'b'.repeat(40)
+    const nextFailure = event(6, 'execution.pull_request.checked', 'system', { executionId: 'run-pr', taskId: 'entrega', checks: { sha: newSha, state: 'failed', failed: [{ name: 'npm test' }], checkedAt: at(6) } })
+    expect(run([...failedPr(), failedCorrection, nextFailure]).requests.find((item) => item.kind === 'ci_fix')).toMatchObject({ id: `ci:run-pr:${newSha}` })
+  })
+})
+
 it.each(['expired','deny','allow_once'])('pedido de permissão até %s',decision=>{
   const events=[agent('lia'),event(1,'permission.requested','lia',{request:{projectId:P,agentId:'lia',id:'r',status:'pending',requestedAt:at(1)}})]
   expect(run(events).requests).toMatchObject([{kind:'permission',label:'quer rodar um comando',target:{type:'permission',requestId:'r'}}])

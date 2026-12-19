@@ -269,9 +269,21 @@ export function App() {
     setSelectedTaskId(execution.taskId)
     setReviewTarget({ projectId: project.id, taskId: execution.taskId, agentId: request.agentId, executionId: execution.id })
   }
+  const openCiReviewFor = (request: OperationalRequest) => {
+    const target = request.target
+    if (!project || target.type !== 'ci_fix') return
+    const execution = executions.find((item) => item.id === target.executionId && item.projectId === project.id)
+    const task = execution && tasks.find((item) => item.id === execution.taskId && item.projectId === project.id)
+    if (!execution || !task) return
+    setSelectedAgentId(request.agentId)
+    setSelectedTaskId(task.id)
+    setDrawer(null)
+    setReviewTarget({ projectId: project.id, taskId: task.id, agentId: request.agentId, executionId: execution.id })
+  }
   const openRequest = (request: OperationalRequest, adjust?: boolean) => {
     if (request.kind === 'delivery_approval') { openReviewFor(request, adjust); return }
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
+    if (request.kind === 'ci_fix') { openCiReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
     if (request.kind === 'permission') {
@@ -335,6 +347,11 @@ export function App() {
   const [prMessage, setPrMessage] = useState('')
   const reviewedId = review?.execution?.id
   const previewId = reviewApproval || reviewIntegrableExecution ? reviewedId : undefined
+  const ciChecks = review?.execution?.pullRequest?.checks
+  const hasPendingCiFix = Boolean(review?.execution && ciChecks?.state === 'failed' && tasks.some((item) =>
+    item.ciFix?.executionId === review.execution!.id && item.ciFix.sha === ciChecks.sha && item.status !== 'failed'))
+  const canRequestCiFix = Boolean(!isDemo && reviewedId && project && review?.execution?.pullRequest?.state === 'open' && ciChecks?.state === 'failed' &&
+    !hasPendingCiFix && window.mirante?.commands.startCiFix)
   useEffect(() => {
     setPrPreview(undefined)
     if (opening || !previewId || !window.mirante?.commands.previewPullRequest || review?.execution?.isolation !== 'git_worktree') return
@@ -1404,7 +1421,12 @@ export function App() {
       },
       refresh: () => void execute(async () => setPrMessage(await window.mirante!.commands.refreshPullRequest({ executionId: reviewedId, projectId: project?.id }))),
       visit: () => void execute(() => window.mirante!.commands.openPullRequestPage({ executionId: reviewedId }))
-    } : undefined} review={review} onClose={closeReview} decision={reviewApproval ? {
+    } : undefined} ciFix={canRequestCiFix && reviewedId ? { onStart: async () => {
+      const result = await window.mirante!.commands.startCiFix({ executionId: reviewedId, projectId: project?.id })
+      if (!result.started) throw new Error(result.reason ?? 'O Dev ainda não começou a correção.')
+      closeReview()
+      setSelectedTaskId(result.taskId)
+    } } : undefined} review={review} onClose={closeReview} decision={reviewApproval ? {
       busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined,
       onDecide: (approved, reason) => {
         if (approved && !review.approvalDiff.allowed) return

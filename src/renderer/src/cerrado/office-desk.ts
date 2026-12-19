@@ -26,7 +26,8 @@ export function screenName(target: string | undefined): string | undefined {
 const REQUEST_BUBBLE: Partial<Record<RequestKind, { state: UiState; text: string }>> = {
   delivery_approval: { state: 'delivery_ready', text: 'Revisar entrega' },
   delivery_integration: { state: 'delivery_ready', text: 'Integrar entrega' },
-  plan: { state: 'plan_pending', text: 'Revisar plano' }
+  plan: { state: 'plan_pending', text: 'Revisar plano' },
+  ci_fix: { state: 'needs_you', text: 'CI falhou' }
 }
 
 /**
