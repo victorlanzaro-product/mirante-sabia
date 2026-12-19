@@ -200,3 +200,50 @@ describe('Modo Rápido no Main', () => {
     expect(Object.values((await t.state()).approvals)).toHaveLength(0)
   })
 })
+
+it.each(['ask','allow'] as const)('início com falha em %s', async implementation => {
+  const t = await setup({rules:{implementation}})
+  vi.spyOn(t.runtime as any, 'start').mockRejectedValue(new Error('Falha token=abcdefghijk123456789'))
+  const result = await t.service.startQuick({body:'Teste'})
+  expect(result.started).toBe(false)
+  expect(result.reason).toContain('Falha')
+  expect(result.reason).not.toContain('abcdefghijk')
+})
+
+it.each(['in_progress','in_review','normal'])('recupera somente rápida em %s', async status => {
+  const t = await setup({rules:{implementation:'ask'},runVerification:async()=>ok()})
+  const {taskId} = await t.service.startQuick({body:'Teste'})
+  t.finishDev(0,taskId)
+  await eventually(async()=>expect((await t.events('approval.requested')).length).toBe(1))
+  const replay = new EventBus(new MemoryEventRepository())
+  for(const e of await t.bus.list(projectId)){
+    if(e.type === (status==='in_progress'?'task.completed':'approval.requested')) break
+    if(status==='normal' && e.type==='task.created') delete (e.payload as any).task.mode
+    await replay.publish(e)
+  }
+  const service = registerOrchestrationService(replay,t.repository,undefined,projectId)
+  cleanups.push(()=>service.shutdown())
+  await service.reconcile()
+  await service.reconcile()
+  const state = projectEvents(await replay.list(projectId))
+  expect(state.tasks[taskId].status).toBe(status==='normal'?'in_review':'awaiting_human')
+  expect(Object.values(state.approvals)).toHaveLength(status==='normal'?0:1)
+})
+
+it.each(['approval.requested','waiting'])('falha de gravação em %s',async point=>{
+  const t = await setup({rules:{implementation:'ask'},runVerification:async()=>ok()})
+  const {taskId} = await t.service.startQuick({body:'Teste'})
+  const publish=t.bus.publish.bind(t.bus)
+  let failed=false
+  vi.spyOn(t.bus,'publish').mockImplementation(async e=>{
+    if(e.type===point || (point==='waiting' && (e.payload as any).agentId==='human' && (e.payload as any).status==='waiting')){
+      failed=true
+      throw Error('Falha fictícia')
+    }
+    return publish(e)
+  })
+  t.finishDev(0,taskId)
+  await eventually(()=>expect(failed).toBe(true))
+  await t.service.shutdown()
+  expect(await t.events('task.failed')).toHaveLength(point==='waiting'?0:1)
+})

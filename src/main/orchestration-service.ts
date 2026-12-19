@@ -696,7 +696,9 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       try {
         // Exceção inesperada (inclusive do teste do projeto): a execução do Dev não pode ficar aberta segurando vaga e agente.
         if (run?.kind === 'implementation') {
-          const open = projectEvents(await bus.list(projectId)).executions[exit.runId]
+          const saved = projectEvents(await bus.list(projectId))
+          if (Object.values(saved.approvals).some(item => item.executionId === exit.runId)) return
+          const open = saved.executions[exit.runId]
           if (open && isLive(open.status)) await emitForRun(exit.runId, 'execution.failed', 'system', { taskId: run.taskId, reason, finishedAt: new Date().toISOString(), ...telemetryFor(exit) }, run)
         }
         if (run && (run.kind === 'implementation' || run.kind === 'review')) await emitForRun(exit.runId, 'task.failed', 'system', { taskId: run.taskId, reason }, run)
@@ -989,7 +991,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const effectBefore = before.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation
     if (effectBefore === 'deny') throw new Error('Negado pela política do projeto.')
     const { taskId } = await createTask(bus, { projectId, ...quick, mode: 'quick' })
-    const executionOf = (state: ReturnType<typeof projectEvents>) => Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'implementation')
+    const executionOf = (state: ReturnType<typeof projectEvents>) => Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === 'implementation').at(-1)
     let failure: string | undefined
     const rules = projectEvents(await bus.list(projectId)).policies[`policy:${projectId}`]?.rules
     if ((rules?.implementation ?? defaultPolicyRules.implementation) === 'allow') {
@@ -1001,7 +1003,12 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       try { await start(taskId, missionPrompt(task)) } catch (error) { failure = redactBounded(error instanceof Error ? error.message : String(error), 300) }
     }
     const after = projectEvents(await bus.list(projectId))
-    if (executionOf(after)) return { taskId, started: true }
+    const execution = executionOf(after)
+    if (after.tasks[taskId]?.status === 'failed' || (execution && ['failed', 'cancelled', 'timed_out'].includes(execution.status))) {
+      const event = (await bus.list(projectId)).reverse().find(e => e.type === 'task.failed' && e.payload.taskId === taskId)
+      return { taskId, started: false, reason: redactBounded(String(event?.payload.reason ?? execution?.error ?? failure ?? 'O Dev não conseguiu começar.'), 300) }
+    }
+    if (execution) return { taskId, started: true }
     const agentId = after.tasks[taskId]?.assigneeId
     const busy = agentId ? busyReason(after, { taskId, agentId }) : undefined
     return { taskId, started: false, reason: failure ?? busy ?? 'O Dev ainda não começou; a tarefa está na fila.' }
@@ -1143,7 +1150,25 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       }
       if (task) await compactTaskMemory(bus, task.id, targetProjectId)
     }
-    return interrupted.length
+    let recovered = 0
+    for (const task of Object.values(state.tasks)) {
+      if (task.mode !== 'quick' || !['in_progress', 'in_review'].includes(task.status)) continue
+      const run = task.executionIds.map(id => state.executions[id]).filter(e => e?.kind === 'implementation').at(-1)
+      if (run?.status !== 'succeeded' || Object.values(state.approvals).some(a => a.executionId === run.id)) continue
+      const correlationId = 'recovery:' + run.id
+      const taskId = task.id
+      const agentId = run.agentId
+      recovered++
+      if (hasHumanStopRequest(state, run.id)) {
+        await emit('task.failed', 'human', { taskId, executionId: run.id, reason: 'Execução cancelada.' }, correlationId, targetProjectId)
+        await emit('agent.status.changed', 'system', { agentId, status: 'idle' }, correlationId, targetProjectId)
+        continue
+      }
+      if (task.status === 'in_progress') await emit('task.completed', agentId, { taskId }, correlationId, targetProjectId)
+      await emit('agent.status.changed', 'system', { agentId, status: 'idle' }, correlationId, targetProjectId)
+      await requestHumanApproval(bus, { projectId: targetProjectId, taskId, executionId: run.id, summary: redactBounded(run.result?.summary ?? ''), correlationId })
+    }
+    return interrupted.length + recovered
   }
 
   const service: OrchestrationService = {

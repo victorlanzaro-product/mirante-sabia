@@ -459,18 +459,18 @@ export async function submitReviewDecision(bus: EventBus, raw: ReviewDecisionInp
     await emit(bus, 'agent.status.changed', 'system', { agentId: task.assigneeId, status: 'waiting' }, review.id)
     return
   }
-  await requestHumanApproval(bus, { projectId, taskId: task.id, executionId: subject.id, summary: input.notes, correlationId: review.id })
-  await emit(bus, 'agent.status.changed', 'system', { agentId: review.agentId, status: 'idle' }, review.id)
+  await requestHumanApproval(bus, { projectId, taskId: task.id, executionId: subject.id, summary: input.notes, correlationId: review.id, reviewerId: review.agentId })
 }
 
 /** Pede a aprovação da pessoa para uma entrega: usado depois do Reviewer e, no Modo Rápido, direto depois do teste. */
-export async function requestHumanApproval(bus: EventBus, input: { projectId: string; taskId: string; executionId: string; summary: string; correlationId: string }): Promise<void> {
+export async function requestHumanApproval(bus: EventBus, input: { projectId: string; taskId: string; executionId: string; summary: string; correlationId: string; reviewerId?: string }): Promise<void> {
   const { projectId, emit } = projectScope(bus, input.projectId)
   const approval: Approval = {
     id: randomUUID(), projectId, taskId: input.taskId, executionId: input.executionId, status: 'pending',
     requestedBy: 'maestro', requestedAt: now()
   }
   await emit(bus, 'approval.requested', 'maestro', { approval, summary: input.summary }, input.correlationId)
+  if (input.reviewerId) await emit(bus, 'agent.status.changed', 'system', { agentId: input.reviewerId, status: 'idle' }, input.correlationId)
   await emit(bus, 'agent.status.changed', 'system', { agentId: 'human', status: 'waiting' }, input.correlationId)
 }
 
