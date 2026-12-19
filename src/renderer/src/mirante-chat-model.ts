@@ -67,3 +67,13 @@ export function demoMiranteReply(body: string, facts: { agentCount: number }): {
 export const demoChunks = (text: string): string[] => text.match(/\S+\s*/g) ?? []
 
 export const NO_BRIDGE_REPLY = 'Conversar com o Mirante requer o app desktop: é lá que ele usa a ferramenta de IA (Claude Code ou Codex) instalada no seu computador. Nesta versão web, abra a demonstração para ver como a conversa funciona.'
+
+/** Relógio da demonstração: parte de `base` e só avança, para mensagens novas nunca aparecerem acima das antigas. */
+export function createStampClock(base: number, now: () => number = Date.now): () => string {
+  const start = now()
+  let last = base - 1
+  return () => {
+    last = Math.max(last + 1, base + Math.max(0, now() - start))
+    return new Date(last).toISOString()
+  }
+}

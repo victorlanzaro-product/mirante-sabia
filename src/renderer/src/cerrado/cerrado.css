@@ -1,7 +1,7 @@
 /* Telas Trabalho, Escritório e Dividido (Cerrado ao Entardecer v2). Cores só por token.
  * O prefixo duplo `.cz.cz` vence as folhas legadas sem !important; os títulos e o foco delas usam !important
  * e por isso precisam das poucas exceções marcadas abaixo (saem junto com o legado, etapa 5e). */
-.cz.cz { max-width: none; width: 100%; height: 100vh; min-height: 0; padding: 0; margin: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--color-bg); color: var(--color-text); font: 400 15px/1.45 var(--font-ui); }
+.cz.cz { max-width: none; width: 100%; height: 100vh; min-height: 0; padding: 0; margin: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--color-bg); color: var(--color-text); font: 400 15px/1.45 var(--font-ui); }
 .cz.cz.is-page { height: auto; min-height: 100vh; overflow: visible; }
 .cz.is-page > .view-page { padding: 20px 28px 36px; }
 .cz.cz h2, .cz.cz h3, .cz.cz h1 { margin: 0; color: var(--color-text) !important; letter-spacing: 0; } /* legado */
@@ -149,20 +149,20 @@
 .cz-code pre span { display: block; padding: 0 14px; white-space: pre; } .cz-code .is-added { background: var(--color-state-running-bg); } .cz-code .is-removed { background: var(--color-state-blocked-bg); } .cz-code .is-meta { color: var(--color-text-muted); }
 
 /* Direita */
-.cz-right { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; border-left: 1px solid var(--color-border); }
+.cz-right { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; overflow: hidden; border-left: 1px solid var(--color-border); }
 .cz-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-bottom: 1px solid var(--color-border); padding: 0 14px 14px; }
 .cz-panel > header.cz-panel-head, .cz.cz .cz-panel > header { flex: none; display: flex; justify-content: flex-start; align-items: center; gap: 14px; height: 48px; margin: 0; padding: 0 0 0 6px; border: 0; }
 .cz.cz .cz-panel > header h2 { flex: 1; font: 600 18px/1.2 var(--font-ui) !important; } /* legado */
 .cz-queue > header > svg { color: var(--color-state-needs-you); }
-.cz-queue ul { max-height: 262px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.cz-queue ul { max-height: clamp(78px, 14vh, 262px); padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .cz-queue li { display: flex; align-items: center; gap: 14px; min-height: 78px; } .cz-queue li + li { border-top: 1px solid var(--color-border); }
 .cz-queue li > span:not(.cz-avatar) { flex: 1; min-width: 0; } .cz-queue strong, .cz-queue small { display: block; } .cz-queue strong { font-size: 15px; font-weight: 500; } .cz-queue small { color: var(--color-text-muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cz.cz button.cz-f8 { min-height: 0; height: 32px; padding: 0 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: none; color: var(--color-text); font-size: 16px; font-weight: 400; box-shadow: none; }
-.cz-board ul { padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .cz-board li + li { border-top: 1px solid var(--color-border); }
+.cz-board ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); column-gap: 12px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .cz-board li:nth-child(n+2) { border-top: 1px solid var(--color-border); }
 .cz.cz .cz-board li button { display: flex; align-items: center; gap: 18px; width: 100%; height: 38px; min-height: 0; padding: 0 6px; border: 0; background: none; color: var(--color-text); font-size: 15px; font-weight: 400; text-align: left; box-shadow: none; }
-.cz-board li span { flex: 1; } .cz-board li b { font-weight: 400; }
+.cz-board li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cz-board li b { font-weight: 400; }
 .cz-board [data-column="ideas"] svg, .cz-board [data-column="awaiting"] svg { color: var(--color-state-needs-you); } .cz-board [data-column="doing"] svg, .cz-board [data-column="done"] svg { color: var(--color-state-running); } .cz-board [data-column="review"] svg { color: var(--color-state-review); }
-.cz-mirante { border-bottom: 0; }
+.cz-mirante { border-bottom: 0; min-height: 0; overflow: hidden; } .cz-mirante-log { min-height: 96px; }
 .cz-mirante-head { flex: none; display: flex; align-items: center; gap: 14px; padding: 6px 0; border-block: 1px solid var(--color-border); } .cz-mirante-head strong { display: block; font-size: 18px; font-weight: 500; }
 .cz-mirante-log { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 10px 0; font-size: 15px; } .cz-mirante-log strong { font-weight: 500; } .cz-mirante-log time { margin-left: 6px; color: var(--color-text-muted); font-size: 14px; }
 
@@ -209,6 +209,7 @@
 
 @media (max-width: 1280px) { .cz-work-area { grid-template-columns: 240px minmax(0, 1fr) 340px; } .cz-work-area.is-split { grid-template-columns: 220px minmax(300px, 1fr) minmax(440px, 46vw); } .cz.cz .cz-top .ui-tab { min-width: 100px; } }
 @media (max-height: 820px) { .cz-explorer { max-height: 32%; } .cz-queue li { min-height: 62px; } .cz-work-area:not(.is-split) .cz-queue ul { max-height: 128px; } }
+@media (max-height: 760px) { .cz-work-area:not(.is-split) .cz-queue ul { max-height: 64px; } .cz-queue li { min-height: 60px; } .cz-work-area:not(.is-split) .cz-panel { padding-bottom: 8px; } .cz-mirante-head { padding: 2px 0; } }
 
 /* Integrar: caminho em linha própria, resumo em largura total e altura limitada. */
 .task-review-path { display: grid; gap: 2px; margin: 0; } .task-review-path span { color: var(--color-text-muted, var(--ade-text-muted)); font-size: 12px; } .task-review-path code { display: block; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; }
@@ -290,3 +291,6 @@
 .cz-reply-outcome.is-failed { color: var(--color-state-blocked); }
 .cz-reply-outcome svg { flex: none; margin-top: 2px; }
 .cz-reply-actions { margin-top: 10px; gap: 10px; }
+
+/* Revisão de entrega: a decisão fica fixa no rodapé do diálogo, com as ações sempre visíveis. */
+.task-review-body > .task-review-decision { position: sticky; bottom: -18px; z-index: 1; max-height: 45vh; overflow-y: auto; margin: 16px -18px -18px; padding: 12px 18px 14px; background: var(--ade-surface); box-shadow: 0 -6px 12px -8px var(--ade-bg); }
