@@ -43,7 +43,7 @@ import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
 import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
-import { buildPrepareInput, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
+import { buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -950,7 +950,7 @@ export function App() {
   const hasDeveloper = workers.some((agent) => agent.role === 'developer')
   const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
   const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
-  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: autonomyDraft }
+  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
   const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
   const prepareCard = project && unprepared
     ? <PrepareProjectCard

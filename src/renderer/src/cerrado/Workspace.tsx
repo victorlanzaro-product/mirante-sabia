@@ -11,7 +11,7 @@ import type { OfficeCityId } from './office-cities'
 import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
 import { MiranteLiveBody, MiranteReplyBody, type MiranteChatControls } from './MiranteChat'
 import type { MiranteChatMessage } from '../mirante-chat-model'
-import { prepareEntry } from '../prepare-project-model'
+import { chatScroll, mentionsPrepareCard, prepareEntry } from '../prepare-project-model'
 
 export type WorkMode = 'ade' | 'office' | 'split'
 export type DrawerId = 'plan' | 'tasks' | 'agent' | 'mirante' | 'project'
@@ -246,8 +246,20 @@ export function Workspace(props: WorkspaceProps) {
   const openFile = (path: string) => { setFilePath(path); setTab('code') }
   const entry = prepareEntry({ unprepared: Boolean(props.unprepared), demo: props.demo, mode, miranteSelected: Boolean(agent?.member.mirante) })
   const scroll = useRef<HTMLDivElement>(null)
-  // Com o cartão no alto e a conversa vazia, começa pelo cartão; senão, pela mensagem mais nova.
-  useEffect(() => { if (tab === 'chat' && scroll.current) scroll.current.scrollTop = entry.card && !props.timeline.length ? 0 : scroll.current.scrollHeight }, [tab, props.selectedAgentId, props.timeline.length, props.miranteLive?.text, entry.card])
+  // Com o cartão no alto, a rolagem só vai a ele ao abrir a conversa ou quando chega um erro que o cita; senão vai ao fim.
+  const profileErrors = props.miranteMessages.filter((message) => mentionsPrepareCard(message.body)).length
+    + props.timeline.filter((item) => (item.kind === 'message' && mentionsPrepareCard(item.body)) || (item.kind === 'work' && mentionsPrepareCard(item.error))).length
+    + props.requests.filter((request) => mentionsPrepareCard(request.detail) || mentionsPrepareCard(request.label)).length
+  const lastScroll = useRef<{ tab: CenterTab; agentId: string; card: boolean; errors: number } | undefined>(undefined)
+  useEffect(() => {
+    const previous = lastScroll.current
+    lastScroll.current = { tab, agentId: props.selectedAgentId, card: entry.card, errors: profileErrors }
+    if (tab !== 'chat' || !scroll.current) return
+    const opened = !previous || previous.tab !== tab || previous.agentId !== props.selectedAgentId || previous.card !== entry.card
+    const target = chatScroll({ cardShown: entry.card, opened, profileErrors, previousProfileErrors: previous?.errors ?? 0 })
+    if (target === 'card') scroll.current.scrollTop = 0
+    else if (target === 'end') scroll.current.scrollTop = scroll.current.scrollHeight
+  }, [tab, props.selectedAgentId, props.timeline.length, props.miranteLive?.text, entry.card, profileErrors])
 
   const moveAgent = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0

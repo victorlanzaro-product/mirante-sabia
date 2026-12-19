@@ -1,5 +1,6 @@
 import type { PrepareProjectInput } from '../../shared/bridge'
-import type { AutonomyMode } from '../../shared/mirante-intent'
+import { autonomyModeForPolicy, type AutonomyMode } from '../../shared/mirante-intent'
+import type { PolicyConfig } from '../../shared/domain'
 import { preferredReadyTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
 
 export interface PrepareProjectDraft {
@@ -93,4 +94,21 @@ export function prepareEntry(input: { unprepared: boolean; demo: boolean; mode: 
   if (!input.unprepared || input.demo) return { card: false, button: null }
   if (input.mode === 'office') return { card: false, button: 'office' }
   return input.miranteSelected ? { card: true, button: null } : { card: false, button: 'right' }
+}
+
+/** Modo que o cartão mostra sem a pessoa mexer: o da política já gravada neste projeto; sem política, pedir aprovação. */
+export function defaultPrepareAutonomy(policy: Pick<PolicyConfig, 'rules'> | undefined): AutonomyMode {
+  return policy ? autonomyModeForPolicy(policy) : 'approval'
+}
+
+/** O texto do erro que manda a pessoa para o cartão. */
+export const mentionsPrepareCard = (text: string | undefined): boolean => Boolean(text && text.includes('em "Preparar projeto"'))
+
+/**
+ * Para onde a conversa rola. Projeto preparado: sempre ao fim, como antes. Com o cartão no alto: só vai a ele quando a
+ * conversa acaba de abrir ou chega um erro novo que o cita; mensagem nova e digitação não mexem na rolagem.
+ */
+export function chatScroll(input: { cardShown: boolean; opened: boolean; profileErrors: number; previousProfileErrors: number }): 'card' | 'end' | 'keep' {
+  if (!input.cardShown) return 'end'
+  return input.opened || input.profileErrors > input.previousProfileErrors ? 'card' : 'keep'
 }

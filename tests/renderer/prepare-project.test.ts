@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
-import { buildPrepareInput, initialPrepareDraft, needsPreparation, prepareEntry, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
+import { buildPrepareInput, initialPrepareDraft, chatScroll, needsPreparation, prepareEntry, mentionsPrepareCard, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
 const detection = (provider: ToolDetection['provider'], state: ToolDetection['state']): ToolDetection =>
@@ -145,5 +145,27 @@ describe('prepareEntry: onde o Preparar projeto aparece', () => {
   it('preparado ou demonstração: nada', () => {
     expect(prepareEntry({ ...base, unprepared: false })).toEqual({ card: false, button: null })
     expect(prepareEntry({ ...base, demo: true })).toEqual({ card: false, button: null })
+  })
+})
+
+describe('chatScroll: quando o cartão é trazido à vista', () => {
+  const base = { cardShown: true, opened: false, profileErrors: 0, previousProfileErrors: 0 }
+  it('ao abrir a conversa, chegar pelo botão ou o cartão aparecer: vai ao cartão', () => {
+    expect(chatScroll({ ...base, opened: true })).toBe('card')
+  })
+  it('erro de perfil novo: vai ao cartão', () => {
+    expect(chatScroll({ ...base, profileErrors: 1 })).toBe('card')
+  })
+  it('mensagem nova ou digitação com o cartão à mostra não rouba a rolagem', () => {
+    expect(chatScroll(base)).toBe('keep')
+    expect(chatScroll({ ...base, profileErrors: 1, previousProfileErrors: 1 })).toBe('keep')
+  })
+  it('projeto preparado mantém a rolagem de sempre', () => {
+    expect(chatScroll({ ...base, cardShown: false, opened: true })).toBe('end')
+    expect(chatScroll({ ...base, cardShown: false })).toBe('end')
+  })
+  it('reconhece o texto do erro que aponta para o cartão', () => {
+    expect(mentionsPrepareCard('Falta preparar este projeto: confirme a conta do Codex em "Preparar projeto", na conversa com o Mirante.')).toBe(true)
+    expect(mentionsPrepareCard('Outro erro.')).toBe(false)
   })
 })

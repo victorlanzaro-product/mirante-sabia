@@ -9,6 +9,7 @@ import { recordWorkspaceSelection } from '../../src/main/orchestration-service'
 import { configurePolicy } from '../../src/main/policy-service'
 import { prepareProject } from '../../src/main/prepare-project'
 import { createProjectService } from '../../src/main/project-service'
+import { buildPrepareInput, resolvePrepareDraft, defaultPrepareAutonomy } from '../../src/renderer/src/prepare-project-model'
 import { autonomyModeForPolicy } from '../../src/shared/mirante-intent'
 import { LEGACY_PROJECT_ID } from '../../src/shared/domain'
 import type { PrepareProjectInput } from '../../src/shared/bridge'
@@ -125,6 +126,46 @@ describe('prepareProject e a política de um projeto que já tinha uma', () => {
     await configurePolicy(bus, { implementation: 'ask', integration: 'deny' }, undefined, projectId)
     await prepareProject(bus, { ...input, autonomy: 'autonomous' })
     expect(await rulesOf(bus)).toMatchObject({ implementation: 'allow', batch_dispatch: 'allow', integration: 'allow', plan_apply: 'allow' })
+  })
+})
+
+describe('o modo padrão do cartão vem da política persistida do projeto', () => {
+  const rulesOf = async (bus: EventBus) => (await state(bus)).policies[`policy:${projectId}`]?.rules
+  /** O que o cartão mostra e envia quando a pessoa não mexeu no modo. */
+  const submitUntouched = async (bus: EventBus, edits?: Parameters<typeof resolvePrepareDraft>[0]) => {
+    const current = await state(bus)
+    const draft = resolvePrepareDraft(edits, { detections: null, savedCommand: 'npm test', autonomy: defaultPrepareAutonomy(current.policies[`policy:${projectId}`]) })
+    const sent = buildPrepareInput({ ...draft, provider: 'claude-code' }, projectId)!
+    await prepareProject(bus, sent)
+    return sent
+  }
+  it('política mista sem mudança de modo fica intacta', async () => {
+    const bus = await projectWithFolder()
+    await configurePolicy(bus, { implementation: 'allow', integration: 'deny' }, undefined, projectId)
+    const sent = await submitUntouched(bus)
+    expect(sent.autonomy).toBe('autonomous')
+    expect(await rulesOf(bus)).toMatchObject({ implementation: 'allow', integration: 'deny' })
+  })
+  it('regra deny continua deny', async () => {
+    const bus = await projectWithFolder()
+    await configurePolicy(bus, { implementation: 'deny', batch_dispatch: 'deny' }, undefined, projectId)
+    const sent = await submitUntouched(bus)
+    expect(sent.autonomy).toBe('approval')
+    expect(await rulesOf(bus)).toMatchObject({ implementation: 'deny', batch_dispatch: 'deny' })
+  })
+  it('sem política o padrão é pedir aprovação; projeto novo não herda o modo de outro', async () => {
+    expect(defaultPrepareAutonomy(undefined)).toBe('approval')
+    const autonomous = await projectWithFolder()
+    await configurePolicy(autonomous, { implementation: 'allow' }, undefined, projectId)
+    expect(defaultPrepareAutonomy((await state(autonomous)).policies[`policy:${projectId}`])).toBe('autonomous')
+    const fresh = await projectWithFolder()
+    expect(defaultPrepareAutonomy((await state(fresh)).policies[`policy:${projectId}`])).toBe('approval')
+  })
+  it('mudança explícita do modo ainda grava as quatro regras', async () => {
+    const bus = await projectWithFolder()
+    await configurePolicy(bus, { implementation: 'allow', integration: 'deny' }, undefined, projectId)
+    await submitUntouched(bus, { autonomy: 'approval' })
+    expect(await rulesOf(bus)).toMatchObject({ implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
   })
 })
 
