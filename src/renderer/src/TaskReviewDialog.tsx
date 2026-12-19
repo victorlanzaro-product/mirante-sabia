@@ -287,6 +287,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration }: { r
             {review.reviewerVerdict.notes && <p>{review.reviewerVerdict.notes}</p>}
           </section>
         )}
+        {review.verificationNotRun && <p className="task-review-empty" role="status">O app não rodou o teste nesta entrega.</p>}
         {review.verifications.length > 0 && (
           <section className="task-review-verifications" aria-label="Verificações executadas">
             <strong>Verificações registradas ({review.verifications.length})</strong>

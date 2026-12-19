@@ -10,6 +10,9 @@ export const PATCH_TRUNCATION_MARKER = '… diff truncado'
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
 const FAILED: ReadonlyArray<Execution['status']> = ['failed', 'cancelled', 'timed_out']
 
+/** Mesmo prefixo que o Main grava (main/verify-delivery.ts): resultado do teste rodado pelo app. */
+export const appVerificationPrefix = (executionId: string) => `evidence:${executionId}:verification:`
+
 export type WorkspaceMode = 'Isolada · sem branch' | 'Compartilhada' | 'Não informado'
 export type DiffCompleteness = 'partial' | 'possibly_incomplete' | 'as_recorded'
 export type DiffLineKind = 'added' | 'removed' | 'context' | 'meta'
@@ -52,6 +55,8 @@ export interface TaskReview {
   state: ReviewState
   approvalDiff: ApprovalDiffDecision
   verifications: ReviewVerification[]
+  /** Havia teste salvo, a entrega terminou e o app não rodou nenhum teste nela. */
+  verificationNotRun?: boolean
   reviewerVerdict?: ReviewerVerdict
 }
 
@@ -201,7 +206,9 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
         occurredAt: latestReviewEvent.occurredAt
       }
     : undefined
-  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(reviewerVerdict ? { reviewerVerdict } : {}) }
+  const appRan = input.evidence.some((item) => item.projectId === projectId && item.executionId === execution.id && item.id.startsWith(appVerificationPrefix(execution.id)))
+  const verificationNotRun = configuredChecks.length > 0 && execution.status === 'succeeded' && !appRan
+  const view = { ...base, execution, agentName: agent?.name, activity, workspaceMode: workspaceModeOf(execution), approvalDiff, verifications, ...(verificationNotRun ? { verificationNotRun } : {}), ...(reviewerVerdict ? { reviewerVerdict } : {}) }
   const evidence = findGitDiffEvidence({ projectId, taskId: task.id, execution, evidence: input.evidence })
   if (evidence && hasUsableDiffContent(evidence)) {
     const content = evidence.content!

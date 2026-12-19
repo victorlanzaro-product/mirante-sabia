@@ -13,6 +13,8 @@ export interface PrepareProjectCardProps {
   /** Verificação das ferramentas ainda em andamento: não é o mesmo que nenhuma pronta. */
   checkingTools?: boolean
   hasTestSuggestion: boolean
+  /** A pasta é reconhecidamente sem Git. Fica falso enquanto a inspeção não terminou. */
+  notGit?: boolean
   busy: boolean
   error?: string
   onChange: (draft: PrepareProjectDraft) => void
@@ -25,7 +27,7 @@ const AUTONOMY_OPTIONS: ReadonlyArray<{ mode: AutonomyMode; label: string }> = [
 ]
 
 /** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
-export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
+export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, notGit = false, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
   const base = useId()
   const test = verificationFieldState(draft.verificationCommand)
   const noTool = readyTools.length === 0 && !checkingTools
@@ -47,6 +49,7 @@ export function PrepareProjectCard({ draft, readyTools, checkingTools = false, h
       onChange={(event) => update({ verificationCommand: event.target.value })}
     />
     {test.effectiveValue === '' && <p className="cz-prepare-warning">Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.</p>}
+    {notGit && test.effectiveValue !== '' && <p className="cz-prepare-warning">Esta pasta não é um repositório Git: o teste não roda antes da revisão.</p>}
     <fieldset className="cz-prepare-autonomy" disabled={busy}>
       <legend>Como o Mirante deve agir</legend>
       {AUTONOMY_OPTIONS.map((option) => <label key={option.mode}>

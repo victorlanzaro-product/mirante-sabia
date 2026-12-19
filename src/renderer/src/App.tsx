@@ -958,6 +958,7 @@ export function App() {
         readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
         checkingTools={availability === 'checking'}
         hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
+        notGit={projectInspection?.hasGit === false}
         busy={busy}
         error={prepareErrors[project.id]}
         onChange={(next) => {

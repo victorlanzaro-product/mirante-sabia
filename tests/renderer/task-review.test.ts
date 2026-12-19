@@ -82,6 +82,26 @@ describe('G2 · modo da cópia e SHAs só como registrados', () => {
   })
 })
 
+describe('teste salvo que o app não rodou nesta entrega', () => {
+  const notRun = 'O app não rodou o teste nesta entrega.'
+  const appResult: Evidence = { id: 'evidence:i1:verification:0', projectId: P, taskId: 't1', executionId: 'i1', kind: 'test', label: 'Teste do projeto', command: 'npm test', status: 'ok', exitCode: 0, content: 'ok', createdAt: at(4) }
+  const diff = diffEvidence('i1', 't1', 'diff --git a/a.ts b/a.ts\n+ok')
+  const build = (evidence: Evidence[], verificationCommand: string | undefined, status: Execution['status'] = 'succeeded') =>
+    taskReview({ ...input(task('t1', ['i1']), [exec('i1', 't1', { status, isolation: 'git_worktree', commitSha: 'c'.repeat(40) })], evidence), verificationCommand })!
+  it('com comando salvo e sem resultado do app, avisa', () => {
+    const view = build([diff], 'npm test')
+    expect(view.verificationNotRun).toBe(true)
+    expect(html(view)).toContain(notRun)
+  })
+  it('com resultado do app, sem comando salvo ou execução ainda aberta, não avisa', () => {
+    expect(build([diff, appResult], 'npm test').verificationNotRun).toBeFalsy()
+    expect(html(build([diff, appResult], 'npm test'))).not.toContain(notRun)
+    expect(build([diff], undefined).verificationNotRun).toBeFalsy()
+    expect(build([diff], '   ').verificationNotRun).toBeFalsy()
+    expect(build([diff], 'npm test', 'running').verificationNotRun).toBeFalsy()
+  })
+})
+
 describe('G2 · estados e evidência da mesma execução', () => {
   it('em execução com commit já registrado: mostra o SHA e diz que a comparação não chegou', () => {
     const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'running', commitSha: 'b'.repeat(40) })]))!
