@@ -293,7 +293,10 @@ export type EventType =
   | 'agent.instruction.issued' | 'agent.runtime.changed' | 'agent.configured'
   | 'plan.proposed' | 'plan.edited' | 'plan.applied' | 'plan.rejected'
   | 'policy.configured' | 'policy.evaluated'
-  | 'terminal.opened' | 'terminal.closed'
+  | 'terminal.opened' | 'terminal.closed' | 'terminal.activity.changed'
+
+export type SessionActivity = 'working' | 'waiting' | 'turn_done' | 'closed'
+export type WaitingKind = 'permission' | 'question' | 'auth'
 
 /**
  * Canonical payloads are deliberately kept here instead of inferred in the
@@ -371,6 +374,7 @@ export interface EventPayloadMap {
   /** Só metadados: o conteúdo do terminal nunca entra no Event Log. */
   'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: 'claude-code' | 'codex-cli'; conversationId?: Id; path?: string; executionId?: Id; providerThreadId?: string }
   'terminal.closed': { sessionId: Id; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' }
+  'terminal.activity.changed': { sessionId: Id; worktreeId: string; state: SessionActivity; kind?: WaitingKind; at: string }
 }
 
 export interface DomainEvent<T = Record<string, unknown>> {
@@ -394,6 +398,7 @@ export type TerminalOpenRequest =
 export interface AgentSessionItem {
   sessionId: string; agent: SessionAgent; worktreeId: string; folder: string; openedAt: string
   state: 'running' | 'closed'; canResume: boolean; blockReason?: string; executionId?: Id
+  activity?: SessionActivity; waitingKind?: WaitingKind; activitySince?: string
 }
 export interface PermissionRequest {
   id: Id; projectId: Id; taskId: Id; executionId: Id; agentId: Id
