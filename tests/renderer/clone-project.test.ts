@@ -45,7 +45,7 @@ describe('baixar um projeto', () => {
     state = cloneDraft(state, { type: 'start_started' })
     state = cloneDraft(state, { type: 'started', cloneId: 'x' })
     state = cloneDraft(state, { type: 'progress', progress: { cloneId: 'x', phase: 'cancelled' } })
-    expect(state).toMatchObject({ url: '', parentName: 'Projetos', phase: 'idle', notice: 'Download cancelado. A pasta incompleta pode ter ficado no destino; confira antes de tentar de novo.' })
+    expect(state).toMatchObject({ url: '', parentName: 'Projetos', phase: 'idle', notice: 'Download cancelado. Nada ficou na pasta.' })
   })
 
   it('guarda o erro do Main e permite tentar de novo', () => {

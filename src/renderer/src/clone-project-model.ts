@@ -26,7 +26,7 @@ export type CloneDraftAction =
   | { type: 'failed'; message: string }
   | { type: 'retry' }
 
-const cancelNotice = 'Download cancelado. A pasta incompleta pode ter ficado no destino; confira antes de tentar de novo.'
+const cancelNotice = 'Download cancelado. Nada ficou na pasta.'
 
 export const emptyCloneDraft = (): CloneDraft => ({ url: '', parentName: null, phase: 'idle' })
 
