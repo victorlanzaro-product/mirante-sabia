@@ -280,6 +280,8 @@ export interface ResourceLimits { timeoutMinutes: number; maxConcurrentExecution
 export interface PolicyConfig { id: Id; projectId: Id; rules: Record<PolicyAction, PolicyEffect>; limits: ResourceLimits; updatedAt: string }
 export interface PolicyDecision { id: Id; projectId: Id; action: PolicyAction; effect: PolicyEffect; allowed: boolean; actorId: Id; resourceId?: Id; reason: string; occurredAt: string }
 
+export interface UsageLimitPause { pausedAt: string; resetsAt?: string; message: string }
+
 export type EventType =
   | 'permission.requested' | 'permission.decided' | 'project.allowed_commands.changed' | 'project.models.changed' | 'project.created' | 'project.configured' | 'project.workspace.selected' | 'project.runtime.profile.selected' | 'project.verification.changed' | 'specialist.registered' | 'agent.created' | 'connection.created' | 'task.created' | 'task.queued'
   | 'task.started' | 'task.completed' | 'task.failed'
@@ -293,6 +295,7 @@ export type EventType =
   | 'agent.instruction.issued' | 'agent.runtime.changed' | 'agent.configured'
   | 'plan.proposed' | 'plan.edited' | 'plan.applied' | 'plan.rejected'
   | 'policy.configured' | 'policy.evaluated'
+  | 'provider.usage_limit.paused' | 'provider.usage_limit.cleared'
   | 'terminal.opened' | 'terminal.closed' | 'terminal.activity.changed'
 
 export type SessionActivity = 'working' | 'waiting' | 'turn_done' | 'closed'
@@ -331,7 +334,7 @@ export interface EventPayloadMap {
     status?: TaskStatus
     artifactIds?: Id[]
   }
-  'task.queued': { taskId: Id; reason?: 'created' | 'rework' }
+  'task.queued': { taskId: Id; reason?: 'created' | 'rework' | 'usage_limit' }
   'task.started': { taskId: Id }
   'task.completed': { taskId: Id; artifactIds?: Id[] }
   'task.failed': { taskId: Id; reason: string }
@@ -350,7 +353,7 @@ export interface EventPayloadMap {
   'execution.integration.failed': { executionId: Id; taskId: Id; sourceCommitSha: string; targetBranch: string; targetHeadSha: string; reason: string; occurredAt: string }
   'execution.stop.requested': { executionId: Id; taskId?: Id; requestedAt?: string }
   'execution.failed': { executionId: Id; taskId: Id; reason: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
-  'execution.cancelled': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
+  'execution.cancelled': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage; usageLimit?: { provider: ProviderId; resetsAt?: string } }
   'execution.timed_out': { executionId: Id; taskId: Id; reason?: string; finishedAt?: string; providerThreadId?: string; usage?: ExecutionUsage }
   'evidence.recorded': { evidence: Evidence }
   'message.sent': { from: Id; to: Id; body: string; taskId?: Id; threadId?: Id; act?: MessageAct; replyTo?: Id; executionId?: Id; stream?: 'stdout' | 'stderr'; runId?: Id }
@@ -371,6 +374,8 @@ export interface EventPayloadMap {
   'plan.rejected': { planId: Id; reason?: string; decidedAt: string }
   'policy.configured': { policy: PolicyConfig }
   'policy.evaluated': { decision: PolicyDecision }
+  'provider.usage_limit.paused': { provider: ProviderId; pausedAt: string; resetsAt?: string; message: string; executionId?: Id; taskId?: Id }
+  'provider.usage_limit.cleared': { provider: ProviderId; clearedAt: string; by: 'time' | 'human' | 'success' }
   /** Só metadados: o conteúdo do terminal nunca entra no Event Log. */
   'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: 'claude-code' | 'codex-cli'; conversationId?: Id; path?: string; executionId?: Id; providerThreadId?: string }
   'terminal.closed': { sessionId: Id; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' }

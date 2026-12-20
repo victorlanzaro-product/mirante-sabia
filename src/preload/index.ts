@@ -33,6 +33,7 @@ const bridge: MiranteBridge = {
     createConnection: (input) => ipcRenderer.invoke('mirante:commands:create-connection', input),
     createTask: (input) => ipcRenderer.invoke('mirante:commands:create-task', input),
     startQuickTask: (input) => ipcRenderer.invoke('mirante:runtime:start-quick', input),
+    retryAfterLimit: (input) => ipcRenderer.invoke('mirante:runtime:retry-after-limit', input),
     sendMessage: (input) => ipcRenderer.invoke('mirante:commands:send-message', input),
     shareContext: (input) => ipcRenderer.invoke('mirante:commands:share-context', input),
     submitReview: (input) => ipcRenderer.invoke('mirante:commands:submit-review', input),

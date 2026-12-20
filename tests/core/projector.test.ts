@@ -64,6 +64,21 @@ describe('projectEvents', () => {
     expect(projection.projects[project.id].workspacePath).toBe('/workspace/example')
   })
 
+  it('keeps a usage-limited task queued and projects pause and clear events', () => {
+    const projection = projectEvents([
+      event('task', 'task.created', { task: { ...task, status: 'in_progress' } }),
+      event('execution', 'execution.created', { execution: { ...execution, status: 'running' } }),
+      event('pause', 'provider.usage_limit.paused', { provider: 'codex-cli', pausedAt: '2026-12-20T12:00:00.000Z', resetsAt: '2026-12-20T13:00:00.000Z', message: 'limite de uso' }),
+      event('cancel', 'execution.cancelled', { executionId: execution.id, taskId: task.id, reason: 'Pausada: limite de uso', usageLimit: { provider: 'codex-cli', resetsAt: '2026-12-20T13:00:00.000Z' } }),
+      event('queued', 'task.queued', { taskId: task.id, reason: 'usage_limit' })
+    ])
+    expect(projection.usageLimits['codex-cli']).toEqual({ pausedAt: '2026-12-20T12:00:00.000Z', resetsAt: '2026-12-20T13:00:00.000Z', message: 'limite de uso' })
+    expect(projection.tasks[task.id].status).toBe('queued')
+    expect(projection.executions[execution.id].status).toBe('cancelled')
+    const cleared = projectEvents([...projection.events, event('clear', 'provider.usage_limit.cleared', { provider: 'codex-cli', clearedAt: '2026-12-20T13:00:00.000Z', by: 'time' })])
+    expect(cleared.usageLimits['codex-cli']).toBeUndefined()
+  })
+
   it('projects provider profiles, reads legacy profile events, and keeps execution providers immutable', () => {
     const initial = projectEvents([
       event('project', 'project.created', { project }),

@@ -248,6 +248,74 @@ describe('Dev -> Reviewer orchestration', () => {
     await service.shutdown()
   })
 
+  it('pauses a usage-limited run and resumes the same provider session once after retry', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    const service = registerOrchestrationService(bus, '/fallback')
+    const first = await service.start(taskId, 'first attempt')
+    const runtime = runtimeInstances[0]
+    runtime.options.onExit?.({
+      runId: first.executionId, taskId, code: 1, status: 'failed', providerThreadId: 'thread-limited',
+      error: 'provider limit', usageLimit: { provider: 'codex-cli', message: 'limit reached' }
+    })
+    await eventually(async () => {
+      const state = projectEvents(await bus.list(projectId))
+      expect(state.tasks[taskId].status).toBe('queued')
+      expect(state.usageLimits['codex-cli']).toMatchObject({ message: 'limit reached' })
+    })
+    const paused = projectEvents(await bus.list(projectId))
+    expect(paused.executions[first.executionId]).toMatchObject({ status: 'cancelled', error: 'Pausada: limite de uso', providerThreadId: 'thread-limited' })
+    expect(paused.agents[paused.tasks[taskId].assigneeId].status).toBe('idle')
+    expect((await bus.list(projectId)).some((event) => event.type === 'task.failed' && event.payload.taskId === taskId)).toBe(false)
+    await expect(service.start(taskId, 'must wait')).rejects.toThrow('A Codex está pausada. Ela não disse quando volta.')
+
+    const [firstRetry, duplicateRetry] = await Promise.all([
+      service.retryAfterLimit({ provider: 'codex-cli' }),
+      service.retryAfterLimit({ provider: 'codex-cli' })
+    ])
+    expect(firstRetry.resumed).toBe(1)
+    expect(duplicateRetry.resumed).toBe(1)
+    await eventually(() => expect(runtime.starts).toHaveLength(2))
+    expect(runtime.starts[1].resumeSessionId).toBe('thread-limited')
+    expect(projectEvents(await bus.list(projectId)).usageLimits['codex-cli']).toBeUndefined()
+
+    runtime.options.onExit?.({
+      runId: runtime.starts[1].runId, taskId, code: 1, status: 'failed', providerThreadId: 'thread-limited',
+      error: 'still limited', usageLimit: { provider: 'codex-cli', message: 'still limited' }
+    })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).usageLimits['codex-cli']?.message).toBe('still limited'))
+    await vi.waitFor(() => expect(runtime.starts).toHaveLength(2))
+    await service.shutdown()
+  })
+
+  it('resumes a paused reviewer session instead of starting the developer again', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    const service = registerOrchestrationService(bus, '/fallback')
+    const implementation = await service.start(taskId, 'implement calculator')
+    const runtime = runtimeInstances[0]
+    runtime.options.onExit?.({ runId: implementation.id, taskId, code: 0, status: 'succeeded', providerThreadId: 'thread-dev', finalMessage: 'Implementação concluída.' })
+    await eventually(() => expect(runtime.starts).toHaveLength(2))
+    const review = Object.values(projectEvents(await bus.list(projectId)).executions).find((execution) => execution.kind === 'review')!
+    runtime.options.onExit?.({
+      runId: review.id, taskId, code: 1, status: 'failed', providerThreadId: 'thread-review',
+      error: 'provider limit', usageLimit: { provider: 'codex-cli', message: 'limit reached' }
+    })
+    await eventually(async () => expect(projectEvents(await bus.list(projectId)).tasks[taskId].status).toBe('queued'))
+    expect(projectEvents(await bus.list(projectId)).executions[review.id].kind).toBe('review')
+    await service.retryAfterLimit({ provider: 'codex-cli' })
+    await eventually(() => expect(runtime.starts).toHaveLength(3))
+    expect(runtime.starts[2]).toMatchObject({ mode: 'read-only', resumeSessionId: 'thread-review' })
+    expect(Object.values(projectEvents(await bus.list(projectId)).executions).filter((execution) => execution.kind === 'implementation')).toHaveLength(1)
+    await service.shutdown()
+  })
+
   it('dispatches to the task assignee and reviewer connected on the canvas', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())

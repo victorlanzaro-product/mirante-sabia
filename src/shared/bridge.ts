@@ -43,6 +43,7 @@ export interface MiranteBridge {
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
     /** Modo Rápido: vira tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
     startQuickTask(input: StartQuickTaskInput): Promise<StartQuickTaskResult>
+    retryAfterLimit(input: { provider: ProviderId; projectId?: string }): Promise<{ resumed: number }>
     sendMessage(input: SendMessageInput): Promise<{ messageId: string }>
     shareContext(input: ShareContextInput): Promise<void>
     submitReview(input: ReviewDecisionInput): Promise<void>

@@ -21,6 +21,12 @@ describe('task state machine', () => {
     expect(transitionTaskStatus('awaiting_human', { type: 'approval.expired' })).toBe('queued')
   })
 
+  it('returns implementation and review work to the queue after a usage limit', () => {
+    expect(transitionTaskStatus('in_progress', { type: 'task.queued', reason: 'usage_limit' })).toBe('queued')
+    expect(transitionTaskStatus('in_review', { type: 'task.queued', reason: 'usage_limit' })).toBe('queued')
+    expect(() => transitionTaskStatus('in_progress', { type: 'task.queued', reason: 'created' })).toThrow(InvalidTransitionError)
+  })
+
   it('rejects impossible transitions with a typed error', () => {
     expect(() => transitionTaskStatus('draft', { type: 'approval.granted' })).toThrow(InvalidTransitionError)
     expect(() => transitionTaskStatus('completed', { type: 'task.started' })).toThrow(/Invalid task transition/)

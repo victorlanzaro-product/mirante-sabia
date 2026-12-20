@@ -1,7 +1,7 @@
 import type { ExecutionStatus, TaskStatus } from '../shared/domain'
 
 export type TaskTransition =
-  | { type: 'task.queued'; reason?: 'created' | 'rework' }
+  | { type: 'task.queued'; reason?: 'created' | 'rework' | 'usage_limit' }
   | { type: 'task.started' }
   | { type: 'task.completed' }
   | { type: 'task.failed' }
@@ -32,6 +32,7 @@ export class InvalidTransitionError extends Error {
 export function transitionTaskStatus(current: TaskStatus, transition: TaskTransition): TaskStatus {
   if (transition.type === 'task.queued') {
     if (current === 'draft' || current === 'in_review' || current === 'awaiting_human' || current === 'failed') return 'queued'
+    if (transition.reason === 'usage_limit' && current === 'in_progress') return 'queued'
     throw new InvalidTransitionError('task', current, transition.type)
   }
   if (transition.type === 'task.started' || (transition.type === 'execution.started' && transition.kind === 'implementation')) {
@@ -39,7 +40,7 @@ export function transitionTaskStatus(current: TaskStatus, transition: TaskTransi
     throw new InvalidTransitionError('task', current, transition.type)
   }
   if (transition.type === 'review.requested') {
-    if (current === 'in_progress') return 'in_review'
+    if (current === 'in_progress' || current === 'queued') return 'in_review'
     throw new InvalidTransitionError('task', current, transition.type)
   }
   if (transition.type === 'review.completed') {

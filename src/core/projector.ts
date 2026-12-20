@@ -4,7 +4,7 @@ import { sanitizeMiranteActions } from '../shared/mirante-chat'
 import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
-  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, PullRequestChecks, Task, TaskStatus
+  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, PullRequestChecks, Task, TaskStatus, UsageLimitPause
 } from '../shared/domain'
 import { InvalidTransitionError, transitionExecutionStatus, transitionTaskStatus, type TaskTransition } from './state-machines'
 
@@ -24,6 +24,7 @@ export interface Projection {
   plans: Record<string, PlanProposal>
   policies: Record<string, PolicyConfig>
   policyDecisions: Record<string, PolicyDecision>
+  usageLimits: Partial<Record<ProviderId, UsageLimitPause>>
   events: DomainEvent[]
   seenEventIds: Record<string, true>
 }
@@ -31,7 +32,7 @@ export interface Projection {
 export function emptyProjection(): Projection {
   return {
     projects: {}, specialists: {}, agents: {}, connections: {}, tasks: {}, executions: {}, evidence: {}, permissions: {}, approvals: {},
-    contexts: {}, artifacts: {}, messages: {}, plans: {}, policies: {}, policyDecisions: {}, events: [], seenEventIds: {}
+    contexts: {}, artifacts: {}, messages: {}, plans: {}, policies: {}, policyDecisions: {}, usageLimits: {}, events: [], seenEventIds: {}
   }
 }
 
@@ -397,7 +398,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
     }
     case 'task.queued': {
       const taskId = taskIdFrom(event)
-      return taskId ? applyTaskTransition(next, taskId, { type: 'task.queued', reason: payload.reason === 'rework' ? 'rework' : 'created' }, event.occurredAt) : next
+      return taskId ? applyTaskTransition(next, taskId, { type: 'task.queued', reason: payload.reason === 'rework' || payload.reason === 'usage_limit' ? payload.reason : 'created' }, event.occurredAt) : next
     }
     case 'task.started': {
       const taskId = taskIdFrom(event)
@@ -463,7 +464,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         const evidenceIds = stringArray(payload.evidenceIds)
         if (task && evidenceIds.length) next = { ...next, tasks: { ...next.tasks, [task.id]: { ...task, artifactIds: [...new Set([...task.artifactIds, ...evidenceIds])] } } }
       }
-      if ((event.type === 'execution.failed' || event.type === 'execution.cancelled' || event.type === 'execution.timed_out') && execution.kind === 'implementation') {
+      if ((event.type === 'execution.failed' || event.type === 'execution.cancelled' || event.type === 'execution.timed_out') && execution.kind === 'implementation' && !(event.type === 'execution.cancelled' && payload.usageLimit)) {
         try { next = applyTaskTransition(next, execution.taskId, { type: 'task.failed' }, event.occurredAt) } catch { /* see comment above */ }
       }
       return next
@@ -687,6 +688,19 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const decision = record(payload.decision) as unknown as PolicyDecision
       if (!decision.id || !decision.action) return next
       return { ...next, policyDecisions: { ...next.policyDecisions, [decision.id]: decision } }
+    }
+    case 'provider.usage_limit.paused': {
+      const provider = providerValue(payload.provider)
+      const pausedAt = stringValue(payload.pausedAt)
+      const message = stringValue(payload.message)
+      if (!pausedAt || !message) return next
+      const resetsAt = stringValue(payload.resetsAt)
+      return { ...next, usageLimits: { ...next.usageLimits, [provider]: { pausedAt, ...(resetsAt ? { resetsAt } : {}), message } } }
+    }
+    case 'provider.usage_limit.cleared': {
+      const provider = providerValue(payload.provider)
+      const { [provider]: _cleared, ...usageLimits } = next.usageLimits
+      return { ...next, usageLimits }
     }
     case 'message.sent': {
       const from = stringValue(payload.from)
