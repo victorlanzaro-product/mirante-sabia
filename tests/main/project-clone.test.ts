@@ -190,6 +190,31 @@ describe('createProjectCloneService', () => {
     await waitUntil(() => progress.some((event) => event.phase === 'cancelled'))
   })
 
+  it('reserva o slot antes de qualquer espera e só inicia um clone concorrente', async () => {
+    let spawnCount = 0
+    service = createProjectCloneService({
+      pickParent: async () => parent,
+      openFolder: async () => ({ id: 'fixture' } as Project),
+      publish: (event) => progress.push(event),
+      sourceEnv,
+      newId: () => 'single-clone',
+      spawnProcess: ((_command: string, _args: readonly string[], options: Parameters<typeof spawn>[2]) => {
+        spawnCount += 1
+        return spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options)
+      }) as typeof spawn
+    })
+    await service.chooseParent()
+
+    const first = service.startClone({ url: 'https://github.com/o/r' })
+    const second = service.startClone({ url: 'https://github.com/o/other' })
+    await expect(second).rejects.toThrow('Já estou baixando um projeto.')
+    await expect(first).resolves.toMatchObject({ cloneId: 'single-clone', targetName: 'r' })
+    expect(spawnCount).toBe(1)
+
+    await service.shutdown()
+    await waitUntil(() => progress.some((event) => event.phase === 'cancelled'))
+  })
+
   it('mantém o projeto vazio baixado e dá uma mensagem acionável', async () => {
     const empty = join(root, 'vazio.git')
     execFileSync('git', ['init', '--bare', '-q', empty], { stdio: 'pipe' })

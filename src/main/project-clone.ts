@@ -42,6 +42,12 @@ interface CloneRun {
   resolveDone: () => void
 }
 
+interface CloneStartReservation {
+  cancelled: boolean
+  done: Promise<void>
+  resolveDone: () => void
+}
+
 export interface ProjectCloneDeps {
   pickParent: () => Promise<string | null>
   openFolder: (folder: string) => Promise<Project>
@@ -91,6 +97,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
   const newId = deps.newId ?? randomUUID
   let parent: string | undefined
   let active: CloneRun | undefined
+  let starting: CloneStartReservation | undefined
 
   const emit = (run: CloneRun, phase: ClonePhase, percent?: number, message?: string) => {
     const progress: CloneProgress = {
@@ -206,7 +213,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
 
   return {
     async chooseParent() {
-      if (active) throw new Error('Já estou baixando um projeto.')
+      if (active || starting) throw new Error('Já estou baixando um projeto.')
       const selected = await deps.pickParent()
       if (!selected) return null
       let canonical: string
@@ -226,76 +233,98 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
       const parsed = parseCloneUrl(input?.url as string)
       if (!parsed.ok) throw new Error(CLONE_URL_ERRORS[parsed.reason])
       if (!parent) throw new Error('Escolha uma pasta de destino.')
-      if (active) throw new Error('Já estou baixando um projeto.')
-      if (await realpath(parent).catch(() => undefined) !== parent) throw new Error('Escolha outra pasta de destino.')
-      const destination = resolve(parent, parsed.repo)
+      const selectedParent = parent
+      if (active || starting) throw new Error('Já estou baixando um projeto.')
+      let resolveStart: () => void = () => {}
+      const reservation: CloneStartReservation = {
+        cancelled: false,
+        done: new Promise<void>((resolve) => { resolveStart = resolve }),
+        resolveDone: () => resolveStart()
+      }
+      starting = reservation
       try {
-        await lstat(destination)
-        throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
-      } catch (error) {
-        if (!isMissing(error)) throw error
-      }
-      let destinationInfo
-      try {
-        await mkdir(destination)
-        destinationInfo = await lstat(destination)
-        if (!destinationInfo.isDirectory() || destinationInfo.isSymbolicLink()) throw new Error('destination-replaced')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
-        throw new Error('Não consegui criar a pasta de destino. Escolha outra pasta.')
-      }
-
-      let resolveDone: () => void = () => {}
-      const done = new Promise<void>((resolve) => { resolveDone = resolve })
-      const run: CloneRun = {
-        id: newId(), parent, destination, destinationDev: destinationInfo.dev, destinationIno: destinationInfo.ino, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
-        settled: false, lastPublishedAt: -Infinity, progressRemainder: '', done, resolveDone
-      }
-      active = run
-      emit(run, 'preparing', undefined, messageForProgress('preparing'))
-      run.idleTimer = setTimeout(() => cancelDueToTimeout(run), 120_000)
-      run.totalTimer = setTimeout(() => cancelDueToTimeout(run), 30 * 60_000)
-
-      const env = {
-        ...minimalEnv(deps.sourceEnv),
-        GIT_TERMINAL_PROMPT: '0',
-        GIT_ASKPASS: '/usr/bin/true',
-        SSH_ASKPASS: '/usr/bin/true',
-        GCM_INTERACTIVE: 'never',
-        GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
-      }
-      const remote = deps.resolveRemote?.(parsed.canonical) ?? parsed.canonical
-      try {
-        run.child = spawnProcess('git', [
-          '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.ssh.allow=always',
-          '-c', 'core.askPass=', '-c', 'credential.interactive=never', 'clone', '--progress', '--', remote, destination
-        ], { cwd: parent, env, detached: true, stdio: ['ignore', 'ignore', 'pipe'], shell: false })
-      } catch {
-        await cleanupOwnedDestination(run)
-        run.settled = true
-        clearTimers(run)
-        if (active === run) active = undefined
-        emit(run, 'failed', undefined, 'Não foi possível iniciar o download.')
-        run.resolveDone()
-        return { cloneId: run.id, targetName: run.targetName }
-      }
-
-      run.child.stderr?.on('data', (data: Buffer | string) => {
-        const chunk = data.toString()
-        run.stderr = `${run.stderr}${chunk}`.slice(-8_000)
-        const records = `${run.progressRemainder}${chunk}`.split(/[\r\n]/)
-        run.progressRemainder = records.pop() ?? ''
-        for (const line of records) {
-          const parsedLine = parseProgressLine(line.trim())
-          if (parsedLine) {
-            resetIdleTimer(run)
-            publishParsedProgress(run, parsedLine.phase, parsedLine.percent ?? 0)
-          }
+        if (await realpath(selectedParent).catch(() => undefined) !== selectedParent) throw new Error('Escolha outra pasta de destino.')
+        if (reservation.cancelled) throw new Error('O download foi interrompido.')
+        const destination = resolve(selectedParent, parsed.repo)
+        try {
+          await lstat(destination)
+          throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
+        } catch (error) {
+          if (!isMissing(error)) throw error
         }
-      })
-      run.child.once('error', () => { void finish(run, 1, null) })
-      run.child.once('close', (code, signal) => { void finish(run, code, signal) })
-      return { cloneId: run.id, targetName: run.targetName }
+        if (reservation.cancelled) throw new Error('O download foi interrompido.')
+        let destinationInfo
+        try {
+          await mkdir(destination)
+          destinationInfo = await lstat(destination)
+          if (!destinationInfo.isDirectory() || destinationInfo.isSymbolicLink()) throw new Error('destination-replaced')
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
+          throw new Error('Não consegui criar a pasta de destino. Escolha outra pasta.')
+        }
+
+        let resolveDone: () => void = () => {}
+        const done = new Promise<void>((resolve) => { resolveDone = resolve })
+        const run: CloneRun = {
+          id: newId(), parent: selectedParent, destination, destinationDev: destinationInfo.dev, destinationIno: destinationInfo.ino, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
+          settled: false, lastPublishedAt: -Infinity, progressRemainder: '', done, resolveDone
+        }
+        if (reservation.cancelled) {
+          await cleanupOwnedDestination(run)
+          throw new Error('O download foi interrompido.')
+        }
+
+        active = run
+        if (starting === reservation) starting = undefined
+        reservation.resolveDone()
+        emit(run, 'preparing', undefined, messageForProgress('preparing'))
+        run.idleTimer = setTimeout(() => cancelDueToTimeout(run), 120_000)
+        run.totalTimer = setTimeout(() => cancelDueToTimeout(run), 30 * 60_000)
+
+        const env = {
+          ...minimalEnv(deps.sourceEnv),
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_ASKPASS: '/usr/bin/true',
+          SSH_ASKPASS: '/usr/bin/true',
+          GCM_INTERACTIVE: 'never',
+          GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+        }
+        const remote = deps.resolveRemote?.(parsed.canonical) ?? parsed.canonical
+        try {
+          run.child = spawnProcess('git', [
+            '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.ssh.allow=always',
+            '-c', 'core.askPass=', '-c', 'credential.interactive=never', 'clone', '--progress', '--', remote, destination
+          ], { cwd: selectedParent, env, detached: true, stdio: ['ignore', 'ignore', 'pipe'], shell: false })
+        } catch {
+          run.settled = true
+          clearTimers(run)
+          if (active === run) active = undefined
+          await cleanupOwnedDestination(run)
+          emit(run, 'failed', undefined, 'Não foi possível iniciar o download.')
+          run.resolveDone()
+          return { cloneId: run.id, targetName: run.targetName }
+        }
+
+        run.child.stderr?.on('data', (data: Buffer | string) => {
+          const chunk = data.toString()
+          run.stderr = `${run.stderr}${chunk}`.slice(-8_000)
+          const records = `${run.progressRemainder}${chunk}`.split(/[\r\n]/)
+          run.progressRemainder = records.pop() ?? ''
+          for (const line of records) {
+            const parsedLine = parseProgressLine(line.trim())
+            if (parsedLine) {
+              resetIdleTimer(run)
+              publishParsedProgress(run, parsedLine.phase, parsedLine.percent ?? 0)
+            }
+          }
+        })
+        run.child.once('error', () => { void finish(run, 1, null) })
+        run.child.once('close', (code, signal) => { void finish(run, code, signal) })
+        return { cloneId: run.id, targetName: run.targetName }
+      } finally {
+        if (starting === reservation) starting = undefined
+        reservation.resolveDone()
+      }
     },
 
     async cancelClone(input) {
@@ -309,6 +338,11 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
     },
 
     async shutdown() {
+      const reservation = starting
+      if (reservation) {
+        reservation.cancelled = true
+        await reservation.done
+      }
       const run = active
       if (!run || run.settled) return
       run.cancelled = true
