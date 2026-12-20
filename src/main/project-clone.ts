@@ -1,6 +1,6 @@
 // Adaptado de stablyai/orca (MIT, © 2026 Lovecast Inc.), arquivos src/main/ipc/repos/repo-clone-progress.ts e repo-clone-abort-state.ts.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { access, lstat, mkdir, open, realpath, rm, stat } from 'node:fs/promises'
+import { access, lstat, mkdir, open, realpath, rename, rm, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -56,6 +56,8 @@ export interface ProjectCloneDeps {
   /** Tests may map a validated github.com URL to a local bare repository. */
   resolveRemote?: (canonical: string) => string
   spawnProcess?: typeof spawn
+  /** Tests can inject the destination swap at the final cleanup boundary. */
+  movePath?: typeof rename
   killGroup?: (pid: number, signal: NodeJS.Signals) => void
   now?: () => number
   newId?: () => string
@@ -92,6 +94,7 @@ function parseProgressLine(line: string): { phase: Extract<ClonePhase, 'receivin
 /** O caminho escolhido e o processo Git ficam no Main; o renderer vê apenas o nome da pasta. */
 export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectService {
   const spawnProcess = deps.spawnProcess ?? spawn
+  const movePath = deps.movePath ?? rename
   const killGroup = deps.killGroup ?? ((pid, signal) => process.kill(process.platform === 'win32' ? pid : -pid, signal))
   const now = deps.now ?? Date.now
   const newId = deps.newId ?? randomUUID
@@ -124,9 +127,18 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
       const entry = await lstat(run.destination)
       const ownedEntry = await run.destinationHandle.stat()
       if (entry.isSymbolicLink() || entry.dev !== ownedEntry.dev || entry.ino !== ownedEntry.ino) return
-      const canonicalDestination = await realpath(run.destination)
-      if (!within(run.parent, canonicalDestination)) return
-      await rm(run.destination, { recursive: true, force: false })
+      const quarantine = resolve(run.parent, `.mirante-clone-cleanup-${randomUUID()}`)
+      await movePath(run.destination, quarantine)
+      const movedEntry = await lstat(quarantine)
+      if (movedEntry.isSymbolicLink() || movedEntry.dev !== ownedEntry.dev || movedEntry.ino !== ownedEntry.ino) {
+        try {
+          await lstat(run.destination)
+        } catch (error) {
+          if (isMissing(error)) await movePath(quarantine, run.destination)
+        }
+        return
+      }
+      await rm(quarantine, { recursive: true, force: false })
     } catch {
       // A failed safe cleanup keeps the remaining files for the user; it must never widen its target.
     }

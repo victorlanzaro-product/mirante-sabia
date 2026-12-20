@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtemp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Project } from '../../src/shared/domain'
@@ -176,6 +176,40 @@ describe('createProjectCloneService', () => {
     expect(child?.kill('SIGTERM')).toBe(true)
     await waitUntil(() => progress.some((event) => event.phase === 'failed'))
     expect(await readFile(join(parent, 'r', 'keep'), 'utf8')).toBe('manter')
+  })
+
+  it('restaura uma pasta substituta se ela aparecer na fronteira atômica de limpeza', async () => {
+    await service.chooseParent()
+    const destination = join(parent, 'r')
+    const keep = join(destination, 'keep')
+    let child: ReturnType<typeof spawn> | undefined
+    let swapped = false
+    service = createProjectCloneService({
+      pickParent: async () => parent,
+      openFolder: async () => ({ id: 'fixture' } as Project),
+      publish: (event) => progress.push(event),
+      sourceEnv,
+      movePath: async (from, to) => {
+        if (from === destination) {
+          await rm(destination, { recursive: true, force: true })
+          await mkdir(destination)
+          await writeFile(keep, 'manter')
+          swapped = true
+        }
+        await rename(from, to)
+      },
+      spawnProcess: ((_command: string, _args: readonly string[], options: Parameters<typeof spawn>[2]) => {
+        child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options)
+        return child
+      }) as typeof spawn
+    })
+    await service.chooseParent()
+    await service.startClone({ url: 'https://github.com/o/r' })
+    expect(child?.kill('SIGTERM')).toBe(true)
+    await waitUntil(() => progress.some((event) => event.phase === 'failed'))
+    expect(swapped).toBe(true)
+    expect(await readFile(keep, 'utf8')).toBe('manter')
+    expect(await readdir(parent)).toEqual(['r'])
   })
 
   it('recusa um segundo download enquanto o primeiro está ativo', async () => {
