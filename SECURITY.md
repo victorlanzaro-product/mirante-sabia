@@ -19,6 +19,10 @@ Modelo de isolamento do terminal embutido:
 
 Dependência nativa: `node-pty` precisa ser recompilado para cada versão do Electron (`npm run rebuild:pty`).
 
+## Suspensão do app
+
+Enquanto um agente trabalha, o app só pede ao sistema para não suspender o processo; a tela ainda pode apagar.
+
 ## Teste do projeto rodado pelo app
 
 Quando há um comando de verificação salvo, o Mirante o executa sozinho na worktree isolada do Dev, depois da entrega e antes do Reviewer. Esse comando roda com as permissões da pessoa que abriu o app, fora do isolamento do agente, e executa código escrito pelo agente (por exemplo, o que `npm test` carrega). Por isso:

@@ -1027,6 +1027,19 @@ function NotificationsSection({ data, busy }: { data: SettingsSessionData; busy:
 
           <label className="settings-toggle-row">
             <div>
+              <strong>Manter o Mac acordado enquanto um agente trabalha</strong>
+              <small>Quando o agente só espera você, o Mac volta a dormir normalmente.</small>
+            </div>
+            <input
+              type="checkbox"
+              checked={prefs.keepAwake ?? true}
+              disabled={busy}
+              onChange={(event) => data.onUpdateNotificationPreferences({ keepAwake: event.target.checked })}
+            />
+          </label>
+
+          <label className="settings-toggle-row">
+            <div>
               <strong>Contador no ícone do aplicativo</strong>
               <small>Exibe o total de pedidos pendentes no badge do Dock / barra de tarefas.</small>
             </div>
