@@ -169,10 +169,9 @@ describe('Pastas de trabalho · segurança da remoção', () => {
   it('preserva na Lixeira mudanças que surgem durante a remoção manual', async () => {
     const item = await candidate('manual-final-check', { integrated: true, dirty: true })
     const row = (await cleanup().list({ projectId }))[0]
-    const file = join(item.path, 'rascunho.txt')
     const trash = join(base, 'lixeira-ficticia', 'manual-final-check')
     const service = cleanup({ trashWorkspace: async (workspace) => {
-      writeFileSync(file, 'conteúdo fictício trocado durante a confirmação\n')
+      writeFileSync(join(workspace.path, 'rascunho.txt'), 'conteúdo fictício trocado durante a confirmação\n')
       const target = join(base, 'lixeira-ficticia')
       mkdirSync(target, { recursive: true })
       await rename(workspace.path, trash)
@@ -181,6 +180,27 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     expect(existsSync(item.path)).toBe(false)
     expect(existsSync(join(trash, 'rascunho.txt'))).toBe(true)
     expect(readFileSync(join(trash, 'rascunho.txt'), 'utf8')).toBe('conteúdo fictício trocado durante a confirmação\n')
+  })
+
+  it('restaura a worktree se o conteúdo mudar durante a movimentação para staging', async () => {
+    const item = await candidate('manual-staging-change', { integrated: true, dirty: true })
+    const row = (await cleanup().list({ projectId }))[0]
+    const trashWorkspace = vi.fn(async (workspace: { path: string }) => {
+      const trash = join(base, 'lixeira-ficticia')
+      mkdirSync(trash, { recursive: true })
+      await rename(workspace.path, join(trash, 'manual-staging-change'))
+    })
+    const service = cleanup({
+      moveWorkspace: async (workspace, destination) => {
+        git(workspace.basePath, 'worktree', 'move', workspace.path, destination)
+        writeFileSync(join(destination, 'rascunho.txt'), 'conteúdo fictício alterado durante o staging\n')
+      },
+      trashWorkspace
+    })
+    await expect(service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })).rejects.toThrow('mudou desde a confirmação')
+    expect(trashWorkspace).not.toHaveBeenCalled()
+    expect(existsSync(item.path)).toBe(true)
+    expect(readFileSync(join(item.path, 'rascunho.txt'), 'utf8')).toBe('conteúdo fictício alterado durante o staging\n')
   })
 
   it('bloqueia separadamente uma execução ativa e uma entrega aguardando a pessoa', async () => {

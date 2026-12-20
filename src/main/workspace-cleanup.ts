@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { existsSync } from 'node:fs'
 import { lstat, readFile, readlink, readdir, realpath } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
@@ -21,6 +21,7 @@ export interface WorkspaceCleanupOptions {
   rootPath?: () => string
   hasRunningTerminalSessionInFolder?: (folder: string, projectId: string) => boolean
   removeWorkspace?: typeof removeWriterWorkspace
+  moveWorkspace?: (workspace: { path: string; basePath: string; isolation: 'git_worktree' }, destination: string) => Promise<void>
   trashWorkspace?: (workspace: { path: string; basePath: string; isolation: 'git_worktree' }) => Promise<void>
   git?: (cwd: string, args: string[]) => Promise<string>
 }
@@ -99,6 +100,10 @@ async function hashChangedPath(root: string, pathValue: string, hash: ReturnType
   for (const name of (await readdir(target)).sort()) await hashChangedPath(root, join(path, name), hash)
 }
 
+function workFolderConfirmationToken(head: string, fingerprint: string): string {
+  return createHash('sha256').update(head).update('\0').update(fingerprint).digest('hex')
+}
+
 export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupOptions = {}) {
   const git = options.git ?? defaultGit
   const rootPath = options.rootPath ?? worktreeRootPath
@@ -166,7 +171,7 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
       head = (await git(managed.path, ['rev-parse', 'HEAD'])).trim()
       const unsaved = await unsavedState(managed.path, managed.basePath)
       changedFiles = unsaved.count
-      confirmationToken = createHash('sha256').update(head).update('\0').update(unsaved.fingerprint).digest('hex')
+      confirmationToken = workFolderConfirmationToken(head, unsaved.fingerprint)
     } catch {
       return { executionId, taskTitle: task.title, safe: false, blocked: 'Não foi possível verificar esta pasta.', reasons: [], confirmationToken: '' }
     }
@@ -246,15 +251,32 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     if (!latest || latest.blocked) throw new Error(latest?.blocked ?? 'Esta pasta não é mais uma pasta de trabalho gerenciada pelo Mirante.')
     if ((latest.unsavedCount ?? 0) !== input.expectedUnsavedCount || latest.confirmationToken !== input.expectedConfirmationToken) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
     if ((await git(latestManaged.path, ['rev-parse', 'HEAD'])).trim() !== head) throw new Error('O HEAD mudou durante a remoção. Atualize a lista e confirme novamente.')
-    const finalState = await stateFor(projectId)
-    const finalExecution = finalState.executions[input.executionId]
-    const finalManaged = finalExecution && await managedPaths(finalExecution)
-    if (!finalManaged || finalManaged.path !== latestManaged.path || finalManaged.basePath !== latestManaged.basePath) throw new Error('Esta pasta mudou durante a remoção. Atualize a lista e confirme novamente.')
-    const final = await describe(projectId, execution.id, false)
-    if (!final || final.blocked) throw new Error(final?.blocked ?? 'Esta pasta não é mais uma pasta de trabalho gerenciada pelo Mirante.')
-    if (final.unsavedCount !== input.expectedUnsavedCount || final.confirmationToken !== input.expectedConfirmationToken) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
     if (!options.trashWorkspace) throw new Error('A Lixeira do sistema não está disponível para remover esta pasta com segurança.')
-    await options.trashWorkspace({ path: latestManaged.path, basePath: latestManaged.basePath, isolation: 'git_worktree' })
+    const stagedPath = join(dirname(latestManaged.path), `.${basename(latestManaged.path)}.removing-${randomUUID()}`)
+    const workspace = { path: latestManaged.path, basePath: latestManaged.basePath, isolation: 'git_worktree' as const }
+    let staged = false
+    try {
+      if (options.moveWorkspace) await options.moveWorkspace(workspace, stagedPath)
+      else await git(latestManaged.basePath, ['worktree', 'move', latestManaged.path, stagedPath])
+      staged = true
+      const stagedHead = (await git(stagedPath, ['rev-parse', 'HEAD'])).trim()
+      const stagedUnsaved = await unsavedState(stagedPath, latestManaged.basePath)
+      if (stagedHead !== head || stagedUnsaved.count !== input.expectedUnsavedCount ||
+          workFolderConfirmationToken(stagedHead, stagedUnsaved.fingerprint) !== input.expectedConfirmationToken) {
+        throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
+      }
+      await options.trashWorkspace({ path: stagedPath, basePath: latestManaged.basePath, isolation: 'git_worktree' })
+      staged = false
+    } catch (error) {
+      if (staged && existsSync(stagedPath)) {
+        try {
+          await git(latestManaged.basePath, ['worktree', 'move', stagedPath, latestManaged.path])
+        } catch {
+          throw new Error(`A remoção foi interrompida; a pasta continua preservada em ${stagedPath}.`)
+        }
+      }
+      throw error
+    }
     await pruneWorktreeRegistrations(managed.basePath).catch(() => undefined)
   }
 
