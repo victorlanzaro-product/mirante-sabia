@@ -18,6 +18,7 @@ export function reviewAnnouncement(review: TaskReview): string {
   switch (state.kind) {
     case 'no_implementation': return 'Sem execução de implementação nesta tarefa.'
     case 'running': return 'Execução em andamento. Diff disponível ao concluir.'
+    case 'paused': return 'Tarefa pausada por limite de uso; ela continua na fila.'
     case 'failed': return state.permission ? 'Falha registrada por falta de permissão.' : 'Falha registrada nesta execução.'
     case 'no_diff': return state.empty ? 'Diff registrado está vazio nesta execução.' : 'Sem diff registrado nesta execução.'
     case 'diff': return state.completeness === 'partial' ? 'Diff parcial registrado.' : state.completeness === 'possibly_incomplete' ? 'Diff registrado; prévia possivelmente incompleta.' : 'Diff registrado.'
@@ -48,6 +49,8 @@ function StateBody({
       return <p className="task-review-note">Sem execução de implementação registrada.{state.otherKinds.length > 0 && <> Há {state.otherKinds.map((kind) => KIND_LABEL[kind]).join(', ')}, que não escreve diff.</>}</p>
     case 'running':
       return <p className="task-review-note">Diff disponível ao concluir.{execution?.commitSha && <> Commit registrado; a comparação ainda não chegou.</>}</p>
+    case 'paused':
+      return <p className="task-review-note">A tentativa foi pausada por limite de uso. A tarefa continua na fila.</p>
     case 'failed':
       return <div className="task-review-note"><p>{state.permission ? 'Sem permissão: a falha registrada cita acesso negado.' : 'Falha registrada ao preparar ou executar a entrega.'}</p>{state.reason && <p>Motivo registrado: {state.reason}</p>}</div>
     case 'no_diff': {
