@@ -292,6 +292,7 @@ app.whenReady().then(async () => {
     if (!keepAwakeShuttingDown) keepAwakeManager?.update(lastAgentsWorking)
   })
   projectClone = createProjectCloneService({
+    stagingRoot: join(app.getPath('userData'), 'clone-staging'),
     pickParent: async () => {
       const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
       return result.canceled ? null : result.filePaths[0] ?? null

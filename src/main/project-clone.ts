@@ -1,8 +1,8 @@
 // Adaptado de stablyai/orca (MIT, © 2026 Lovecast Inc.), arquivos src/main/ipc/repos/repo-clone-progress.ts e repo-clone-abort-state.ts.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { access, lstat, mkdir, realpath, stat } from 'node:fs/promises'
+import { access, lstat, mkdir, mkdtemp, realpath, rename, rm, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Project } from '../shared/domain'
 import type { CloneProgress } from '../shared/bridge'
@@ -23,6 +23,8 @@ interface CloneRun {
   id: string
   parent: string
   destination: string
+  stagingPath: string
+  stagingIdentity: { dev: number; ino: number }
   targetName: string
   child?: ChildProcess
   stderr: string
@@ -51,6 +53,10 @@ export interface ProjectCloneDeps {
   openFolder: (folder: string) => Promise<Project>
   publish: (progress: CloneProgress) => void
   sourceEnv: NodeJS.ProcessEnv
+  /** Pasta privada do app usada para staging quando está no mesmo volume do destino. */
+  stagingRoot: string
+  /** Permite simular uma pasta concorrente que aparece no destino durante o clone. */
+  renameStaging?: (source: string, destination: string) => Promise<void>
   /** Tests may map a validated github.com URL to a local bare repository. */
   resolveRemote?: (canonical: string) => string
   spawnProcess?: typeof spawn
@@ -61,11 +67,37 @@ export interface ProjectCloneDeps {
 
 const privateMessage = 'Não consegui acessar este projeto. Se ele for privado, entre no GitHub com "gh auth login" no terminal e tente de novo.'
 const emptyMessage = 'O projeto foi baixado, mas está vazio. Faça o primeiro commit e abra a pasta.'
-const partialFolderMessage = 'A pasta incompleta pode ter ficado no destino; confira antes de tentar de novo.'
-const stalledMessage = `O download parou de andar. ${partialFolderMessage}`
-const cancelMessage = `Download cancelado. ${partialFolderMessage}`
-const interruptedMessage = `O download foi interrompido. ${partialFolderMessage}`
+const stalledMessage = 'O download parou de andar. Tente de novo.'
+const cancelMessage = 'Download cancelado. Nada ficou na pasta.'
+const interruptedMessage = cancelMessage
 const isMissing = (error: unknown) => Boolean(error && typeof error === 'object' && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')
+const isDestinationExists = (error: unknown) => Boolean(error && typeof error === 'object' && 'code' in error && ['EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? ''))
+
+async function preparePrivateStagingRoot(path: string) {
+  try {
+    await mkdir(path, { mode: 0o700 })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== 'EEXIST') throw error
+  }
+  const info = await lstat(path)
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('A área privada de download não é segura.')
+  if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) throw new Error('A área privada de download não é segura.')
+  return info
+}
+
+async function createStagingFolder(stagingRoot: string, parent: string) {
+  const privateRoot = await preparePrivateStagingRoot(stagingRoot)
+  const parentInfo = await stat(parent)
+  const path = privateRoot.dev === parentInfo.dev
+    ? await mkdtemp(join(stagingRoot, 'clone-'))
+    : await mkdtemp(join(parent, '.mirante-sabia-clone-'))
+  const info = await lstat(path)
+  if (!info.isDirectory() || info.isSymbolicLink() || (process.platform !== 'win32' && (info.mode & 0o077) !== 0)) {
+    await rm(path, { recursive: true, force: true })
+    throw new Error('Não consegui criar uma área privada para o download.')
+  }
+  return { path, identity: { dev: info.dev, ino: info.ino } }
+}
 function messageForProgress(phase: ClonePhase, percent?: number): string | undefined {
   if (phase === 'preparing') return 'Preparando o download…'
   if (phase === 'receiving') return percent === undefined ? 'Recebendo arquivos…' : `Recebendo arquivos… ${percent}%`
@@ -87,6 +119,7 @@ function parseProgressLine(line: string): { phase: Extract<ClonePhase, 'receivin
 /** O caminho escolhido e o processo Git ficam no Main; o renderer vê apenas o nome da pasta. */
 export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectService {
   const spawnProcess = deps.spawnProcess ?? spawn
+  const renameStaging = deps.renameStaging ?? rename
   const killGroup = deps.killGroup ?? ((pid, signal) => process.kill(process.platform === 'win32' ? pid : -pid, signal))
   const now = deps.now ?? Date.now
   const newId = deps.newId ?? randomUUID
@@ -110,6 +143,17 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
     if (run.totalTimer) clearTimeout(run.totalTimer)
     if (run.throttleTimer) clearTimeout(run.throttleTimer)
     run.killTimer = run.idleTimer = run.totalTimer = run.throttleTimer = undefined
+  }
+
+  const cleanupStaging = async (run: CloneRun) => {
+    try {
+      const current = await lstat(run.stagingPath)
+      if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== run.stagingIdentity.dev || current.ino !== run.stagingIdentity.ino) return false
+      await rm(run.stagingPath, { recursive: true, force: true })
+      return true
+    } catch (error) {
+      return isMissing(error)
+    }
   }
 
   const terminate = (run: CloneRun) => {
@@ -160,27 +204,43 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
     clearTimers(run)
     try {
       if (run.cancelled) {
-        emit(run, 'cancelled', undefined, cancelMessage)
+        const cleaned = await cleanupStaging(run)
+        emit(run, 'cancelled', undefined, cleaned ? cancelMessage : 'Download cancelado. Não consegui limpar a pasta temporária com segurança.')
         return
       }
       if (run.timedOut) {
-        emit(run, 'failed', undefined, stalledMessage)
+        const cleaned = await cleanupStaging(run)
+        emit(run, 'failed', undefined, cleaned ? stalledMessage : 'O download parou e a pasta temporária não pôde ser removida com segurança.')
         return
       }
       if (code !== 0) {
+        const cleaned = await cleanupStaging(run)
         const detail = getGitCloneFailureMessage(run.stderr)
-        emit(run, 'failed', undefined, `${detail || (signal ? 'O download foi interrompido.' : 'Não foi possível baixar o projeto.')} ${partialFolderMessage}`)
+        emit(run, 'failed', undefined, cleaned
+          ? detail || (signal ? 'O download foi interrompido.' : 'Não foi possível baixar o projeto.')
+          : 'Não consegui remover a pasta temporária com segurança. Tente novamente.')
         return
       }
       try {
+        await renameStaging(run.stagingPath, run.destination)
+        run.stagingPath = ''
         await deps.openFolder(run.destination)
         emit(run, 'done', 100, messageForProgress('done'))
       } catch (error) {
+        const cleaned = run.stagingPath ? await cleanupStaging(run) : true
         const errorText = error instanceof Error ? error.message : ''
-        if (/sem commits|vazio|empty/i.test(errorText)) {
+        if (isDestinationExists(error)) {
+          emit(run, 'failed', undefined, cleaned
+            ? `Já existe uma pasta chamada "${run.targetName}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`
+            : 'O destino existente foi preservado, mas não consegui remover o download temporário com segurança.')
+        } else if (/sem commits|vazio|empty/i.test(errorText)) {
           emit(run, 'failed', undefined, emptyMessage)
         } else {
-          emit(run, 'failed', undefined, 'O projeto foi baixado, mas não consegui abrir. Abra a pasta pelo botão “Abrir pasta”.')
+          emit(run, 'failed', undefined, run.stagingPath && !cleaned
+            ? 'Não consegui publicar o projeto com segurança nem remover a pasta temporária.'
+            : run.stagingPath
+              ? 'Não consegui publicar o projeto com segurança. A pasta de destino permaneceu intacta.'
+              : 'O projeto foi baixado, mas não consegui abrir. Abra a pasta pelo botão “Abrir pasta”.')
         }
       }
     } finally {
@@ -231,20 +291,19 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
           if (!isMissing(error)) throw error
         }
         if (reservation.cancelled) throw new Error(interruptedMessage)
-        try {
-          await mkdir(destination)
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
-          throw new Error('Não consegui criar a pasta de destino. Escolha outra pasta.')
-        }
+        let staging: Awaited<ReturnType<typeof createStagingFolder>>
+        try { staging = await createStagingFolder(deps.stagingRoot, selectedParent) }
+        catch { throw new Error('Não consegui preparar uma pasta privada para o download.') }
 
         let resolveDone: () => void = () => {}
         const done = new Promise<void>((resolve) => { resolveDone = resolve })
         const run: CloneRun = {
-          id: newId(), parent: selectedParent, destination, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
+          id: newId(), parent: selectedParent, destination, stagingPath: staging.path, stagingIdentity: staging.identity,
+          targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
           settled: false, lastPublishedAt: -Infinity, progressRemainder: '', done, resolveDone
         }
         if (reservation.cancelled) {
+          await cleanupStaging(run)
           throw new Error(interruptedMessage)
         }
 
@@ -267,14 +326,10 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         try {
           run.child = spawnProcess('git', [
             '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.ssh.allow=always',
-            '-c', 'core.askPass=', '-c', 'credential.interactive=never', 'clone', '--progress', '--', remote, destination
+            '-c', 'core.askPass=', '-c', 'credential.interactive=never', 'clone', '--progress', '--', remote, staging.path
           ], { cwd: selectedParent, env, detached: true, stdio: ['ignore', 'ignore', 'pipe'], shell: false })
         } catch {
-          run.settled = true
-          clearTimers(run)
-          if (active === run) active = undefined
-          emit(run, 'failed', undefined, `Não foi possível iniciar o download. ${partialFolderMessage}`)
-          run.resolveDone()
+          await finish(run, 1, null)
           return { cloneId: run.id, targetName: run.targetName }
         }
 

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtemp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Project } from '../../src/shared/domain'
-import { createProjectCloneService, type CloneProgress } from '../../src/main/project-clone'
+import { createProjectCloneService, type CloneProgress, type ProjectCloneDeps } from '../../src/main/project-clone'
 import { getGitCloneFailureMessage } from '../../src/main/git-clone-failure'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=Fictício', '-c', 'user.email=ficticio@example.invalid', ...args], { encoding: 'utf8', stdio: 'pipe' }).trim()
@@ -18,19 +18,24 @@ const waitUntil = async (predicate: () => boolean, timeoutMs = 5000) => {
   while (!predicate() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 10))
   expect(predicate()).toBe(true)
 }
-
 describe('createProjectCloneService', () => {
   let root: string
   let parent: string
+  let stagingRoot: string
   let remote: string
   let progress: CloneProgress[]
   let opened: string[]
   let service: ReturnType<typeof createProjectCloneService>
   const sourceEnv = { PATH: process.env.PATH, HOME: process.env.HOME, GITHUB_TOKEN: 'nao-repassar', ANTHROPIC_API_KEY: 'tambem-nao' }
+  const makeService = (deps: Omit<ProjectCloneDeps, 'stagingRoot' | 'renameStaging'> & Partial<Pick<ProjectCloneDeps, 'renameStaging'>>) => createProjectCloneService({
+    stagingRoot,
+    ...deps
+  })
 
   beforeEach(async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), 'mirante-clone-test-')))
     parent = join(root, 'destinos')
+    stagingRoot = join(root, 'clone-staging')
     await mkdir(parent)
     remote = join(root, 'repo-bare.git')
     const source = join(root, 'fonte')
@@ -44,7 +49,7 @@ describe('createProjectCloneService', () => {
     execFileSync('git', ['--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main'], { stdio: 'pipe' })
     progress = []
     opened = []
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async (folder) => { opened.push(folder); return { id: 'fixture' } as Project },
       publish: (event) => progress.push(event),
@@ -92,7 +97,7 @@ describe('createProjectCloneService', () => {
 
   it('não usa credenciais do ambiente e mostra progresso seguro', async () => {
     let passedEnv: NodeJS.ProcessEnv = {}
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async (folder) => { opened.push(folder); return { id: 'fixture' } as Project },
       publish: (event) => progress.push(event),
@@ -115,11 +120,11 @@ describe('createProjectCloneService', () => {
     expect(JSON.stringify(progress)).not.toContain(remote)
   })
 
-  it('cancela sem apagar a pasta parcial e avisa para conferi-la', async () => {
+  it('cancela e remove só a pasta temporária, sem deixar nada no destino', async () => {
     await service.chooseParent()
     const neighbor = join(parent, 'vizinha.txt')
     await writeFile(neighbor, 'preservar')
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async () => ({ id: 'fixture' } as Project),
       publish: (event) => progress.push(event),
@@ -132,15 +137,16 @@ describe('createProjectCloneService', () => {
     await service.cancelClone({ cloneId: started.cloneId })
     await waitUntil(() => progress.some((event) => event.phase === 'cancelled'))
     expect(await readFile(neighbor, 'utf8')).toBe('preservar')
-    expect(await readdir(parent)).toContain('r')
-    expect(progress.find((event) => event.phase === 'cancelled')?.message).toContain('pode ter ficado no destino; confira antes de tentar de novo')
+    expect(await readdir(parent)).toEqual(['vizinha.txt'])
+    expect(await readdir(stagingRoot)).toEqual([])
+    expect(progress.find((event) => event.phase === 'cancelled')?.message).toBe('Download cancelado. Nada ficou na pasta.')
   })
 
   it('não segue um link trocado no destino durante uma falha', async () => {
     await service.chooseParent()
     const outside = join(root, 'outside.txt')
     await writeFile(outside, 'manter')
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async () => ({ id: 'fixture' } as Project),
       publish: (event) => progress.push(event),
@@ -156,33 +162,59 @@ describe('createProjectCloneService', () => {
     expect(await readFile(outside, 'utf8')).toBe('manter')
   })
 
-  it('não remove uma pasta substituta durante uma falha', async () => {
+  it('preserva uma pasta substituta criada durante o clone quando rename falha e limpa o temporário', async () => {
     await service.chooseParent()
-    let child: ReturnType<typeof spawn> | undefined
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async () => ({ id: 'fixture' } as Project),
       publish: (event) => progress.push(event),
       sourceEnv,
-      spawnProcess: ((_command: string, _args: readonly string[], options: Parameters<typeof spawn>[2]) => {
-        child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options)
-        return child
-      }) as typeof spawn
+      spawnProcess: localRemoteSpawn,
+      resolveRemote: () => remote,
+      renameStaging: async (source, destination) => {
+        await mkdir(destination)
+        await writeFile(join(destination, 'keep'), 'preservar')
+        await rename(source, destination)
+      }
     })
     await service.chooseParent()
     await service.startClone({ url: 'https://github.com/o/r' })
-    await rm(join(parent, 'r'), { recursive: true, force: true })
-    await mkdir(join(parent, 'r'))
-    await writeFile(join(parent, 'r', 'keep'), 'manter')
-    expect(child?.kill('SIGTERM')).toBe(true)
     await waitUntil(() => progress.some((event) => event.phase === 'failed'))
-    expect(await readFile(join(parent, 'r', 'keep'), 'utf8')).toBe('manter')
-    expect(progress.find((event) => event.phase === 'failed')?.message).toContain('pode ter ficado no destino; confira antes de tentar de novo')
+    expect(await readFile(join(parent, 'r', 'keep'), 'utf8')).toBe('preservar')
+    expect(await readdir(stagingRoot)).toEqual([])
+    expect(progress.find((event) => event.phase === 'failed')?.message).toBe('Já existe uma pasta chamada "r" aqui. Escolha outra pasta ou apague a antiga você mesmo.')
+  })
+
+  it('permite tentar de novo depois de cancelar sem deixar um clone incompleto', async () => {
+    let spawnCount = 0
+    service = makeService({
+      pickParent: async () => parent,
+      openFolder: async (folder) => { opened.push(folder); return { id: 'fixture' } as Project },
+      publish: (event) => progress.push(event),
+      sourceEnv,
+      resolveRemote: () => remote,
+      spawnProcess: ((_command: string, args: readonly string[], options: Parameters<typeof spawn>[2]) => {
+        spawnCount += 1
+        return spawnCount === 1
+          ? spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options)
+          : localRemoteSpawn('git', args, options)
+      }) as typeof spawn
+    })
+    await service.chooseParent()
+    const first = await service.startClone({ url: 'https://github.com/o/r' })
+    await service.cancelClone({ cloneId: first.cloneId })
+    expect(await readdir(parent)).toEqual([])
+    expect(await readdir(stagingRoot)).toEqual([])
+
+    const retry = await service.startClone({ url: 'https://github.com/o/r' })
+    await waitUntil(() => progress.some((event) => event.phase === 'done' && event.cloneId === retry.cloneId))
+    expect(opened).toEqual([join(parent, 'r')])
+    expect(await readFile(join(parent, 'r', 'README.md'), 'utf8')).toContain('projeto fictício')
   })
 
   it('recusa um segundo download enquanto o primeiro está ativo', async () => {
     await service.chooseParent()
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async () => ({ id: 'fixture' } as Project),
       publish: (event) => progress.push(event),
@@ -199,7 +231,7 @@ describe('createProjectCloneService', () => {
 
   it('reserva o slot antes de qualquer espera e só inicia um clone concorrente', async () => {
     let spawnCount = 0
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async () => ({ id: 'fixture' } as Project),
       publish: (event) => progress.push(event),
@@ -225,7 +257,7 @@ describe('createProjectCloneService', () => {
   it('mantém o projeto vazio baixado e dá uma mensagem acionável', async () => {
     const empty = join(root, 'vazio.git')
     execFileSync('git', ['init', '--bare', '-q', empty], { stdio: 'pipe' })
-    service = createProjectCloneService({
+    service = makeService({
       pickParent: async () => parent,
       openFolder: async () => { throw new Error('project path rejected: repositório Git sem commits') },
       publish: (event) => progress.push(event),
