@@ -5,12 +5,14 @@ export interface NotificationPreferences {
   enabled: boolean
   showBadge: boolean
   mutedProjectIds: string[]
+  keepAwake?: boolean
 }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   enabled: true,
   showBadge: true,
-  mutedProjectIds: []
+  mutedProjectIds: [],
+  keepAwake: true
 }
 
 let filePath: string | null = null
@@ -26,7 +28,8 @@ export function normalizeNotificationPreferences(raw: unknown): NotificationPref
   return {
     enabled: typeof source.enabled === 'boolean' ? source.enabled : true,
     showBadge: typeof source.showBadge === 'boolean' ? source.showBadge : true,
-    mutedProjectIds
+    mutedProjectIds,
+    keepAwake: typeof source.keepAwake === 'boolean' ? source.keepAwake : true
   }
 }
 
@@ -55,7 +58,8 @@ function mergePatch(base: NotificationPreferences, patch: unknown): Notification
   return normalizeNotificationPreferences({
     enabled: typeof source.enabled === 'boolean' ? source.enabled : base.enabled,
     showBadge: typeof source.showBadge === 'boolean' ? source.showBadge : base.showBadge,
-    mutedProjectIds: Array.isArray(source.mutedProjectIds) ? source.mutedProjectIds : base.mutedProjectIds
+    mutedProjectIds: Array.isArray(source.mutedProjectIds) ? source.mutedProjectIds : base.mutedProjectIds,
+    keepAwake: typeof source.keepAwake === 'boolean' ? source.keepAwake : base.keepAwake ?? true
   })
 }
 

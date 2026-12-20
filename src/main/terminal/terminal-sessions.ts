@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, normalize, resolve } from 'node:path'
 import type { SessionAgent } from './agent-session'
+import { createSessionActivity, type ActivitySignal } from './session-activity'
 
 export interface KnownWorktree { id: string; path: string }
 
@@ -21,6 +22,7 @@ export type ShellFactory = (options: ShellSpawnOptions) => ShellProcess
 export type TerminalEvent =
   | { type: 'terminal.opened'; projectId: string; payload: { sessionId: string; worktreeId: string; openedAt: string; agent?: SessionAgent; conversationId?: string; path?: string; executionId?: string; providerThreadId?: string } }
   | { type: 'terminal.closed'; projectId: string; payload: { sessionId: string; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' } }
+  | { type: 'terminal.activity.changed'; projectId: string; payload: { sessionId: string; worktreeId: string; state: 'working' | 'waiting' | 'turn_done' | 'closed'; kind?: 'permission' | 'question' | 'auth'; at: string } }
 
 export interface TerminalDeps {
   /** Projeto ativo do Main, lido na abertura; a sessão guarda o seu até fechar. */
@@ -86,7 +88,10 @@ export class TerminalSessions {
   private readonly byWorktree = new Map<string, string>()
   /** Sessões encerradas guardam só o status (sem tela nem assinantes), no máximo as 50 últimas. */
   private readonly closed = new Map<string, SessionStatus>()
-  constructor(private readonly deps: TerminalDeps) {}
+  private readonly activity: ReturnType<typeof createSessionActivity>
+  constructor(private readonly deps: TerminalDeps) {
+    this.activity = createSessionActivity({ publish: (event) => { void deps.publish(event) }, now: () => this.now() })
+  }
 
   /**
    * Abre o terminal do worktree, ou devolve a sessão viva que já existe para ele.
@@ -152,12 +157,19 @@ export class TerminalSessions {
   }
   hasRunningSessionForExecution(executionId: string, projectId?: string): boolean { return Boolean(this.runningSessionForExecution(executionId, projectId)) }
   liveAgentSessions(projectId: string) {
-    return [...this.sessions.values()].filter((session) => session.projectId === projectId && session.agent && session.conversationId).map((session) => ({
-      sessionId: session.id, agent: session.agent!, conversationId: session.conversationId!, worktreeId: session.worktreeId,
-      folder: session.path, openedAt: session.openedAt, state: session.status.state,
-      ...(session.executionId ? { executionId: session.executionId } : {})
-    }))
+    return [...this.sessions.values()].filter((session) => session.projectId === projectId && session.agent && session.conversationId).map((session) => {
+      const activity = this.activity.current(session.id)
+      return {
+        sessionId: session.id, agent: session.agent!, conversationId: session.conversationId!, worktreeId: session.worktreeId,
+        folder: session.path, openedAt: session.openedAt, state: session.status.state,
+        ...(activity ? { activity: activity.state, ...(activity.kind ? { waitingKind: activity.kind } : {}), activitySince: activity.since } : {}),
+        ...(session.executionId ? { executionId: session.executionId } : {})
+      }
+    })
   }
+
+  reportActivity(signal: ActivitySignal): void { this.activity.report(signal) }
+  activityFor(sessionId: string) { return this.activity.current(sessionId) }
 
   /** Fecha o grupo de processos: primeiro SIGTERM, depois SIGKILL após o prazo. */
   close(sessionId: string, reason: 'closed_by_user' | 'app_quit' = 'closed_by_user'): void {
@@ -189,13 +201,18 @@ export class TerminalSessions {
     // Se foi um fechamento pedido, o SIGKILL agendado continua valendo para quem sobrou.
     if (!session.closeReason) this.signal(session, 'SIGHUP')
     session.status = { state: 'closed', exitCode, message: closedMessage(exitCode) }
+    this.activity.closed(session.id)
     // A tela pode conter segredos: some da memória assim que a sessão termina.
     session.screen = ''
     session.listeners.clear()
     this.sessions.delete(session.id)
     if (this.byWorktree.get(session.worktreeId) === session.id) this.byWorktree.delete(session.worktreeId)
     this.closed.set(session.id, session.status)
-    while (this.closed.size > 50) this.closed.delete(this.closed.keys().next().value!)
+    while (this.closed.size > 50) {
+      const oldest = this.closed.keys().next().value!
+      this.closed.delete(oldest)
+      this.activity.forget(oldest)
+    }
     void this.deps.publish({ type: 'terminal.closed', projectId: session.projectId, payload: { sessionId: session.id, worktreeId: session.worktreeId, closedAt: this.now(), exitCode, reason: session.closeReason ?? 'exited' } })
   }
 
@@ -207,6 +224,7 @@ export class TerminalSessions {
     const projectId = typeof this.deps.projectId === 'function' ? this.deps.projectId() : this.deps.projectId
     const session: Session = { id, projectId, worktreeId: input.worktreeId, process, status: { state: 'running' }, screen: '', listeners: new Set(), agent: input.agent, conversationId: input.conversationId, resumeThreadId: input.resumeThreadId, executionId: input.executionId, openedAt, path: input.path }
     this.sessions.set(id, session)
+    if (input.agent) this.activity.opened(id, projectId, input.worktreeId)
     if (!input.agent) this.byWorktree.set(input.worktreeId, id)
     process.onData((data) => {
       const cap = this.deps.scrollbackChars ?? 200_000

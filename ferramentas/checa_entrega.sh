@@ -18,11 +18,9 @@ fi
 g log --format='%h|%an <%ae>|%cn <%ce>' "$base..HEAD" | while IFS='|' read -r h a c; do
   [ "$a" = "$autor" ] && [ "$c" = "$autor" ] || echo "BARRADO: autoria do commit $h"
 done | grep . && erro=1
-# Único coautor aceito: o OpenBot, com este texto exato (Victor reativou a coautoria em 13/12).
-coautor='Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>'
 for h in $(g rev-list "$base..HEAD"); do
-  g log -1 --format=%B "$h" | grep -i '^[[:space:]]*co-authored-by:' | while IFS= read -r linha; do
-    [ "$linha" = "$coautor" ] || echo "BARRADO: coautor não permitido no commit $(g rev-parse --short "$h"): $linha"
+  g log -1 --format=%B "$h" | grep -i -E '^[[:space:]]*co-authored-by[[:space:]]*:' | while IFS= read -r _; do
+    echo "BARRADO: coautor não permitido no commit $(g rev-parse --short "$h")"
   done
 done | grep . && erro=1
 g diff --check "$base...HEAD" >/dev/null || falha "git diff --check"

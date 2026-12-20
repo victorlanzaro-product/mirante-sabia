@@ -349,6 +349,9 @@ describe('Configurações · layout estilo Orca', () => {
   it('seção Notificações e atalhos exibe controles de alertas e atalho configurável de próximo pedido', () => {
     const html = render(session({}, { appPreferences: { ...DEFAULT_APP_PREFERENCES, nextRequestShortcut: 'Alt+N' } }), 'notifications')
     expect(html).toContain('Alertas nativos do sistema')
+    expect(html).toContain('Manter o Mac acordado enquanto um agente trabalha')
+    expect(html).toContain('Quando o agente só espera você, o Mac volta a dormir normalmente.')
+    expect(html).toMatch(/<strong>Manter o Mac acordado enquanto um agente trabalha<\/strong><small>Quando o agente só espera você, o Mac volta a dormir normalmente\.<\/small><\/div><input type="checkbox" checked=""/)
     expect(html).toContain('Contador no ícone do aplicativo')
     expect(html).toContain('Silenciar este projeto (Projeto Fictício)')
     expect(html).toContain('Tecla para ir ao próximo pedido')
@@ -359,6 +362,13 @@ describe('Configurações · layout estilo Orca', () => {
     expect(isNextRequestKey({ ...baseKey, key: 'n', altKey: true }, 'Alt+N')).toBe(true)
     expect(isNextRequestKey({ ...baseKey, key: 'F8' }, 'Alt+N')).toBe(false)
     expect(isNextRequestKey({ ...baseKey, key: 'j', altKey: true }, 'Alt+J')).toBe(true)
+  })
+
+  it('respeita a preferência desligada para não manter o Mac acordado', () => {
+    const html = render(session({}, { notificationPreferences: { enabled: true, showBadge: true, mutedProjectIds: [], keepAwake: false } }), 'notifications')
+    const control = html.match(/<strong>Manter o Mac acordado enquanto um agente trabalha<\/strong>[\s\S]*?<input type="checkbox"[^>]*>/)?.[0]
+    expect(control).toBeDefined()
+    expect(control).not.toContain('checked')
   })
 
   it('seção Auditoria exibe métricas, decisões recentes e desabilita exportar quando ocupado', () => {

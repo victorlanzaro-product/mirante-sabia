@@ -92,6 +92,21 @@ describe('sessões de agente no terminal', () => {
     ])
   })
 
+  it('lista o estado da sessão viva e marca encerrada sem expor a saída do terminal', async () => {
+    const { service, terminal, fake, events } = setup()
+    const opened = await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code' })
+    expect(await service.sessions()).toMatchObject([{ sessionId: opened.sessionId, state: 'running' }])
+    expect((await service.sessions())[0]).not.toHaveProperty('activity')
+
+    terminal.reportActivity({ sessionId: opened.sessionId, state: 'waiting', kind: 'permission', source: 'hook', at: '2026-12-19T11:59:00.000Z' })
+    expect(await service.sessions()).toMatchObject([{ sessionId: opened.sessionId, activity: 'waiting', waitingKind: 'permission', activitySince: '2026-12-19T11:59:00.000Z' }])
+    fake.spawned[0].emit('TEXTO_PRIVADO_FICTICIO')
+    fake.spawned[0].exit(0)
+
+    expect(await service.sessions()).toMatchObject([{ sessionId: opened.sessionId, state: 'closed', activity: 'closed', activitySince: '2026-12-19T12:00:00.000Z' }])
+    expect(JSON.stringify(events)).not.toContain('TEXTO_PRIVADO_FICTICIO')
+  })
+
   it('retoma a mesma conversa, cria outra sessão quando encerrada e reutiliza a viva', async () => {
     const { service, fake, events } = setup()
     const first = await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code' })

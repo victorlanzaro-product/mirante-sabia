@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isAbsolute, normalize } from 'node:path'
 import { TerminalRequestError, type KnownWorktree, type TerminalSessions } from './terminal-sessions'
 import { projectEvents } from '../../core/projector'
-import type { AgentSessionItem, DomainEvent, SessionAgent, TerminalOpenRequest } from '../../shared/domain'
+import type { AgentSessionItem, DomainEvent, SessionActivity, SessionAgent, TerminalOpenRequest, WaitingKind } from '../../shared/domain'
 export type { AgentSessionItem, SessionAgent, TerminalOpenRequest } from '../../shared/domain'
 
 export interface AgentEvent { type: string; projectId?: string; payload: unknown; occurredAt?: string }
@@ -54,6 +54,9 @@ interface OpenedAgentSession {
   openedAt: string
   resumeThreadId?: string
   executionId?: string
+  activity?: SessionActivity
+  waitingKind?: WaitingKind
+  activitySince?: string
 }
 
 export interface AgentSessionServiceDeps {
@@ -82,13 +85,34 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
 
   async function openedSessions(projectId: string): Promise<OpenedAgentSession[]> {
     const events = await deps.listEvents(projectId)
+    const activityBySession = new Map<string, { activity: SessionActivity; waitingKind?: WaitingKind; activitySince: string }>()
+    for (const event of events) {
+      if (event.projectId && event.projectId !== projectId || !isRecord(event.payload)) continue
+      const payload = event.payload
+      if (event.type === 'terminal.activity.changed' && typeof payload.sessionId === 'string' && typeof payload.at === 'string' &&
+        ['working', 'waiting', 'turn_done', 'closed'].includes(String(payload.state)) &&
+        (payload.kind === undefined || ['permission', 'question', 'auth'].includes(String(payload.kind)))) {
+        const previous = activityBySession.get(payload.sessionId)
+        if (!previous || Date.parse(payload.at) >= Date.parse(previous.activitySince)) {
+          const activity = payload.state as SessionActivity
+          activityBySession.set(payload.sessionId, { activity, ...(activity === 'waiting' && payload.kind ? { waitingKind: payload.kind as WaitingKind } : {}), activitySince: payload.at })
+        }
+      } else if (event.type === 'terminal.closed' && typeof payload.sessionId === 'string' && typeof payload.closedAt === 'string') {
+        const previous = activityBySession.get(payload.sessionId)
+        if (!previous || Date.parse(payload.closedAt) >= Date.parse(previous.activitySince)) {
+          activityBySession.set(payload.sessionId, { activity: 'closed', activitySince: payload.closedAt })
+        }
+      }
+    }
     return events.flatMap((event) => {
       if (event.projectId && event.projectId !== projectId) return []
       if (event.type !== 'terminal.opened' || !isRecord(event.payload)) return []
       const payload = event.payload
       const openedAt = typeof payload.openedAt === 'string' ? payload.openedAt : event.occurredAt
       if (typeof payload.sessionId !== 'string' || !payload.sessionId || typeof payload.worktreeId !== 'string' || !isAgent(payload.agent) || typeof payload.conversationId !== 'string' || !UUID.test(payload.conversationId) || typeof payload.path !== 'string' || !isAbsolute(payload.path) || !openedAt) return []
+      const activity = activityBySession.get(payload.sessionId)
       return [{ sessionId: payload.sessionId, agent: payload.agent, conversationId: payload.conversationId, worktreeId: payload.worktreeId, folder: payload.path, openedAt,
+        ...(activity ? { activity: activity.activity, ...(activity.waitingKind ? { waitingKind: activity.waitingKind } : {}), activitySince: activity.activitySince } : {}),
         ...(typeof payload.providerThreadId === 'string' && payload.providerThreadId ? { resumeThreadId: payload.providerThreadId } : {}),
         ...(typeof payload.executionId === 'string' && UUID.test(payload.executionId) ? { executionId: payload.executionId } : {}) }]
     })
@@ -187,7 +211,7 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
       if (!current || item.openedAt >= current.openedAt) newestByConversation.set(item.conversationId, item)
     }
     for (const live of deps.terminal.liveAgentSessions(projectId)) {
-      const item: OpenedAgentSession = { ...live, folder: live.folder }
+      const item: OpenedAgentSession = { ...live, folder: live.folder, ...(live.state === 'running' ? {} : { activity: 'closed' }) }
       const current = newestByConversation.get(item.conversationId)
       if (!current || item.openedAt >= current.openedAt) newestByConversation.set(item.conversationId, item)
     }
@@ -200,7 +224,11 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
         try { if (!(await deps.resolveExecutable(item.agent))) blockReason = agentMissing(item.agent) }
         catch { blockReason = agentMissing(item.agent) }
       }
-      return { sessionId: item.sessionId, agent: item.agent, worktreeId: item.worktreeId, folder: item.folder, openedAt: item.openedAt, state, canResume: !blockReason, ...(blockReason ? { blockReason } : {}), ...(item.executionId ? { executionId: item.executionId } : {}) }
+      const liveActivity = state === 'running' ? deps.terminal.activityFor(item.sessionId) : undefined
+      const activity = liveActivity ?? (state === 'closed' ? { state: 'closed' as const, since: item.activitySince ?? item.openedAt } : undefined)
+      return { sessionId: item.sessionId, agent: item.agent, worktreeId: item.worktreeId, folder: item.folder, openedAt: item.openedAt, state, canResume: !blockReason,
+        ...(activity ? { activity: activity.state, ...(activity.kind ? { waitingKind: activity.kind } : {}), activitySince: activity.since } : {}),
+        ...(blockReason ? { blockReason } : {}), ...(item.executionId ? { executionId: item.executionId } : {}) }
     }))
     if (deps.projectId() !== projectId) return []
     return recent.map((item, index) => output[index])

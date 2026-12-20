@@ -193,6 +193,35 @@ describe('ClaudeCodeAdapter', () => {
     expect(exits[0]).not.toHaveProperty('usage')
   })
 
+  it('uses only the latest rejected structured usage-limit event on a failed run', async () => {
+    const child = new FakeChild(); const exits: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', now: () => new Date('2029-12-31T23:00:00.000Z'), spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
+    await adapter.start(spec({ runId: 'usage-limit-structured' }))
+    child.stdout.emit('data', Buffer.from([
+      JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', resetsAt: 1893456000 } }),
+      JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 1893456000, rateLimitType: 'five_hour' } }),
+      JSON.stringify({ type: 'result', is_error: true, result: 'fixture failure' })
+    ].join('\n') + '\n'))
+    child.emit('close', 1, null)
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'fixture failure', code: 1, usageLimit: { provider: 'claude-code', resetsAt: '2030-01-01T00:00:00.000Z', message: 'O Claude Code atingiu um limite de uso.' } })
+  })
+
+  it('does not attach a usage limit to successful runs or to an allowed warning', async () => {
+    const child = new FakeChild(); const exits: any[] = []
+    const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })
+    await adapter.start(spec({ runId: 'usage-limit-warning' }))
+    child.stdout.emit('data', Buffer.from('{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1893456000}}\n'))
+    child.emit('close', 1, null)
+    expect(exits[0]).not.toHaveProperty('usageLimit')
+
+    const child2 = new FakeChild()
+    const adapter2 = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child2 as never), onExit: (e) => exits.push(e) })
+    await adapter2.start(spec({ runId: 'usage-limit-success' }))
+    child2.stdout.emit('data', Buffer.from('{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1893456000}}\n'))
+    child2.emit('close', 0, null)
+    expect(exits[1]).not.toHaveProperty('usageLimit')
+  })
+
   it('marks is_error with exit 0 as failed, extracts nested error.message, and falls back to stderr', async () => {
     const child = new FakeChild(); const exits: any[] = []
     const adapter = new ClaudeCodeAdapter({ cwd: '/workspace', spawnImpl: vi.fn(() => child as never), onExit: (e) => exits.push(e) })

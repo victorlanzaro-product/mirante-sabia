@@ -65,8 +65,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: 'notifications',
     group: 'preferences',
     title: 'Notificações e atalhos',
-    subtitle: 'Alertas do sistema, contador no ícone, silenciar projeto e referência de atalhos.',
-    keywords: ['notificacoes', 'alerta', 'badge', 'silenciar', 'atalhos', 'teclado', 'f8']
+    subtitle: 'Alertas do sistema, manter o Mac acordado durante o trabalho, contador no ícone e atalhos.',
+    keywords: ['notificacoes', 'alerta', 'badge', 'silenciar', 'atalhos', 'teclado', 'f8', 'mac', 'acordado', 'agente', 'trabalhando']
   },
   {
     id: 'tools',

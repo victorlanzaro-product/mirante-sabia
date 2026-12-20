@@ -1,0 +1,10 @@
+{
+  "type": "rate_limit_event",
+  "rate_limit_info": {
+    "status": "rejected",
+    "resetsAt": 1893456000,
+    "rateLimitType": "five_hour",
+    "overageStatus": "rejected",
+    "isUsingOverage": false
+  }
+}

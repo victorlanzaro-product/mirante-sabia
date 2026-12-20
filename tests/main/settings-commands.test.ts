@@ -187,11 +187,11 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
     try {
       const prefsPath = join(dir, 'preferences.json')
       await loadNotificationPreferences(prefsPath)
-      expect(getNotificationPreferences()).toEqual({ enabled: true, showBadge: true, mutedProjectIds: [] })
+      expect(getNotificationPreferences()).toEqual({ enabled: true, showBadge: true, mutedProjectIds: [], keepAwake: true })
 
       await saveNotificationPreferences({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1', 'proj-1'] })
       const reloaded = await loadNotificationPreferences(prefsPath)
-      expect(reloaded).toEqual({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1'] })
+      expect(reloaded).toEqual({ enabled: false, showBadge: false, mutedProjectIds: ['proj-1'], keepAwake: true })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -220,9 +220,9 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
         saveNotificationPreferences({ showBadge: false }),
         ...Array.from({ length: 20 }, (_, index) => saveNotificationPreferences({ mutedProjectIds: [`proj-${index}`] }))
       ])
-      expect(results[0]).toEqual({ enabled: false, showBadge: true, mutedProjectIds: [] })
+      expect(results[0]).toEqual({ enabled: false, showBadge: true, mutedProjectIds: [], keepAwake: true })
       expect(results.slice(2).map((item) => item.mutedProjectIds[0])).toEqual(Array.from({ length: 20 }, (_, index) => `proj-${index}`))
-      const expected = { enabled: false, showBadge: false, mutedProjectIds: ['proj-19'] }
+      const expected = { enabled: false, showBadge: false, mutedProjectIds: ['proj-19'], keepAwake: true }
       expect(getNotificationPreferences()).toEqual(expected)
       expect(JSON.parse(readFileSync(prefsPath, 'utf8'))).toEqual(expected)
     } finally {
@@ -242,8 +242,8 @@ describe('Configurações do projeto e do squad (Fase 1)', () => {
       const failing = saveNotificationPreferences({ enabled: false })
       const next = failing.catch(() => rmSync(`${prefsPath}.tmp`, { recursive: true })).then(() => saveNotificationPreferences({ showBadge: false }))
       await expect(failing).rejects.toThrow(/EISDIR/)
-      expect(await next).toEqual({ enabled: true, showBadge: false, mutedProjectIds: [] })
-      expect(JSON.parse(readFileSync(prefsPath, 'utf8'))).toEqual({ enabled: true, showBadge: false, mutedProjectIds: [] })
+      expect(await next).toEqual({ enabled: true, showBadge: false, mutedProjectIds: [], keepAwake: true })
+      expect(JSON.parse(readFileSync(prefsPath, 'utf8'))).toEqual({ enabled: true, showBadge: false, mutedProjectIds: [], keepAwake: true })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

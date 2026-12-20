@@ -153,6 +153,13 @@ describe('A1b-1 · Event Log sem conteúdo (item 5)', () => {
     fake.spawned[0].emit('mundo')
     expect(got).toEqual(['olá ', 'mundo'])
   })
+  it('sessão de shell não recebe estado de agente nem grava o sinal no Event Log', () => {
+    const { sessions, events } = setup()
+    const { sessionId } = sessions.open({ worktreeId: 'wt-a' })
+    sessions.reportActivity({ sessionId, state: 'waiting', kind: 'question', source: 'osc', at: '2026-12-13T12:00:00.000Z' })
+    expect(sessions.activityFor(sessionId)).toBeUndefined()
+    expect(events.map((event) => event.type)).toEqual(['terminal.opened'])
+  })
 })
 
 describe('A1b-1 · casos de borda', () => {

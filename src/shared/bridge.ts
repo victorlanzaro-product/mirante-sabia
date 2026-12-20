@@ -43,6 +43,7 @@ export interface MiranteBridge {
     createTask(input: CreateTaskInput): Promise<{ taskId: string }>
     /** Modo Rápido: vira tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
     startQuickTask(input: StartQuickTaskInput): Promise<StartQuickTaskResult>
+    retryAfterLimit(input: { provider: ProviderId; projectId?: string }): Promise<{ resumed: number }>
     sendMessage(input: SendMessageInput): Promise<{ messageId: string }>
     shareContext(input: ShareContextInput): Promise<void>
     submitReview(input: ReviewDecisionInput): Promise<void>
@@ -162,7 +163,7 @@ export interface ConfigureProjectInput { name: string; goal: string; badgeColor?
 export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }
 export interface WorkFolder { executionId: string; taskTitle: string; bytes?: number; safe: boolean; blocked?: string; reasons: string[]; unsavedCount?: number; confirmationToken: string }
-export interface NotificationPreferences { enabled: boolean; showBadge: boolean; mutedProjectIds: string[] }
+export interface NotificationPreferences { enabled: boolean; showBadge: boolean; mutedProjectIds: string[]; keepAwake?: boolean }
 export interface ProjectSummary {
   project: Project
   /** Agentes executando ou revisando agora. */

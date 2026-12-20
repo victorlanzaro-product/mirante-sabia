@@ -1,5 +1,5 @@
 import { workKindFor, modelForWork } from '../shared/work-models'
-import { getActiveProjectId, ipcProjectId } from './active-project'
+import { getActiveProjectId, ipcProjectId, ipcScoped } from './active-project'
 import { dialog, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -26,6 +26,7 @@ import { TOOL_CATALOG } from '../shared/tool-detection'
 import { commandMatchesVerification, parseVerificationCommands } from '../shared/verification-command'
 import { runVerification as defaultRunVerification, type VerificationResult } from './verification-runner'
 import { failureReason, firstFailure, retryNotStartedReason, deliveryPreparationEvidenceId, retryPrompt, stoppedByFailedDeliveryPreparation, stoppedByFailedVerification, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
+import { createUsageLimitPause } from './usage-limit-pause'
 
 export interface RunHandle {
   id: string
@@ -66,6 +67,7 @@ export interface OrchestrationService {
   /** Modo Rápido: cria a tarefa por regra fixa e inicia o Dev, sem plano e sem Reviewer. */
   startQuick(input: { body: string }): Promise<StartQuickTaskResult>
   startCiFix(input: { executionId: string }): Promise<StartCiFixResult>
+  retryAfterLimit(input: { provider: ProviderId }): Promise<{ resumed: number }>
   proposePlan(goal: string): Promise<RunHandle>
   reconcile(targetProjectId?: string): Promise<number>
   cancel(runId: string): Promise<void>
@@ -265,6 +267,24 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
     const provider = providerOf(agentId, state)
+    if (kind === 'implementation' || kind === 'review' || kind === 'consultation') {
+      const pause = state.usageLimits[provider]
+      if (pause) {
+        const reset = pause.resetsAt ? Date.parse(pause.resetsAt) : Number.NaN
+        if (!Number.isFinite(reset) || reset > Date.now()) {
+          const toolName = TOOL_CATALOG.find((tool) => tool.provider === provider)?.name ?? 'Ferramenta'
+          const reason = Number.isFinite(reset)
+            ? `A ${toolName} está pausada até ${new Date(reset).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' })}.`
+            : `A ${toolName} está pausada. Ela não disse quando volta.`
+          await emit('policy.evaluated', agentId, { decision: {
+            id: randomUUID(), projectId, action: kind === 'consultation' ? 'consultation' : 'implementation', effect: 'deny', allowed: false,
+            actorId: agentId, resourceId: agentId, reason, occurredAt: new Date().toISOString()
+          } }, randomUUID())
+          throw new Error(reason)
+        }
+        await emit('provider.usage_limit.cleared', 'system', { provider, clearedAt: new Date().toISOString(), by: 'time' }, `usage-limit-expired:${provider}`)
+      }
+    }
     const recordDispatchRefusal = async (reason: string) => {
       await emit('policy.evaluated', agentId, { decision: {
         id: randomUUID(), projectId, action: kind === 'consultation' ? 'consultation' : 'implementation', effect: 'deny', allowed: false,
@@ -365,7 +385,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     }
   }
 
-  const startReview = async (taskId: string, subjectExecutionId: string, implementationSummary: string, reviewerAgentId: string): Promise<RunHandle> => {
+  const startReview = async (taskId: string, subjectExecutionId: string, implementationSummary: string, reviewerAgentId: string, resumeThreadId?: string): Promise<RunHandle> => {
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     const subject = state.executions[subjectExecutionId]
@@ -399,7 +419,16 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       'Inspecione os arquivos no workspace e valide os critérios. Responda APENAS JSON válido no formato {"approved":true|false,"notes":"..."}.',
       'A aprovação deve ser false se houver qualquer falha, ausência de evidência ou critério não atendido.'
     ].join('\n')
-    return startExecution(taskId, prompt, 'review', reviewerAgentId, subjectExecutionId)
+    const { maxConcurrentExecutions } = await getResourceLimits(bus, projectId)
+    const latest = projectEvents(await bus.list(projectId))
+    // A review replaces its completed subject run; that id can still be in activeRuns
+    // until the exit callback's finally block, but its execution already released the slot.
+    const admission = admit(latest, maxConcurrentExecutions, [{ agentId: reviewerAgentId }], subjectExecutionId)[0]
+    try {
+      if (latest.tasks[taskId]?.status === 'queued') await emit('review.requested', reviewerAgentId, { taskId, reviewerId: reviewerAgentId, subjectExecutionId }, `review-resume:${taskId}:${subjectExecutionId}`)
+      return await startExecution(taskId, prompt, 'review', reviewerAgentId, subjectExecutionId, false, resumeThreadId, undefined, admission.slotId)
+    }
+    finally { releaseAdmission(admission) }
   }
 
   const onActivity = (activity: import('../runtimes/domain').RuntimeActivity) => {
@@ -564,6 +593,9 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       if (status === 'succeeded' && !humanStopped) {
         const agentId = run?.agentId ?? 'system'
         const kind = run?.kind ?? 'implementation'
+        if (run && projectEvents(await bus.list(projectId)).usageLimits[run.provider]) {
+          await emit('provider.usage_limit.cleared', 'system', { provider: run.provider, clearedAt: finishedAt, by: 'success' }, `usage-limit-success:${run.provider}:${exit.runId}`)
+        }
         const summary = redactBounded(text(exit.finalMessage, kind === 'review' ? 'Reviewer concluiu sem mensagem final.' : 'Execução concluída sem mensagem final.'))
         if (kind === 'planning' && run?.planId && run.planGoal) {
           try {
@@ -695,6 +727,20 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
           }
           await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
         }
+      } else if (run && !humanStopped && status !== 'succeeded' && exit.usageLimit?.provider === run.provider) {
+        const usageLimit = exit.usageLimit
+        const reason = 'Pausada: limite de uso'
+        const reset = typeof usageLimit.resetsAt === 'string' && Number.isFinite(Date.parse(usageLimit.resetsAt)) ? usageLimit.resetsAt : undefined
+        await emitForRun(exit.runId, 'provider.usage_limit.paused', run.agentId, {
+          provider: run.provider, pausedAt: finishedAt, ...(reset ? { resetsAt: reset } : {}),
+          message: redactBounded(usageLimit.message, 200), executionId: exit.runId, taskId
+        }, run)
+        await emitForRun(exit.runId, 'execution.cancelled', 'system', {
+          taskId, reason, finishedAt, ...telemetry,
+          usageLimit: { provider: run.provider, ...(reset ? { resetsAt: reset } : {}) }
+        }, run)
+        if (run.kind === 'implementation' || run.kind === 'review') await emitForRun(exit.runId, 'task.queued', 'maestro', { taskId, reason: 'usage_limit' }, run)
+        await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId: run.agentId, status: 'idle' }, run)
       } else {
         const agentId = run?.agentId ?? 'system'
         const effectiveStatus = humanStopped ? 'cancelled' : status
@@ -826,13 +872,14 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     }
     return undefined
   }
-  const admit = (state: ReturnType<typeof projectEvents>, limit: number, requests: AdmissionRequest[]): Admission[] => {
+  const admit = (state: ReturnType<typeof projectEvents>, limit: number, requests: AdmissionRequest[], completedRunId?: string): Admission[] => {
     for (const request of requests) {
       const busy = busyReason(state, request)
       if (busy) throw new Error(busy)
     }
     // Vagas ocupadas: execuções vivas (eventos e `activeRuns`, sem contar duas vezes) + tickets ainda não convertidos.
     const live = new Set([...Object.values(state.executions).filter((execution) => isLive(execution.status)).map((execution) => execution.id), ...activeRuns.keys()])
+    if (completedRunId) live.delete(completedRunId)
     if (live.size + pendingSlots.size + requests.length > limit) throw new Error(`Limite de ${limit} execuções simultâneas atingido.`)
     return requests.map((request) => {
       const slotId = randomUUID()
@@ -883,6 +930,15 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         throw new Error('Não é possível retomar a tarefa parada porque o worktree da execução anterior não existe mais. Inicie uma nova tentativa.')
       }
       return start(taskId, 'Retome a sessão anterior. Verifique o estado atual do workspace, corrija a causa da falha e conclua a missão. Preserve o contexto já recebido e valide os critérios de aceite.', false, stoppedExecution.providerThreadId)
+    }
+    const pausedRun = [...task.executionIds.map((id) => state.executions[id]).filter((execution): execution is Execution => Boolean(execution))].reverse()
+      .find((execution) => execution.status === 'cancelled' && execution.error === 'Pausada: limite de uso' && (execution.kind === 'implementation' || execution.kind === 'review'))
+    if (pausedRun) {
+      if (pausedRun.kind === 'review') {
+        const subject = pausedRun.parentExecutionId ? state.executions[pausedRun.parentExecutionId] : undefined
+        return startReview(taskId, subject?.id ?? '', subject?.result?.summary ?? '', pausedRun.agentId, pausedRun.providerThreadId)
+      }
+      return start(taskId, 'Retome a sessão interrompida pelo limite de uso. Continue na mesma pasta de trabalho e conclua a missão.', false, pausedRun.providerThreadId)
     }
     const previous = [...task.executionIds.map((id) => state.executions[id]).filter((execution): execution is NonNullable<typeof execution> => Boolean(execution) && execution.kind === 'implementation')].reverse().find((execution) => execution.status === 'failed' && execution.providerThreadId)
     if (!previous?.providerThreadId) return start(taskId, 'Retomar a missão a partir do histórico persistido, validar a causa da falha e concluir a entrega.')
@@ -1012,8 +1068,54 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       if (coordinateAgain) { coordinateAgain = false; void coordinate(['queued']) }
     }
   }
+  const clearUsageLimit = async (provider: ProviderId, by: 'time' | 'human' | 'success'): Promise<boolean> => {
+    if (!projectEvents(await bus.list(projectId)).usageLimits[provider]) return false
+    await emit('provider.usage_limit.cleared', by === 'human' ? 'human' : 'system', {
+      provider, clearedAt: new Date().toISOString(), by
+    }, `usage-limit-clear:${provider}:${by}:${randomUUID()}`)
+    return true
+  }
+  const usageLimitPause = createUsageLimitPause({
+    now: () => new Date(),
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (timer) => clearTimeout(timer as NodeJS.Timeout),
+    onTimer: async (provider) => {
+      if (closed) return
+      const state = projectEvents(await bus.list(projectId))
+      const pause = state.usageLimits[provider]
+      const reset = pause?.resetsAt ? Date.parse(pause.resetsAt) : Number.NaN
+      if (!pause || !Number.isFinite(reset)) return
+      if (reset > Date.now()) {
+        usageLimitPause.sync(state)
+        return
+      }
+      await clearUsageLimit(provider, 'time')
+      await coordinate(['queued'])
+    }
+  })
+  const syncUsageLimitPause = async () => usageLimitPause.sync(projectEvents(await bus.list(projectId)))
+  const retryingProviders = new Map<ProviderId, Promise<{ resumed: number }>>()
+  const retryAfterLimit = (input: { provider: ProviderId }): Promise<{ resumed: number }> => {
+    const pending = retryingProviders.get(input.provider)
+    if (pending) return pending
+    const attempt = (async () => {
+      const before = projectEvents(await bus.list(projectId))
+      if (!before.usageLimits[input.provider]) return { resumed: 0 }
+      const task = Object.values(before.tasks).find((candidate) => candidate.status === 'queued' &&
+        candidate.executionIds.map((id) => before.executions[id]).some((execution) =>
+          execution?.status === 'cancelled' && execution.error === 'Pausada: limite de uso' && execution.provider === input.provider &&
+          (execution.kind === 'implementation' || execution.kind === 'review')))
+      await clearUsageLimit(input.provider, 'human')
+      if (!task) return { resumed: 0 }
+      const handle = await resume(task.id)
+      return { resumed: ['queued', 'starting', 'running'].includes(handle.status) ? 1 : 0 }
+    })()
+    retryingProviders.set(input.provider, attempt)
+    return attempt.finally(() => { if (retryingProviders.get(input.provider) === attempt) retryingProviders.delete(input.provider) })
+  }
   const unsubscribeCoordination = bus.subscribe((event) => {
     if (event.projectId !== projectId) return
+    void syncUsageLimitPause().catch(() => undefined)
     if (event.type === 'task.queued' || event.type === 'plan.applied') void coordinate()
   })
   const startQuick = async (input: { body: string }): Promise<StartQuickTaskResult> => {
@@ -1202,6 +1304,13 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   }
   const reconcile = async (targetProjectId = projectId): Promise<number> => {
     const state = projectEvents(await bus.list(targetProjectId))
+    if (targetProjectId === projectId) {
+      usageLimitPause.sync(state)
+      for (const provider of ['claude-code', 'codex-cli'] as const) {
+        const reset = state.usageLimits[provider]?.resetsAt
+        if (reset && Number.isFinite(Date.parse(reset)) && Date.parse(reset) <= Date.now()) await clearUsageLimit(provider, 'time')
+      }
+    }
     const interrupted = Object.values(state.executions).filter((execution) => ['queued', 'starting', 'running'].includes(execution.status))
     for (const execution of interrupted) {
       const correlationId = `recovery:${execution.id}`
@@ -1253,7 +1362,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const service: OrchestrationService = {
     activeRunCount: () => activeRuns.size,
     currentWorkspace: () => restoreWorkspace(),
-    start, resume, consult, startBatch, coordinate, startQuick, startCiFix, proposePlan, reconcile, cancel,
+    start, resume, consult, startBatch, coordinate, startQuick, startCiFix, retryAfterLimit, proposePlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
     availability: () => adapterFor(defaultProvider).checkAvailability(workspace),
     providers: async () => Promise.all(runtimeRegistry.providers().map(async (provider) => ({
@@ -1263,6 +1372,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       if (closed) return
       closed = true
       for (const id of activeRuns.keys()) closePermissions(id)
+      usageLimitPause.stop()
       unsubscribeCoordination()
       unsubscribeInstruction()
       // Teste do projeto em andamento: encerra, não começa nada novo e deixa a execução para o `reconcile`.
@@ -1350,6 +1460,11 @@ export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
   ipcMain.handle('mirante:runtime:providers', () => resolve().providers())
   ipcMain.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
   ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => resolve().resume(taskId))
+  ipcMain.handle('mirante:runtime:retry-after-limit', (_event, input: { provider?: unknown; projectId?: unknown }) => {
+    const scoped = ipcScoped(input)
+    if (!isProviderId(scoped.provider)) throw new Error('Ferramenta inválida.')
+    return resolve().retryAfterLimit({ provider: scoped.provider })
+  })
   ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => resolve().consult(taskId, agentIds))
   ipcMain.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => resolve().startBatch(items))
   ipcMain.handle('mirante:runtime:start-quick', (_event, input: { body?: unknown; projectId?: unknown }) => {

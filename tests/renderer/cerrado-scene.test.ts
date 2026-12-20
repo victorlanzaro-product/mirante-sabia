@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { inflateSync } from 'node:zlib'
 import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -14,6 +15,50 @@ const pngDimensions = (file: string) => {
   // Assinatura PNG + IHDR (largura em 16..20, altura em 20..24).
   expect(buf.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) }
+}
+
+const pngRenderData = (file: string) => {
+  const buf = readFileSync(file)
+  if (!buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error(`${file}: assinatura PNG inválida`)
+  const chunks = new Map<string, Buffer[]>()
+  let offset = 8
+  let ended = false
+  while (offset + 12 <= buf.length) {
+    const length = buf.readUInt32BE(offset)
+    const type = buf.toString('ascii', offset + 4, offset + 8)
+    const end = offset + length + 12
+    if (end > buf.length) throw new Error(`${file}: chunk PNG truncado`)
+    const values = chunks.get(type) ?? []
+    values.push(buf.subarray(offset + 8, offset + 8 + length))
+    chunks.set(type, values)
+    offset = end
+    if (type === 'IEND') { ended = true; break }
+  }
+  if (!ended || offset !== buf.length) throw new Error(`${file}: PNG sem fim válido`)
+  const readChunk = (type: string) => {
+    const values = chunks.get(type)
+    if (!values) throw new Error(`${file}: chunk ${type} ausente`)
+    return Buffer.concat(values)
+  }
+  const header = readChunk('IHDR')
+  if (header[8] !== 8 || header[9] !== 3 || header[12] !== 0) throw new Error(`${file}: formato PNG de sprite inesperado`)
+  const width = header.readUInt32BE(0)
+  const height = header.readUInt32BE(4)
+  const scanlines = inflateSync(readChunk('IDAT'))
+  const stride = width + 1
+  if (scanlines.length !== stride * height) throw new Error(`${file}: tamanho de pixels PNG inválido`)
+  const pixels = Buffer.alloc(width * height)
+  for (let y = 0; y < height; y++) {
+    const row = y * stride
+    if (scanlines[row] !== 0) throw new Error(`${file}: filtro PNG de sprite inesperado`)
+    scanlines.copy(pixels, y * width, row + 1, row + stride)
+  }
+  return {
+    header,
+    palette: readChunk('PLTE'),
+    transparency: readChunk('tRNS'),
+    pixels
+  }
 }
 
 describe('poses do Escritório', () => {
@@ -99,7 +144,7 @@ describe('poses do Escritório', () => {
     }
   }, 30_000)
 
-  it('gera os personagens de forma determinística, iguais aos PNGs versionados', () => {
+  it('gera os personagens de forma determinística, iguais em pixels aos PNGs versionados', () => {
     const dirA = mkdtempSync(join(tmpdir(), 'cerrado-elenco-a-'))
     const dirB = mkdtempSync(join(tmpdir(), 'cerrado-elenco-b-'))
     const assets = join(process.cwd(), 'src/renderer/assets/cerrado')
@@ -110,8 +155,8 @@ describe('poses do Escritório', () => {
       expect(filesA).toEqual(readdirSync(dirB).sort())
       for (const file of filesA) {
         expect(readFileSync(join(dirA, file))).toEqual(readFileSync(join(dirB, file)))
-        // O que está no repositório é exatamente o que o gerador produz.
-        expect(readFileSync(join(assets, file))).toEqual(readFileSync(join(dirA, file)))
+        // zlib pode gerar IDAT diferente entre plataformas; paleta e índices de pixel devem ser iguais.
+        expect(pngRenderData(join(assets, file))).toEqual(pngRenderData(join(dirA, file)))
       }
       const poseFile = (animal: string, pose: AgentPose) => join(dirA, pose === 'trabalhando' ? `${animal}.png` : `${animal}-${pose}.png`)
       for (const animal of ['mirante', ...ANIMALS]) {

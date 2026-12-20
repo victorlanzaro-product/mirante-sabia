@@ -3,7 +3,7 @@ import { createGitHub } from './github'
 import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
-import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
@@ -31,6 +31,7 @@ import { detectTools } from './tool-detection'
 import type { SessionAgent } from './terminal/agent-session'
 import { createOpenFolderService, folderForScope } from './open-folder'
 import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './pull-request-monitor'
+import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, registerKeepAwakeShutdown } from './keep-awake'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
@@ -38,6 +39,12 @@ let shuttingDown = false
 let terminalSessions: TerminalSessions | undefined
 let miranteChat: MiranteChatService | undefined
 let pullRequestMonitor: ReturnType<typeof createPullRequestMonitor> | undefined
+let keepAwakeManager: ReturnType<typeof createKeepAwake> | undefined
+let lastAgentsWorking = false
+let keepAwakeShuttingDown = false
+let keepAwakeRefreshTimer: NodeJS.Timeout | undefined
+let keepAwakeExpiryTimer: NodeJS.Timeout | undefined
+let scheduleKeepAwakeRefresh: () => void = () => {}
 
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
@@ -55,7 +62,7 @@ function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown })
  * Aviso do sistema quando surge pedido novo em qualquer projeto aberto e você não está olhando para ele.
  * Clicar traz a janela e abre o projeto. O ícone do Dock mostra o total de pedidos.
  */
-function startAttentionNotifications(bus: EventBus, focusProject: (projectId: string) => Promise<unknown>) {
+function startAttentionNotifications(bus: EventBus, focusProject: (projectId: string) => Promise<unknown>, onPreferencesChange?: () => void) {
   const openIds = () => [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds()])]
   let lastBadgeCount = 0
   const applyBadge = (count: number) => {
@@ -64,6 +71,7 @@ function startAttentionNotifications(bus: EventBus, focusProject: (projectId: st
   }
   onNotificationPreferencesChange(() => {
     app.setBadgeCount(getNotificationPreferences().showBadge ? lastBadgeCount : 0)
+    onPreferencesChange?.()
   })
   createAttentionNotifier({
     subscribe: (listener) => bus.subscribe(listener),
@@ -180,7 +188,7 @@ app.whenReady().then(async () => {
   orchestrators = pool
   const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
   for (const id of openProjects) pool.forProject(id)
-  onActiveProjectChange((id) => { pool.forProject(id); void workspaceCleanup.sweep(id).catch(() => undefined) })
+  onActiveProjectChange((id) => { pool.forProject(id); void workspaceCleanup.sweep(id).catch(() => undefined); scheduleKeepAwakeRefresh() })
   registerOrchestrationIpc(() => pool.focused())
   // Conversa com o Mirante: somente leitura; sem projeto, numa pasta vazia do próprio app.
   const chat = createMiranteChatService({
@@ -208,6 +216,67 @@ app.whenReady().then(async () => {
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
+  keepAwakeShuttingDown = false
+  keepAwakeManager = createKeepAwake({
+    blocker: {
+      start: (type) => powerSaveBlocker.start(type),
+      stop: (id) => powerSaveBlocker.stop(id),
+      isStarted: (id) => powerSaveBlocker.isStarted(id)
+    },
+    enabled: () => getNotificationPreferences().keepAwake !== false,
+    warn: (message) => console.warn(message)
+  })
+  let refreshingKeepAwake = false
+  let refreshAgain = false
+  const refreshKeepAwake = async () => {
+    if (keepAwakeShuttingDown) return
+    if (refreshingKeepAwake) { refreshAgain = true; return }
+    refreshingKeepAwake = true
+    try {
+      const projectIds = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
+      const eventLists = await Promise.all(projectIds.map((projectId) => eventBus.list(projectId)))
+      if (keepAwakeShuttingDown) return
+      const now = Date.now()
+      lastAgentsWorking = agentsWorking(countProjectWork(eventLists, now))
+      keepAwakeManager?.update(lastAgentsWorking)
+      if (keepAwakeExpiryTimer) clearTimeout(keepAwakeExpiryTimer)
+      keepAwakeExpiryTimer = undefined
+      const expiresAt = nextSessionExpiry(eventLists, now)
+      if (expiresAt !== undefined) {
+        keepAwakeExpiryTimer = setTimeout(() => {
+          keepAwakeExpiryTimer = undefined
+          scheduleKeepAwakeRefresh()
+        }, Math.max(0, expiresAt - Date.now()))
+      }
+    } catch {
+      console.warn('Não foi possível atualizar o estado de trabalho para manter o app acordado.')
+    } finally {
+      refreshingKeepAwake = false
+      if (refreshAgain && !keepAwakeShuttingDown) { refreshAgain = false; scheduleKeepAwakeRefresh() }
+    }
+  }
+  scheduleKeepAwakeRefresh = () => {
+    if (keepAwakeShuttingDown || keepAwakeRefreshTimer) return
+    keepAwakeRefreshTimer = setTimeout(() => {
+      keepAwakeRefreshTimer = undefined
+      void refreshKeepAwake()
+    }, 500)
+  }
+  eventBus.subscribe(scheduleKeepAwakeRefresh)
+  registerKeepAwakeShutdown((name, listener) => {
+    if (name === 'before-quit') return app.on('before-quit', listener)
+    return app.on('will-quit', listener)
+  }, {
+    stop: () => {
+      keepAwakeShuttingDown = true
+      if (keepAwakeRefreshTimer) clearTimeout(keepAwakeRefreshTimer)
+      if (keepAwakeExpiryTimer) clearTimeout(keepAwakeExpiryTimer)
+      keepAwakeRefreshTimer = undefined
+      keepAwakeExpiryTimer = undefined
+      keepAwakeManager?.stop()
+    }
+  })
+  await refreshKeepAwake()
   const projectService = createProjectService({
     bus: eventBus,
     pickFolder: async () => {
@@ -217,7 +286,9 @@ app.whenReady().then(async () => {
     runningIn: (projectId) => pool.forProject(projectId).activeRunCount()
   })
   registerProjectIpc(ipcMain, projectService)
-  startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId))
+  startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId), () => {
+    if (!keepAwakeShuttingDown) keepAwakeManager?.update(lastAgentsWorking)
+  })
   for (const id of openProjects) {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
