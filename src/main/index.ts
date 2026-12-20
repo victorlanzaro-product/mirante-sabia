@@ -18,6 +18,7 @@ import type { EventBus } from '../core/event-bus'
 import { fallbackToLegacy, getActiveProjectId, ipcScoped, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
 import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
+import { createProjectCloneService, registerProjectCloneIpc } from './project-clone'
 import { createAttentionNotifier } from './attention-notifier'
 import { pendingRequests } from './project-summary'
 import { ptyShellFactory } from './terminal/pty-shell'
@@ -45,6 +46,7 @@ let keepAwakeShuttingDown = false
 let keepAwakeRefreshTimer: NodeJS.Timeout | undefined
 let keepAwakeExpiryTimer: NodeJS.Timeout | undefined
 let scheduleKeepAwakeRefresh: () => void = () => {}
+let projectClone: ReturnType<typeof createProjectCloneService> | undefined
 
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
@@ -289,6 +291,19 @@ app.whenReady().then(async () => {
   startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId), () => {
     if (!keepAwakeShuttingDown) keepAwakeManager?.update(lastAgentsWorking)
   })
+  projectClone = createProjectCloneService({
+    pickParent: async () => {
+      const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+      return result.canceled ? null : result.filePaths[0] ?? null
+    },
+    openFolder: (folder) => projectService.openFolder(folder),
+    publish: (progress) => BrowserWindow.getAllWindows().forEach((window) => {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mirante:projects:clone-progress', progress)
+    }),
+    sourceEnv: process.env
+  })
+  registerProjectCloneIpc(ipcMain, projectClone)
+  startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId))
   for (const id of openProjects) {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
@@ -305,7 +320,7 @@ app.on('before-quit', (event) => {
   if (shuttingDown || !orchestrators) return
   event.preventDefault()
   shuttingDown = true
-  void Promise.all([gateway?.shutdown(), orchestrators.shutdown(), miranteChat?.shutdown()]).catch(() => undefined).finally(() => app.quit())
+  void Promise.all([gateway?.shutdown(), orchestrators.shutdown(), miranteChat?.shutdown(), projectClone?.shutdown()]).catch(() => undefined).finally(() => app.quit())
 })
 app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
