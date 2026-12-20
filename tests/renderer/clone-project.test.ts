@@ -39,13 +39,13 @@ describe('baixar um projeto', () => {
     expect(cloneStatusText({ cloneId: 'x', phase: 'checking_out', percent: 100 })).toBe('Montando o projeto… 100%')
   })
 
-  it('cancela, volta ao início e avisa que nada ficou na pasta', () => {
+  it('cancela, volta ao início e avisa para conferir a pasta parcial', () => {
     let state = cloneDraft(emptyCloneDraft(), { type: 'url_changed', value: 'https://github.com/o/r' })
     state = cloneDraft(state, { type: 'parent_chosen', name: 'Projetos' })
     state = cloneDraft(state, { type: 'start_started' })
     state = cloneDraft(state, { type: 'started', cloneId: 'x' })
     state = cloneDraft(state, { type: 'progress', progress: { cloneId: 'x', phase: 'cancelled' } })
-    expect(state).toMatchObject({ url: '', parentName: 'Projetos', phase: 'idle', notice: 'Download cancelado. Nada ficou na pasta.' })
+    expect(state).toMatchObject({ url: '', parentName: 'Projetos', phase: 'idle', notice: 'Download cancelado. A pasta incompleta pode ter ficado no destino; confira antes de tentar de novo.' })
   })
 
   it('guarda o erro do Main e permite tentar de novo', () => {

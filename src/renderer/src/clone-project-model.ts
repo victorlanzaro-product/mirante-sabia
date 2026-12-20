@@ -26,11 +26,13 @@ export type CloneDraftAction =
   | { type: 'failed'; message: string }
   | { type: 'retry' }
 
+const cancelNotice = 'Download cancelado. A pasta incompleta pode ter ficado no destino; confira antes de tentar de novo.'
+
 export const emptyCloneDraft = (): CloneDraft => ({ url: '', parentName: null, phase: 'idle' })
 
 function applyProgress(state: CloneDraft, progress: CloneProgress): CloneDraft {
   if (progress.phase === 'failed') return { ...state, phase: 'failed', progress, error: progress.message ?? 'Não foi possível baixar o projeto.' }
-  if (progress.phase === 'cancelled') return { ...state, url: '', phase: 'idle', cloneId: undefined, progress: undefined, pendingProgress: undefined, error: undefined, notice: progress.message ?? 'Download cancelado. Nada ficou na pasta.' }
+  if (progress.phase === 'cancelled') return { ...state, url: '', phase: 'idle', cloneId: undefined, progress: undefined, pendingProgress: undefined, error: undefined, notice: progress.message ?? cancelNotice }
   if (progress.phase === 'done') return { ...state, phase: 'done', progress, error: undefined }
   return { ...state, phase: 'running', progress, error: undefined }
 }
@@ -73,7 +75,7 @@ export function cloneStatusText(progress: CloneProgress): string {
   if (progress.phase === 'resolving') return progress.percent === undefined ? 'Organizando arquivos…' : `Organizando arquivos… ${progress.percent}%`
   if (progress.phase === 'checking_out') return progress.percent === undefined ? 'Montando o projeto…' : `Montando o projeto… ${progress.percent}%`
   if (progress.phase === 'done') return 'Projeto baixado.'
-  if (progress.phase === 'cancelled') return 'Download cancelado. Nada ficou na pasta.'
+  if (progress.phase === 'cancelled') return cancelNotice
   return 'Não foi possível baixar o projeto.'
 }
 

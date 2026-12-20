@@ -1,8 +1,8 @@
 // Adaptado de stablyai/orca (MIT, © 2026 Lovecast Inc.), arquivos src/main/ipc/repos/repo-clone-progress.ts e repo-clone-abort-state.ts.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { access, lstat, mkdir, open, realpath, rename, rm, stat } from 'node:fs/promises'
+import { access, lstat, mkdir, realpath, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Project } from '../shared/domain'
 import type { CloneProgress } from '../shared/bridge'
@@ -23,8 +23,6 @@ interface CloneRun {
   id: string
   parent: string
   destination: string
-  /** Pins the directory inode until cleanup so a replacement cannot reuse its identity. */
-  destinationHandle: Awaited<ReturnType<typeof open>>
   targetName: string
   child?: ChildProcess
   stderr: string
@@ -56,8 +54,6 @@ export interface ProjectCloneDeps {
   /** Tests may map a validated github.com URL to a local bare repository. */
   resolveRemote?: (canonical: string) => string
   spawnProcess?: typeof spawn
-  /** Tests can inject the destination swap at the final cleanup boundary. */
-  movePath?: typeof rename
   killGroup?: (pid: number, signal: NodeJS.Signals) => void
   now?: () => number
   newId?: () => string
@@ -65,14 +61,11 @@ export interface ProjectCloneDeps {
 
 const privateMessage = 'Não consegui acessar este projeto. Se ele for privado, entre no GitHub com "gh auth login" no terminal e tente de novo.'
 const emptyMessage = 'O projeto foi baixado, mas está vazio. Faça o primeiro commit e abra a pasta.'
-const stalledMessage = 'O download parou de andar. Tente de novo.'
-const cancelMessage = 'Download cancelado. Nada ficou na pasta.'
+const partialFolderMessage = 'A pasta incompleta pode ter ficado no destino; confira antes de tentar de novo.'
+const stalledMessage = `O download parou de andar. ${partialFolderMessage}`
+const cancelMessage = `Download cancelado. ${partialFolderMessage}`
+const interruptedMessage = `O download foi interrompido. ${partialFolderMessage}`
 const isMissing = (error: unknown) => Boolean(error && typeof error === 'object' && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT')
-const within = (parent: string, candidate: string) => {
-  const rel = relative(parent, candidate)
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
-}
-
 function messageForProgress(phase: ClonePhase, percent?: number): string | undefined {
   if (phase === 'preparing') return 'Preparando o download…'
   if (phase === 'receiving') return percent === undefined ? 'Recebendo arquivos…' : `Recebendo arquivos… ${percent}%`
@@ -94,7 +87,6 @@ function parseProgressLine(line: string): { phase: Extract<ClonePhase, 'receivin
 /** O caminho escolhido e o processo Git ficam no Main; o renderer vê apenas o nome da pasta. */
 export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectService {
   const spawnProcess = deps.spawnProcess ?? spawn
-  const movePath = deps.movePath ?? rename
   const killGroup = deps.killGroup ?? ((pid, signal) => process.kill(process.platform === 'win32' ? pid : -pid, signal))
   const now = deps.now ?? Date.now
   const newId = deps.newId ?? randomUUID
@@ -118,30 +110,6 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
     if (run.totalTimer) clearTimeout(run.totalTimer)
     if (run.throttleTimer) clearTimeout(run.throttleTimer)
     run.killTimer = run.idleTimer = run.totalTimer = run.throttleTimer = undefined
-  }
-
-  const cleanupOwnedDestination = async (run: CloneRun) => {
-    try {
-      if (resolve(dirname(run.destination)) !== run.parent || !within(run.parent, run.destination)) return
-      if (await realpath(run.parent) !== run.parent) return
-      const entry = await lstat(run.destination)
-      const ownedEntry = await run.destinationHandle.stat()
-      if (entry.isSymbolicLink() || entry.dev !== ownedEntry.dev || entry.ino !== ownedEntry.ino) return
-      const quarantine = resolve(run.parent, `.mirante-clone-cleanup-${randomUUID()}`)
-      await movePath(run.destination, quarantine)
-      const movedEntry = await lstat(quarantine)
-      if (movedEntry.isSymbolicLink() || movedEntry.dev !== ownedEntry.dev || movedEntry.ino !== ownedEntry.ino) {
-        try {
-          await lstat(run.destination)
-        } catch (error) {
-          if (isMissing(error)) await movePath(quarantine, run.destination)
-        }
-        return
-      }
-      await rm(quarantine, { recursive: true, force: false })
-    } catch {
-      // A failed safe cleanup keeps the remaining files for the user; it must never widen its target.
-    }
   }
 
   const terminate = (run: CloneRun) => {
@@ -192,19 +160,16 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
     clearTimers(run)
     try {
       if (run.cancelled) {
-        await cleanupOwnedDestination(run)
         emit(run, 'cancelled', undefined, cancelMessage)
         return
       }
       if (run.timedOut) {
-        await cleanupOwnedDestination(run)
         emit(run, 'failed', undefined, stalledMessage)
         return
       }
       if (code !== 0) {
-        await cleanupOwnedDestination(run)
         const detail = getGitCloneFailureMessage(run.stderr)
-        emit(run, 'failed', undefined, detail || (signal ? 'O download foi interrompido.' : 'Não foi possível baixar o projeto.'))
+        emit(run, 'failed', undefined, `${detail || (signal ? 'O download foi interrompido.' : 'Não foi possível baixar o projeto.')} ${partialFolderMessage}`)
         return
       }
       try {
@@ -219,7 +184,6 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         }
       }
     } finally {
-      await run.destinationHandle.close().catch(() => {})
       if (active === run) active = undefined
       run.resolveDone()
     }
@@ -258,7 +222,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
       starting = reservation
       try {
         if (await realpath(selectedParent).catch(() => undefined) !== selectedParent) throw new Error('Escolha outra pasta de destino.')
-        if (reservation.cancelled) throw new Error('O download foi interrompido.')
+        if (reservation.cancelled) throw new Error(interruptedMessage)
         const destination = resolve(selectedParent, parsed.repo)
         try {
           await lstat(destination)
@@ -266,22 +230,10 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         } catch (error) {
           if (!isMissing(error)) throw error
         }
-        if (reservation.cancelled) throw new Error('O download foi interrompido.')
-        let destinationInfo
-        let destinationHandle: Awaited<ReturnType<typeof open>> | undefined
+        if (reservation.cancelled) throw new Error(interruptedMessage)
         try {
           await mkdir(destination)
-          destinationInfo = await lstat(destination)
-          if (!destinationInfo.isDirectory() || destinationInfo.isSymbolicLink()) throw new Error('destination-replaced')
-          destinationHandle = await open(destination, 'r')
-          const openedInfo = await destinationHandle.stat()
-          const currentInfo = await lstat(destination)
-          if (!openedInfo.isDirectory() || currentInfo.isSymbolicLink() || openedInfo.dev !== destinationInfo.dev || openedInfo.ino !== destinationInfo.ino || currentInfo.dev !== openedInfo.dev || currentInfo.ino !== openedInfo.ino) {
-            throw new Error('destination-replaced')
-          }
-          destinationInfo = openedInfo
         } catch (error) {
-          await destinationHandle?.close().catch(() => {})
           if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
           throw new Error('Não consegui criar a pasta de destino. Escolha outra pasta.')
         }
@@ -289,13 +241,11 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         let resolveDone: () => void = () => {}
         const done = new Promise<void>((resolve) => { resolveDone = resolve })
         const run: CloneRun = {
-          id: newId(), parent: selectedParent, destination, destinationHandle: destinationHandle!, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
+          id: newId(), parent: selectedParent, destination, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
           settled: false, lastPublishedAt: -Infinity, progressRemainder: '', done, resolveDone
         }
         if (reservation.cancelled) {
-          await cleanupOwnedDestination(run)
-          await run.destinationHandle.close().catch(() => {})
-          throw new Error('O download foi interrompido.')
+          throw new Error(interruptedMessage)
         }
 
         active = run
@@ -323,9 +273,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
           run.settled = true
           clearTimers(run)
           if (active === run) active = undefined
-          await cleanupOwnedDestination(run)
-          await run.destinationHandle.close().catch(() => {})
-          emit(run, 'failed', undefined, 'Não foi possível iniciar o download.')
+          emit(run, 'failed', undefined, `Não foi possível iniciar o download. ${partialFolderMessage}`)
           run.resolveDone()
           return { cloneId: run.id, targetName: run.targetName }
         }
