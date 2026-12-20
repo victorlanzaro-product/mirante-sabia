@@ -117,7 +117,7 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     const item = await candidate('race', { integrated: true })
     const row = (await cleanup().list({ projectId }))[0]
     liveSessions.add(item.path)
-    await expect(cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0 })).rejects.toThrow('Terminal aberto')
+    await expect(cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })).rejects.toThrow('Terminal aberto')
     expect(existsSync(item.path)).toBe(true)
   })
 
@@ -148,8 +148,29 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     const item = await candidate('changed', { integrated: true })
     const row = (await cleanup().list({ projectId }))[0]
     writeFileSync(join(item.path, 'novo-rascunho.txt'), 'mudança fictícia depois da lista\n')
-    await expect(cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0 })).rejects.toThrow('mudou desde a confirmação')
+    await expect(cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })).rejects.toThrow('mudou desde a confirmação')
     expect(existsSync(item.path)).toBe(true)
+  })
+
+  it('rejeita confirmação quando o mesmo arquivo muda sem alterar a contagem', async () => {
+    const item = await candidate('same-count-change', { integrated: true, dirty: true })
+    const row = (await cleanup().list({ projectId }))[0]
+    writeFileSync(join(item.path, 'rascunho.txt'), 'conteúdo fictício diferente, mesmo arquivo\n')
+    await expect(cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })).rejects.toThrow('mudou desde a confirmação')
+    expect(existsSync(item.path)).toBe(true)
+  })
+
+  it('revalida o conteúdo confirmado dentro da remoção manual', async () => {
+    const item = await candidate('manual-final-check', { integrated: true, dirty: true })
+    const row = (await cleanup().list({ projectId }))[0]
+    const file = join(item.path, 'rascunho.txt')
+    const service = cleanup({ removeWorkspace: async (workspace, options) => {
+      writeFileSync(file, 'conteúdo fictício trocado durante a confirmação\n')
+      await removeWriterWorkspace(workspace, options)
+    } })
+    await expect(service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })).rejects.toThrow('mudou desde a confirmação')
+    expect(existsSync(item.path)).toBe(true)
+    expect(existsSync(file)).toBe(true)
   })
 
   it('bloqueia separadamente uma execução ativa e uma entrega aguardando a pessoa', async () => {
@@ -172,7 +193,8 @@ describe('Pastas de trabalho · segurança da remoção', () => {
       verified = true
       await removeWriterWorkspace(workspace)
     } })
-    await service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: 0 })
+    const row = (await cleanup().list({ projectId }))[0]
+    await service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: 0, expectedConfirmationToken: row.confirmationToken })
     expect(verified).toBe(true)
     expect(existsSync(item.path)).toBe(false)
   })
@@ -233,7 +255,7 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     expect(row.unsavedCount).toBe(1)
     expect(row.reasons).toContain('Tem arquivos não salvos')
     expect(row.bytes).toBeLessThan(50_000)
-    await cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: 1 })
+    await cleanup().remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: 1, expectedConfirmationToken: row.confirmationToken })
     expect(existsSync(item.path)).toBe(false)
     expect(existsSync(baseNodeModules)).toBe(true)
     expect(existsSync(join(outside, 'keep.txt'))).toBe(true)

@@ -59,7 +59,7 @@ export interface MiranteBridge {
     saveWorktreeInclude(entries: string[], projectId?: string): Promise<string[]>
     cleanupWorktrees(projectId?: string): Promise<{ removedCount: number }>
     listWorkFolders(input?: { projectId?: string }): Promise<WorkFolder[]>
-    removeWorkFolder(input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number }): Promise<void>
+    removeWorkFolder(input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number; expectedConfirmationToken: string }): Promise<void>
     getNotificationPreferences(): Promise<NotificationPreferences>
     setNotificationPreferences(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences>
   }
@@ -161,7 +161,7 @@ export interface StartCiFixResult { taskId: string; started: boolean; reason?: s
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
 export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }
-export interface WorkFolder { executionId: string; taskTitle: string; bytes?: number; safe: boolean; blocked?: string; reasons: string[]; unsavedCount?: number }
+export interface WorkFolder { executionId: string; taskTitle: string; bytes?: number; safe: boolean; blocked?: string; reasons: string[]; unsavedCount?: number; confirmationToken: string }
 export interface NotificationPreferences { enabled: boolean; showBadge: boolean; mutedProjectIds: string[] }
 export interface ProjectSummary {
   project: Project

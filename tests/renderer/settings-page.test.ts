@@ -198,7 +198,7 @@ describe('Configurações · layout estilo Orca', () => {
     let doc: MiniDocument
     let container: MiniElement
     let root: Root
-    const workFolders: Array<{ executionId: string; taskTitle: string; safe: boolean; reasons: string[]; unsavedCount: number; bytes: number }> = []
+    const workFolders: Array<{ executionId: string; taskTitle: string; safe: boolean; reasons: string[]; unsavedCount: number; bytes: number; confirmationToken: string }> = []
     const onList = vi.fn(async () => [...workFolders])
     const onRemove = vi.fn(async () => {})
     const mount = () => act(() => root.render(createElement(WorkFoldersCard, { projectId: 'proj-ficticio', onList, onRemove })))
@@ -236,7 +236,7 @@ describe('Configurações · layout estilo Orca', () => {
     })
 
     it('confirma na lista e informa quantos arquivos não salvos serão perdidos', async () => {
-      workFolders.push({ executionId: 'exec-ficticia', taskTitle: 'Entrega fictícia', safe: false, reasons: ['Tem arquivos não salvos'], unsavedCount: 3, bytes: 4096 })
+      workFolders.push({ executionId: 'exec-ficticia', taskTitle: 'Entrega fictícia', safe: false, reasons: ['Tem arquivos não salvos'], unsavedCount: 3, bytes: 4096, confirmationToken: 'a'.repeat(64) })
       mount()
       click(button('Mostrar pastas'))
       await act(async () => { await Promise.resolve(); await Promise.resolve() })
@@ -245,7 +245,7 @@ describe('Configurações · layout estilo Orca', () => {
       expect(container.textContent).toContain('3 arquivos não salvos serão perdidos.')
       click(button('Confirmar remoção'))
       await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-      expect(onRemove).toHaveBeenCalledWith({ projectId: 'proj-ficticio', executionId: 'exec-ficticia', confirmed: true, expectedUnsavedCount: 3 })
+      expect(onRemove).toHaveBeenCalledWith({ projectId: 'proj-ficticio', executionId: 'exec-ficticia', confirmed: true, expectedUnsavedCount: 3, expectedConfirmationToken: 'a'.repeat(64) })
     })
   })
 

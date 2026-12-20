@@ -42,7 +42,7 @@ export interface SettingsSessionData {
   onSaveVerificationCommand: (command: string) => void
   onSaveWorktreeInclude: (entries: string[]) => void
   onListWorkFolders: (projectId?: string) => Promise<WorkFolder[]>
-  onRemoveWorkFolder: (input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number }) => Promise<void>
+  onRemoveWorkFolder: (input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number; expectedConfirmationToken: string }) => Promise<void>
   onImportProjectProfile: (profile: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void
   onSavePolicy: (rules: Record<PolicyAction, PolicyEffect>, limits: ResourceLimits) => void
   onUpdateAppPreferences: (patch: Partial<AppPreferences>) => void

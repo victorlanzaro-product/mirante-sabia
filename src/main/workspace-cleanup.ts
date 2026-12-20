@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { existsSync } from 'node:fs'
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
+import { lstat, readFile, readlink, readdir, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { promisify } from 'node:util'
 import type { EventBus } from '../core/event-bus'
@@ -61,6 +63,41 @@ function porcelainFileCount(value: string): number {
   return count
 }
 
+function porcelainPaths(value: string): string[] {
+  const parts = value.split('\0')
+  const paths: string[] = []
+  for (let index = 0; index < parts.length; index += 1) {
+    const record = parts[index]
+    if (record.length < 4) continue
+    if (record.slice(3)) paths.push(record.slice(3))
+    if (record.slice(0, 2).includes('R') || record.slice(0, 2).includes('C')) {
+      if (parts[index + 1]) paths.push(parts[index + 1])
+      index += 1
+    }
+  }
+  return paths
+}
+
+async function hashChangedPath(root: string, pathValue: string, hash: ReturnType<typeof createHash>): Promise<void> {
+  const path = pathValue.replace(/[\\/]+$/, '')
+  if (!path || path === '.' || isAbsolute(path) || path.split(/[\\/]/).includes('..')) throw new Error('Caminho inválido na lista de arquivos alterados.')
+  const target = join(root, path)
+  if (!inside(root, target)) throw new Error('Caminho fora da pasta de trabalho.')
+  let info
+  try { info = await lstat(target) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') { hash.update(`missing\0${path}\0`); return }
+    throw error
+  }
+  hash.update(`${path}\0${info.mode}\0${info.size}\0`)
+  if (info.isSymbolicLink()) { hash.update(await readlink(target)); return }
+  if (info.isFile()) {
+    for await (const chunk of createReadStream(target)) hash.update(chunk)
+    return
+  }
+  if (!info.isDirectory()) return
+  for (const name of (await readdir(target)).sort()) await hashChangedPath(root, join(path, name), hash)
+}
+
 export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupOptions = {}) {
   const git = options.git ?? defaultGit
   const rootPath = options.rootPath ?? worktreeRootPath
@@ -94,7 +131,7 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     } catch { return undefined }
   }
 
-  async function unsavedCount(path: string, basePath: string): Promise<number> {
+  async function unsavedState(path: string, basePath: string): Promise<{ count: number; fingerprint: string }> {
     const excludes: string[] = []
     const nodeModules = join(path, 'node_modules')
     try {
@@ -108,7 +145,9 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
       for (const entry of entries) excludes.push(`:(exclude,top,literal)${entry}`)
     } catch { /* sem cópias do .worktreeinclude */ }
     const output = await git(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching', '--', '.', ...excludes])
-    return porcelainFileCount(output)
+    const hash = createHash('sha256').update(output)
+    for (const changedPath of porcelainPaths(output)) await hashChangedPath(path, changedPath, hash)
+    return { count: porcelainFileCount(output), fingerprint: hash.digest('hex') }
   }
 
   async function describe(projectId: string, executionId: string, includeBytes: boolean): Promise<WorkFolder | undefined> {
@@ -121,11 +160,14 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
 
     let head: string
     let changedFiles: number
+    let confirmationToken: string
     try {
       head = (await git(managed.path, ['rev-parse', 'HEAD'])).trim()
-      changedFiles = await unsavedCount(managed.path, managed.basePath)
+      const unsaved = await unsavedState(managed.path, managed.basePath)
+      changedFiles = unsaved.count
+      confirmationToken = createHash('sha256').update(head).update('\0').update(unsaved.fingerprint).digest('hex')
     } catch {
-      return { executionId, taskTitle: task.title, safe: false, blocked: 'Não foi possível verificar esta pasta.', reasons: [] }
+      return { executionId, taskTitle: task.title, safe: false, blocked: 'Não foi possível verificar esta pasta.', reasons: [], confirmationToken: '' }
     }
 
     const reasons: string[] = []
@@ -144,7 +186,7 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     const item: WorkFolder = {
       executionId, taskTitle: task.title, safe: reasons.length === 0 && blockers.length === 0,
       ...(blockers.length ? { blocked: blockers.join(' · ') } : {}), reasons,
-      unsavedCount: changedFiles
+      unsavedCount: changedFiles, confirmationToken
     }
     if (includeBytes) {
       try { item.bytes = await directoryBytes(managed.path) } catch { /* tamanho indisponível */ }
@@ -177,14 +219,17 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     return count
   }
 
-  async function removeWorkFolder(input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount?: number }): Promise<void> {
+  async function removeWorkFolder(input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount?: number; expectedConfirmationToken: string }): Promise<void> {
     if (input?.confirmed !== true || typeof input.executionId !== 'string' || !input.executionId.trim()) throw new Error('Confirme a remoção da pasta de trabalho.')
     const { projectId } = projectScope(bus, input.projectId)
     const row = await describe(projectId, input.executionId, false)
     if (!row) throw new Error('Esta pasta não é mais uma pasta de trabalho gerenciada pelo Mirante.')
     if (row.blocked) throw new Error(row.blocked)
     const currentUnsavedCount = row.unsavedCount ?? 0
-    if (input.expectedUnsavedCount === undefined || input.expectedUnsavedCount !== currentUnsavedCount) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
+    if (input.expectedUnsavedCount === undefined || input.expectedUnsavedCount !== currentUnsavedCount ||
+        !/^[a-f0-9]{64}$/.test(input.expectedConfirmationToken) || input.expectedConfirmationToken !== row.confirmationToken) {
+      throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
+    }
 
     const state = await stateFor(projectId)
     const execution = state.executions[input.executionId]
@@ -198,9 +243,24 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     if (!latestExecution || !latestManaged || latestManaged.path !== managed.path || latestManaged.basePath !== managed.basePath) throw new Error('Esta pasta mudou durante a remoção. Atualize a lista e confirme novamente.')
     const latest = await describe(projectId, execution.id, false)
     if (!latest || latest.blocked) throw new Error(latest?.blocked ?? 'Esta pasta não é mais uma pasta de trabalho gerenciada pelo Mirante.')
-    if ((latest.unsavedCount ?? 0) !== input.expectedUnsavedCount) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
+    if ((latest.unsavedCount ?? 0) !== input.expectedUnsavedCount || latest.confirmationToken !== input.expectedConfirmationToken) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
     if ((await git(latestManaged.path, ['rev-parse', 'HEAD'])).trim() !== head) throw new Error('O HEAD mudou durante a remoção. Atualize a lista e confirme novamente.')
-    await remove({ path: latestManaged.path, basePath: latestManaged.basePath, isolation: 'git_worktree' })
+    try {
+      await remove({ path: latestManaged.path, basePath: latestManaged.basePath, isolation: 'git_worktree' }, {
+        force: true,
+        ensureClean: async () => {
+          const finalState = await stateFor(projectId)
+          const finalExecution = finalState.executions[input.executionId]
+          const finalManaged = finalExecution && await managedPaths(finalExecution)
+          if (!finalManaged || finalManaged.path !== latestManaged.path || finalManaged.basePath !== latestManaged.basePath) return false
+          const final = await describe(projectId, execution.id, false)
+          return Boolean(final && !final.blocked && final.unsavedCount === input.expectedUnsavedCount && final.confirmationToken === input.expectedConfirmationToken)
+        }
+      })
+    } catch (error) {
+      if (error instanceof Error && error.message === 'A pasta mudou antes da remoção.') throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
+      throw error
+    }
     await pruneWorktreeRegistrations(managed.basePath).catch(() => undefined)
   }
 

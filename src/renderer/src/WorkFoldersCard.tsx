@@ -5,7 +5,7 @@ import { Button, Panel, PanelHeader } from './ui'
 export interface WorkFoldersCardProps {
   projectId?: string
   onList: (input: { projectId?: string }) => Promise<WorkFolder[]>
-  onRemove: (input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number }) => Promise<void>
+  onRemove: (input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number; expectedConfirmationToken: string }) => Promise<void>
 }
 
 export function bytesLabel(bytes?: number): string {
@@ -40,7 +40,7 @@ export function WorkFoldersCard({ projectId, onList, onRemove }: WorkFoldersCard
     setRemoving(item.executionId)
     setError(undefined)
     try {
-      await onRemove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: item.unsavedCount ?? 0 })
+      await onRemove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: item.unsavedCount ?? 0, expectedConfirmationToken: item.confirmationToken })
       setConfirming(undefined)
       await load()
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }

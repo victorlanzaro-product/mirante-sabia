@@ -396,7 +396,7 @@ export async function integrateWriterCommitVerified(input: VerifiedIntegrationIn
 
 export async function removeWriterWorkspace(workspace: PreparedWorkspace, options: { force?: boolean; ensureClean?: () => Promise<boolean> } = {}): Promise<void> {
   if (workspace.isolation !== 'git_worktree') return
-  if (options.force === false && (!options.ensureClean || !await options.ensureClean())) throw new Error('A pasta mudou antes da remoção.')
+  if ((options.force === false && !options.ensureClean) || (options.ensureClean && !await options.ensureClean())) throw new Error('A pasta mudou antes da remoção.')
   await git(workspace.basePath, ['worktree', 'remove', ...(options.force === false ? [] : ['--force']), workspace.path])
 }
 

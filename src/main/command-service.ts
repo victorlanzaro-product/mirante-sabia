@@ -952,14 +952,15 @@ export function registerCommandService(bus: EventBus, permissions?: ReturnType<t
   ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId), cleanup))
   if (cleanup) {
     ipcMain.handle('mirante:commands:list-work-folders', async (_event, input?: { projectId?: unknown }) => cleanup.list(ipcScoped(input ?? {})))
-    ipcMain.handle('mirante:commands:remove-work-folder', async (_event, input: { projectId?: unknown; executionId?: unknown; confirmed?: unknown; expectedUnsavedCount?: unknown }) => {
+    ipcMain.handle('mirante:commands:remove-work-folder', async (_event, input: { projectId?: unknown; executionId?: unknown; confirmed?: unknown; expectedUnsavedCount?: unknown; expectedConfirmationToken?: unknown }) => {
       const scoped = ipcScoped(input)
       if (scoped.confirmed !== true) throw new Error('Confirme a remoção da pasta de trabalho.')
       return cleanup.remove({
         projectId: scoped.projectId,
         executionId: typeof scoped.executionId === 'string' ? scoped.executionId : '',
         confirmed: true,
-        expectedUnsavedCount: typeof scoped.expectedUnsavedCount === 'number' ? scoped.expectedUnsavedCount : -1
+        expectedUnsavedCount: typeof scoped.expectedUnsavedCount === 'number' ? scoped.expectedUnsavedCount : -1,
+        expectedConfirmationToken: typeof scoped.expectedConfirmationToken === 'string' ? scoped.expectedConfirmationToken : ''
       })
     })
   }
