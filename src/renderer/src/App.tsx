@@ -37,7 +37,7 @@ import brandLogo from '../../brand/sabia-64.png'
 import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
-import { createIdleDemoEvents, createIpeEvents, IPE_NOW } from './demo-ipe'
+import { createIdleDemoEvents, createIpeEvents, createUsageLimitDemoEvents, IPE_NOW } from './demo-ipe'
 import { primaryRequest, projectOperational, type OperationalRequest } from './operational-projection'
 import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrado/office-desk'
 import { projectEvents } from '../../core/projector'
@@ -78,6 +78,7 @@ export function App() {
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
   const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
+  const isUsageLimitDemo = demoMode === 'ipe' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pause') === 'limit'
   const [launchError, setLaunchError] = useState<string | null>(null)
   const [usageLimitBusy, setUsageLimitBusy] = useState<ProviderId | null>(null)
   const [usageLimitError, setUsageLimitError] = useState<{ provider: ProviderId; message: string } | null>(null)
@@ -172,7 +173,7 @@ export function App() {
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (!isDemoSearch(window.location.search)) return
-    hydrate(demoValue === 'ipe' ? createIpeEvents() : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    hydrate(demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
@@ -205,7 +206,7 @@ export function App() {
   const projected = useMemo(() => projectEvents(events), [events])
   const [permissionFocus, setPermissionFocus] = useState<{ id: string }>()
   const operational = useMemo(() => projectOperational(projected, { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
-  const usageLimitItems = useMemo(() => isDemo ? [] : usageLimitView(projected.usageLimits, operationalNow), [events, isDemo, operationalNow])
+  const usageLimitItems = useMemo(() => isDemo && !isUsageLimitDemo ? [] : usageLimitView(projected.usageLimits, operationalNow), [events, isDemo, isUsageLimitDemo, operationalNow])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const adeRows = useMemo(() => adeAgentRows(agents, attention, project?.id, operational), [agents, attention, project?.id, operational])
   const workAgents = useMemo<WorkAgent[]>(() => {

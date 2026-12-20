@@ -81,6 +81,36 @@ export function createIpeEvents(): DomainEvent[] {
   return events
 }
 
+/** Recorte fictício da pausa por limite, opt-in em `?demo=ipe&pause=limit`. */
+export function createUsageLimitDemoEvents(): DomainEvent[] {
+  const events = createIpeEvents()
+  const taskId = 'ipe-usage-limit-task'
+  const executionId = 'ipe-usage-limit-run'
+  const pausedAt = IPE_NOW
+  const resetsAt = at(80 + 60 * 60)
+  const add = (second: number, type: DomainEvent['type'], actorId: string, payload: unknown) => {
+    events.push({ id: `ipe-usage-${events.length}`, type, projectId, actorId, correlationId: `ipe-usage-${events.length}`, occurredAt: at(second), payload: payload as Record<string, unknown> })
+  }
+  const agentId = 'ipe-agent-3'
+  add(70, 'task.created', 'maestro', { task: {
+    id: taskId, projectId, title: 'Ajustar filtros do painel', objective: 'Corrigir o filtro por período', acceptanceCriteria: ['Filtro aceita datas válidas'],
+    dependencyIds: [], assigneeId: agentId, status: 'in_progress', artifactIds: [], executionIds: [executionId], currentExecutionId: executionId,
+    createdAt: at(70), updatedAt: at(70)
+  } satisfies Task })
+  add(71, 'execution.created', 'maestro', { execution: {
+    id: executionId, projectId, taskId, agentId, kind: 'implementation', provider: 'codex-cli', status: 'running', attempt: 1,
+    isolation: 'git_worktree', startedAt: at(71)
+  } satisfies Execution })
+  add(80, 'provider.usage_limit.paused', agentId, {
+    provider: 'codex-cli', pausedAt, resetsAt, message: 'O Codex atingiu um limite de uso.', executionId, taskId
+  })
+  add(80, 'execution.cancelled', agentId, {
+    executionId, taskId, reason: 'Pausada: limite de uso', usageLimit: { provider: 'codex-cli', resetsAt }
+  })
+  add(80, 'task.queued', agentId, { taskId, reason: 'usage_limit' })
+  return events
+}
+
 /** Demo fictícia `?demo=ocioso`: projeto recém-aberto com squad ocioso, sem tarefas nem conversas. Nunca chega ao SQLite. */
 export function createIdleDemoEvents(): DomainEvent[] {
   const idleProjectId = 'project-demo-ocioso'
