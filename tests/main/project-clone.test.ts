@@ -157,18 +157,23 @@ describe('createProjectCloneService', () => {
 
   it('não remove uma pasta substituta durante uma falha', async () => {
     await service.chooseParent()
+    let child: ReturnType<typeof spawn> | undefined
     service = createProjectCloneService({
       pickParent: async () => parent,
       openFolder: async () => ({ id: 'fixture' } as Project),
       publish: (event) => progress.push(event),
       sourceEnv,
-      spawnProcess: ((_command: string, _args: readonly string[], options: Parameters<typeof spawn>[2]) => spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(1), 300)'], options)) as typeof spawn
+      spawnProcess: ((_command: string, _args: readonly string[], options: Parameters<typeof spawn>[2]) => {
+        child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], options)
+        return child
+      }) as typeof spawn
     })
     await service.chooseParent()
     await service.startClone({ url: 'https://github.com/o/r' })
     await rm(join(parent, 'r'), { recursive: true, force: true })
     await mkdir(join(parent, 'r'))
     await writeFile(join(parent, 'r', 'keep'), 'manter')
+    expect(child?.kill('SIGTERM')).toBe(true)
     await waitUntil(() => progress.some((event) => event.phase === 'failed'))
     expect(await readFile(join(parent, 'r', 'keep'), 'utf8')).toBe('manter')
   })

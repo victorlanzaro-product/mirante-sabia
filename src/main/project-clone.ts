@@ -1,6 +1,6 @@
 // Adaptado de stablyai/orca (MIT, © 2026 Lovecast Inc.), arquivos src/main/ipc/repos/repo-clone-progress.ts e repo-clone-abort-state.ts.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { access, lstat, mkdir, realpath, rm, stat } from 'node:fs/promises'
+import { access, lstat, mkdir, open, realpath, rm, stat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -23,8 +23,8 @@ interface CloneRun {
   id: string
   parent: string
   destination: string
-  destinationDev: number
-  destinationIno: number
+  /** Pins the directory inode until cleanup so a replacement cannot reuse its identity. */
+  destinationHandle: Awaited<ReturnType<typeof open>>
   targetName: string
   child?: ChildProcess
   stderr: string
@@ -122,7 +122,8 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
       if (resolve(dirname(run.destination)) !== run.parent || !within(run.parent, run.destination)) return
       if (await realpath(run.parent) !== run.parent) return
       const entry = await lstat(run.destination)
-      if (entry.isSymbolicLink() || entry.dev !== run.destinationDev || entry.ino !== run.destinationIno) return
+      const ownedEntry = await run.destinationHandle.stat()
+      if (entry.isSymbolicLink() || entry.dev !== ownedEntry.dev || entry.ino !== ownedEntry.ino) return
       const canonicalDestination = await realpath(run.destination)
       if (!within(run.parent, canonicalDestination)) return
       await rm(run.destination, { recursive: true, force: false })
@@ -206,6 +207,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         }
       }
     } finally {
+      await run.destinationHandle.close().catch(() => {})
       if (active === run) active = undefined
       run.resolveDone()
     }
@@ -254,11 +256,20 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         }
         if (reservation.cancelled) throw new Error('O download foi interrompido.')
         let destinationInfo
+        let destinationHandle: Awaited<ReturnType<typeof open>> | undefined
         try {
           await mkdir(destination)
           destinationInfo = await lstat(destination)
           if (!destinationInfo.isDirectory() || destinationInfo.isSymbolicLink()) throw new Error('destination-replaced')
+          destinationHandle = await open(destination, 'r')
+          const openedInfo = await destinationHandle.stat()
+          const currentInfo = await lstat(destination)
+          if (!openedInfo.isDirectory() || currentInfo.isSymbolicLink() || openedInfo.dev !== destinationInfo.dev || openedInfo.ino !== destinationInfo.ino || currentInfo.dev !== openedInfo.dev || currentInfo.ino !== openedInfo.ino) {
+            throw new Error('destination-replaced')
+          }
+          destinationInfo = openedInfo
         } catch (error) {
+          await destinationHandle?.close().catch(() => {})
           if ((error as NodeJS.ErrnoException)?.code === 'EEXIST') throw new Error(`Já existe uma pasta chamada "${parsed.repo}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`)
           throw new Error('Não consegui criar a pasta de destino. Escolha outra pasta.')
         }
@@ -266,11 +277,12 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         let resolveDone: () => void = () => {}
         const done = new Promise<void>((resolve) => { resolveDone = resolve })
         const run: CloneRun = {
-          id: newId(), parent: selectedParent, destination, destinationDev: destinationInfo.dev, destinationIno: destinationInfo.ino, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
+          id: newId(), parent: selectedParent, destination, destinationHandle: destinationHandle!, targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
           settled: false, lastPublishedAt: -Infinity, progressRemainder: '', done, resolveDone
         }
         if (reservation.cancelled) {
           await cleanupOwnedDestination(run)
+          await run.destinationHandle.close().catch(() => {})
           throw new Error('O download foi interrompido.')
         }
 
@@ -300,6 +312,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
           clearTimers(run)
           if (active === run) active = undefined
           await cleanupOwnedDestination(run)
+          await run.destinationHandle.close().catch(() => {})
           emit(run, 'failed', undefined, 'Não foi possível iniciar o download.')
           run.resolveDone()
           return { cloneId: run.id, targetName: run.targetName }
