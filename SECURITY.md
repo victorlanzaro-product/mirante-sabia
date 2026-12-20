@@ -33,3 +33,7 @@ Quando há um comando de verificação salvo, o Mirante o executa sozinho na wor
 ## Permissões do Claude Code
 
 O app recebe pedidos de escrita em um servidor HTTP restrito a 127.0.0.1, em porta aleatória. Cada execução recebe um token aleatório de 32 bytes pelo ambiente do processo. O token perde a validade ao encerrar a execução. “Sempre neste projeto” guarda apenas o comando Bash exato, sem interpretar curingas, e pode ser removido em Configurações. O mesmo texto pode executar scripts diferentes se os arquivos do projeto mudarem.
+
+## Pastas de trabalho
+
+A limpeza automática remove apenas worktrees de execução registradas no projeto e dentro da raiz gerenciada pelo app quando a entrega foi integrada, não há arquivos não salvos, o `HEAD` ainda é o commit entregue e nenhuma sessão, execução ou aprovação pendente da tarefa está ativa. O link de `node_modules` e as cópias de `.worktreeinclude` feitas pelo Mirante ficam fora da contagem; a remoção manual pede confirmação e guarda o `HEAD` em uma referência Git antes de apagar a pasta.

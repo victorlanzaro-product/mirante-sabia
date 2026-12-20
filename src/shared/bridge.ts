@@ -1,5 +1,7 @@
-import type { ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from './domain'
+import type { AgentSessionItem, ConnectionKind, DomainEvent, IntegrationPreview, PullRequestPreview, Project, ProjectBadgeColor, PolicyAction, PolicyEffect, ProviderId, ResourceLimits, TerminalOpenRequest } from './domain'
 export type { IntegrationPreview, PullRequestPreview } from './domain'
+export type FolderEditorId = 'cursor' | 'vscode' | 'zed' | 'folder'
+export interface FolderEditorOption { id: FolderEditorId; label: string }
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
@@ -24,9 +26,12 @@ export interface MiranteBridge {
     decidePermission(input: { requestId: string; decision: import('./domain').PermissionDecision; projectId?: string }): Promise<void>
     removeAllowedCommand(input: { command: string; projectId?: string }): Promise<void>
     openPullRequestPage(input: { executionId: string }): Promise<void>
+    listEditors(): Promise<FolderEditorOption[]>
+    openFolder(input: { projectId?: string; executionId?: string; editor: FolderEditorId }): Promise<void>
     previewPullRequest(input: PullRequestInput): Promise<PullRequestPreview>
     openPullRequest(input: OpenPullRequestInput): Promise<OpenPullRequestResult>
     refreshPullRequest(input: PullRequestInput): Promise<string>
+    startCiFix(input: StartCiFixInput): Promise<StartCiFixResult>
     setProjectModels(input: { models: import('./work-models').ProjectModels; projectId?: string }): Promise<void>
     setVerificationCommand(command: string, projectId?: string): Promise<void>
     setAgentRuntime(input: { agentId: string; provider: ProviderId; model?: string; projectId?: string }): Promise<void>
@@ -53,6 +58,8 @@ export interface MiranteBridge {
     getWorktreeSettings(projectId?: string): Promise<WorktreeSettingsInfo>
     saveWorktreeInclude(entries: string[], projectId?: string): Promise<string[]>
     cleanupWorktrees(projectId?: string): Promise<{ removedCount: number }>
+    listWorkFolders(input?: { projectId?: string }): Promise<WorkFolder[]>
+    removeWorkFolder(input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number; expectedConfirmationToken: string }): Promise<void>
     getNotificationPreferences(): Promise<NotificationPreferences>
     setNotificationPreferences(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences>
   }
@@ -71,10 +78,12 @@ export interface MiranteBridge {
     inspect(): Promise<ProjectInspection>
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
-  /** Terminal por worktree (A1b-1). O renderer só escolhe o worktree; comando, pasta e ambiente ficam no Main. */
+  /** O renderer escolhe a pasta e a CLI; o Main resolve executável, argumentos e ambiente. */
   terminal: {
     worktrees(): Promise<Array<{ id: string; path: string; sessionId: string | null }>>
-    open(input: { worktreeId: string }): Promise<{ sessionId: string; reused: boolean } | { error: string }>
+    open(input: TerminalOpenRequest): Promise<{ sessionId: string; reused: boolean } | { error: string }>
+    sessions(): Promise<AgentSessionItem[]>
+    canContinue(executionId: string): Promise<{ allowed: boolean; reason?: string } | { error: string }>
     input(input: { sessionId: string; data: string; kind: 'key' | 'paste' }): Promise<void | { error: string }>
     resize(sessionId: string, cols: number, rows: number): Promise<void | { error: string }>
     close(sessionId: string): Promise<void | { error: string }>
@@ -147,9 +156,12 @@ export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts
 export interface AgentInstructionInput { taskId: string; agentId: string; body: string; projectId?: string }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
 export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
+export interface StartCiFixInput { executionId: string; projectId?: string }
+export interface StartCiFixResult { taskId: string; started: boolean; reason?: string }
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
 export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }
+export interface WorkFolder { executionId: string; taskTitle: string; bytes?: number; safe: boolean; blocked?: string; reasons: string[]; unsavedCount?: number; confirmationToken: string }
 export interface NotificationPreferences { enabled: boolean; showBadge: boolean; mutedProjectIds: string[] }
 export interface ProjectSummary {
   project: Project

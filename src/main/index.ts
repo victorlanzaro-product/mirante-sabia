@@ -22,18 +22,22 @@ import { createAttentionNotifier } from './attention-notifier'
 import { pendingRequests } from './project-summary'
 import { ptyShellFactory } from './terminal/pty-shell'
 import { configureWorktreeRoot } from './git-workspace'
-import { cleanupWriterWorkspaces } from './worktree-cleanup'
+import { createWorkspaceCleanup } from './workspace-cleanup'
 import { getNotificationPreferences, loadNotificationPreferences, onNotificationPreferencesChange } from './preferences-store'
 import type { TerminalSessions } from './terminal/terminal-sessions'
 import { mkdir } from 'node:fs/promises'
 import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc, type MiranteChatService } from './mirante-chat-service'
 import { detectTools } from './tool-detection'
+import type { SessionAgent } from './terminal/agent-session'
+import { createOpenFolderService, folderForScope } from './open-folder'
+import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './pull-request-monitor'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
 let shuttingDown = false
 let terminalSessions: TerminalSessions | undefined
 let miranteChat: MiranteChatService | undefined
+let pullRequestMonitor: ReturnType<typeof createPullRequestMonitor> | undefined
 
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
@@ -97,6 +101,7 @@ const createWindow = () => {
     backgroundColor: '#10182B',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
   })
+  window.on('focus', () => pullRequestMonitor?.nudge())
   if (is.dev && process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)
   else window.loadFile(join(__dirname, '../renderer/index.html'))
 }
@@ -108,6 +113,13 @@ app.whenReady().then(async () => {
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const eventBus = await registerEventService(app.getPath('userData'))
+  const workspaceCleanup = createWorkspaceCleanup(eventBus, {
+    hasRunningTerminalSessionInFolder: (folder) => terminalSessions?.hasRunningSessionInFolder(folder) ?? false,
+    trashWorkspace: (workspace) => shell.trashItem(workspace.path)
+  })
+  eventBus.subscribe((event) => {
+    if (event.type === 'execution.integrated') void workspaceCleanup.sweep(event.projectId).catch(() => undefined)
+  })
   // Ativo persistido que sumiu do event log volta ao legado (a tarefa inicial nunca se perde).
   if (getActiveProjectId() !== LEGACY_PROJECT_ID && !projectEvents(await eventBus.list(getActiveProjectId())).projects[getActiveProjectId()]) fallbackToLegacy()
   // Projeto que já abre ativo e foi criado antes do squad padrão também ganha Mirante, Dev e Reviewer.
@@ -117,7 +129,21 @@ app.whenReady().then(async () => {
   const permissions = createPermissionRequests(eventBus)
   gateway = createPermissionGateway(permissions)
   await gateway.ready
-  registerCommandService(eventBus, permissions)
+  registerCommandService(eventBus, permissions, workspaceCleanup)
+  const folders = createOpenFolderService({
+    resolveFolder: async ({ projectId: rawProjectId, executionId }) => {
+      const projectId = ipcProjectId(rawProjectId)
+      const state = projectEvents(await eventBus.list(projectId))
+      return folderForScope({ projectId, executionId }, projectId, state)
+    },
+    openPath: (path) => shell.openPath(path)
+  })
+  ipcMain.handle('mirante:commands:list-editors', () => folders.listEditors())
+  ipcMain.handle('mirante:commands:open-folder', (_event, input: unknown) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Pedido para abrir pasta inválido.')
+    const scoped = ipcScoped(input as { projectId?: unknown })
+    return folders.open({ ...(input as Record<string, unknown>), projectId: scoped.projectId })
+  })
   ipcMain.handle('mirante:shell:open-pull-request', async (_, { executionId }: { executionId: string }) => {
     const projectId = ipcProjectId(undefined)
     const address = projectEvents(await eventBus.list(projectId)).executions[executionId]?.pullRequest?.url
@@ -128,17 +154,33 @@ app.whenReady().then(async () => {
     await shell.openExternal(url.href)
   })
   const prs = createPullRequestService(eventBus, createGitHub())
+  pullRequestMonitor = createPullRequestMonitor({
+    list: async () => {
+      const items = []
+      for (const projectId of [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]) {
+        try { items.push(...await prs.listOpenPullRequests(projectId)) } catch { /* projeto removido durante a leitura */ }
+      }
+      return items
+    },
+    check: (item) => prs.checkPullRequest(item)
+  })
+  subscribePullRequestMonitorEvents(eventBus, pullRequestMonitor)
+  pullRequestMonitor.start()
   ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
   registerPrepareProjectIpc(eventBus)
   registerToolDetectionIpc(ipcMain)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
-  const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, { permissions, gateway })
+  const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, {
+    permissions, gateway,
+    prepareCiFix: prs.prepareCiFix,
+    hasRunningTerminalSessionForExecution: (executionId) => terminalSessions?.hasRunningSessionForExecution(executionId) ?? false
+  })
   orchestrators = pool
   const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
   for (const id of openProjects) pool.forProject(id)
-  onActiveProjectChange((id) => { pool.forProject(id) })
+  onActiveProjectChange((id) => { pool.forProject(id); void workspaceCleanup.sweep(id).catch(() => undefined) })
   registerOrchestrationIpc(() => pool.focused())
   // Conversa com o Mirante: somente leitura; sem projeto, numa pasta vazia do próprio app.
   const chat = createMiranteChatService({
@@ -157,7 +199,12 @@ app.whenReady().then(async () => {
   miranteChat = chat
   registerMiranteChatIpc(ipcMain, chat, ipcProjectId)
   notifyProjectChanges(eventBus)
-  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain })
+  let terminalToolPaths: Promise<Map<SessionAgent, string>> | undefined
+  const resolveTerminalAgent = async (agent: SessionAgent) => {
+    terminalToolPaths ??= detectTools().then((items) => new Map(items.flatMap((item) => item.executablePath ? [[item.provider, item.executablePath] as const] : []))).catch(() => new Map())
+    return (await terminalToolPaths).get(agent)
+  }
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: resolveTerminalAgent })
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
@@ -175,13 +222,14 @@ app.whenReady().then(async () => {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
   }
-  // Depois do reconcile: execução interrompida já não conta como viva e sua área pode sair, se for antiga.
-  for (const id of openProjects) void cleanupWriterWorkspaces(eventBus, id).catch(() => undefined)
+  // Depois do reconcile: execuções interrompidas já foram projetadas. O serviço revalida o estado e respeita a opção.
+  for (const id of openProjects) void workspaceCleanup.sweep(id).catch(() => undefined)
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
 })
 
 app.on('before-quit', (event) => {
+  pullRequestMonitor?.stop()
   terminalSessions?.closeAll()
   if (shuttingDown || !orchestrators) return
   event.preventDefault()

@@ -394,9 +394,17 @@ export async function integrateWriterCommitVerified(input: VerifiedIntegrationIn
   return { targetBranch: rawBranch, targetHeadBefore: currentHead, targetHeadAfter, sourceCommitSha: expectedSourceSha }
 }
 
-export async function removeWriterWorkspace(workspace: PreparedWorkspace): Promise<void> {
+export async function removeWriterWorkspace(workspace: PreparedWorkspace, options: { force?: boolean; ensureClean?: () => Promise<boolean> } = {}): Promise<void> {
   if (workspace.isolation !== 'git_worktree') return
-  await git(workspace.basePath, ['worktree', 'remove', '--force', workspace.path])
+  if ((options.force === false && !options.ensureClean) || (options.ensureClean && !await options.ensureClean())) throw new Error('A pasta mudou antes da remoção.')
+  await git(workspace.basePath, ['worktree', 'remove', ...(options.force === false ? [] : ['--force']), workspace.path])
+}
+
+/** Preserva um commit antes da remoção manual de uma worktree gerenciada. */
+export async function guardWorktreeHead(basePath: string, executionId: string, head: string): Promise<void> {
+  if (!/^[\w-]+$/.test(executionId)) throw new Error('Id de execução inválido para guardar a entrega.')
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(head)) throw new Error('HEAD inválido para guardar a entrega.')
+  await git(basePath, ['update-ref', `refs/mirante/guardado/${executionId}`, head])
 }
 
 /** Remove do Git os registros de worktrees cuja pasta sumiu (ex.: o sistema limpou a pasta temporária). */

@@ -10,6 +10,7 @@ import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, imp
 import { RolePresetActions } from './TaskStartPreview'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
+import { WorkFoldersCard } from './WorkFoldersCard'
 import { Button, Field, Notice, Panel, PanelHeader } from './ui'
 
 const DEFAULT_POLICY_RULES: Record<PolicyAction, PolicyEffect> = {
@@ -659,7 +660,6 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
 
   const dirty = parsedDraft.join('\n') !== savedEntries.join('\n')
   const canEdit = Boolean(data.workspacePath && data.worktreeSettings?.hasGit)
-  const removableCount = data.worktreeSettings?.removableCount ?? 0
 
   const trimmedPrefix = commitPrefix.trim()
   const prefixError = trimmedPrefix.length > 30 ? 'Use no máximo 30 caracteres.' : undefined
@@ -771,8 +771,8 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
 
         <label className="settings-toggle-row">
           <div>
-            <strong>Limpar worktree automaticamente após integrar</strong>
-            <small>Remove a pasta isolada logo depois que o cherry-pick é aplicado na sua branch local.</small>
+            <strong>Limpar pastas de trabalho automaticamente quando seguro</strong>
+            <small>Remove entregas integradas quando não há arquivos novos, commits manuais, terminal aberto ou execução em andamento.</small>
           </div>
           <input
             type="checkbox"
@@ -808,25 +808,7 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
       </div>
     </Panel>
 
-    <Panel labelledBy="settings-worktree-storage-title">
-      <PanelHeader id="settings-worktree-storage-title" title="Áreas isoladas e limpeza" meta="Worktrees gerenciados pelo Mirante" />
-      <div className="settings-panel-body">
-        <div className="settings-workspace-row">
-          <div className="settings-workspace-path">
-            <strong>{data.worktreeSettings?.worktreeRoot ?? 'Pasta gerenciada pelo aplicativo'}</strong>
-            <small>
-              {removableCount > 0
-                ? `${removableCount} worktree(s) antigo(s) ou já integrado(s) podem ser removidos com segurança.`
-                : 'Nenhum worktree antigo pendente de limpeza.'}
-            </small>
-          </div>
-          <Button variant="secondary" size="sm" disabled={busy || removableCount === 0} onClick={data.onCleanupWorktrees}>
-            Limpar worktrees antigos
-          </Button>
-        </div>
-        {data.worktreeNotice && <Notice tone="info" title="Limpeza de worktrees">{data.worktreeNotice}</Notice>}
-      </div>
-    </Panel>
+    <WorkFoldersCard projectId={data.project?.id} onList={({ projectId }) => data.onListWorkFolders(projectId)} onRemove={data.onRemoveWorkFolder} />
 
     <Panel labelledBy="settings-profile-json-title">
       <PanelHeader id="settings-profile-json-title" title="Perfil de configuração do projeto" meta="Exportar ou importar mirante-config.json" />

@@ -106,6 +106,8 @@ export interface Task {
   acceptanceCriteria: string[]
   dependencyIds: Id[]
   assigneeId: Id
+  /** Correção de CI presa à execução de PR e ao SHA exato que será corrigido. */
+  ciFix?: { executionId: Id; sha: string }
   /** `quick`: criada pelo Modo Rápido, vai do teste direto para a aprovação da pessoa, sem Reviewer. */
   mode?: 'quick'
   status: TaskStatus
@@ -126,6 +128,12 @@ export interface ExecutionUsage {
   estimatedCostUsd?: number
 }
 export interface ExecutionResult { summary: string; evidenceIds: Id[] }
+export interface PullRequestChecks {
+  sha: string
+  state: 'pending' | 'passed' | 'failed' | 'none'
+  failed: Array<{ name: string; url?: string }>
+  checkedAt: string
+}
 export interface IntegrationPreview {
   executionId: Id
   taskId: Id
@@ -164,7 +172,7 @@ export interface Execution {
   isolation?: 'shared' | 'git_worktree'
   isolationBaseSha?: string
   commitSha?: string
-  pullRequest?: { url: string; number: number; branch: string; baseBranch: string; state: 'open' | 'closed' | 'merged'; openedAt: string }
+  pullRequest?: { url: string; number: number; branch: string; baseBranch: string; state: 'open' | 'closed' | 'merged'; openedAt: string; headSha?: string; checks?: PullRequestChecks }
   lastPullRequestError?: { reason: string; occurredAt: string }
   integratedAt?: string
   integratedBranch?: string
@@ -277,7 +285,7 @@ export type EventType =
   | 'task.started' | 'task.completed' | 'task.failed'
   | 'execution.created' | 'execution.starting' | 'execution.started' | 'execution.succeeded'
   | 'execution.activity' | 'execution.stop.requested' | 'execution.failed' | 'execution.cancelled' | 'execution.timed_out' | 'evidence.recorded'
-  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.failed'
+  | 'execution.pull_request.opened' | 'execution.pull_request.updated' | 'execution.pull_request.checked' | 'execution.pull_request.commit_added' | 'execution.pull_request.failed'
   | 'execution.commit.created' | 'execution.integrated' | 'execution.integration.failed'
   | 'message.sent' | 'context.shared' | 'review.requested' | 'review.completed'
   | 'approval.requested' | 'approval.granted' | 'approval.rejected' | 'approval.expired'
@@ -331,6 +339,8 @@ export interface EventPayloadMap {
   'execution.activity': { executionId: Id; agentId: Id; taskId: Id; kind: 'tool_started' | 'tool_finished' | 'thinking' | 'message'; tool: 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'; target: string; command?: string; exitCode?: number; actionCount: number; status?: 'ok' | 'error' }
   'execution.pull_request.opened': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
   'execution.pull_request.updated': { executionId: Id; taskId: Id; pullRequest: NonNullable<Execution['pullRequest']> }
+  'execution.pull_request.checked': { executionId: Id; taskId: Id; checks: PullRequestChecks }
+  'execution.pull_request.commit_added': { executionId: Id; taskId: Id; fixExecutionId: Id; headSha: string }
   'execution.pull_request.failed': { executionId: Id; taskId: Id; reason: string; occurredAt: string }
   'execution.commit.created': { executionId: Id; taskId: Id; commitSha: string }
   'execution.integrated': { executionId: Id; taskId: Id; commitSha: string; integratedAt: string; targetBranch?: string; targetHeadBefore?: string; targetHeadAfter?: string }
@@ -359,7 +369,7 @@ export interface EventPayloadMap {
   'policy.configured': { policy: PolicyConfig }
   'policy.evaluated': { decision: PolicyDecision }
   /** Só metadados: o conteúdo do terminal nunca entra no Event Log. */
-  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string }
+  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: 'claude-code' | 'codex-cli'; conversationId?: Id; path?: string; executionId?: Id; providerThreadId?: string }
   'terminal.closed': { sessionId: Id; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' }
 }
 
@@ -375,6 +385,16 @@ export type TypedDomainEvent<K extends EventType> = Omit<DomainEvent<EventPayloa
 export type AnyDomainEvent = { [K in EventType]: TypedDomainEvent<K> }[EventType]
 
 export type PermissionDecision = 'allow_once' | 'allow_always' | 'deny'
+export type SessionAgent = 'claude-code' | 'codex-cli'
+export type TerminalOpenRequest =
+  | { worktreeId: string }
+  | { worktreeId: string; agent: SessionAgent }
+  | { resumeSessionId: string }
+  | { executionId: Id }
+export interface AgentSessionItem {
+  sessionId: string; agent: SessionAgent; worktreeId: string; folder: string; openedAt: string
+  state: 'running' | 'closed'; canResume: boolean; blockReason?: string; executionId?: Id
+}
 export interface PermissionRequest {
   id: Id; projectId: Id; taskId: Id; executionId: Id; agentId: Id
   tool: string; command?: string; target?: string; description?: string
@@ -388,4 +408,5 @@ export interface PullRequestPreview {
   executionId: string; available: boolean; hasGitHub: boolean
   blockReason?: string; repository?: string; branch?: string; baseBranch?: string; title?: string
   commitSha: string; possibleSecret: boolean
+  updates?: { number: number; url: string }
 }

@@ -64,3 +64,85 @@ it('comando que termina sem ler a entrada vale pelo código de saída, não pelo
     await expect(create()).rejects.toThrow('motivo fictício')
   } finally {rmSync(dir,{recursive:true,force:true})}
 },20000)
+
+it('converte CheckRun e StatusContext, mantém pendente diante de falha parcial e reconhece lista vazia', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-checks-'))
+  try {
+    const gh = join(dir, 'gh')
+    const response = join(dir, 'response.json')
+    writeFileSync(gh, '#!/bin/sh\necho "$@" > args\ncat response.json\n', { mode: 0o755 })
+    const api = createGitHub(gh)
+    writeFileSync(response, JSON.stringify({
+      state: 'OPEN', mergeCommit: null, headRefOid: 'a'.repeat(40), statusCheckRollup: [
+        { __typename: 'CheckRun', name: 'testes', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/ficticio/app/actions/runs/1/job/2' },
+        { __typename: 'StatusContext', context: 'lint', state: 'PENDING', targetUrl: 'https://checks.ficticio.invalid/lint' }
+      ]
+    }))
+    expect(await api.status(dir, 'ficticio/app', 12)).toEqual({
+      state: 'open', headSha: 'a'.repeat(40), checks: { sha: 'a'.repeat(40), state: 'pending', failed: [{ name: 'testes', url: 'https://github.com/ficticio/app/actions/runs/1/job/2' }] }
+    })
+    expect(readFileSync(join(dir, 'args'), 'utf8').trim()).toBe('pr view 12 --repo ficticio/app --json state,mergeCommit,headRefOid,statusCheckRollup')
+    writeFileSync(response, JSON.stringify({ state: 'OPEN', headRefOid: 'a'.repeat(40), statusCheckRollup: [{ __typename: 'CheckRun', name: 'testes', status: 'COMPLETED', conclusion: 'TIMED_OUT' }] }))
+    expect((await api.status(dir, 'ficticio/app', 12)).checks).toMatchObject({ state: 'failed', failed: [{ name: 'testes' }] })
+    writeFileSync(response, JSON.stringify({ state: 'OPEN', headRefOid: 'a'.repeat(40), statusCheckRollup: [] }))
+    expect((await api.status(dir, 'ficticio/app', 12)).checks).toMatchObject({ state: 'none', failed: [] })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}, 20_000)
+
+it('busca log só do job Actions do mesmo repositório, remove segredos e limita linhas e tamanho', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-log-'))
+  try {
+    const gh = join(dir, 'gh')
+    writeFileSync(gh, '#!/bin/sh\necho "$@" > args\ni=0\nwhile [ "$i" -lt 205 ]; do echo "linha-$i"; i=$((i+1)); done\necho "token=segredo-ficticio"\n', { mode: 0o755 })
+    const api = createGitHub(gh)
+    expect(await api.failedLog(dir, 'ficticio/app', 'https://github.com/outro/app/actions/runs/1/job/2')).toBeUndefined()
+    const output = await api.failedLog(dir, 'ficticio/app', 'https://github.com/ficticio/app/actions/runs/123/job/456')
+    expect(readFileSync(join(dir, 'args'), 'utf8').trim()).toBe('run view --repo ficticio/app --job 456 --log-failed')
+    expect(output).not.toContain('segredo-ficticio')
+    expect(output).toContain('token=[REDACTED]')
+    expect(output!.split('\n')).toContain('linha-6')
+    expect(output!.split('\n')).not.toContain('linha-5')
+    expect(output!.split('\n')).toHaveLength(200)
+    expect(output!.length).toBeLessThanOrEqual(12_000)
+    expect(await api.failedLog(dir, 'ficticio/app', 'https://github.com/ficticio/app/commit/abc')).toBeUndefined()
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}, 20_000)
+
+it('envia uma correção como segundo commit na mesma branch e recusa topo remoto divergente', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-update-'))
+  try {
+    const repo = join(dir, 'repo')
+    const remote = join(dir, 'remoto.git')
+    const other = join(dir, 'outro-clone')
+    execFileSync('git', ['init', '-q', '-b', 'main', repo])
+    execFileSync('git', ['init', '--bare', '-q', '-b', 'main', remote])
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, '-c', 'user.name=Fictício', '-c', 'user.email=teste@example.invalid', ...args], { encoding: 'utf8' }).trim()
+    git(repo, 'remote', 'add', 'origin', remote)
+    writeFileSync(join(repo, 'a.txt'), 'base\n')
+    git(repo, 'add', 'a.txt'); git(repo, 'commit', '-qm', 'base')
+    const previous = git(repo, 'rev-parse', 'HEAD')
+    git(repo, 'checkout', '-qb', 'mirante/correcao')
+    git(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/mirante/correcao')
+    writeFileSync(join(repo, 'a.txt'), 'primeira correção\n')
+    git(repo, 'commit', '-qam', 'primeira correção')
+    const first = git(repo, 'rev-parse', 'HEAD')
+    const api = createGitHub()
+    await api.pushUpdate(repo, previous, first, 'mirante/correcao', 'ficticio/app')
+    await api.pushUpdate(repo, previous, first, 'mirante/correcao', 'ficticio/app')
+    writeFileSync(join(repo, 'a.txt'), 'segunda correção\n')
+    git(repo, 'commit', '-qam', 'segunda correção')
+    const second = git(repo, 'rev-parse', 'HEAD')
+    await api.pushUpdate(repo, first, second, 'mirante/correcao', 'ficticio/app')
+    expect(git(repo, '--git-dir=' + remote, 'rev-parse', 'refs/heads/mirante/correcao')).toBe(second)
+
+    execFileSync('git', ['clone', '-q', remote, other])
+    git(other, 'checkout', '-qb', 'mirante/correcao', 'origin/mirante/correcao')
+    writeFileSync(join(other, 'a.txt'), 'commit externo\n')
+    git(other, 'commit', '-qam', 'commit externo')
+    git(other, 'push', '-q', 'origin', 'HEAD:refs/heads/mirante/correcao')
+    writeFileSync(join(repo, 'a.txt'), 'terceira correção\n')
+    git(repo, 'commit', '-qam', 'terceira correção')
+    const third = git(repo, 'rev-parse', 'HEAD')
+    await expect(api.pushUpdate(repo, second, third, 'mirante/correcao', 'ficticio/app')).rejects.toThrow('O PR recebeu outro commit. Atualize e confira no GitHub.')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}, 20_000)

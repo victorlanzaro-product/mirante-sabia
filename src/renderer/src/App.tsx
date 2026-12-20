@@ -57,7 +57,7 @@ import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestNoticeSurvives, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
-import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
+import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
@@ -101,7 +101,6 @@ export function App() {
   const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
   const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
-  const [worktreeNotice, setWorktreeNotice] = useState<string | null>(null)
   const [activeView, setActiveView] = useState<AppView>(() => (typeof window !== 'undefined' && window.location.hash) ? viewFromHash() : loadAppPreferences().defaultView)
   const [selectedAgentId, setSelectedAgentId] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
@@ -112,6 +111,13 @@ export function App() {
   const [integrationLoading, setIntegrationLoading] = useState(false)
   const [integrationError, setIntegrationError] = useState<string | undefined>(undefined)
   const [integrationTick, setIntegrationTick] = useState(0)
+  const [continueEligibility, setContinueEligibility] = useState<{ executionId: string; allowed: boolean } | null>(null)
+  const [continueBusy, setContinueBusy] = useState(false)
+  const [continueError, setContinueError] = useState<string | undefined>(undefined)
+  const [folderEditors, setFolderEditors] = useState<FolderEditorOption[]>([])
+  const [folderBusy, setFolderBusy] = useState(false)
+  const [folderError, setFolderError] = useState<string | undefined>(undefined)
+  const [terminalSessionToSelect, setTerminalSessionToSelect] = useState<string | undefined>(undefined)
   const reviewButtonRef = useRef<HTMLButtonElement>(null)
   // G5: o percurso guarda só o pedido visitado e a ordem vista; a fila continua derivada dos eventos.
   const [visit, setVisit] = useState<{ projectId: string; key: string; order: string[]; agentId: string; taskId: string } | null>(null)
@@ -229,6 +235,20 @@ export function App() {
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
     ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents, events, verificationCommand: project.verificationCommand }, reviewTarget.executionId)
     : undefined, [reviewTarget, project?.id, project?.verificationCommand, tasks, executions, evidence, agents, events])
+  useEffect(() => {
+    let cancelled = false
+    setContinueEligibility(null)
+    setContinueError(undefined)
+    setFolderError(undefined)
+    if (isDemo || !review?.execution || !window.mirante) { setFolderEditors([]); return }
+    const executionId = review.execution.id
+    void window.mirante.terminal.canContinue(executionId).then((result) => {
+      if (cancelled) return
+      setContinueEligibility({ executionId, allowed: 'allowed' in result && result.allowed })
+    }).catch(() => { if (!cancelled) setContinueEligibility({ executionId, allowed: false }) })
+    void window.mirante.commands.listEditors().then((items) => { if (!cancelled) setFolderEditors(items) }).catch(() => { if (!cancelled) setFolderEditors([]) })
+    return () => { cancelled = true }
+  }, [isDemo, review?.execution?.id, project?.id])
   const openReview = () => {
     if (!project || !task) return
     setReviewTarget({ projectId: project.id, taskId: task.id, agentId: selectedAgentId, executionId: latestImplementationId(task, executions, project.id) })
@@ -248,9 +268,21 @@ export function App() {
     setSelectedTaskId(execution.taskId)
     setReviewTarget({ projectId: project.id, taskId: execution.taskId, agentId: request.agentId, executionId: execution.id })
   }
+  const openCiReviewFor = (request: OperationalRequest) => {
+    const target = request.target
+    if (!project || target.type !== 'ci_fix') return
+    const execution = executions.find((item) => item.id === target.executionId && item.projectId === project.id)
+    const task = execution && tasks.find((item) => item.id === execution.taskId && item.projectId === project.id)
+    if (!execution || !task) return
+    setSelectedAgentId(request.agentId)
+    setSelectedTaskId(task.id)
+    setDrawer(null)
+    setReviewTarget({ projectId: project.id, taskId: task.id, agentId: request.agentId, executionId: execution.id })
+  }
   const openRequest = (request: OperationalRequest, adjust?: boolean) => {
     if (request.kind === 'delivery_approval') { openReviewFor(request, adjust); return }
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
+    if (request.kind === 'ci_fix') { openCiReviewFor(request); return }
     setSelectedAgentId(request.agentId)
     if (request.taskId) setSelectedTaskId(request.taskId)
     if (request.kind === 'permission') {
@@ -314,6 +346,11 @@ export function App() {
   const [prMessage, setPrMessage] = useState('')
   const reviewedId = review?.execution?.id
   const previewId = reviewApproval || reviewIntegrableExecution ? reviewedId : undefined
+  const ciChecks = review?.execution?.pullRequest?.checks
+  const hasPendingCiFix = Boolean(review?.execution && ciChecks?.state === 'failed' && tasks.some((item) =>
+    item.ciFix?.executionId === review.execution!.id && item.ciFix.sha === ciChecks.sha && item.status !== 'failed'))
+  const canRequestCiFix = Boolean(!isDemo && reviewedId && project && review?.execution?.pullRequest?.state === 'open' && ciChecks?.state === 'failed' &&
+    !hasPendingCiFix && window.mirante?.commands.startCiFix)
   useEffect(() => {
     setPrPreview(undefined)
     if (opening || !previewId || !window.mirante?.commands.previewPullRequest || review?.execution?.isolation !== 'git_worktree') return
@@ -462,6 +499,34 @@ export function App() {
   const navigate = (view: AppView) => {
     setActiveView(view)
     window.history.replaceState(null, '', hashFor(view))
+  }
+  const continueReviewInTerminal = async () => {
+    const execution = review?.execution
+    if (!execution || !window.mirante || continueBusy) return
+    setTerminalSessionToSelect(undefined)
+    setContinueBusy(true)
+    setContinueError(undefined)
+    try {
+      const result = await window.mirante.terminal.open({ executionId: execution.id })
+      if ('error' in result) throw new Error(result.error)
+      setSelectedAgentId(execution.agentId)
+      setSelectedTaskId(execution.taskId)
+      setTerminalSessionToSelect(result.sessionId)
+      setDrawer(null)
+      closeReview()
+      navigate('ade')
+    } catch (error) {
+      setContinueError(error instanceof Error ? error.message : String(error))
+    } finally { setContinueBusy(false) }
+  }
+  const openReviewFolder = async (editor: FolderEditorId) => {
+    const executionId = review?.execution?.id
+    if (!executionId || !project || !window.mirante || folderBusy) return
+    setFolderBusy(true)
+    setFolderError(undefined)
+    try { await window.mirante.commands.openFolder({ projectId: project.id, executionId, editor }) }
+    catch (error) { setFolderError(error instanceof Error ? error.message : String(error)) }
+    finally { setFolderBusy(false) }
   }
   const requestItems = useMemo(() => requestQueue(adeRows), [adeRows])
   const requestItemsRef = useRef(requestItems)
@@ -618,25 +683,10 @@ export function App() {
   const saveWorktreeIncludeSettings = (entries: string[]) => void execute(async () => {
     if (isDemo || !window.mirante?.commands.saveWorktreeInclude) {
       setWorktreeSettings((current) => current ? { ...current, includeEntries: entries } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: entries, removableCount: 0 })
-      setWorktreeNotice('.worktreeinclude atualizado nesta sessão.')
       return
     }
     const saved = await window.mirante.commands.saveWorktreeInclude(entries)
     setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
-    setWorktreeNotice('.worktreeinclude salvo no repositório.')
-  })
-  const cleanupProjectWorktreesAction = () => void execute(async () => {
-    if (isDemo || !window.mirante?.commands.cleanupWorktrees) {
-      setWorktreeSettings((current) => current ? { ...current, removableCount: 0 } : current)
-      setWorktreeNotice('Worktrees antigos limpos nesta demonstração.')
-      return
-    }
-    const result = await window.mirante.commands.cleanupWorktrees()
-    setWorktreeNotice(result.removedCount > 0 ? `${result.removedCount} worktree(s) antigo(s) removido(s).` : 'Nenhum worktree precisava ser removido.')
-    if (window.mirante.commands.getWorktreeSettings) {
-      const refreshed = await window.mirante.commands.getWorktreeSettings()
-      setWorktreeSettings(refreshed)
-    }
   })
   const updateAppPreferences = (patch: Partial<AppPreferences>) => setAppPreferences((current) => ({ ...current, ...patch }))
   const resetAppPreferences = () => setAppPreferences({ ...DEFAULT_APP_PREFERENCES })
@@ -646,7 +696,6 @@ export function App() {
       if (worktreeInclude) {
         setWorktreeSettings((current) => current ? { ...current, includeEntries: worktreeInclude } : { worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: worktreeInclude, removableCount: 0 })
       }
-      setWorktreeNotice('Perfil validado (na demonstração web não há gravação em disco).')
       return
     }
     const saved = await applyProjectProfile(window.mirante.commands, imported, confirmation, workspacePath)
@@ -1182,7 +1231,6 @@ export function App() {
       specialistsCount: specialists.length,
       exportStatus,
       worktreeSettings,
-      worktreeNotice,
       appPreferences,
       notificationPreferences,
       onRemoveCommand: command => void execute(async () => window.mirante?.commands.removeAllowedCommand({ command, projectId: project?.id })),
@@ -1195,7 +1243,14 @@ export function App() {
       onApplyRolePreset: applyRolePreset,
       onSaveVerificationCommand: saveVerificationCommand,
       onSaveWorktreeInclude: saveWorktreeIncludeSettings,
-      onCleanupWorktrees: cleanupProjectWorktreesAction,
+      onListWorkFolders: async (projectId) => {
+        if (isDemo || !window.mirante?.commands.listWorkFolders) return []
+        return window.mirante.commands.listWorkFolders({ projectId })
+      },
+      onRemoveWorkFolder: async (input) => {
+        if (isDemo || !window.mirante?.commands.removeWorkFolder) throw new Error('A remoção de pastas requer o app Electron.')
+        await window.mirante.commands.removeWorkFolder(input)
+      },
       onImportProjectProfile: importProjectProfile,
       onSavePolicy: savePolicySettings,
       onUpdateAppPreferences: updateAppPreferences,
@@ -1262,8 +1317,8 @@ export function App() {
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
         miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
         miranteIntro={miranteIntro} unprepared={unprepared} prepareCard={prepareCard} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
-        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill}
-          agentId={selectedAgentId} agentName={selectedAgent?.name} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
+        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill} selectSessionId={terminalSessionToSelect}
+          agentId={selectedAgentId} agentName={selectedAgent?.name} projectId={project?.id} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}
         onSend={() => { if (isMirante) { submitMirante(messageDraft, () => setMessageDraft('')) } else void sendMessage() }}
@@ -1338,7 +1393,9 @@ export function App() {
         />
         {focusedTask}{commandCenter}</>}
     </Drawer>}
-    {review && <TaskReviewDialog key={reviewedId} publish={reviewedId ? {
+    {review && <TaskReviewDialog key={reviewedId} folder={reviewedId && folderEditors.length ? { editors: folderEditors, busy: folderBusy, error: folderError, onOpen: openReviewFolder } : undefined} continuation={reviewedId && continueEligibility?.executionId === reviewedId && continueEligibility.allowed ? {
+      allowed: true, busy: continueBusy, error: continueError, onContinue: () => { void continueReviewInTerminal() }
+    } : undefined} publish={reviewedId ? {
       preview: prPreview?.executionId === reviewedId ? prPreview : undefined, opening, busy,
       error: !reviewApproval ? launchError ?? undefined : undefined, message: prMessage,
       open: secretConfirmed => {
@@ -1353,7 +1410,12 @@ export function App() {
       },
       refresh: () => void execute(async () => setPrMessage(await window.mirante!.commands.refreshPullRequest({ executionId: reviewedId, projectId: project?.id }))),
       visit: () => void execute(() => window.mirante!.commands.openPullRequestPage({ executionId: reviewedId }))
-    } : undefined} review={review} onClose={closeReview} decision={reviewApproval ? {
+    } : undefined} ciFix={canRequestCiFix && reviewedId ? { onStart: async () => {
+      const result = await window.mirante!.commands.startCiFix({ executionId: reviewedId, projectId: project?.id })
+      if (!result.started) throw new Error(result.reason ?? 'O Dev ainda não começou a correção.')
+      closeReview()
+      setSelectedTaskId(result.taskId)
+    } } : undefined} review={review} onClose={closeReview} decision={reviewApproval ? {
       busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined,
       onDecide: (approved, reason) => {
         if (approved && !review.approvalDiff.allowed) return

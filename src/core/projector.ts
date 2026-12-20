@@ -4,7 +4,7 @@ import { sanitizeMiranteActions } from '../shared/mirante-chat'
 import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
-  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, Task, TaskStatus
+  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, PullRequestChecks, Task, TaskStatus
 } from '../shared/domain'
 import { InvalidTransitionError, transitionExecutionStatus, transitionTaskStatus, type TaskTransition } from './state-machines'
 
@@ -132,6 +132,9 @@ function createTask(event: DomainEvent): Task | undefined {
   if (!id) return undefined
   const title = stringValue(source.title) ?? stringValue(payload.title) ?? 'Untitled task'
   const assigneeId = stringValue(source.assigneeId) ?? stringValue(payload.assigneeId) ?? event.actorId
+  const ciFixSource = record(source.ciFix)
+  const ciFixExecutionId = stringValue(ciFixSource.executionId)
+  const ciFixSha = stringValue(ciFixSource.sha)
   return {
     id,
     projectId: event.projectId,
@@ -141,6 +144,7 @@ function createTask(event: DomainEvent): Task | undefined {
     acceptanceCriteria: stringArray(source.acceptanceCriteria ?? payload.acceptanceCriteria),
     dependencyIds: stringArray(source.dependencyIds ?? payload.dependencyIds),
     assigneeId,
+    ...(ciFixExecutionId && ciFixSha && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ciFixSha) ? { ciFix: { executionId: ciFixExecutionId, sha: ciFixSha } } : {}),
     ...(source.mode === 'quick' ? { mode: 'quick' as const } : {}),
     status: statusValue(source.status) ?? statusValue(payload.status) ?? 'draft',
     artifactIds: stringArray(source.artifactIds ?? payload.artifactIds),
@@ -492,6 +496,41 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         ? { lastPullRequestError: { reason: stringValue(payload.reason) ?? '', occurredAt: event.occurredAt } }
         : { pullRequest: payload.pullRequest as Execution['pullRequest'], lastPullRequestError: undefined }
       return { ...next, executions: { ...next.executions, [execution.id]: { ...execution, ...patch } } }
+    }
+    case 'execution.pull_request.checked': {
+      const execution = next.executions[executionIdFrom(event) ?? '']
+      const checks = record(payload.checks)
+      const state = checks.state
+      if (!execution || execution.projectId !== event.projectId || !execution.pullRequest ||
+          typeof checks.sha !== 'string' || typeof checks.checkedAt !== 'string' ||
+          !['pending', 'passed', 'failed', 'none'].includes(String(state)) || !Array.isArray(checks.failed)) return next
+      const failed = checks.failed.flatMap((item) => {
+        const entry = record(item)
+        if (typeof entry.name !== 'string') return []
+        return [{ name: entry.name, ...(typeof entry.url === 'string' ? { url: entry.url } : {}) }]
+      })
+      const pullRequest = { ...execution.pullRequest, headSha: checks.sha, checks: { sha: checks.sha, state: state as PullRequestChecks['state'], failed, checkedAt: checks.checkedAt } }
+      return { ...next, executions: { ...next.executions, [execution.id]: { ...execution, pullRequest } } }
+    }
+    case 'execution.pull_request.commit_added': {
+      const originalId = stringValue(payload.executionId)
+      const fixExecutionId = stringValue(payload.fixExecutionId)
+      const taskId = stringValue(payload.taskId)
+      const headSha = stringValue(payload.headSha)
+      const original = originalId ? next.executions[originalId] : undefined
+      const fix = fixExecutionId ? next.executions[fixExecutionId] : undefined
+      const fixTask = fix ? next.tasks[fix.taskId] : undefined
+      if (!original || original.projectId !== event.projectId || !original.pullRequest || !fix || fix.projectId !== event.projectId ||
+          !taskId || original.taskId !== taskId || !headSha || !fixTask || fixTask.ciFix?.executionId !== original.id ||
+          fixTask.ciFix.sha !== fix.isolationBaseSha) return next
+      const { checks: _oldChecks, ...basePullRequest } = original.pullRequest
+      const pullRequest = { ...basePullRequest, headSha }
+      const { checks: _fixChecks, ...fixPullRequest } = fix.pullRequest ?? original.pullRequest
+      return { ...next, executions: {
+        ...next.executions,
+        [original.id]: { ...original, pullRequest },
+        [fix.id]: { ...fix, pullRequest: { ...fixPullRequest, headSha } }
+      } }
     }
     case 'execution.integration.failed': {
       const executionId = executionIdFrom(event)

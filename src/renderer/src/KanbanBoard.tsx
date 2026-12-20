@@ -3,6 +3,7 @@ import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../share
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { projectOperations } from './operations-model'
 import { taskCost, taskCostLabel } from './task-cost'
+import { pullRequestCiLabel } from './task-review-model'
 import { Button } from './ui'
 import './kanban.css'
 
@@ -153,6 +154,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                 items.map((card) => {
                   const selected = card.task.id === props.selectedTaskId
                   const pr = props.executions.filter(e => e.taskId === card.task.id && e.kind === 'implementation').at(-1)?.pullRequest
+                  const prLabel = pullRequestCiLabel(pr)
                   const costLabel = taskCostLabel(taskCost(card.task.id, props.executions))
                   const actionDisabled = Boolean(props.busy) || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
                   return (
@@ -171,7 +173,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                         aria-current={selected ? 'true' : undefined}
                         onClick={() => props.onSelectTask(card.task.id)}
                       >
-                        {pr && <small>PR #{pr.number} </small>}{card.task.title} {card.task.mode === 'quick' && <small>Rápido</small>}
+                        {prLabel && <small>{prLabel} </small>}{card.task.title} {card.task.mode === 'quick' && <small>Rápido</small>}
                       </button>
 
                       {card.liveActivity && (

@@ -20,9 +20,11 @@ function fakeBridge(worktrees: KnownWorktree[]) {
   let next = 1
   const bridge: TerminalBridge = {
     worktrees: async () => worktrees.map((w) => ({ ...w })),
+    sessions: async () => [],
     open: async (input) => {
       calls.push({ method: 'open', args: [input] })
-      const wt = worktrees.find((w) => w.id === input.worktreeId)
+      const worktreeId = 'worktreeId' in input ? input.worktreeId : ''
+      const wt = worktrees.find((w) => w.id === worktreeId)
       if (!wt) return { error: 'worktree não encontrado' }
       if (wt.sessionId) return { sessionId: wt.sessionId, reused: true }
       wt.sessionId = `s${next++}`; status.set(wt.sessionId, { state: 'running' })
@@ -179,7 +181,7 @@ describe('A1b-2 · qual worktree abre para o agente selecionado (item 1)', () =>
   })
   it('o painel relê os worktrees quando muda a pasta pedida, não só ao trocar agente/projeto', () => {
     const source = readFileSync('src/renderer/src/TerminalPanel.tsx', 'utf8')
-    expect(source).toMatch(/\[props\.bridge, props\.agentId, props\.projectPath, wantedPath\]/)
+    expect(source).toMatch(/\[props\.bridge, props\.agentId, props\.projectPath, props\.projectId, wantedPath\]/)
   })
   it('sem workspace nem worktree: nada para abrir', () => {
     expect(terminalTargetFor(undefined, [], undefined, [])).toEqual({ kind: 'none' })

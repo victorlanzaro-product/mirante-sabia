@@ -12,8 +12,8 @@ import { EventBus } from '../core/event-bus'
 import { projectScope } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
 import type { AgentInstructionInput, CreateAgentInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
-import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, removeWriterWorkspace, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
-import { cleanupWriterWorkspaces, removableWorkspaces } from './worktree-cleanup'
+import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
+import type { createWorkspaceCleanup } from './workspace-cleanup'
 import { getNotificationPreferences, saveNotificationPreferences } from './preferences-store'
 import { topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
@@ -63,6 +63,8 @@ export interface CreateTaskInput {
   dependencyIds?: string[]
   /** Só o Main define: o IPC descarta este campo. */
   mode?: 'quick'
+  /** Só o Main define ao criar uma tarefa de correção de CI. */
+  ciFix?: { executionId: string; sha: string }
 }
 
 export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
@@ -129,14 +131,16 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
   if (!state.agents[assigneeId] || state.agents[assigneeId].role !== 'developer') throw new Error('Developer agent does not exist.')
   const dependencyIds = Array.isArray(raw?.dependencyIds) ? [...new Set(raw.dependencyIds.map((id) => requireText(id, 'dependencyId')))] : []
   for (const dependencyId of dependencyIds) if (!state.tasks[dependencyId]) throw new Error(`Dependency task does not exist: ${dependencyId}`)
+  const ciFix = raw?.ciFix
+  if (ciFix && (typeof ciFix.executionId !== 'string' || !ciFix.executionId.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ciFix.sha))) throw new Error('Correção de CI inválida.')
   const createdAt = now()
   const createdTaskId = randomUUID()
   const task: Task = {
     id: createdTaskId, projectId, title, objective, scope, acceptanceCriteria, dependencyIds,
-    assigneeId, ...(raw?.mode === 'quick' ? { mode: 'quick' as const } : {}), status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
+    assigneeId, ...(raw?.mode === 'quick' ? { mode: 'quick' as const } : {}), ...(ciFix ? { ciFix: { executionId: ciFix.executionId, sha: ciFix.sha } } : {}), status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
   }
   await emit(bus, 'task.created', 'human', { task }, createdTaskId)
-  if (!dependencyIds.length || dependencyIds.every((dependencyId) => state.tasks[dependencyId].status === 'completed')) {
+  if (!dependencyIds.length || dependencyIds.every((dependencyId) => isDependencyReadyForDependents(state, dependencyId))) {
     await emit(bus, 'task.queued', 'maestro', { taskId: createdTaskId, reason: 'created' }, createdTaskId)
   }
   return { taskId: createdTaskId }
@@ -588,12 +592,14 @@ export async function previewIntegration(bus: EventBus, raw: PreviewIntegrationI
   const grantedApproval = Object.values(state.approvals).find((item) =>
     item.status === 'granted' && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId
   )
-  if (!grantedApproval || task.status !== 'completed') {
+  if (!task.ciFix && (!grantedApproval || task.status !== 'completed')) {
     throw new Error('A entrega precisa estar aprovada antes de integrar.')
   }
   const inspection = await inspectIntegrationTarget(execution.baseWorkspacePath, execution.commitSha, execution.workspacePath)
   let blockReason: string | undefined
-  if (execution.integratedAt) {
+  if (task.ciFix) {
+    blockReason = `Esta correção vai para o PR #${state.executions[task.ciFix.executionId]?.pullRequest?.number ?? '?'}.`
+  } else if (execution.integratedAt) {
     blockReason = 'Esta entrega já foi integrada anteriormente.'
   } else if (!inspection.sourceCommitExists) {
     blockReason = `O commit de origem (${execution.commitSha.slice(0, 8)}) não foi encontrado no repositório local.`
@@ -637,6 +643,7 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
   if (!execution || execution.projectId !== projectId) throw new Error('Execução não encontrada neste projeto.')
   const task = state.tasks[execution.taskId]
   if (!task || task.projectId !== projectId) throw new Error('Tarefa não encontrada neste projeto.')
+  if (task.ciFix) throw new Error(`Esta correção vai para o PR #${state.executions[task.ciFix.executionId]?.pullRequest?.number ?? '?'}.`)
   if (execution.isolation !== 'git_worktree' || !execution.commitSha || !execution.baseWorkspacePath) {
     throw new Error('Esta execução não possui commit isolado em worktree Git para integrar.')
   }
@@ -690,14 +697,6 @@ export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionI
     from: 'system', to: task.assigneeId, taskId: task.id, threadId: `task:${task.id}`, act: 'inform',
     body: `Entrega integrada à branch ${gitResult.targetBranch} no commit ${gitResult.targetHeadAfter.slice(0, 8)} (origem ${execution.commitSha.slice(0, 8)}).`
   }, execution.id)
-  if (state.projects[projectId]?.autoCleanupWorktree !== false) {
-    try {
-      await removeWriterWorkspace({
-        path: execution.workspacePath ?? '', basePath: execution.baseWorkspacePath, isolation: 'git_worktree'
-      })
-    } catch { /* integration is authoritative; stale worktree cleanup can be retried separately */ }
-  }
-
   await unlockReadyDependentTasks(bus, projectId, task.id)
 
   return {
@@ -888,11 +887,11 @@ export async function issueAgentInstruction(bus: EventBus, raw: AgentInstruction
   return { instructionId, impacts }
 }
 
-export async function getWorktreeSettings(bus: EventBus, requestedProjectId?: string): Promise<WorktreeSettingsInfo> {
+export async function getWorktreeSettings(bus: EventBus, requestedProjectId?: string, cleanup?: ReturnType<typeof createWorkspaceCleanup>): Promise<WorktreeSettingsInfo> {
   const { projectId, projection } = projectScope(bus, requestedProjectId)
   const state = await projection(bus)
   const workspacePath = state.projects[projectId]?.workspacePath
-  const removableCount = removableWorkspaces(await bus.list(projectId)).length
+  const removableCount = cleanup ? await cleanup.safeCount({ projectId }) : 0
   if (!workspacePath) return { worktreeRoot: worktreeRootPath(), hasGit: false, includeEntries: [], removableCount }
   const info = await readWorktreeInclude(workspacePath)
   return { worktreeRoot: info.worktreeRoot, hasGit: Boolean(info.root), includeEntries: info.entries, removableCount }
@@ -907,13 +906,13 @@ export async function saveWorktreeInclude(bus: EventBus, entries: string[], requ
   return writeWorktreeInclude(workspacePath, entries)
 }
 
-export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?: string): Promise<{ removedCount: number }> {
+export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?: string, cleanup?: ReturnType<typeof createWorkspaceCleanup>): Promise<{ removedCount: number }> {
   const { projectId } = projectScope(bus, requestedProjectId)
-  const removed = await cleanupWriterWorkspaces(bus, projectId)
-  return { removedCount: removed.length }
+  if (!cleanup) return { removedCount: 0 }
+  return { removedCount: await cleanup.sweep(projectId) }
 }
 
-export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>) {
+export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>, cleanup?: ReturnType<typeof createWorkspaceCleanup>) {
   if (permissions) {
     ipcMain.handle('mirante:commands:decide-permission', (_, input: Parameters<typeof permissions.decide>[0]) => permissions.decide(ipcScoped(input)))
     ipcMain.handle('mirante:commands:remove-allowed-command', (_, input: Parameters<typeof permissions.remove>[0]) => permissions.remove(ipcScoped(input)))
@@ -933,7 +932,7 @@ export function registerCommandService(bus: EventBus, permissions?: ReturnType<t
   ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
   ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => {
     // O Modo Rápido nasce só de `startQuick`: o renderer não escolhe o modo da tarefa.
-    const { mode: _mode, ...rest } = input ?? ({} as CreateTaskInput)
+    const { mode: _mode, ciFix: _ciFix, ...rest } = input ?? ({} as CreateTaskInput)
     return createTask(bus, ipcScoped(rest))
   })
   ipcMain.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
@@ -948,9 +947,23 @@ export function registerCommandService(bus: EventBus, permissions?: ReturnType<t
   ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
   ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId), cleanup))
   ipcMain.handle('mirante:commands:save-worktree-include', async (_event, entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId)))
+  ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId), cleanup))
+  if (cleanup) {
+    ipcMain.handle('mirante:commands:list-work-folders', async (_event, input?: { projectId?: unknown }) => cleanup.list(ipcScoped(input ?? {})))
+    ipcMain.handle('mirante:commands:remove-work-folder', async (_event, input: { projectId?: unknown; executionId?: unknown; confirmed?: unknown; expectedUnsavedCount?: unknown; expectedConfirmationToken?: unknown }) => {
+      const scoped = ipcScoped(input)
+      if (scoped.confirmed !== true) throw new Error('Confirme a remoção da pasta de trabalho.')
+      return cleanup.remove({
+        projectId: scoped.projectId,
+        executionId: typeof scoped.executionId === 'string' ? scoped.executionId : '',
+        confirmed: true,
+        expectedUnsavedCount: typeof scoped.expectedUnsavedCount === 'number' ? scoped.expectedUnsavedCount : -1,
+        expectedConfirmationToken: typeof scoped.expectedConfirmationToken === 'string' ? scoped.expectedConfirmationToken : ''
+      })
+    })
+  }
   ipcMain.handle('mirante:commands:get-notification-preferences', async () => getNotificationPreferences())
   ipcMain.handle('mirante:commands:set-notification-preferences', async (_event, patch: Partial<NotificationPreferences>) => saveNotificationPreferences(patch))
   return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), configureAgent: (input: ConfigureAgentInput) => configureAgent(bus, input), getWorktreeSettings: (projectId?: string) => getWorktreeSettings(bus, projectId), saveWorktreeInclude: (entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, projectId), cleanupWorktrees: (projectId?: string) => cleanupProjectWorktrees(bus, projectId), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
