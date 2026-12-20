@@ -1,3 +1,5 @@
+import type { DomainEvent } from '../shared/domain'
+
 export type PullRequestMonitorResult = 'pending' | 'settled' | 'done'
 export interface PullRequestMonitorItem { projectId: string; executionId: string }
 export interface PullRequestMonitorDeps {
@@ -96,4 +98,13 @@ export function createPullRequestMonitor(deps: PullRequestMonitorDeps) {
       clearTimer()
     }
   }
+}
+
+export function subscribePullRequestMonitorEvents(
+  bus: { subscribe(listener: (event: DomainEvent) => void): () => void },
+  monitor: { nudge(): void }
+): () => void {
+  return bus.subscribe((event) => {
+    if (event.type === 'execution.pull_request.opened' || event.type === 'execution.pull_request.commit_added') monitor.nudge()
+  })
 }

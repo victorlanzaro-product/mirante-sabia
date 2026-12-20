@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPullRequestMonitor } from '../../src/main/pull-request-monitor'
+import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
+import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from '../../src/main/pull-request-monitor'
+import type { DomainEvent } from '../../src/shared/domain'
 
 const item = { projectId: 'projeto-ficticio', executionId: 'execucao-ficticia' }
 
@@ -92,5 +94,32 @@ describe('acompanhamento periódico dos PRs', () => {
     expect(list).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
     monitor.stop()
+  })
+
+  it('acelera a consulta quando abre um PR ou publica uma correção nele', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    const nudge = vi.fn()
+    const unsubscribe = subscribePullRequestMonitorEvents(bus, { nudge })
+    const at = new Date().toISOString()
+    const opened: DomainEvent = {
+      id: 'pr-opened-fixture', type: 'execution.pull_request.opened', projectId: item.projectId,
+      actorId: 'human', correlationId: item.executionId, occurredAt: at,
+      payload: { executionId: item.executionId, taskId: 'tarefa-ficticia', pullRequest: { url: 'https://github.com/ficticio/app/pull/1', number: 1, branch: 'mirante/entrega', baseBranch: 'main', state: 'open', openedAt: at } }
+    }
+    const commitAdded: DomainEvent = {
+      id: 'pr-fix-fixture', type: 'execution.pull_request.commit_added', projectId: item.projectId,
+      actorId: 'human', correlationId: item.executionId, occurredAt: at,
+      payload: { executionId: item.executionId, taskId: 'tarefa-ficticia', fixExecutionId: 'correcao-ficticia', headSha: 'a'.repeat(40) }
+    }
+    const updated: DomainEvent = {
+      id: 'pr-updated-fixture', type: 'execution.pull_request.updated', projectId: item.projectId,
+      actorId: 'system', correlationId: item.executionId, occurredAt: at,
+      payload: { executionId: item.executionId, taskId: 'tarefa-ficticia', pullRequest: { url: 'https://github.com/ficticio/app/pull/1', number: 1, branch: 'mirante/entrega', baseBranch: 'main', state: 'open', openedAt: at } }
+    }
+    await bus.publish(opened)
+    await bus.publish(commitAdded)
+    await bus.publish(updated)
+    expect(nudge).toHaveBeenCalledTimes(2)
+    unsubscribe()
   })
 })

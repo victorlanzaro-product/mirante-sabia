@@ -30,7 +30,7 @@ import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc
 import { detectTools } from './tool-detection'
 import type { SessionAgent } from './terminal/agent-session'
 import { createOpenFolderService, folderForScope } from './open-folder'
-import { createPullRequestMonitor } from './pull-request-monitor'
+import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './pull-request-monitor'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
@@ -164,7 +164,7 @@ app.whenReady().then(async () => {
     },
     check: (item) => prs.checkPullRequest(item)
   })
-  eventBus.subscribe((event) => { if (event.type === 'execution.pull_request.opened') pullRequestMonitor?.nudge() })
+  subscribePullRequestMonitorEvents(eventBus, pullRequestMonitor)
   pullRequestMonitor.start()
   ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
