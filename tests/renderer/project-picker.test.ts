@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import { projectError } from '../../src/renderer/src/ProjectPicker'
+import { ProjectPicker } from '../../src/renderer/src/ProjectPicker'
 import { useAppStore } from '../../src/renderer/src/store'
 import { LEGACY_PROJECT_ID, type DomainEvent } from '../../src/shared/domain'
 
@@ -15,6 +18,15 @@ describe('Projetos locais fictícios', () => {
     const text = projectError(new Error(error + ' /dados/ficticios'))
     expect(text).toContain(expected)
     expect(text).not.toContain('/dados')
+  })
+
+  it('mantém Abrir pasta como principal e oferece Baixar do GitHub ao lado', () => {
+    vi.stubGlobal('window', { mirante: { projects: { list: async () => ({ recent: [] }) } } })
+    const html = renderToStaticMarkup(createElement(ProjectPicker, { activeId: 'ativo', busy: false }))
+    expect(html).toContain('Abrir pasta')
+    expect(html).toContain('Baixar do GitHub')
+    expect(html).toContain('aria-expanded="false"')
+    vi.unstubAllGlobals()
   })
 
   it('a nova projeção substitui agentes e tarefas da origem', () => {

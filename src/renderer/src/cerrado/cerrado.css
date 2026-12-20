@@ -280,6 +280,26 @@
 .cz-welcome-done { color: var(--color-action-text); }
 .cz-welcome-note { color: var(--color-text-muted); }
 .cz-welcome-actions, .cz-welcome-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cz-welcome-project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.clone-project-card { display: grid; gap: 10px; width: min(100%, 520px); margin-top: 8px; padding: 12px; border: 1px solid var(--color-border, var(--ade-line)); border-radius: var(--radius-md); background: var(--color-surface, var(--ade-surface)); color: var(--color-text, var(--ade-text)); font: 14px/1.4 var(--font-ui); }
+.clone-project-head, .clone-project-actions, .clone-project-running { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.clone-project-head { justify-content: space-between; }
+.clone-project-card form { display: grid; gap: 8px; }
+.clone-project-card label { color: var(--color-text-muted, var(--ade-text-muted)); font-weight: 600; }
+.clone-project-card input { width: 100%; min-width: 0; min-height: 38px; padding: 7px 9px; border: 1px solid var(--color-border-strong, var(--ade-line)); border-radius: var(--radius-sm); background: var(--color-bg, var(--ade-bg)); color: var(--color-text, var(--ade-text)); font: inherit; }
+.clone-project-card input:focus-visible, .clone-project-card button:focus-visible { outline: 3px solid var(--color-focus, var(--ade-focus)); outline-offset: 2px; }
+.clone-project-card button { min-height: 34px; padding: 5px 10px; border: 1px solid var(--color-border-strong, var(--ade-line)); border-radius: var(--radius-sm); background: var(--color-surface-raised, var(--ade-surface-raised)); color: var(--color-text, var(--ade-text)); font: 500 13px/1.2 var(--font-ui); cursor: pointer; }
+.clone-project-card button:disabled { opacity: .55; cursor: not-allowed; }
+.clone-project-card .clone-project-submit { border-color: var(--color-action-primary, var(--ade-primary)); background: var(--color-action-primary, var(--ade-primary)); color: var(--color-on-primary, var(--ade-on-primary)); font-weight: 600; }
+.clone-project-close { margin-left: auto; }
+.clone-project-help, .clone-project-error, .clone-project-notice { display: block; margin: 0; padding: 7px 9px; border-left: 3px solid var(--color-state-needs-you, var(--ade-state-needs-you)); background: var(--color-surface-raised, var(--ade-surface-raised)); color: var(--color-text, var(--ade-text)); }
+.clone-project-error { border-left-color: var(--color-state-blocked, var(--ade-state-blocked)); }
+.clone-project-error p, .clone-project-status { margin: 0; }
+.clone-project-progress { flex: 1 1 180px; height: 8px; overflow: hidden; border-radius: 4px; background: var(--color-surface-raised, var(--ade-surface-raised)); }
+.clone-project-progress > span { display: block; height: 100%; background: var(--color-action-primary, var(--ade-primary)); }
+.project-picker-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ade .project-picker-actions > button { flex: 1 1 130px; width: auto; }
+.ade .project-picker-actions > .project-picker-secondary { background: var(--ade-bg); font-weight: 500; }
 .cz-welcome-recap summary { color: var(--color-text-muted); font-size: 14px; cursor: pointer; }
 .cz-welcome-recap[open] summary { margin-bottom: 6px; }
 .cz-turn-intro + .cz-turn-intro { margin-top: 0; }

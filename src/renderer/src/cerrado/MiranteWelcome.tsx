@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { EXPLAIN_PROJECT_SUGGESTION, type WelcomeModel, type WelcomeToolRow } from '../welcome-model'
+import { CloneProjectCard } from '../CloneProjectCard'
 
 export type WelcomeDisplay = 'open' | 'done' | 'demo'
 
@@ -40,7 +41,13 @@ function CommandLine({ command, onRunInTerminal }: { command: string; onRunInTer
   </span>
 }
 
-function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTerminal, demoHref }: Omit<MiranteWelcomeProps, 'display'>) {
+function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTerminal, demoHref, allowProjectDownload, downloadOpen, downloadBusy, onToggleDownload, onDownloadBusyChange }: Omit<MiranteWelcomeProps, 'display'> & {
+  allowProjectDownload: boolean
+  downloadOpen: boolean
+  downloadBusy: boolean
+  onToggleDownload: () => void
+  onDownloadBusyChange: (busy: boolean) => void
+}) {
   return <div className="cz-welcome">
     <p>Oi! Eu sou o Mirante, o sabiá que cuida deste escritório. 🐦</p>
     <p>Funciona assim: você me conta o que quer fazer no seu projeto e eu organizo o trabalho. Divido em tarefas, distribuo para os agentes do seu squad e te aviso quando algo precisar de você.</p>
@@ -64,8 +71,12 @@ function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTermi
         {model.hasProject
           ? <span className="cz-welcome-done"><span aria-hidden="true">✓ </span>pasta escolhida</span>
           : model.desktop
-            ? <button type="button" className="cz-welcome-primary" onClick={onChooseProject}>Escolher pasta do projeto</button>
+            ? <div className="cz-welcome-project-actions">
+                <button type="button" className="cz-welcome-primary" disabled={downloadBusy} onClick={onChooseProject}>Escolher pasta do projeto</button>
+                {allowProjectDownload && <button type="button" disabled={downloadBusy} aria-expanded={downloadOpen} onClick={onToggleDownload}>Baixar do GitHub</button>}
+              </div>
             : <span className="cz-welcome-note">dá para escolher no app desktop</span>}
+        {allowProjectDownload && downloadOpen && <CloneProjectCard onClose={onToggleDownload} onBusyChange={onDownloadBusyChange} />}
       </li>
     </ul>
     {model.miranteTool && <p>Vou usar o {model.miranteTool} para pensar.</p>}
@@ -79,13 +90,23 @@ function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTermi
 
 /** Primeira mensagem do Mirante: mostra o estado real das ferramentas e do projeto, com o que fazer em cada caso. */
 export function MiranteWelcome({ display, ...props }: MiranteWelcomeProps) {
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const [downloadBusy, setDownloadBusy] = useState(false)
+  const bodyProps = {
+    ...props,
+    allowProjectDownload: display !== 'demo',
+    downloadOpen,
+    downloadBusy,
+    onToggleDownload: () => setDownloadOpen((value) => !value),
+    onDownloadBusyChange: setDownloadBusy
+  }
   if (display === 'done') {
     return <details className="cz-welcome-recap">
       <summary>Boas-vindas do Mirante · rever</summary>
-      <WelcomeBody {...props} />
+      <WelcomeBody {...bodyProps} />
     </details>
   }
-  return <WelcomeBody {...props} />
+  return <WelcomeBody {...bodyProps} />
 }
 
 /** Mensagem curta ao abrir um projeto com a conversa vazia. Clicar só preenche o campo; nada roda sozinho. */

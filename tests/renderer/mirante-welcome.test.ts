@@ -78,6 +78,14 @@ describe('mensagem de boas-vindas', () => {
     expect(html).not.toContain('<details')
   })
 
+  it('oferece baixar no app desktop e oculta a ação na demonstração', () => {
+    const open = renderToStaticMarkup(createElement(MiranteWelcome, { model: pending, display: 'open', onChooseProject: () => {} }))
+    const demo = renderToStaticMarkup(createElement(MiranteWelcome, { model: demoWelcome(), display: 'demo', onChooseProject: () => {} }))
+    expect(open).toContain('Escolher pasta do projeto')
+    expect(open).toContain('Baixar do GitHub')
+    expect(demo).not.toContain('Baixar do GitHub')
+  })
+
   it('só oferece o terminal embutido quando ele existe', () => {
     const without = renderToStaticMarkup(createElement(MiranteWelcome, { model: pending, display: 'open' }))
     expect(without).not.toContain('Abrir no terminal')
