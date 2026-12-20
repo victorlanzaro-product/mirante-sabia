@@ -280,6 +280,12 @@ export function App() {
     setReviewTarget({ projectId: project.id, taskId: task.id, agentId: request.agentId, executionId: execution.id })
   }
   const openRequest = (request: OperationalRequest, adjust?: boolean) => {
+    if (request.kind === 'session' && request.target.type === 'session') {
+      setTerminalSessionToSelect(request.target.sessionId)
+      setDrawer(null)
+      navigate('ade')
+      return
+    }
     if (request.kind === 'delivery_approval') { openReviewFor(request, adjust); return }
     if (request.kind === 'delivery_integration') { openIntegrationReviewFor(request); return }
     if (request.kind === 'ci_fix') { openCiReviewFor(request); return }
@@ -1317,7 +1323,7 @@ export function App() {
         timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
         miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
         miranteIntro={miranteIntro} unprepared={unprepared} prepareCard={prepareCard} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
-        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} demo={isDemo} prefill={terminalPrefill} selectSessionId={terminalSessionToSelect}
+        terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} events={typeof window === 'undefined' ? undefined : window.mirante?.events} demo={isDemo} prefill={terminalPrefill} selectSessionId={terminalSessionToSelect}
           agentId={selectedAgentId} agentName={selectedAgent?.name} projectId={project?.id} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}

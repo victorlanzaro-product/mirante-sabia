@@ -1,5 +1,5 @@
 import type { Projection } from '../../core/projector'
-import type { Agent, Approval, DomainEvent, Execution, ProviderId, Task } from '../../shared/domain'
+import type { Agent, Approval, DomainEvent, Execution, ProviderId, SessionAgent, Task, WaitingKind } from '../../shared/domain'
 import { formatFailureReason } from './failure-message'
 import type { AttentionReason, NeedsYou } from './project-attention'
 import type { OperationalState } from './operational-state-meta'
@@ -10,7 +10,7 @@ import type { OperationalState } from './operational-state-meta'
  * Lista de agentes, fila de pedidos, quadro e rodapé leem daqui, então contam a mesma coisa.
  */
 
-export type RequestKind = 'permission' | 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task' | 'ci_fix'
+export type RequestKind = 'permission' | 'delivery_approval' | 'delivery_integration' | 'plan' | 'failure' | 'block' | 'start_task' | 'ci_fix' | 'session'
 export type RequestTarget =
   | { type: 'permission'; requestId: string }
   | { type: 'approval'; approvalId: string }
@@ -23,6 +23,7 @@ export type RequestTarget =
   /** Bloqueio declarado em `agent.status.changed`. */
   | { type: 'agent_status'; eventId: string }
   | { type: 'ci_fix'; executionId: string; sha: string }
+  | { type: 'session'; sessionId: string; agent?: SessionAgent }
 
 /** De onde vem o rótulo de um bloqueio. "Sem login" só com evidência explícita. */
 export type BlockEvidence = 'not_logged_in' | 'not_found' | 'provider_unavailable' | 'missing_profile' | 'reported' | 'unreported'
@@ -106,10 +107,10 @@ export function operationalBoard(tasks: Task[], awaitingIntegration: ReadonlySet
 }
 
 /** Prioridade de um pedido para decidir o estado do agente (menor vence). */
-export const requestPriority: Record<AttentionReason, number> = { permission: 0, gate: 0, integration: 1, ci_failed: 2, plan: 3, failed: 4, timed_out: 4, provider_unavailable: 5, missing_profile: 5, blocked: 6, ready_to_run: 7 }
+export const requestPriority: Record<AttentionReason, number> = { permission: 0, gate: 0, session_waiting: 0, integration: 1, ci_failed: 2, plan: 3, failed: 4, timed_out: 4, provider_unavailable: 5, missing_profile: 5, blocked: 6, ready_to_run: 7 }
 
 const kindFor: Record<AttentionReason, RequestKind> = {
-  permission: 'permission', gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', ci_failed: 'ci_fix', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task'
+  permission: 'permission', gate: 'delivery_approval', integration: 'delivery_integration', plan: 'plan', failed: 'failure', timed_out: 'failure', ci_failed: 'ci_fix', provider_unavailable: 'block', missing_profile: 'block', blocked: 'block', ready_to_run: 'start_task', session_waiting: 'session'
 }
 
 const blockLabel: Record<BlockEvidence, string> = {
@@ -119,6 +120,20 @@ const blockLabel: Record<BlockEvidence, string> = {
 
 const LOGIN_TEXT = /sem login|not logged in|signed[ _-]?out|logged[ _-]?out/i
 const NOT_FOUND_TEXT = /não encontrad|nao encontrad|not found|enoent/i
+
+function waitingSessionRequests(sessions: Projection['terminalSessions'], projectId?: string): OperationalRequest[] {
+  const providerName = (agent?: SessionAgent) => agent === 'claude-code' ? 'Claude Code' : agent === 'codex-cli' ? 'Codex' : 'A sessão do terminal'
+  const detailFor = (kind?: WaitingKind) => kind === 'permission' ? 'quer permissão para continuar' : kind === 'question' ? 'fez uma pergunta' : kind === 'auth' ? 'pediu login' : 'espera você'
+  const out: OperationalRequest[] = []
+  for (const [sessionId, current] of Object.entries(sessions)) {
+    if (!current.opened || current.state !== 'waiting' || (projectId && current.projectId !== projectId)) continue
+    const agent = current.agent
+    const label = `${providerName(agent)} ${detailFor(current.kind)}`
+    const needsYou: NeedsYou = { reason: 'session_waiting', since: current.since, action: 'open_session', sessionId, requestId: `session:${sessionId}:${current.since}`, detail: label }
+    out.push(request(`session:${sessionId}`, needsYou, { type: 'session', sessionId, ...(agent ? { agent } : {}) }, sessionId, label, undefined, needsYou.requestId))
+  }
+  return out
+}
 
 /**
  * Evidência de um provider recusado. Ordem: detecção do J1 (se houver), depois o motivo
@@ -182,7 +197,7 @@ function startNeedsHuman(state: Projection, task: Task): boolean {
  * Todos os pedidos abertos do log, um por fato (aprovação, plano, execução, recusa, bloqueio),
  * sem filtrar projeto nem agente. Mesmas regras de abertura e resolução do G1.
  */
-export function collectRequests(state: Projection, detection?: ProviderDetection): OperationalRequest[] {
+export function collectRequests(state: Projection, detection?: ProviderDetection, projectId?: string): OperationalRequest[] {
   const events = state.events
   const out: OperationalRequest[] = []
   for (const r of Object.values(state.permissions)) {
@@ -299,6 +314,7 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
       out.push(request(agent.id, { reason: 'blocked', since: statusEvent!.occurredAt, action: 'view_block', detail }, { type: 'agent_status', eventId: statusEvent!.id }, statusEvent!.id, `bloqueado: ${detail.trim()}`, 'reported'))
     }
   }
+  out.push(...waitingSessionRequests(state.terminalSessions, projectId))
   return out.sort(compareRequests)
 }
 
@@ -309,7 +325,7 @@ export function primaryRequest(requests: OperationalRequest[]): OperationalReque
 }
 
 const stateForRequest: Record<AttentionReason, OperationalState> = {
-  permission: 'needs_you', gate: 'delivery_ready', integration: 'delivery_ready', ci_failed: 'needs_you', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you'
+  permission: 'needs_you', gate: 'delivery_ready', integration: 'delivery_ready', ci_failed: 'needs_you', plan: 'plan_pending', failed: 'failed', timed_out: 'failed', provider_unavailable: 'blocked', missing_profile: 'blocked', blocked: 'blocked', ready_to_run: 'needs_you', session_waiting: 'needs_you'
 }
 
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
@@ -361,7 +377,7 @@ export function projectOperational(state: Projection, options: OperationalOption
   const { now, projectId, providerDetection } = options
   const agents = Object.values(state.agents).filter((agent) => agent.runtime !== 'human' && (!projectId || agent.projectId === projectId))
   const known = new Set(agents.map((agent) => agent.id))
-  const requests = collectRequests(state, providerDetection).filter((item) => known.has(item.agentId))
+  const requests = collectRequests(state, providerDetection, projectId).filter((item) => known.has(item.agentId) || item.kind === 'session')
   const byAgent = new Map<string, OperationalRequest[]>()
   for (const item of requests) byAgent.set(item.agentId, [...(byAgent.get(item.agentId) ?? []), item])
   const operational: OperationalAgent[] = agents.map((agent) => {

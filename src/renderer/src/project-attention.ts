@@ -2,13 +2,13 @@ import type { DomainEvent } from '../../shared/domain'
 import { projectEvents } from '../../core/projector'
 import { collectRequests, primaryRequest, type OperationalRequest } from './operational-projection'
 
-export type AttentionReason = 'permission' | 'gate' | 'integration' | 'plan' | 'failed' | 'timed_out' | 'ci_failed' | 'provider_unavailable' | 'missing_profile' | 'blocked' | 'ready_to_run'
-export type AttentionAction = 'decide' | 'integrate' | 'review_plan' | 'view_error' | 'open_settings' | 'view_block' | 'start_dev' | 'start_ci_fix'
-export interface NeedsYou { requestId?: string; reason: AttentionReason; since: string; action: AttentionAction; taskId?: string; executionId?: string; approvalId?: string; planId?: string; detail?: string }
+export type AttentionReason = 'permission' | 'gate' | 'integration' | 'plan' | 'failed' | 'timed_out' | 'ci_failed' | 'provider_unavailable' | 'missing_profile' | 'blocked' | 'ready_to_run' | 'session_waiting'
+export type AttentionAction = 'decide' | 'integrate' | 'review_plan' | 'view_error' | 'open_settings' | 'view_block' | 'start_dev' | 'start_ci_fix' | 'open_session'
+export interface NeedsYou { requestId?: string; reason: AttentionReason; since: string; action: AttentionAction; taskId?: string; executionId?: string; approvalId?: string; planId?: string; sessionId?: string; detail?: string }
 
 const messageFor: Record<AttentionReason, string> = {
   permission: 'quer rodar um comando', gate: 'aprovação de entrega pendente', integration: 'entrega aprovada aguardando integração', plan: 'plano proposto aguardando decisão', failed: 'execução falhou', timed_out: 'execução expirou', ci_failed: 'CI do PR falhou',
-  provider_unavailable: 'provider indisponível', missing_profile: 'sem perfil para o provider', blocked: 'agente bloqueado', ready_to_run: 'tarefa pronta aguardando você executar'
+  provider_unavailable: 'provider indisponível', missing_profile: 'sem perfil para o provider', blocked: 'agente bloqueado', ready_to_run: 'tarefa pronta aguardando você executar', session_waiting: 'espera você no terminal'
 }
 
 /**

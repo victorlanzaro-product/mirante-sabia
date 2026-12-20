@@ -61,7 +61,7 @@ export function adeAgentRows(agents: Agent[], attention: Record<string, NeedsYou
   const byId = new Map(eligible.map((agent) => [agent.id, agent]))
   const queued = attentionQueue(effective).map((item) => byId.get(item.agentId)).filter((agent): agent is Agent => Boolean(agent))
   const queuedIds = new Set(queued.map((agent) => agent.id))
-  return [...queued, ...eligible.filter((agent) => !queuedIds.has(agent.id))].map((agent) => {
+  const rows = [...queued, ...eligible.filter((agent) => !queuedIds.has(agent.id))].map((agent) => {
     const needsYou = effective[agent.id]
     const operational = operationalById.get(agent.id)
     return {
@@ -70,6 +70,12 @@ export function adeAgentRows(agents: Agent[], attention: Record<string, NeedsYou
       ...(operational ? { operational, requests: requestsOf(agent.id) } : {})
     }
   })
+  const sessionRows = (projection?.requests ?? []).filter((item) => item.kind === 'session').flatMap((item): AdeAgentRow[] => {
+    if (item.target.type !== 'session') return []
+    const name = item.target.agent === 'claude-code' ? 'Claude Code' : item.target.agent === 'codex-cli' ? 'Codex' : 'Sessão do terminal'
+    return [{ id: item.agentId, name, runtime: item.target.agent ?? 'openai-compatible', state: 'needs_you', needsYou: item.needsYou, reason: item.label, requests: [item] }]
+  })
+  return [...rows, ...sessionRows]
 }
 
 export interface AdeSessionItem { id: string; at: string; text: string }

@@ -125,6 +125,51 @@ describe('P2 · vários pedidos do mesmo agente', () => {
   })
 })
 
+describe('F4 · sessões do terminal esperando a pessoa', () => {
+  const opened = (sessionId = 'sessao-ficticia', agentName: 'claude-code' | 'codex-cli' = 'claude-code') =>
+    event(1, 'terminal.opened', 'user', { sessionId, worktreeId: 'wt-ficticio', openedAt: at(1), agent: agentName })
+  const activity = (n: number, state: string, kind?: string, sessionId = 'sessao-ficticia') =>
+    event(n, 'terminal.activity.changed', 'user', { sessionId, worktreeId: 'wt-ficticio', state, ...(kind ? { kind } : {}), at: at(n) })
+
+  it('waiting vira um pedido estável que abre a sessão, com o motivo e provider conhecidos', () => {
+    const repeated = activity(3, 'waiting', 'permission')
+    repeated.payload = { ...(repeated.payload as Record<string, unknown>), at: at(2) }
+    const result = run([opened(), activity(2, 'waiting', 'permission'), repeated])
+    expect(result.requests).toHaveLength(1)
+    expect(result.requests[0]).toMatchObject({
+      id: 'session:sessao-ficticia:2026-12-14T10:00:02.000Z', kind: 'session', reason: 'session_waiting',
+      agentId: 'session:sessao-ficticia', target: { type: 'session', sessionId: 'sessao-ficticia' },
+      label: 'Claude Code quer permissão para continuar',
+      needsYou: { action: 'open_session', sessionId: 'sessao-ficticia' }
+    })
+    expect(result.counters.awaitingYou).toBe(1)
+    expect(projectAttention([opened(), activity(2, 'waiting', 'question')])['session:sessao-ficticia']).toMatchObject({ reason: 'session_waiting', detail: 'Claude Code fez uma pergunta' })
+    expect(requestQueue(adeAgentRows([], {}, P, result)).map((item) => item.request?.target)).toEqual([{ type: 'session', sessionId: 'sessao-ficticia', agent: 'claude-code' }])
+  })
+
+  it.each(['working', 'turn_done', 'closed'])("some quando a sessão deixa de esperar: %s", (state) => {
+    expect(run([opened(), activity(2, 'waiting', 'question'), activity(3, state)]).requests).toEqual([])
+  })
+
+  it('um fechamento posterior também remove o pedido, mesmo com último activity=waiting', () => {
+    const closed = event(3, 'terminal.closed', 'system', { sessionId: 'sessao-ficticia', worktreeId: 'wt-ficticio', closedAt: at(3), exitCode: 0, reason: 'exited' })
+    expect(run([opened(), activity(2, 'waiting', 'auth'), closed]).requests).toEqual([])
+  })
+
+  it('sinal legado waiting sem kind projeta com um rótulo genérico e sem erro', () => {
+    expect(run([opened('sessao-ficticia', 'codex-cli'), activity(2, 'waiting')]).requests[0]).toMatchObject({
+      label: 'Codex espera você', kind: 'session', targetId: 'sessao-ficticia'
+    })
+  })
+
+  it('só conta sessões abertas do projeto ativo', () => {
+    const otherOpen = { ...opened(), id: 'other-open', projectId: 'p-outro' }
+    const otherWait = { ...activity(2, 'waiting'), id: 'other-wait', projectId: 'p-outro' }
+    expect(run([otherOpen, otherWait]).requests).toEqual([])
+    expect(run([activity(2, 'waiting')]).requests).toEqual([])
+  })
+})
+
 describe('P2 · F8 sobre a fila por pedido', () => {
   it('F8 visita os dois pedidos da Lia antes de voltar ao primeiro; sem projeção, a fila legada segue um por agente', () => {
     const events = [agent('lia'), agent('caio'), task('t1', 'lia', 'awaiting_human'), task('t2', 'lia'), task('t3', 'caio', 'awaiting_human'), failed(3, 'r-lia', 'lia', 't2'), gate(4, 'ap-caio', 't3'), gate(5, 'ap-lia', 't1')]

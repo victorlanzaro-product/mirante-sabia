@@ -4,7 +4,7 @@ import { sanitizeMiranteActions } from '../shared/mirante-chat'
 import { isProjectBadgeColor, isProviderId, LEGACY_MIRANTE_NAME, MIRANTE_NAME, MIRANTE_ROLE, normalizeEventProjectId } from '../shared/domain'
 import type {
   Agent, Approval, Artifact, Connection, Context, DomainEvent, Evidence, EvidenceFile, Execution, ExecutionStatus, Message, SpecialistDefinition,
-  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, PullRequestChecks, Task, TaskStatus, UsageLimitPause
+  PlanProposal, PolicyConfig, PolicyDecision, Project, ProviderId, PullRequestChecks, SessionActivity, SessionAgent, Task, TaskStatus, UsageLimitPause, WaitingKind
 } from '../shared/domain'
 import { InvalidTransitionError, transitionExecutionStatus, transitionTaskStatus, type TaskTransition } from './state-machines'
 
@@ -22,6 +22,7 @@ export interface Projection {
   artifacts: Record<string, Artifact>
   messages: Record<string, Message>
   plans: Record<string, PlanProposal>
+  terminalSessions: Record<string, { projectId: string; worktreeId: string; opened: boolean; state?: SessionActivity; kind?: WaitingKind; since: string; agent?: SessionAgent }>
   policies: Record<string, PolicyConfig>
   policyDecisions: Record<string, PolicyDecision>
   usageLimits: Partial<Record<ProviderId, UsageLimitPause>>
@@ -32,7 +33,7 @@ export interface Projection {
 export function emptyProjection(): Projection {
   return {
     projects: {}, specialists: {}, agents: {}, connections: {}, tasks: {}, executions: {}, evidence: {}, permissions: {}, approvals: {},
-    contexts: {}, artifacts: {}, messages: {}, plans: {}, policies: {}, policyDecisions: {}, usageLimits: {}, events: [], seenEventIds: {}
+    contexts: {}, artifacts: {}, messages: {}, plans: {}, terminalSessions: {}, policies: {}, policyDecisions: {}, usageLimits: {}, events: [], seenEventIds: {}
   }
 }
 
@@ -276,6 +277,39 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
   const payload = record(event.payload)
 
   switch (event.type) {
+    case 'terminal.opened': {
+      const sessionId = stringValue(payload.sessionId)
+      const worktreeId = stringValue(payload.worktreeId)
+      if (!sessionId || !worktreeId) return next
+      const agent = payload.agent === 'claude-code' || payload.agent === 'codex-cli' ? payload.agent : undefined
+      return { ...next, terminalSessions: { ...next.terminalSessions, [sessionId]: {
+        projectId: event.projectId, worktreeId, opened: true, since: stringValue(payload.openedAt) ?? event.occurredAt, ...(agent ? { agent } : {})
+      } } }
+    }
+    case 'terminal.activity.changed': {
+      const sessionId = stringValue(payload.sessionId)
+      const worktreeId = stringValue(payload.worktreeId)
+      const state = payload.state === 'working' || payload.state === 'waiting' || payload.state === 'turn_done' || payload.state === 'closed' ? payload.state : undefined
+      if (!sessionId || !worktreeId || !state) return next
+      const kind = payload.kind === 'permission' || payload.kind === 'question' || payload.kind === 'auth' ? payload.kind : undefined
+      const current = next.terminalSessions[sessionId]
+      if (current?.state === 'closed') return next
+      return { ...next, terminalSessions: { ...next.terminalSessions, [sessionId]: {
+        ...current, projectId: event.projectId, worktreeId, opened: current?.opened ?? false, state, since: stringValue(payload.at) ?? event.occurredAt,
+        kind: state === 'waiting' ? kind : undefined,
+        ...(current?.agent ? { agent: current.agent } : {})
+      } } }
+    }
+    case 'terminal.closed': {
+      const sessionId = stringValue(payload.sessionId)
+      const worktreeId = stringValue(payload.worktreeId)
+      if (!sessionId || !worktreeId) return next
+      const current = next.terminalSessions[sessionId]
+      return { ...next, terminalSessions: { ...next.terminalSessions, [sessionId]: {
+        ...current, projectId: event.projectId, worktreeId, opened: current?.opened ?? false, state: 'closed', since: stringValue(payload.closedAt) ?? event.occurredAt,
+        ...(current?.agent ? { agent: current.agent } : {})
+      } } }
+    }
     case 'project.created': {
       const source = record(payload.project)
       const project: Project = {

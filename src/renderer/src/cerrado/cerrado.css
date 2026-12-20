@@ -109,6 +109,7 @@
 .cz-terminal-session-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .cz.cz .cz-terminal-session-tabs [role="tab"] { min-width: 0; min-height: 34px; max-width: 240px; overflow: hidden; padding: 5px 9px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); color: var(--color-text); text-overflow: ellipsis; white-space: nowrap; }
 .cz.cz .cz-terminal-session-tabs [role="tab"][aria-selected="true"] { border-color: var(--color-state-running); background: var(--color-state-running-bg); }
+.cz.cz .cz-terminal-session-tabs [role="tab"][data-session-waiting="true"] { color: var(--color-state-needs-you); border-color: var(--color-state-needs-you); }
 .cz-terminal .ade-terminal-session-panel { min-width: 0; }
 .cz-session-list { display: grid; gap: 8px; min-width: 0; }
 .cz-session-list-actions { display: flex; justify-content: flex-end; }

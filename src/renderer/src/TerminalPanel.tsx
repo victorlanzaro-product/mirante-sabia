@@ -4,15 +4,17 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import type { AgentSessionItem, Execution, SessionAgent } from '../../shared/domain'
+import type { MiranteBridge } from '../../shared/bridge'
 import type { TerminalPreferences } from './app-preferences'
 import { palette } from './palette'
 import { SessionList } from './SessionList'
 import { handleTerminalKey, TerminalController, terminalPathFor, terminalShortcut, terminalTargetFor, type KnownWorktree, type TerminalBridge, type TerminalPhase, type TerminalTarget } from './terminal-controller'
-import { defaultSessionWorktreeId, lastSessionAgent, rememberSessionAgent, sessionRows, sessionTabIndex } from './session-list-model'
+import { applySessionActivity, defaultSessionWorktreeId, lastSessionAgent, rememberSessionAgent, sessionRows, sessionTabIndex } from './session-list-model'
 
 export interface TerminalPanelProps {
   /** `window.mirante?.terminal`; ausente na versão web. */
   bridge?: TerminalBridge
+  events?: MiranteBridge['events']
   demo?: boolean
   agentId?: string
   agentName?: string
@@ -74,6 +76,8 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
       .catch((error: unknown) => { if (live) setListError(error instanceof Error ? error.message : String(error)) })
     return () => { live = false }
   }, [props.bridge, props.agentId, props.projectPath, props.projectId, wantedPath])
+
+  useEffect(() => props.events?.subscribe((event) => setSessions((current) => applySessionActivity(current, event))), [props.events])
 
   useEffect(() => {
     if (target?.kind !== 'ok') return
@@ -164,7 +168,11 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
       <h3>Terminal</h3>
       <div className="ade-terminal-session-tabs" role="tablist" aria-label="Sessões abertas">
         <button id="terminal-tab-shell" type="button" role="tab" aria-selected={currentTabId === 'terminal-tab-shell'} aria-controls="terminal-session-panel" tabIndex={currentTabId === 'terminal-tab-shell' ? 0 : -1} onClick={() => setSelectedSessionId(null)} onKeyDown={(event) => moveSessionTab(event, 0)}>Terminal</button>
-        {liveSessions.map((item, index) => <button key={item.sessionId} id={`terminal-tab-${item.sessionId}`} type="button" role="tab" aria-selected={currentTabId === `terminal-tab-${item.sessionId}`} aria-controls="terminal-session-panel" tabIndex={currentTabId === `terminal-tab-${item.sessionId}` ? 0 : -1} onClick={() => setSelectedSessionId(item.sessionId)} onKeyDown={(event) => moveSessionTab(event, index + 1)}>{sessionRows([item])[0].title}</button>)}
+        {liveSessions.map((item, index) => {
+          const row = sessionRows([item])[0]
+          const title = `${row.title} · ${row.detail}`
+          return <button key={item.sessionId} id={`terminal-tab-${item.sessionId}`} type="button" role="tab" aria-label={title} title={title} data-session-waiting={item.activity === 'waiting' || undefined} aria-selected={currentTabId === `terminal-tab-${item.sessionId}`} aria-controls="terminal-session-panel" tabIndex={currentTabId === `terminal-tab-${item.sessionId}` ? 0 : -1} onClick={() => setSelectedSessionId(item.sessionId)} onKeyDown={(event) => moveSessionTab(event, index + 1)}>{title}</button>
+        })}
       </div>
       {!props.demo && <button type="button" className="cz-outline" aria-expanded={newSessionOpen} aria-controls={newSessionOpen ? 'cz-new-session' : undefined} onClick={toggleNewSession}>Nova sessão</button>}
     </div>
