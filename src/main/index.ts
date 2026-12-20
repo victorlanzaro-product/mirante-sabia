@@ -114,7 +114,8 @@ app.whenReady().then(async () => {
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const eventBus = await registerEventService(app.getPath('userData'))
   const workspaceCleanup = createWorkspaceCleanup(eventBus, {
-    hasRunningTerminalSessionInFolder: (folder) => terminalSessions?.hasRunningSessionInFolder(folder) ?? false
+    hasRunningTerminalSessionInFolder: (folder) => terminalSessions?.hasRunningSessionInFolder(folder) ?? false,
+    trashWorkspace: (workspace) => shell.trashItem(workspace.path)
   })
   eventBus.subscribe((event) => {
     if (event.type === 'execution.integrated') void workspaceCleanup.sweep(event.projectId).catch(() => undefined)

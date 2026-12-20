@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,6 +76,11 @@ async function candidate(id: string, options: { integrated?: boolean; dirty?: bo
 const cleanup = (overrides: Partial<Parameters<typeof createWorkspaceCleanup>[1]> = {}) => createWorkspaceCleanup(bus, {
   rootPath: worktreeRootPath,
   hasRunningTerminalSessionInFolder: (folder) => liveSessions.has(folder),
+  trashWorkspace: async (workspace) => {
+    const trash = join(base, 'lixeira-ficticia')
+    mkdirSync(trash, { recursive: true })
+    await rename(workspace.path, join(trash, workspace.path.split(/[\\/]/).at(-1)!))
+  },
   ...overrides
 })
 
@@ -160,17 +166,21 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     expect(existsSync(item.path)).toBe(true)
   })
 
-  it('revalida o conteúdo confirmado dentro da remoção manual', async () => {
+  it('preserva na Lixeira mudanças que surgem durante a remoção manual', async () => {
     const item = await candidate('manual-final-check', { integrated: true, dirty: true })
     const row = (await cleanup().list({ projectId }))[0]
     const file = join(item.path, 'rascunho.txt')
-    const service = cleanup({ removeWorkspace: async (workspace, options) => {
+    const trash = join(base, 'lixeira-ficticia', 'manual-final-check')
+    const service = cleanup({ trashWorkspace: async (workspace) => {
       writeFileSync(file, 'conteúdo fictício trocado durante a confirmação\n')
-      await removeWriterWorkspace(workspace, options)
+      const target = join(base, 'lixeira-ficticia')
+      mkdirSync(target, { recursive: true })
+      await rename(workspace.path, trash)
     } })
-    await expect(service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })).rejects.toThrow('mudou desde a confirmação')
-    expect(existsSync(item.path)).toBe(true)
-    expect(existsSync(file)).toBe(true)
+    await service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: row.unsavedCount ?? 0, expectedConfirmationToken: row.confirmationToken })
+    expect(existsSync(item.path)).toBe(false)
+    expect(existsSync(join(trash, 'rascunho.txt'))).toBe(true)
+    expect(readFileSync(join(trash, 'rascunho.txt'), 'utf8')).toBe('conteúdo fictício trocado durante a confirmação\n')
   })
 
   it('bloqueia separadamente uma execução ativa e uma entrega aguardando a pessoa', async () => {
@@ -188,10 +198,10 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     const item = await candidate('guarded', { integrated: true })
     const ref = `refs/mirante/guardado/${item.executionId}`
     let verified = false
-    const service = cleanup({ removeWorkspace: async (workspace) => {
+    const service = cleanup({ trashWorkspace: async (workspace) => {
       expect(git(repo, 'rev-parse', ref)).toBe(item.appSha)
       verified = true
-      await removeWriterWorkspace(workspace)
+      await rename(workspace.path, join(base, 'guarded-na-lixeira'))
     } })
     const row = (await cleanup().list({ projectId }))[0]
     await service.remove({ projectId, executionId: item.executionId, confirmed: true, expectedUnsavedCount: 0, expectedConfirmationToken: row.confirmationToken })

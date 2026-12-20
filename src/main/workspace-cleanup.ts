@@ -21,6 +21,7 @@ export interface WorkspaceCleanupOptions {
   rootPath?: () => string
   hasRunningTerminalSessionInFolder?: (folder: string, projectId: string) => boolean
   removeWorkspace?: typeof removeWriterWorkspace
+  trashWorkspace?: (workspace: { path: string; basePath: string; isolation: 'git_worktree' }) => Promise<void>
   git?: (cwd: string, args: string[]) => Promise<string>
 }
 
@@ -245,22 +246,15 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     if (!latest || latest.blocked) throw new Error(latest?.blocked ?? 'Esta pasta não é mais uma pasta de trabalho gerenciada pelo Mirante.')
     if ((latest.unsavedCount ?? 0) !== input.expectedUnsavedCount || latest.confirmationToken !== input.expectedConfirmationToken) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
     if ((await git(latestManaged.path, ['rev-parse', 'HEAD'])).trim() !== head) throw new Error('O HEAD mudou durante a remoção. Atualize a lista e confirme novamente.')
-    try {
-      await remove({ path: latestManaged.path, basePath: latestManaged.basePath, isolation: 'git_worktree' }, {
-        force: true,
-        ensureClean: async () => {
-          const finalState = await stateFor(projectId)
-          const finalExecution = finalState.executions[input.executionId]
-          const finalManaged = finalExecution && await managedPaths(finalExecution)
-          if (!finalManaged || finalManaged.path !== latestManaged.path || finalManaged.basePath !== latestManaged.basePath) return false
-          const final = await describe(projectId, execution.id, false)
-          return Boolean(final && !final.blocked && final.unsavedCount === input.expectedUnsavedCount && final.confirmationToken === input.expectedConfirmationToken)
-        }
-      })
-    } catch (error) {
-      if (error instanceof Error && error.message === 'A pasta mudou antes da remoção.') throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
-      throw error
-    }
+    const finalState = await stateFor(projectId)
+    const finalExecution = finalState.executions[input.executionId]
+    const finalManaged = finalExecution && await managedPaths(finalExecution)
+    if (!finalManaged || finalManaged.path !== latestManaged.path || finalManaged.basePath !== latestManaged.basePath) throw new Error('Esta pasta mudou durante a remoção. Atualize a lista e confirme novamente.')
+    const final = await describe(projectId, execution.id, false)
+    if (!final || final.blocked) throw new Error(final?.blocked ?? 'Esta pasta não é mais uma pasta de trabalho gerenciada pelo Mirante.')
+    if (final.unsavedCount !== input.expectedUnsavedCount || final.confirmationToken !== input.expectedConfirmationToken) throw new Error('A pasta mudou desde a confirmação. Atualize a lista e confirme novamente.')
+    if (!options.trashWorkspace) throw new Error('A Lixeira do sistema não está disponível para remover esta pasta com segurança.')
+    await options.trashWorkspace({ path: latestManaged.path, basePath: latestManaged.basePath, isolation: 'git_worktree' })
     await pruneWorktreeRegistrations(managed.basePath).catch(() => undefined)
   }
 

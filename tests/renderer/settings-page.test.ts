@@ -242,7 +242,7 @@ describe('Configurações · layout estilo Orca', () => {
       await act(async () => { await Promise.resolve(); await Promise.resolve() })
       expect(container.textContent).toContain('4 KB usados')
       click(button('Remover'))
-      expect(container.textContent).toContain('3 arquivos não salvos serão perdidos.')
+      expect(container.textContent).toContain('3 arquivos não salvos serão enviados para a Lixeira do sistema, onde você poderá recuperá-los.')
       click(button('Confirmar remoção'))
       await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
       expect(onRemove).toHaveBeenCalledWith({ projectId: 'proj-ficticio', executionId: 'exec-ficticia', confirmed: true, expectedUnsavedCount: 3, expectedConfirmationToken: 'a'.repeat(64) })

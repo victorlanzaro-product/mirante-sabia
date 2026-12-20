@@ -62,7 +62,7 @@ export function WorkFoldersCard({ projectId, onList, onRemove }: WorkFoldersCard
         </div>
         <div className="work-folders-actions">
           {confirming === item.executionId ? <>
-            <p role="alert">{(item.unsavedCount ?? 0) > 0 ? `${item.unsavedCount} ${item.unsavedCount === 1 ? 'arquivo não salvo será' : 'arquivos não salvos serão'} perdidos.` : 'Confirme a remoção desta pasta de trabalho.'}</p>
+            <p role="alert">{(item.unsavedCount ?? 0) > 0 ? `${item.unsavedCount} ${item.unsavedCount === 1 ? 'arquivo não salvo será enviado' : 'arquivos não salvos serão enviados'} para a Lixeira do sistema, onde você poderá recuperá-los.` : 'Confirme a remoção desta pasta de trabalho.'}</p>
             <Button variant="primary" size="sm" disabled={Boolean(item.blocked) || removing === item.executionId} onClick={() => { void remove(item) }}>{removing === item.executionId ? 'Removendo…' : 'Confirmar remoção'}</Button>
             <Button variant="text" size="sm" disabled={removing === item.executionId} onClick={() => setConfirming(undefined)}>Cancelar</Button>
           </> : <Button variant="secondary" size="sm" disabled={Boolean(item.blocked) || Boolean(removing)} onClick={() => setConfirming(item.executionId)}>Remover</Button>}
