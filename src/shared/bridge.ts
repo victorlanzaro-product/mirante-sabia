@@ -2,6 +2,12 @@ import type { AgentSessionItem, ConnectionKind, DomainEvent, IntegrationPreview,
 export type { IntegrationPreview, PullRequestPreview } from './domain'
 export type FolderEditorId = 'cursor' | 'vscode' | 'zed' | 'folder'
 export interface FolderEditorOption { id: FolderEditorId; label: string }
+export interface CloneProgress {
+  cloneId: string
+  phase: 'preparing' | 'receiving' | 'resolving' | 'checking_out' | 'done' | 'failed' | 'cancelled'
+  percent?: number
+  message?: string
+}
 import type { ToolDetection } from './tool-detection'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
@@ -77,6 +83,11 @@ export interface MiranteBridge {
     onChanged(listener: () => void): () => void
     /** Inspeciona a pasta do projeto ativo (Git, branch, alterações locais e sugestão de verificação). Sem caminho cru. */
     inspect(): Promise<ProjectInspection>
+    /** Escolhe no Main uma pasta-mãe; só o nome volta para a tela. */
+    chooseCloneParent(): Promise<string | null>
+    startClone(input: { url: string }): Promise<{ cloneId: string; targetName: string }>
+    cancelClone(input: { cloneId: string }): Promise<void>
+    onCloneProgress(listener: (progress: CloneProgress) => void): () => void
   }
   workspace: { choose(projectId?: string): Promise<string | null>; current(): Promise<string> }
   /** O renderer escolhe a pasta e a CLI; o Main resolve executável, argumentos e ambiente. */
