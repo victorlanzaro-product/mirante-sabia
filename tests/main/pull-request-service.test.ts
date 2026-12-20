@@ -205,6 +205,9 @@ it('atualiza o PR original sem duplicar commit quando a publicação do evento p
 
   const originalPublish=t.bus.publish.bind(t.bus)
   let loseEvent=true
+  let remoteHead=commitSha
+  t.api.view.mockImplementation(async()=>({state:'open',headSha:remoteHead}))
+  t.api.pushUpdate.mockImplementation(async(_cwd,_previous,next)=>{remoteHead=next})
   t.bus.publish=((event)=>{
     if(loseEvent&&event.type==='execution.pull_request.commit_added'){loseEvent=false;return Promise.reject(new Error('evento fictício perdido'))}
     return originalPublish(event)
@@ -221,7 +224,7 @@ it('atualiza o PR original sem duplicar commit quando a publicação do evento p
   t.bus.publish=originalPublish
   expect(t.api.pushUpdate).toHaveBeenCalledWith('/ficticio',commitSha,fixSha,'mirante/acao-abcdef12','ficticio/app')
   expect(await t.openPullRequest(updateInput)).toEqual({...pr,branch:'mirante/acao-abcdef12'})
-  expect(t.api.pushUpdate).toHaveBeenCalledTimes(2)
+  expect(t.api.pushUpdate).toHaveBeenCalledTimes(1)
   const committed=()=>t.bus.list(projectId).then(events=>events.filter(event=>event.type==='execution.pull_request.commit_added'))
   expect(await committed()).toHaveLength(1)
   expect((await t.state()).executions[executionId].pullRequest).toMatchObject({headSha:fixSha})
