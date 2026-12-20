@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import type { Agent, Approval, Execution, PolicyConfig, Task } from '../../shared/domain'
+import type { Agent, Approval, Execution, PolicyConfig, Task, UsageLimitPause } from '../../shared/domain'
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { projectOperations } from './operations-model'
 import { taskCost, taskCostLabel } from './task-cost'
@@ -14,6 +14,8 @@ export interface KanbanBoardProps {
   approvals: readonly Approval[]
   policy?: PolicyConfig
   awaitingIntegrationTaskIds: readonly string[]
+  usageLimits?: Partial<Record<Agent['runtime'], UsageLimitPause>>
+  now?: number
   /** Única contagem de pedidos: `projectOperational(...).counters.awaitingYou`. */
   awaitingYou: number
   spritesByAgentId?: ReadonlyMap<string, string>
@@ -48,8 +50,10 @@ export function KanbanBoard(props: KanbanBoardProps) {
     executions: props.executions,
     approvals: props.approvals,
     awaitingIntegrationTaskIds: props.awaitingIntegrationTaskIds,
+    usageLimits: props.usageLimits,
+    now: props.now,
     spritesByAgentId: props.spritesByAgentId
-  }), [props.tasks, props.agents, props.executions, props.approvals, props.awaitingIntegrationTaskIds, props.spritesByAgentId])
+  }), [props.tasks, props.agents, props.executions, props.approvals, props.awaitingIntegrationTaskIds, props.usageLimits, props.now, props.spritesByAgentId])
 
   const filtered = useMemo(() => filterKanbanCards(cards, { quick, agentId, query }), [cards, quick, agentId, query])
   const operationalAgents = useMemo(() => props.agents.filter((agent) => agent.role !== 'human'), [props.agents])
@@ -184,14 +188,14 @@ export function KanbanBoard(props: KanbanBoardProps) {
 
                       <div className="kanban-card-foot">
                         <span className="kanban-card-status">{card.statusLabel}</span>
-                        <Button
+                        {!card.paused && <Button
                           variant={card.column === 'needs_you' ? 'primary' : 'secondary'}
                           size="sm"
                           disabled={actionDisabled}
                           onClick={() => triggerCardAction(card)}
                         >
                           {card.actionLabel}
-                        </Button>
+                        </Button>}
                       </div>
                     </article>
                   )

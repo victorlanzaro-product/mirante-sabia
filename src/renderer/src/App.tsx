@@ -52,11 +52,13 @@ import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
 import { demoProjectStrip } from './project-strip-model'
 import { TaskReviewDialog } from './TaskReviewDialog'
+import { UsageLimitNotice } from './UsageLimitNotice'
+import { pausedTaskReviewText, pausedTaskUsageLimit, usageLimitView } from './usage-limit-model'
 import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-model'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestNoticeSurvives, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
-import type { PlanProposal, PolicyAction, PolicyEffect, ResourceLimits } from '../../shared/domain'
+import type { PlanProposal, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from '../../shared/domain'
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
@@ -77,6 +79,8 @@ export function App() {
   const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
   const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
   const [launchError, setLaunchError] = useState<string | null>(null)
+  const [usageLimitBusy, setUsageLimitBusy] = useState<ProviderId | null>(null)
+  const [usageLimitError, setUsageLimitError] = useState<{ provider: ProviderId; message: string } | null>(null)
   const [resumeRefusal, setResumeRefusal] = useState<{ taskId: string; executionId?: string; reason: string } | null>(null)
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
@@ -201,6 +205,7 @@ export function App() {
   const projected = useMemo(() => projectEvents(events), [events])
   const [permissionFocus, setPermissionFocus] = useState<{ id: string }>()
   const operational = useMemo(() => projectOperational(projected, { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
+  const usageLimitItems = useMemo(() => isDemo ? [] : usageLimitView(projected.usageLimits, operationalNow), [events, isDemo, operationalNow])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const adeRows = useMemo(() => adeAgentRows(agents, attention, project?.id, operational), [agents, attention, project?.id, operational])
   const workAgents = useMemo<WorkAgent[]>(() => {
@@ -235,6 +240,9 @@ export function App() {
   const review = useMemo(() => reviewTarget && reviewTarget.projectId === project?.id
     ? taskReview({ projectId: project.id, task: tasks.find((item) => item.id === reviewTarget.taskId), executions, evidence, agents, events, verificationCommand: project.verificationCommand }, reviewTarget.executionId)
     : undefined, [reviewTarget, project?.id, project?.verificationCommand, tasks, executions, evidence, agents, events])
+  const reviewedTask = review ? tasks.find((item) => item.id === review.taskId) : undefined
+  const reviewPause = review && reviewedTask ? pausedTaskUsageLimit(reviewedTask, executions, projected.usageLimits, operationalNow) : undefined
+  const reviewPauseNotice = reviewPause ? pausedTaskReviewText(reviewPause, operationalNow) : undefined
   useEffect(() => {
     let cancelled = false
     setContinueEligibility(null)
@@ -743,6 +751,19 @@ export function App() {
     await window.mirante.commands.configureProject(input)
   })
   const startDev = () => task && execute(() => { setResumeRefusal(null); return runWithCodex(task) })
+  const retryUsageLimit = async (provider: ProviderId) => {
+    if (!window.mirante) return
+    setUsageLimitBusy(provider)
+    setUsageLimitError(null)
+    try {
+      await window.mirante.commands.retryAfterLimit({ provider, projectId: project?.id })
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error)
+      setUsageLimitError({ provider, message: formatFailureReason(raw) ?? 'Não foi possível tentar agora. Tente de novo.' })
+    } finally {
+      setUsageLimitBusy(null)
+    }
+  }
   const startCommandCenterDev = () => {
     const target = (task?.status === 'queued' || task?.status === 'failed' ? task : undefined) ?? readyTasks[0]
     if (!target) return
@@ -1314,7 +1335,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
@@ -1370,6 +1391,8 @@ export function App() {
           approvals={approvals}
           policy={policy}
           awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds}
+          usageLimits={projected.usageLimits}
+          now={operationalNow}
           awaitingYou={operational.counters.awaitingYou}
           spritesByAgentId={new Map(workAgents.map((item) => [item.id, item.member.sprite]))}
           selectedTaskId={selectedTaskId}
@@ -1434,7 +1457,7 @@ export function App() {
       error: integrationError ?? launchError ?? undefined,
       onIntegrate: (input) => { void integrateExecutionFor(reviewIntegrableExecution.id, input) },
       onRefresh: () => setIntegrationTick((tick) => tick + 1)
-    } : undefined} />}
+    } : undefined} pauseNotice={reviewPauseNotice} />}
   </main>
   </OperatorSessionProvider>
 }

@@ -49,6 +49,14 @@ describe('G2 · fixa a implementação certa', () => {
     expect(taskReview(input(t, executions))!.execution?.id).toBe('i2')
   })
 
+  it('mostra o motivo e o horário quando a ferramenta pausou a tarefa', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'cancelled', error: 'Pausada: limite de uso' })]))!
+    const shown = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review: view, onClose: () => {}, pauseNotice: 'Pausada porque o Claude Code atingiu o limite. Volta às 15:00.'
+    }))
+    expect(shown).toContain('Pausada porque o Claude Code atingiu o limite. Volta às 15:00.')
+  })
+
   it('empate de horário usa a ordem registrada em task.executionIds, não a do array', () => {
     const t = task('t1', ['i2', 'i1'])
     expect(latestImplementationId(t, [exec('i2', 't1', { startedAt: at(1) }), exec('i1', 't1', { startedAt: at(1) })], P)).toBe('i1')

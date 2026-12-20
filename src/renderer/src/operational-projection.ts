@@ -3,6 +3,7 @@ import type { Agent, Approval, DomainEvent, Execution, ProviderId, SessionAgent,
 import { formatFailureReason } from './failure-message'
 import type { AttentionReason, NeedsYou } from './project-attention'
 import type { OperationalState } from './operational-state-meta'
+import { pausedTaskUsageLimit } from './usage-limit-model'
 
 /**
  * P2 · Projeção operacional única. Função pura sobre o estado projetado (`projectEvents`)
@@ -377,7 +378,13 @@ export function projectOperational(state: Projection, options: OperationalOption
   const { now, projectId, providerDetection } = options
   const agents = Object.values(state.agents).filter((agent) => agent.runtime !== 'human' && (!projectId || agent.projectId === projectId))
   const known = new Set(agents.map((agent) => agent.id))
-  const requests = collectRequests(state, providerDetection, projectId).filter((item) => known.has(item.agentId) || item.kind === 'session')
+  const pausedTaskIds = new Set(Object.values(state.tasks)
+    .filter((task) => !projectId || task.projectId === projectId)
+    .filter((task) => pausedTaskUsageLimit(task, Object.values(state.executions), state.usageLimits, now))
+    .map((task) => task.id))
+  const requests = collectRequests(state, providerDetection, projectId)
+    .filter((item) => !(item.taskId && pausedTaskIds.has(item.taskId)))
+    .filter((item) => known.has(item.agentId) || item.kind === 'session')
   const byAgent = new Map<string, OperationalRequest[]>()
   for (const item of requests) byAgent.set(item.agentId, [...(byAgent.get(item.agentId) ?? []), item])
   const operational: OperationalAgent[] = agents.map((agent) => {

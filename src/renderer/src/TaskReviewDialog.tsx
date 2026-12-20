@@ -291,7 +291,7 @@ function VerificationGroup({ title, items }: { title: string; items: ReviewVerif
   </>
 }
 
-export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder, ciFix }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions; ciFix?: ReviewCiFixAction }) {
+export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder, ciFix, pauseNotice }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions; ciFix?: ReviewCiFixAction; pauseNotice?: string }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [comments, setComments] = useState<DiffComment[]>([])
@@ -357,6 +357,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
       </header>
       <div className="task-review-body">
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
+        {pauseNotice && <p className="task-review-warning" role="status">{pauseNotice}</p>}
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
         <dl className="task-review-facts">
           <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>

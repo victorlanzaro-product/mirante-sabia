@@ -1,5 +1,6 @@
-import type { Agent, Approval, Execution, Task } from '../../shared/domain'
+import type { Agent, Approval, Execution, Task, UsageLimitPause } from '../../shared/domain'
 import { taskStatusLabel } from './ade-model'
+import { pausedTaskUsageLimit } from './usage-limit-model'
 
 export type KanbanColumnId = 'backlog' | 'developing' | 'reviewing' | 'needs_you' | 'done'
 export type KanbanQuickFilter = 'all' | 'needs_you' | 'active' | 'blocked'
@@ -37,6 +38,7 @@ export interface KanbanCard {
   hasPendingApproval: boolean
   actionKind: KanbanCardActionKind
   actionLabel: string
+  paused?: { toolName: string; until?: string }
 }
 
 export interface KanbanFilterState {
@@ -78,15 +80,19 @@ export function buildKanbanCards(input: {
   executions: readonly Execution[]
   approvals: readonly Approval[]
   awaitingIntegrationTaskIds: readonly string[]
+  usageLimits?: Partial<Record<Agent['runtime'], UsageLimitPause>>
+  now?: number
   spritesByAgentId?: ReadonlyMap<string, string>
 }): KanbanCard[] {
   const agentsById = new Map(input.agents.map((agent) => [agent.id, agent]))
   const tasksById = new Map(input.tasks.map((task) => [task.id, task]))
   const executionsById = new Map(input.executions.map((execution) => [execution.id, execution]))
   const awaitingSet = new Set(input.awaitingIntegrationTaskIds)
+  const now = input.now ?? Date.now()
 
   return input.tasks.map((task) => {
     const awaitingIntegration = awaitingSet.has(task.id)
+    const paused = pausedTaskUsageLimit(task, input.executions, input.usageLimits ?? {}, now)
     const column = kanbanColumnForTask(task, awaitingIntegration)
     // Ordem de criação registrada na tarefa; consulta e planejamento não mudam dono, andamento nem motivo da falha.
     const taskExecutions = task.executionIds
@@ -129,7 +135,7 @@ export function buildKanbanCards(input: {
     return {
       task,
       column,
-      statusLabel: taskStatusLabel(task.status, awaitingIntegration),
+      statusLabel: paused ? `Pausada · ${paused.toolName}` : taskStatusLabel(task.status, awaitingIntegration),
       agentId: ownerId,
       agentName: agent?.name ?? ownerId,
       agentRole: agent?.role,
@@ -141,14 +147,15 @@ export function buildKanbanCards(input: {
       awaitingIntegration,
       hasPendingApproval,
       actionKind,
-      actionLabel
+      actionLabel,
+      ...(paused ? { paused } : {})
     }
   })
 }
 
 /** Tarefas que `Despachar fila` envia: na fila e sem dependência pendente. Falhas são retomadas card a card. */
 export function dispatchableTasks(cards: readonly KanbanCard[]): Task[] {
-  return cards.filter((card) => card.task.status === 'queued' && !card.isBlockedByDeps).map((card) => card.task)
+  return cards.filter((card) => card.task.status === 'queued' && !card.isBlockedByDeps && !card.paused).map((card) => card.task)
 }
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim()

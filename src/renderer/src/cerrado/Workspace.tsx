@@ -64,6 +64,7 @@ export interface WorkspaceProps {
   files: ChangedFile[]
   terminal: ReactNode
   projection: OperationalProjection
+  usageNotice?: ReactNode
   miranteMessages: MiranteChatMessage[]
   /** Resposta do Mirante sendo escrita agora (texto visível; vazio = pensando). Ausente: nenhuma. */
   miranteLive?: { text: string }
@@ -392,6 +393,7 @@ export function Workspace(props: WorkspaceProps) {
     </div>
   </aside> : null
   return <div className={`cz-work-area is-${mode}`} data-distance={distance}>
+    <div className="usage-limit-slot" hidden={!props.usageNotice}>{props.usageNotice}</div>
     {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} onSelect={(agentId) => { props.onSelectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{deskSession}{entry.button === 'office' && <div className="cz-prepare-cta">{prepareButton}</div>}</div>}
     {!isOffice && left}
     {center}
