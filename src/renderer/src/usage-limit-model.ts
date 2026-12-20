@@ -21,7 +21,7 @@ const TOOL_NAMES: Record<ProviderId, string> = {
 }
 
 const dateParts = (value: number) => {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value)
+  const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value)
   return Object.fromEntries(parts.map((part) => [part.type, part.value])) as Record<'year' | 'month' | 'day', string>
 }
 
@@ -33,7 +33,7 @@ function returnPhrase(resetsAt: string, now: number): string | undefined {
   const todayValue = Date.UTC(Number(today.year), Number(today.month) - 1, Number(today.day))
   const resetValue = Date.UTC(Number(resetParts.year), Number(resetParts.month) - 1, Number(resetParts.day))
   const dayDistance = Math.round((resetValue - todayValue) / 86_400_000)
-  const time = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(reset)
+  const time = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(reset)
   if (dayDistance === 0) return `às ${time} de hoje`
   if (dayDistance === 1) return `amanhã às ${time}`
   return `dia ${resetParts.day.replace(/^0/, '')} às ${time}`

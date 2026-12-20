@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
 import type { DomainEvent, ProviderId, UsageLimitPause } from '../../src/shared/domain'
 import { UsageLimitNotice } from '../../src/renderer/src/UsageLimitNotice'
@@ -9,8 +9,15 @@ import { projectOperational } from '../../src/renderer/src/operational-projectio
 
 const now = Date.parse('2026-12-20T15:00:00-03:00')
 const pause = (resetsAt?: string): UsageLimitPause => ({ pausedAt: new Date(now).toISOString(), ...(resetsAt ? { resetsAt } : {}), message: 'limite de uso' })
+const originalTimezone = process.env.TZ
 
 describe('aviso de pausa por limite de uso', () => {
+  beforeEach(() => { process.env.TZ = 'America/Sao_Paulo' })
+  afterEach(() => {
+    if (originalTimezone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimezone
+  })
+
   it('mostra volta hoje, amanhã, em outro dia e sem horário inventado', () => {
     expect(usageLimitView({ 'claude-code': pause('2026-12-20T18:00:00-03:00') }, now)[0]).toMatchObject({
       provider: 'claude-code', toolName: 'Claude Code', title: 'Claude Code atingiu o limite de uso', detail: 'Volta às 18:00 de hoje. As tarefas esperam na fila.', canRetry: true
@@ -22,6 +29,13 @@ describe('aviso de pausa por limite de uso', () => {
 
   it('some quando a pausa chegou ao horário informado', () => {
     expect(usageLimitView({ 'codex-cli': pause('2026-12-20T15:00:00-03:00') }, now)).toEqual([])
+  })
+
+  it('usa o fuso local para a hora e o dia de retorno', () => {
+    process.env.TZ = 'UTC'
+    const current = Date.parse('2026-12-20T23:30:00Z')
+    const result = usageLimitView({ 'codex-cli': pause('2026-12-21T00:30:00Z') }, current)
+    expect(result[0].detail).toBe('Volta amanhã às 00:30. As tarefas esperam na fila.')
   })
 
   it('liga o botão enquanto tenta e mostra erro no próprio aviso', () => {
