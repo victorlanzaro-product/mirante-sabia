@@ -103,6 +103,10 @@ export class ClaudeCodeAdapter extends CommonCliRuntime {
   protected translateLine(state: RunState, line: ParsedJsonlLine): void {
     if (!line.value || typeof line.value !== 'object') return
     const record = line.value as Record<string, unknown>
+    if (record.type === 'rate_limit_event' && record.rate_limit_info && typeof record.rate_limit_info === 'object' && !Array.isArray(record.rate_limit_info)) {
+      const info = record.rate_limit_info as Record<string, unknown>
+      if (info.status === 'rejected') state.claudeRateLimitInfo = info
+    }
     if (record.type === 'stream_event') {
       // Pedaços da mensagem enquanto é escrita (só com --include-partial-messages).
       const event = record.event && typeof record.event === 'object' ? record.event as Record<string, unknown> : {}

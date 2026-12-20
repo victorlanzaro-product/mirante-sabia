@@ -15,6 +15,7 @@ import type {
   RunSpec
 } from './domain'
 import { JsonlParser, type ParsedJsonlLine } from './jsonl-parser'
+import { detectUsageLimit } from './usage-limit'
 
 export interface CommonCliRuntimeOptions {
   permissionHook?: import('./domain').RuntimeAdapterOptions['permissionHook']
@@ -57,6 +58,8 @@ export interface RunState {
   finalMessage?: string
   usage: Pick<ExecutionUsage, 'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'estimatedCostUsd'>
   providerError?: string
+  /** Último rate_limit_info recusado entregue como evento JSON estruturado pelo Claude. */
+  claudeRateLimitInfo?: unknown
   /** Erro não fatal (ex.: reconexão do provider); só vira mensagem se a execução falhar por outro motivo. */
   softError?: string
   stderrTail: string
@@ -419,6 +422,15 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
     state.run.signal = signal
     if (error) state.run.error = error
 
+    const usageLimit = status !== 'succeeded' ? detectUsageLimit({
+      provider: this.provider,
+      providerError: error ?? state.providerError,
+      stderrTail: state.stderrTail,
+      exitCode: code,
+      now: this.now(),
+      claudeRateLimitInfo: state.claudeRateLimitInfo,
+    }) : undefined
+
     const exit: RuntimeExit = {
       runId: state.run.id,
       taskId: state.run.taskId,
@@ -433,6 +445,7 @@ export abstract class CommonCliRuntime implements RuntimeAdapter {
       outputLines: state.outputLines,
       ...(Object.values(state.usage).some((value) => value !== undefined) ? { usage: state.usage } : {}),
       finalMessage: state.finalMessage,
+      ...(usageLimit ? { usageLimit } : {}),
     }
     try { this.onExit?.(exit) } catch { /* observers must not break cleanup */ }
     this.emitLifecycle({ type: 'finished', result: exit })

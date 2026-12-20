@@ -1,0 +1,4 @@
+{
+  "claude-code": ["usage limit", "hit your limit", "resets at"],
+  "codex-cli": ["You've hit your usage limit. Try again at 3:05 PM.", "You've hit your usage limit. Try again later."]
+}

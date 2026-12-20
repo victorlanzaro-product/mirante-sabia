@@ -215,6 +215,27 @@ describe('conversa de verdade com o Mirante (ferramenta falsa)', () => {
     expect(reply?.actions).toEqual([{ type: 'switch_tool', provider: 'codex-cli' }])
   })
 
+  it('dá motivo específico só quando o runtime informou limite estruturado', async () => {
+    const t = await setup({ script: [{ exit: { status: 'failed', code: 1, error: 'fixture error', usageLimit: { provider: 'claude-code', resetsAt: '2030-01-01T15:00:00.000Z', message: 'O Claude Code atingiu um limite de uso.' } } }, { exit: { status: 'failed', code: 1, error: 'fixture error', usageLimit: { provider: 'claude-code', message: 'O Claude Code atingiu um limite de uso.' } } }] })
+    await t.service.send({ projectId: LEGACY_PROJECT_ID, body: 'primeiro' })
+    await t.finished()
+    expect((await t.thread()).at(-1)?.failureReason).toContain('atingiu o limite de uso. Volta às')
+    await t.service.retry({ projectId: LEGACY_PROJECT_ID })
+    await t.finished()
+    expect((await t.thread()).at(-1)?.failureReason).toBe('O Claude Code atingiu o limite de uso e não disse quando volta.')
+  })
+
+  it('não confunde 429, overloaded ou texto vago com limite de plano', async () => {
+    for (const error of ['429', 'overloaded', 'rate limit reached']) {
+      const t = await setup({ script: [{ exit: { status: 'failed', code: 1, error } }] })
+      await t.service.send({ projectId: LEGACY_PROJECT_ID, body: 'tente' })
+      await t.finished()
+      expect((await t.thread()).at(-1)?.failureReason).not.toContain('limite de uso')
+      if (error === '429' || error === 'overloaded') expect((await t.thread()).at(-1)?.failureReason).toContain('está sobrecarregado agora')
+      else expect((await t.thread()).at(-1)?.failureReason).toBe('O Claude Code parou de responder no meio do caminho.')
+    }
+  })
+
   it('a conversa fica no projeto em que foi feita', async () => {
     const t = await setup({ script: [{ exit: { finalMessage: 'Oi.' } }] })
     await t.service.send({ projectId: LEGACY_PROJECT_ID, body: 'oi' })

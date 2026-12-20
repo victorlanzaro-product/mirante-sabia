@@ -1,4 +1,5 @@
 import type { ExecutionUsage, Id, ProviderId } from '../shared/domain'
+import type { UsageLimit } from './usage-limit'
 
 // `ProviderId` mora no dominio compartilhado porque e valor persistido em
 // evento, nao detalhe do harness.
@@ -105,6 +106,7 @@ export type RuntimeExit = {
   outputLines?: number
   usage?: RuntimeUsage
   finalMessage?: string
+  usageLimit?: UsageLimit
 }
 
 /**

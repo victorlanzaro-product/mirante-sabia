@@ -127,10 +127,18 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
   const plainReason = (exit: RuntimeExit | undefined, provider?: ProviderId): string => {
     const name = toolLabel(provider)
     if (exit?.status === 'timed_out') return 'A resposta demorou demais e foi interrompida.'
+    if (exit?.status !== 'succeeded' && exit?.usageLimit) {
+      const reset = exit.usageLimit.resetsAt ? Date.parse(exit.usageLimit.resetsAt) : Number.NaN
+      if (Number.isFinite(reset)) {
+        const time = new Date(reset).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false })
+        return `O ${name} atingiu o limite de uso. Volta às ${time}.`
+      }
+      return `O ${name} atingiu o limite de uso e não disse quando volta.`
+    }
     const error = (exit?.error ?? '').toLowerCase()
     if (/enoent|not found|não encontrad/.test(error)) return `O ${name} não foi encontrado neste computador.`
     if (/login|auth|unauthori|401|403|credential|sign in/.test(error)) return `O ${name} pediu login de novo.`
-    if (/rate|limit|quota|429|overload/.test(error)) return `O ${name} atingiu um limite de uso. Tente de novo em instantes.`
+    if (/\b429\b|overloaded/.test(error)) return `O ${name} está sobrecarregado agora. Tente de novo em instantes.`
     return `O ${name} parou de responder no meio do caminho.`
   }
 
