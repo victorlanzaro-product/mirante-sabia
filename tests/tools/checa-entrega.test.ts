@@ -33,10 +33,8 @@ describe('checa_entrega.sh · coautoria e autoria', () => {
   it('aceita commit do Victor sem trailer', () => {
     expect(checa(repo('feat: algo'))).toMatchObject({ code: 0, out: expect.stringMatching(/^OK: feat\/x /) })
   })
-  it('aceita o trailer exato do OpenBot', () => {
-    expect(checa(repo(`feat: algo\n\n${openbot}`))).toMatchObject({ code: 0, out: expect.stringMatching(/^OK: /) })
-  })
   it.each([
+    ['trailer antes permitido', openbot],
     ['outro coautor', 'Co-authored-by: Fulano <fulano@example.com>'],
     ['OpenBot com outro e-mail', 'Co-authored-by: OpenBot <bot@example.com>'],
     ['caixa diferente', 'co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>'],
@@ -50,7 +48,7 @@ describe('checa_entrega.sh · coautoria e autoria', () => {
   it('recusa OpenBot junto com outro coautor', () => {
     const result = checa(repo(`feat: algo\n\n${openbot}\nCo-authored-by: Fulano <fulano@example.com>`))
     expect(result.code).toBe(1)
-    expect(result.out).toContain('Fulano')
+    expect(result.out.match(/BARRADO: coautor não permitido/g)).toHaveLength(2)
   })
   it('recusa autor que não é o Victor, mesmo com o trailer certo', () => {
     const result = checa(repo(`feat: algo\n\n${openbot}`, { name: 'OpenBot', email: '335604065+openbotgit[bot]@users.noreply.github.com' }))
