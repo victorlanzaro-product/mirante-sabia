@@ -49,6 +49,17 @@ describe('Aviso fora do app quando um projeto precisa de você', () => {
     t.notifier.stop()
   })
 
+  it('sessão que espera você usa o mesmo aviso do pedido operacional', async () => {
+    vi.useFakeTimers()
+    const t = setup({ a: [] })
+    await t.notifier.ready
+    t.requests.a = [{ id: 'session:sessao-ficticia:since', label: 'Claude Code fez uma pergunta' }]
+    t.emit('a')
+    await vi.advanceTimersByTimeAsync(60)
+    expect(t.notices).toEqual([{ projectId: 'a', title: 'Projeto a precisa de você', body: 'Claude Code fez uma pergunta' }])
+    t.notifier.stop()
+  })
+
   it('não avisa no projeto que você está olhando, mas atualiza o Dock', async () => {
     vi.useFakeTimers()
     const t = setup({ a: [] }, 'a')

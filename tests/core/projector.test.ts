@@ -79,6 +79,22 @@ describe('projectEvents', () => {
     expect(cleared.usageLimits['codex-cli']).toBeUndefined()
   })
 
+  it('projects terminal activity by session and clears waiting when the session closes', () => {
+    const projection = projectEvents([
+      event('opened', 'terminal.opened', { sessionId: 'session-a', worktreeId: 'worktree-a', openedAt: base.occurredAt, agent: 'claude-code' }),
+      event('waiting', 'terminal.activity.changed', { sessionId: 'session-a', worktreeId: 'worktree-a', state: 'waiting', kind: 'question', at: '2026-08-23T12:01:00.000Z' }),
+    ])
+    expect(projection.terminalSessions['session-a']).toEqual({
+      projectId: project.id, worktreeId: 'worktree-a', opened: true, state: 'waiting', kind: 'question', since: '2026-08-23T12:01:00.000Z', agent: 'claude-code'
+    })
+    expect(projectEvents([...projection.events, event('closed', 'terminal.closed', { sessionId: 'session-a', worktreeId: 'worktree-a', closedAt: '2026-08-23T12:02:00.000Z', exitCode: 0, reason: 'exited' })]).terminalSessions['session-a']).toMatchObject({ state: 'closed', projectId: project.id })
+    expect(projectEvents([
+      ...projection.events,
+      event('closed', 'terminal.closed', { sessionId: 'session-a', worktreeId: 'worktree-a', closedAt: '2026-08-23T12:02:00.000Z', exitCode: 0, reason: 'exited' }),
+      event('late-wait', 'terminal.activity.changed', { sessionId: 'session-a', worktreeId: 'worktree-a', state: 'waiting', kind: 'question', at: '2026-08-23T12:03:00.000Z' })
+    ]).terminalSessions['session-a']).toMatchObject({ state: 'closed' })
+  })
+
   it('projects provider profiles, reads legacy profile events, and keeps execution providers immutable', () => {
     const initial = projectEvents([
       event('project', 'project.created', { project }),

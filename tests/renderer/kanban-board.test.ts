@@ -2,9 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
-import type { Agent, Execution, PolicyConfig, Task } from '../../src/shared/domain'
+import type { Agent, Execution, PolicyConfig, Task, UsageLimitPause } from '../../src/shared/domain'
 import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
-import { buildKanbanCards, filterKanbanCards, formatAgentLiveActivity, KANBAN_COLUMNS } from '../../src/renderer/src/kanban-model'
+import { buildKanbanCards, dispatchableTasks, filterKanbanCards, formatAgentLiveActivity, KANBAN_COLUMNS } from '../../src/renderer/src/kanban-model'
 import { KanbanBoard } from '../../src/renderer/src/KanbanBoard'
 
 const noop = () => {}
@@ -36,10 +36,19 @@ const fakeTask = (id: string, status: Task['status'], extra: Partial<Task> = {})
 const fakeExecution = (id: string, kind: Execution['kind'], status: Execution['status'], extra: Partial<Execution> = {}): Execution => ({
   id, projectId: 'p', taskId: 't', agentId: 'dev', kind, provider: 'codex-cli', attempt: 1, status, ...extra
 })
-const cardsFor = (tasks: Task[], executions: Execution[] = [], awaitingIntegrationTaskIds: string[] = []) =>
-  buildKanbanCards({ tasks, agents, executions, approvals: [], awaitingIntegrationTaskIds })
+const cardsFor = (tasks: Task[], executions: Execution[] = [], awaitingIntegrationTaskIds: string[] = [], usageLimits?: Partial<Record<Agent['runtime'], UsageLimitPause>>) =>
+  buildKanbanCards({ tasks, agents, executions, approvals: [], awaitingIntegrationTaskIds, usageLimits, now: Date.parse(at) })
 
 describe('Kanban do squad · colunas, atividade viva e filtros', () => {
+  it('mantém tarefa pausada na Fila, sem ação própria de retomar nem despacho em lote', () => {
+    const task = fakeTask('t', 'queued', { executionIds: ['e-limit'] })
+    const cancelled = fakeExecution('e-limit', 'implementation', 'cancelled', { error: 'Pausada: limite de uso' })
+    const card = cardsFor([task], [cancelled], [], { 'codex-cli': { pausedAt: at, message: 'limite de uso' } })[0]
+    expect(card).toMatchObject({ column: 'backlog', paused: { toolName: 'Codex' }, statusLabel: 'Pausada · Codex' })
+    expect(card.actionLabel).not.toMatch(/Tentar/)
+    expect(dispatchableTasks([card])).toEqual([])
+  })
+
   it.each([
     { status: 'draft', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
     { status: 'queued', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },

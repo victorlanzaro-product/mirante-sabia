@@ -9,6 +9,7 @@ import { taskCost, taskCostLabel } from './task-cost'
 export const PATCH_TRUNCATION_MARKER = '… diff truncado'
 const ACTIVE: ReadonlyArray<Execution['status']> = ['queued', 'starting', 'running']
 const FAILED: ReadonlyArray<Execution['status']> = ['failed', 'cancelled', 'timed_out']
+const USAGE_LIMIT_PAUSE_ERROR = 'Pausada: limite de uso'
 
 /** Mesmo prefixo que o Main grava (main/verify-delivery.ts): resultado do teste rodado pelo app. */
 export const appVerificationPrefix = (executionId: string) => `evidence:${executionId}:verification:`
@@ -21,6 +22,7 @@ export interface DiffLine { kind: DiffLineKind; text: string }
 export type ReviewState =
   | { kind: 'no_implementation'; otherKinds: Execution['kind'][] }
   | { kind: 'running' }
+  | { kind: 'paused' }
   | { kind: 'failed'; reason?: string; permission: boolean }
   | { kind: 'no_diff'; shared: boolean; empty?: boolean; noCommit?: boolean }
   | { kind: 'diff'; evidence: Evidence; completeness: DiffCompleteness; lines: DiffLine[] }
@@ -221,6 +223,9 @@ export function taskReview(input: ReviewInput, pinnedExecutionId?: string): Task
     return { ...view, state: { kind: 'diff', evidence, completeness: diffCompleteness(content), lines: diffLines(content) } }
   }
   if (ACTIVE.includes(execution.status)) return { ...view, state: { kind: 'running' } }
+  if (execution.status === 'cancelled' && task.status === 'queued' && execution.error === USAGE_LIMIT_PAUSE_ERROR) {
+    return { ...view, state: { kind: 'paused' } }
+  }
   if (FAILED.includes(execution.status)) return { ...view, state: { kind: 'failed', reason: formatFailureReason(execution.error), permission: PERMISSION.test(execution.error ?? '') } }
   return {
     ...view,

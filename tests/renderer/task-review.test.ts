@@ -49,6 +49,25 @@ describe('G2 · fixa a implementação certa', () => {
     expect(taskReview(input(t, executions))!.execution?.id).toBe('i2')
   })
 
+  it('mostra o motivo e o horário quando a ferramenta pausou a tarefa', () => {
+    const pausedTask = { ...task('t1', ['i1']), status: 'queued' as const }
+    const view = taskReview(input(pausedTask, [exec('i1', 't1', { status: 'cancelled', error: 'Pausada: limite de uso' })]))!
+    const shown = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review: view, onClose: () => {}, pauseNotice: 'Pausada porque o Claude Code atingiu o limite. Volta às 15:00.'
+    }))
+    expect(view.state).toEqual({ kind: 'paused' })
+    expect(reviewAnnouncement(view)).toBe('Tarefa pausada por limite de uso; ela continua na fila.')
+    expect(shown).toContain('Pausada porque o Claude Code atingiu o limite. Volta às 15:00.')
+    expect(shown).toContain('A tentativa foi pausada por limite de uso. A tarefa continua na fila.')
+    expect(shown).not.toContain('Falha registrada ao preparar ou executar a entrega.')
+    expect(shown).not.toContain('Motivo registrado: Pausada: limite de uso')
+  })
+
+  it('mantém outros cancelamentos no estado de falha', () => {
+    const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { status: 'cancelled', error: 'Cancelada pelo usuário' })]))!
+    expect(view.state).toMatchObject({ kind: 'failed', reason: 'Cancelada pelo usuário' })
+  })
+
   it('empate de horário usa a ordem registrada em task.executionIds, não a do array', () => {
     const t = task('t1', ['i2', 'i1'])
     expect(latestImplementationId(t, [exec('i2', 't1', { startedAt: at(1) }), exec('i1', 't1', { startedAt: at(1) })], P)).toBe('i1')
