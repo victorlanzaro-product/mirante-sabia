@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Project } from '../../shared/domain'
+import { CloneProjectCard } from './CloneProjectCard'
 
 // "git" como palavra solta: caminhos como /digital/ ou /github/ não contam (nem `.git` ou `/git/`).
 const MENTIONS_GIT = /(?<![\w/.-])git(?![\w-])|repositório/i
@@ -21,10 +22,13 @@ export function projectError(error: unknown) {
 
 export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: { activeId: string; busy: boolean; chooseLabel?: string }) {
   const api = window.mirante!.projects
+  const downloadCardId = `project-download-card-${useId()}`
   const [recent, setRecent] = useState<Project[]>([])
   const [notice, setNotice] = useState('')
   const [nonGitRejected, setNonGitRejected] = useState(false)
   const [opening, setOpening] = useState(false)
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const lock = useRef(false)
   useEffect(() => {
     let mounted = true
@@ -56,7 +60,11 @@ export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: {
   }
 
   return <div className="project-picker">
-    <button type="button" disabled={busy} aria-disabled={opening} onClick={() => void open()}>{nonGitRejected ? 'Escolher outra pasta' : chooseLabel}</button>
+    <div className="project-picker-actions">
+      <button type="button" disabled={busy || opening || downloading} onClick={() => void open()}>{nonGitRejected ? 'Escolher outra pasta' : chooseLabel}</button>
+      <button type="button" className="project-picker-secondary" disabled={busy || opening || downloading} aria-expanded={downloadOpen} aria-controls={downloadCardId} onClick={() => setDownloadOpen((value) => !value)}>Baixar do GitHub</button>
+    </div>
+    {downloadOpen && <div id={downloadCardId}><CloneProjectCard disabled={busy} onClose={() => setDownloadOpen(false)} onBusyChange={setDownloading} /></div>}
     {opening && <small role="status">Abrindo projeto…</small>}
     {notice && <small role="alert">{notice}</small>}
     {recent.length ? <details>
