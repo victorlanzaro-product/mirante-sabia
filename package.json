@@ -27,6 +27,7 @@
     "dev": "node scripts/ensure-electron.cjs && electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts --host localhost",
     "build": "electron-vite build",
+    "dist:mac": "npm run build && electron-builder --mac dmg --arm64",
     "preview": "electron-vite preview",
     "test:e2e:fase-6": "node scripts/e2e-fase-6.mjs",
     "test": "vitest run",
@@ -52,6 +53,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/sql.js": "^1.16.1",
     "electron": "^45.7.0",
+    "electron-builder": "26.18.1",
     "electron-vite": "^6.0.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.7.2",
@@ -61,5 +63,31 @@
   "allowScripts": {
     "electron": true,
     "esbuild": true
+  },
+  "build": {
+    "appId": "com.victorlanzaro.mirantesabia",
+    "productName": "Mirante Sabiá",
+    "directories": {
+      "output": "release"
+    },
+    "npmRebuild": true,
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
+    }
+  },
+  "overrides": {
+    "tar": "8.1.10",
+    "minimatch": "11.0.19",
+    "glob": "14.0.9",
+    "semver": "7.8.6"
   }
 }

@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { signInHint, toolDescriptor, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
 import { CLAUDE_AUTH_ARGS, CLAUDE_COMMAND, CLAUDE_HELP_ARGS, CLAUDE_REQUIRED_FLAGS } from '../runtimes/claude/runtime'
@@ -117,19 +117,60 @@ export const defaultExec: ToolExec = (file, args, { timeoutMs }) => new Promise(
   })
 })
 
+export type LoginShellRunner = (shell: string, args: readonly string[]) => { status: number | null; stdout: string }
+
+const LOGIN_PATH_MARKER = '__MIRANTE_LOGIN_PATH__'
+const LOGIN_PATH_TIMEOUT_MS = 3_000
+
+/** Lê o PATH inicializado pelo shell de login, sem executar comandos fornecidos pelo usuário. */
+export function readLoginShellPath(
+  shell: string | undefined,
+  run: LoginShellRunner = (file, args) => {
+    const result = spawnSync(file, [...args], {
+      encoding: 'utf8',
+      timeout: LOGIN_PATH_TIMEOUT_MS,
+      maxBuffer: 64 * 1024,
+      windowsHide: true
+    })
+    return { status: result.status, stdout: result.stdout ?? '' }
+  }
+): string | undefined {
+  if (!shell) return undefined
+  try {
+    const result = run(shell, ['-lc', `printf '%s%s' '${LOGIN_PATH_MARKER}' "$PATH"`])
+    if (result.status !== 0) return undefined
+    const markerAt = result.stdout.lastIndexOf(LOGIN_PATH_MARKER)
+    if (markerAt < 0) return undefined
+    const path = result.stdout.slice(markerAt + LOGIN_PATH_MARKER.length).split(/\r?\n/, 1)[0] ?? ''
+    return path || undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * Apps GUI no macOS/Linux costumam iniciar com PATH mínimo (/usr/bin:/bin:/usr/sbin:/sbin),
- * escondendo CLIs instaladas via Homebrew ou em ~/.local/bin. Acrescenta diretórios padrão
- * existentes sem duplicar entradas nem invocar shell.
+ * Apps GUI no macOS podem iniciar com PATH mínimo, escondendo CLIs instaladas
+ * pelo usuário. Prioriza o PATH do shell de login e mantém o PATH já herdado.
  */
 export function hydrateUserPath(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
-  exists: (candidate: string) => boolean = existsSync
+  exists: (candidate: string) => boolean = existsSync,
+  loginPath: () => string | undefined = () => {
+    let shell = env.SHELL
+    if (!shell) {
+      try {
+        const userShell = userInfo().shell
+        if (userShell) shell = userShell
+      } catch { /* o PATH herdado continua disponível */ }
+    }
+    return readLoginShellPath(shell)
+  }
 ): string {
   const current = (env.PATH ?? '').split(delimiter).filter(Boolean)
   if (platform === 'win32') return current.join(delimiter)
+  const fromLoginShell = platform === 'darwin' ? (loginPath() ?? '').split(delimiter).filter(Boolean) : []
   const extras = [
     '/opt/homebrew/bin',
     '/opt/homebrew/sbin',
@@ -141,14 +182,19 @@ export function hydrateUserPath(
     join(home, '.bun', 'bin'),
     join(home, '.cargo', 'bin')
   ]
-  const seen = new Set(current)
-  for (const dir of extras) {
-    if (!seen.has(dir) && exists(dir)) {
-      current.push(dir)
-      seen.add(dir)
-    }
+  const paths: string[] = []
+  const seen = new Set<string>()
+  const add = (dir: string, mustExist = false) => {
+    if (!dir || seen.has(dir) || (mustExist && !exists(dir))) return
+    paths.push(dir)
+    seen.add(dir)
   }
-  const merged = current.join(delimiter)
+  for (const dir of fromLoginShell) add(dir)
+  for (const dir of current) add(dir)
+  for (const dir of extras) {
+    add(dir, true)
+  }
+  const merged = paths.join(delimiter)
   env.PATH = merged
   return merged
 }

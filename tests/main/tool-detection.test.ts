@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TOOL_SPECS, defaultExec, detectTool, detectTools, hydrateUserPath, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
+import { TOOL_SPECS, defaultExec, detectTool, detectTools, hydrateUserPath, readLoginShellPath, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
 import { CLAUDE_REQUIRED_FLAGS } from '../../src/runtimes/claude/runtime'
 import { CODEX_REQUIRED_FLAGS } from '../../src/runtimes/codex/runtime'
 
@@ -190,15 +191,59 @@ exit 2`)
   it('hydrates standard macOS/POSIX user bin directories into a minimal GUI PATH without duplicates', () => {
     const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin' }
     const existing = new Set(['/opt/homebrew/bin', '/Users/ficticio/.local/bin'])
-    const merged = hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))
+    const merged = hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir), () => undefined)
     expect(merged).toBe('/usr/bin:/bin:/opt/homebrew/bin:/Users/ficticio/.local/bin')
     expect(env.PATH).toBe(merged)
-    expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))).toBe(merged)
+    expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir), () => undefined)).toBe(merged)
+  })
+
+  it('puts login-shell PATH entries first and deduplicates them for Finder launches', () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin' }
+    const existing = new Set(['/Users/ficticio/.local/bin', '/opt/homebrew/bin'])
+    const merged = hydrateUserPath(
+      env,
+      'darwin',
+      '/Users/ficticio',
+      (dir) => existing.has(dir),
+      () => '/opt/homebrew/bin:/Users/ficticio/.local/bin:/usr/bin'
+    )
+    expect(merged).toBe('/opt/homebrew/bin:/Users/ficticio/.local/bin:/usr/bin:/bin')
+    expect(env.PATH).toBe(merged)
+  })
+
+  it('reads only the marked PATH from a login shell and tolerates startup chatter', () => {
+    const runner = vi.fn((_shell: string, _args: readonly string[]) => ({
+      status: 0,
+      stdout: 'mensagem do perfil\n__MIRANTE_LOGIN_PATH__/opt/homebrew/bin:/Users/ficticio/.local/bin\n'
+    }))
+    expect(readLoginShellPath('/bin/zsh', runner)).toBe('/opt/homebrew/bin:/Users/ficticio/.local/bin')
+    expect(runner).toHaveBeenCalledWith('/bin/zsh', ['-lc', "printf '%s%s' '__MIRANTE_LOGIN_PATH__' \"$PATH\""])
+  })
+
+  it('preserves a custom final PATH entry when parsing output from a real shell', () => {
+    const customPath = '/opt/ficticio/cli-final'
+    let shellOutput = ''
+    const runner = (_shell: string, args: readonly string[]) => {
+      const result = spawnSync('/bin/bash', ['-c', args[1]], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: customPath }
+      })
+      shellOutput = result.stdout ?? ''
+      return { status: result.status, stdout: result.stdout ?? '' }
+    }
+    expect(readLoginShellPath('/bin/bash', runner)).toBe(customPath)
+    expect(shellOutput).toBe(`__MIRANTE_LOGIN_PATH__${customPath}`)
+  })
+
+  it('falls back when the login shell fails or does not print the marker', () => {
+    expect(readLoginShellPath('/bin/zsh', () => ({ status: 1, stdout: '__MIRANTE_LOGIN_PATH__/should/not/use' }))).toBeUndefined()
+    expect(readLoginShellPath('/bin/zsh', () => ({ status: 0, stdout: 'aviso do perfil, mas sem PATH marcado' }))).toBeUndefined()
+    expect(readLoginShellPath(undefined, vi.fn())).toBeUndefined()
   })
 
   it('includes common version-manager bin directories only when they exist', () => {
     const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' }
     const existing = new Set(['/Users/ficticio/.volta/bin', '/Users/ficticio/.asdf/shims'])
-    expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir))).toBe('/usr/bin:/Users/ficticio/.volta/bin:/Users/ficticio/.asdf/shims')
+    expect(hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir), () => undefined)).toBe('/usr/bin:/Users/ficticio/.volta/bin:/Users/ficticio/.asdf/shims')
   })
 })
