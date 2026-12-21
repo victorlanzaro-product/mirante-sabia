@@ -81,6 +81,40 @@ export function createIpeEvents(): DomainEvent[] {
   return events
 }
 
+/** Recorte fictício para conferir a revisão e o aviso de conflito sem conectar ao Electron ou ao Git real. */
+export function createIntegrationDemoEvents(): DomainEvent[] {
+  const executionId = 'ipe-run-done'
+  const taskId = 'ipe-done-0'
+  const approvalId = 'ipe-integration-demo-approval'
+  const events = createIpeEvents().map((event): DomainEvent => {
+    if (event.type !== 'execution.created') return event
+    const payload = event.payload as { execution: Execution }
+    if (payload.execution.id !== executionId) return event
+    return {
+      ...event,
+      payload: {
+        ...payload,
+        execution: {
+          ...payload.execution,
+          commitSha: 'c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe',
+          isolationBaseSha: 'ba5eba1ba5eba1ba5eba1ba5eba1ba5eba1ba5eb',
+          workspacePath: '/projetos/ipe-ficticio/entregas/ipe-run-done',
+          baseWorkspacePath: '/projetos/ipe-ficticio'
+        }
+      }
+    }
+  })
+  events.push({
+    id: 'ipe-integration-demo-approval-requested', type: 'approval.requested', projectId, actorId: 'maestro', correlationId: 'ipe-integration-demo', occurredAt: at(70),
+    payload: { approval: { id: approvalId, projectId, taskId, executionId, status: 'pending', requestedBy: 'maestro', requestedAt: at(70) } }
+  })
+  events.push({
+    id: 'ipe-integration-demo-approval-granted', type: 'approval.granted', projectId, actorId: 'human', correlationId: 'ipe-integration-demo', occurredAt: at(71),
+    payload: { approvalId, taskId, executionId }
+  })
+  return events
+}
+
 /** Recorte fictício da pausa por limite, opt-in em `?demo=ipe&pause=limit`. */
 export function createUsageLimitDemoEvents(): DomainEvent[] {
   const events = createIpeEvents()

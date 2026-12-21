@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
+import { integrationFeedback } from './integration-feedback'
 import { paletteCssVariables } from './palette'
 import { compileAdjustmentReason, diffFileForLine, pullRequestCiLabel, shortSha, type PublishActions, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
 import './task-review-comments.css'
@@ -186,6 +187,7 @@ function DecisionForm({
 export interface ReviewIntegration {
   busy: boolean
   loading?: boolean
+  projectName?: string
   preview?: IntegrationPreview
   error?: string
   onIntegrate: (input: { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }) => void
@@ -229,6 +231,7 @@ function FolderActions({ folder }: { folder: ReviewFolderActions }) {
 
 function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
   const preview = integration.preview
+  const feedback = integrationFeedback(integration.error)
   const [confirmed, setConfirmed] = useState(false)
   useEffect(() => { setConfirmed(false) }, [preview?.executionId, preview?.targetBranch, preview?.sourceCommitSha, preview?.targetHeadSha])
   const submit = () => {
@@ -244,16 +247,11 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
     <h3>Integrar entrega aprovada</h3>
     {integration.loading && <p className="task-review-note">Verificando branch local e SHAs no Git…</p>}
     {preview && <>
-      <p className="task-review-path"><span>Origem (worktree)</span><code title={preview.sourceWorktreePath}>{preview.sourceWorktreePath || 'Não informado'}</code></p>
-      <dl className="task-review-facts">
-        <Sha label="SHA de origem" value={preview.sourceCommitSha} missing="Indisponível" />
-        <div><dt>Branch de destino</dt><dd><code>{preview.targetBranch || 'HEAD destacado'}</code></dd></div>
-        <Sha label="HEAD do destino" value={preview.targetHeadSha} missing="Indisponível" />
-      </dl>
-      <p className="task-review-path"><span>Workspace de destino</span><code title={preview.targetWorkspacePath}>{preview.targetWorkspacePath}</code></p>
-      {preview.summary && <details className="task-review-summary"><summary>Resumo da entrega</summary><div>{renderInlineMarkdown(preview.summary)}</div></details>}
+      {feedback && <p className="task-review-warning" role="alert">{feedback}</p>}
       {preview.blockReason && <p className="task-review-warning" role="alert">{preview.blockReason}</p>}
-      {integration.error && <p className="task-review-warning" role="alert">{integration.error}</p>}
+      <p className="task-review-path"><span>Projeto de destino</span><strong>{integration.projectName || 'Projeto atual'}</strong><code title={preview.targetWorkspacePath}>{preview.targetWorkspacePath}</code></p>
+      <p className="task-review-path"><span>Branch de destino</span><strong><code>{preview.targetBranch || 'escolhida'}</code></strong></p>
+      {preview.summary && <details className="task-review-summary"><summary>Resumo da entrega</summary><div>{renderInlineMarkdown(preview.summary)}</div></details>}
       <label>
         <input
           type="checkbox"
@@ -261,15 +259,23 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
           disabled={integration.busy || !preview.canIntegrate}
           onChange={(event) => setConfirmed(event.target.checked)}
         />{' '}
-        Confirmo integrar o commit <code>{shortSha(preview.sourceCommitSha)}</code> na branch local <code>{preview.targetBranch || 'escolhida'}</code> (sem push).
+        Confirmo aplicar a entrega no projeto <strong>{integration.projectName || 'atual'}</strong>, branch <code>{preview.targetBranch || 'escolhida'}</code> (sem envio ao GitHub).
       </label>
       <div>
         <button type="button" disabled={integration.busy || !preview.canIntegrate || !confirmed} onClick={submit}>Integrar na branch local</button>
         {integration.onRefresh && <button type="button" disabled={integration.busy || integration.loading} onClick={integration.onRefresh}>Atualizar estado Git</button>}
       </div>
+      <details className="task-review-summary">
+        <summary>Detalhes técnicos</summary>
+        <dl className="task-review-facts">
+          <Sha label="SHA da entrega" value={preview.sourceCommitSha} missing="Indisponível" />
+          <Sha label="Versão atual do projeto" value={preview.targetHeadSha} missing="Indisponível" />
+        </dl>
+        <p className="task-review-path"><span>Pasta da entrega</span><code title={preview.sourceWorktreePath}>{preview.sourceWorktreePath || 'Não informado'}</code></p>
+      </details>
     </>}
-    {!preview && !integration.loading && integration.error && <p className="task-review-warning" role="alert">{integration.error}</p>}
-    <small>A integração aplica o commit apenas na branch local escolhida e nunca faz push. Nunca apaga edições suas. Em conflito, ela tenta desfazer a operação e a mensagem de erro diz se o destino foi restaurado; se não foi, confira o git status do projeto. O worktree de origem não é alterado.</small>
+    {!preview && !integration.loading && feedback && <p className="task-review-warning" role="alert">{feedback}</p>}
+    <small>A entrega será aplicada somente no projeto e na branch mostrados acima. Nada é enviado ao GitHub, e suas edições não são apagadas. Se houver conflito, a tela informa se o projeto voltou ao estado anterior ou o que conferir antes de continuar.</small>
   </section>
 }
 
