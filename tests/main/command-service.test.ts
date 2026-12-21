@@ -4,7 +4,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 import { ipcMain } from 'electron'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
+import { bootstrapProject, configureAgent, configureProject, createAgent, createConnection, createTask, decideHumanApproval, decidePlanProposal, editPlanProposal, issueAgentInstruction, registerCommandService, sendOperatorMessage, shareTaskContext, submitReviewDecision, setAgentRuntime } from '../../src/main/command-service'
 import { parsePlanProposal } from '../../src/main/plan'
 import { resolvePlanSpecialistAgents } from '../../src/shared/plan-agents'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -59,6 +59,22 @@ describe('command service', () => {
     const active: Execution = { id: 'active-run', projectId, taskId: 'task-calculator', kind: 'implementation', agentId: 'dev', provider: 'claude-code', status: 'running', attempt: 1 }
     await emit(bus, { id: 'active-execution', type: 'execution.created', projectId, actorId: 'dev', correlationId: 'active', occurredAt: new Date().toISOString(), payload: { execution: active } })
     await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'codex-cli' })).rejects.toThrow('execução ativa')
+  })
+
+  it('rejects Cursor for developer agents on every direct Main creation or configuration path', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'example' })
+    const before = (await bus.list(projectId)).length
+
+    await expect(createAgent(bus, { name: 'Cursor Dev', role: 'developer', mission: 'Implementar.', provider: 'cursor-agent' }))
+      .rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'cursor-agent' }))
+      .rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    await expect(configureAgent(bus, { agentId: 'dev', provider: 'cursor-agent' }))
+      .rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+
+    expect((await bus.list(projectId)).length).toBe(before)
+    expect(projectEvents(await bus.list(projectId)).agents.dev.runtime).toBe('codex-cli')
   })
 
   it('creates specialists and uses a configurable review route', async () => {

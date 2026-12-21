@@ -51,12 +51,12 @@ describe('prepareProject', () => {
     expect(result.createdAgentIds.sort()).toEqual([developers[0].id, reviewers[0].id].sort())
   })
 
-  it('declara o perfil pessoal do Cursor ao preparar o projeto', async () => {
+  it('recusa Cursor no preparo inicial antes de criar o Desenvolvedor que não pode escrever', async () => {
     const bus = await projectWithFolder()
-    await prepareProject(bus, { ...input, provider: 'cursor-agent' })
-    const current = await state(bus)
-    expect(current.projects[projectId].runtimeProfiles?.['cursor-agent']).toBe('cursor-personal')
-    expect(Object.values(current.agents).filter((agent) => agent.role === 'developer' || agent.role === 'reviewer').every((agent) => agent.runtime === 'cursor-agent')).toBe(true)
+    const before = (await bus.list(projectId)).length
+    await expect(prepareProject(bus, { ...input, provider: 'cursor-agent' })).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    expect((await bus.list(projectId)).length).toBe(before)
+    expect(Object.values((await state(bus)).agents).some((agent) => agent.role === 'developer')).toBe(false)
   })
 
   it('não duplica agentes', async () => {

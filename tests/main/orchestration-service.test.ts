@@ -147,7 +147,8 @@ describe('Dev -> Reviewer orchestration', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
     await recordWorkspaceSelection(bus, '/workspace')
-    await setAgentRuntime(bus, { agentId: 'dev', provider: 'cursor-agent' })
+    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'cursor-agent' })).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    await bus.publish({ id: 'legacy-cursor-runtime', type: 'agent.runtime.changed', projectId, actorId: 'human', correlationId: 'legacy-cursor-runtime', occurredAt: new Date().toISOString(), payload: { agentId: 'dev', provider: 'cursor-agent' } })
     const service = registerOrchestrationService(bus, '/workspace')
 
     await expect(service.start(taskId, 'implementar fixture')).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
@@ -434,7 +435,7 @@ describe('Dev -> Reviewer orchestration', () => {
     await recordWorkspaceSelection(bus, '/workspace')
     await selectCodexPersonalProfile(bus)
     const cursor = await createAgent(bus, { name: 'Cursor Dev', role: 'developer', mission: 'Ler e conversar.' })
-    await setAgentRuntime(bus, { agentId: cursor.agentId, provider: 'cursor-agent' })
+    await bus.publish({ id: 'legacy-cursor-runtime-batch', type: 'agent.runtime.changed', projectId, actorId: 'human', correlationId: 'legacy-cursor-runtime-batch', occurredAt: new Date().toISOString(), payload: { agentId: cursor.agentId, provider: 'cursor-agent' } })
     const task = await createTask(bus, { title: 'Leitura', objective: 'Ler o código', acceptanceCriteria: ['Leitura feita'], assigneeId: cursor.agentId })
     const service = registerOrchestrationService(bus, '/fallback')
     await expect(service.startBatch([{ taskId: task.taskId, prompt: '- iniciar implementação' }])).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')

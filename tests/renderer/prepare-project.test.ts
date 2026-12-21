@@ -33,9 +33,17 @@ describe('initialPrepareDraft', () => {
   it('usa a primeira ferramenta pronta', () => {
     const draft = initialPrepareDraft({ detections: [detection('codex-cli', 'ready'), detection('claude-code', 'missing')], autonomy: 'approval' })
     expect(draft).toMatchObject({ provider: 'codex-cli', model: '', autonomy: 'approval' })
-    expect(initialPrepareDraft({ detections: [detection('cursor-agent', 'ready')], autonomy: 'approval' }).provider).toBe('cursor-agent')
+    expect(initialPrepareDraft({ detections: [detection('cursor-agent', 'ready')], autonomy: 'approval' }).provider).toBeUndefined()
+    expect(initialPrepareDraft({ detections: [detection('cursor-agent', 'ready'), detection('claude-code', 'ready')], autonomy: 'approval' }).provider).toBe('claude-code')
     expect(initialPrepareDraft({ detections: [detection('codex-cli', 'missing')], autonomy: 'approval' }).provider).toBeUndefined()
     expect(initialPrepareDraft({ detections: null, autonomy: 'approval' }).provider).toBeUndefined()
+  })
+  it('ignora uma escolha Cursor antiga salva quando resolve o preparo', () => {
+    const draft = resolvePrepareDraft({ provider: 'cursor-agent' }, {
+      detections: [detection('claude-code', 'ready'), detection('cursor-agent', 'ready')],
+      autonomy: 'approval'
+    })
+    expect(draft.provider).toBe('claude-code')
   })
   it('prefere o teste salvo ao sugerido e devolve vazio sem nenhum', () => {
     const base = { detections: null, autonomy: 'autonomous' as const }
@@ -76,6 +84,16 @@ describe('PrepareProjectCard', () => {
     const html = render({ draft: { ...draft, provider: undefined }, readyTools: [] })
     expect(html).toContain('Conecte uma ferramenta para começar.')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+  })
+  it('não oferece Cursor no campo de preparo e explica que é preciso Claude ou Codex', () => {
+    const onlyCursor = render({ draft: { ...draft, provider: undefined }, readyTools: ['cursor-agent'] })
+    expect(onlyCursor).not.toContain('value="cursor-agent"')
+    expect(onlyCursor).toContain('Cursor só conversa e lê')
+    expect(onlyCursor).toContain('conecte Claude ou Codex')
+    expect(onlyCursor).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+    const mixed = render({ readyTools: ['cursor-agent', 'codex-cli'] })
+    expect(mixed).not.toContain('value="cursor-agent"')
+    expect(mixed).toContain('value="codex-cli"')
   })
   it('mostra o erro e desabilita ao ocupar; ids são únicos entre cópias', () => {
     expect(render({ error: 'Falta algo.' })).toContain('Falta algo.')

@@ -10,6 +10,7 @@ import { ipcScoped } from './active-project'
 import { projectScope } from './project-context'
 import { configurePolicy } from './policy-service'
 import { configureAgent, createAgent, optionalModel, selectRuntimePersonalProfile, setVerificationCommand } from './command-service'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
 
 const PROVIDERS = ['claude-code', 'codex-cli', 'cursor-agent'] as const
 const ACTIVE_STATUSES = ['queued', 'starting', 'running']
@@ -34,6 +35,7 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
   return serialized(projectId, async () => {
     const { projection } = projectScope(bus, projectId)
     if (!PROVIDERS.includes(raw?.provider)) throw new Error('Escolha Claude Code, Codex ou Cursor para continuar.')
+    if (!providerCanImplement(raw.provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
     const provider = raw.provider
     const model = optionalModel(raw.model)
     if (typeof raw.verificationCommand !== 'string') throw new Error('O comando de teste deve ser um texto. Deixe vazio para não testar automaticamente.')

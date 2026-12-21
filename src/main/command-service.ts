@@ -240,6 +240,7 @@ export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; pro
   const agent = state.agents[agentId]
   if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
   if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar runtime para o agente humano.')
+  if (agent.role === 'developer' && !providerCanImplement(raw.provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
   if (Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) throw new Error(`O agente ${agent.name} tem uma execução ativa; aguarde o término para trocar o runtime.`)
   // ProviderId is a compile-time union; runtime registration is verified by the app registry before dispatch.
   await emit(bus, 'agent.runtime.changed', 'human', { agentId, provider: raw.provider, ...(model ? { model } : {}) }, `agent:${agentId}`)
@@ -252,6 +253,7 @@ export async function configureAgent(bus: EventBus, raw: ConfigureAgentInput): P
   const agent = state.agents[agentId]
   if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
   if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar o agente humano.')
+  if (agent.role === 'developer' && raw.provider !== undefined && !providerCanImplement(raw.provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
 
   const payload: { agentId: string; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null; animal?: string } = { agentId }
   const hasRuntimeChange = raw.provider !== undefined || 'model' in raw
@@ -295,6 +297,7 @@ export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise
   if (raw?.provider !== undefined && !isProviderId(raw.provider)) throw new Error(`Provider desconhecido: ${String(raw.provider)}.`)
   const provider: ProviderId = raw?.provider ?? 'codex-cli'
   if (raw?.role !== 'developer' && raw?.role !== 'reviewer' && raw?.role !== 'specialist') throw new Error('Agent role must be developer, reviewer or specialist.')
+  if (raw.role === 'developer' && !providerCanImplement(provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
   if (raw.animal !== undefined && !isOfficeAnimal(raw.animal)) throw new Error(`Bicho desconhecido: ${String(raw.animal)}.`)
   if (raw.seat !== undefined && !isOfficeSeat(raw.seat)) throw new Error('Mesa inválida.')
   const state = await projection(bus)

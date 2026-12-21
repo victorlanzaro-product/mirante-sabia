@@ -2,6 +2,7 @@ import type { PrepareProjectInput } from '../../shared/bridge'
 import { autonomyModeForPolicy, type AutonomyMode } from '../../shared/mirante-intent'
 import type { PolicyConfig, Project } from '../../shared/domain'
 import { preferredReadyTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export interface PrepareProjectDraft {
   provider?: ToolProvider
@@ -39,7 +40,7 @@ export function initialPrepareDraft(input: {
   savedCommand?: string
   autonomy: AutonomyMode
 }): PrepareProjectDraft {
-  const provider = input.detections ? preferredReadyTool(input.detections) : undefined
+  const provider = input.detections ? preferredReadyTool(input.detections.filter((item) => providerCanImplement(item.provider))) : undefined
   return {
     ...(provider ? { provider } : {}),
     model: '',
@@ -58,7 +59,7 @@ export function resolvePrepareDraft(edits: PrepareProjectEdits | undefined, defa
   if (!edits) return base
   return {
     ...base,
-    ...(edits.provider !== undefined ? { provider: edits.provider } : {}),
+    ...(edits.provider !== undefined && providerCanImplement(edits.provider) ? { provider: edits.provider } : {}),
     ...(edits.model !== undefined ? { model: edits.model } : {}),
     ...(edits.verificationCommand !== undefined ? { verificationCommand: edits.verificationCommand } : {}),
     ...(edits.autonomy !== undefined ? { autonomy: edits.autonomy } : {})
@@ -76,7 +77,7 @@ export function recordPrepareEdit(edits: PrepareProjectEdits | undefined, previo
 }
 
 export function buildPrepareInput(draft: PrepareProjectDraft, projectId: string): PrepareProjectInput | undefined {
-  if (!draft.provider) return undefined
+  if (!draft.provider || !providerCanImplement(draft.provider)) return undefined
   return { projectId, provider: draft.provider, model: draft.model.trim(), verificationCommand: draft.verificationCommand.trim(), autonomy: draft.autonomy }
 }
 
