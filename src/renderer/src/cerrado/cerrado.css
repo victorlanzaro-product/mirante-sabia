@@ -282,6 +282,7 @@
 .cz-welcome-steps > li > strong { display: block; margin-bottom: 4px; font-weight: 600; }
 .cz-welcome-tools { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cz-welcome-tools > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cz-welcome-capability { flex-basis: 100%; margin-left: 26px; color: var(--color-text-muted); }
 .cz-welcome-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 12px; font-weight: 700; }
 .cz-welcome-tools .is-ok .cz-welcome-mark { background: var(--color-action-primary); color: #fff; }
 .cz-welcome-tools .is-todo .cz-welcome-mark { background: var(--color-state-needs-you); color: var(--color-bg); }

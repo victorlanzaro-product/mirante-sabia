@@ -20,5 +20,6 @@ describe('runtime provider views', () => {
       { provider: 'claude-code', label: 'Claude Code', disabled: true, reason: 'Claude precisa de login' },
       { provider: 'cursor-agent', label: 'Cursor CLI', disabled: true, reason: 'Cursor CLI não encontrado' }
     ])
+    expect(runtimeSelectorOptions([{ provider: 'cursor-agent', available: true }])[0]).toMatchObject({ disabled: true, reason: 'Só conversa e leitura por enquanto.' })
   })
 })

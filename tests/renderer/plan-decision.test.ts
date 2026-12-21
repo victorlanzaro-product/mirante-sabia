@@ -78,6 +78,23 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('Modelo (opcional)')
   })
 
+  it('não oferece Cursor para editar um plano e pede Claude/Codex se só Cursor estiver pronto', () => {
+    const plan = makePlan('plan-1', 'Plano só com Cursor')
+    plan.specialists[0].provider = 'cursor-agent'
+    const html = renderToStaticMarkup(createElement(PlanEditor, {
+      plan, busy: false, reviewPreference: 'as-needed',
+      detections: [{ provider: 'cursor-agent', state: 'ready', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Pronto.' }],
+      onCancel: () => {}, onSave: () => {}, onOpenTools: () => {}
+    }))
+    expect(html).toContain('O Cursor só conversa e lê por enquanto.')
+    expect(html).toContain('conecte Claude ou Codex em Ferramentas locais')
+    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('Cursor — só conversa e leitura')
+    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('O Cursor não pode editar. Escolha Claude ou Codex antes de salvar.')
+    expect(html).not.toContain('<option value="cursor-agent">')
+  })
+
   it('impede aplicar uma proposta sem revisão quando o projeto exige revisor', () => {
     const plan = makePlan('plan-1', 'Revisão obrigatória')
     plan.tasks[0].reviewerKey = undefined

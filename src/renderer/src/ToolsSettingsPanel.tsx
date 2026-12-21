@@ -47,6 +47,7 @@ export function ToolsSettingsPanel({
           {row.ready && <small>Perfil pessoal: {row.declaredProfile ?? 'não declarado'}</small>}
         </div>
         {row.detail && <p className="tool-status-detail">{row.detail}</p>}
+        {row.capabilityNote && <p className="tool-capability-note" role="note">{row.capabilityNote}</p>}
         <p className="tool-status-next">{row.nextAction}</p>
         {row.loginCommand && <div className="tool-login-hint">
           <small>Entre pela própria CLI no terminal:</small>

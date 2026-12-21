@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PROVIDER_IDS, type PlanProposal, type PlanSpecialist, type PlanTask } from '../../shared/domain'
+import { providerCanImplement } from '../../shared/provider-capabilities'
+import type { ToolDetection } from '../../shared/tool-detection'
 import { providerLabel } from './runtime-provider-view'
 
 export interface PlanEditorProps {
   plan: PlanProposal
   busy: boolean
   reviewPreference?: 'always' | 'as-needed'
+  detections?: readonly ToolDetection[] | null
   onCancel: () => void
   onSave: (plan: PlanProposal) => void
+  onOpenTools?: () => void
 }
 
 const sameList = (left: string[], right: string[]) => left.length === right.length && left.every((item, index) => item === right[index])
@@ -44,12 +48,16 @@ function freeKey(specialists: PlanSpecialist[]): string {
   return `especialista-${number}`
 }
 
-export function PlanEditor({ plan, busy, reviewPreference, onCancel, onSave }: PlanEditorProps) {
+export function PlanEditor({ plan, busy, reviewPreference, detections, onCancel, onSave, onOpenTools }: PlanEditorProps) {
   const [draft, setDraft] = useState<PlanProposal>(plan)
   useEffect(() => setDraft(plan), [plan.id, plan.editedAt])
   const impacts = useMemo(() => previewImpacts(plan, draft), [plan, draft])
   const incompleteSpecialist = draft.specialists.some((specialist) => !specialist.name.trim() || !specialist.mission.trim())
   const missingRequiredReview = reviewPreference === 'always' && draft.tasks.some((task) => !task.reviewerKey)
+  const hasCursorReady = Boolean(detections?.some((item) => item.provider === 'cursor-agent' && item.state === 'ready'))
+  const hasReadyEditor = Boolean(detections?.some((item) => item.state === 'ready' && providerCanImplement(item.provider)))
+  const cursorOnlyReady = hasCursorReady && !hasReadyEditor
+  const blockedSpecialists = draft.specialists.filter((specialist) => specialist.provider === 'cursor-agent' || (cursorOnlyReady && !specialist.provider))
 
   const updateTask = (key: string, update: Partial<PlanTask>) => setDraft((current) => ({ ...current, tasks: current.tasks.map((task) => task.key === key ? { ...task, ...update } : task) }))
   const setAssignee = (task: PlanTask, nextKey: string) => updateTask(task.key, {
@@ -86,7 +94,7 @@ export function PlanEditor({ plan, busy, reviewPreference, onCancel, onSave }: P
   })
   const updateSpecialist = (key: string, update: Partial<PlanSpecialist>) => setDraft((current) => ({ ...current, specialists: current.specialists.map((specialist) => specialist.key === key ? { ...specialist, ...update } : specialist) }))
   const validAssignments = draft.tasks.every((task) => draft.specialists.some((specialist) => specialist.key === assignee(task)))
-  const canSave = !busy && Boolean(draft.goal.trim()) && Boolean(draft.summary.trim()) && draft.specialists.length >= 1 && draft.specialists.length <= 3 && !incompleteSpecialist && validAssignments && !missingRequiredReview
+  const canSave = !busy && Boolean(draft.goal.trim()) && Boolean(draft.summary.trim()) && draft.specialists.length >= 1 && draft.specialists.length <= 3 && !incompleteSpecialist && validAssignments && !missingRequiredReview && blockedSpecialists.length === 0 && !cursorOnlyReady
 
   return <section className="plan-editor" aria-label="Editar proposta do Mirante">
     <div className="plan-editor-heading">
@@ -97,6 +105,7 @@ export function PlanEditor({ plan, busy, reviewPreference, onCancel, onSave }: P
       <label>Objetivo<textarea rows={2} value={draft.goal} onChange={(event) => setDraft((current) => ({ ...current, goal: event.target.value }))} /></label>
       <label>Resumo<textarea rows={2} value={draft.summary} onChange={(event) => setDraft((current) => ({ ...current, summary: event.target.value }))} /></label>
     </div>
+    {cursorOnlyReady && <div className="plan-impact-warning" role="status"><strong>O Cursor só conversa e lê por enquanto.</strong><span>Para editar arquivos com este plano, conecte Claude ou Codex em Ferramentas locais.</span>{onOpenTools && <button type="button" className="secondary" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
     <section className="plan-editor-team" aria-labelledby="plan-editor-team-title">
       <div className="plan-editor-section-title"><h4 id="plan-editor-team-title">Seu time ({draft.specialists.length}/3)</h4><button type="button" className="secondary" disabled={busy || draft.specialists.length >= 3} onClick={addSpecialist}>Adicionar especialista</button></div>
       {draft.specialists.map((specialist) => <article key={specialist.key}>
@@ -104,7 +113,8 @@ export function PlanEditor({ plan, busy, reviewPreference, onCancel, onSave }: P
           <label>Nome<input value={specialist.name} onChange={(event) => updateSpecialist(specialist.key, { name: event.target.value })} /></label>
           <label>Missão<textarea rows={2} value={specialist.mission} onChange={(event) => updateSpecialist(specialist.key, { mission: event.target.value })} /></label>
           <div className="plan-editor-selects">
-            <label>Provedor<select value={specialist.provider ?? ''} onChange={(event) => updateSpecialist(specialist.key, { provider: event.target.value ? event.target.value as PlanSpecialist['provider'] : undefined })}><option value="">Conforme o projeto</option>{PROVIDER_IDS.map((provider) => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}</select></label>
+            <label>Provedor<select value={specialist.provider ?? ''} onChange={(event) => updateSpecialist(specialist.key, { provider: event.target.value ? event.target.value as PlanSpecialist['provider'] : undefined })}><option value="" disabled={cursorOnlyReady}>Conforme o projeto</option>{specialist.provider && !providerCanImplement(specialist.provider) && <option value={specialist.provider} disabled>Cursor — só conversa e leitura</option>}{PROVIDER_IDS.filter(providerCanImplement).map((provider) => <option key={provider} value={provider}>{providerLabel(provider)}</option>)}</select></label>
+            {blockedSpecialists.some((blocked) => blocked.key === specialist.key) && <small role="alert">O Cursor não pode editar. Escolha Claude ou Codex antes de salvar.</small>}
             <label>Modelo (opcional)<input value={specialist.model ?? ''} placeholder="Usar o padrão do provedor" onChange={(event) => updateSpecialist(specialist.key, { model: event.target.value.trim() || undefined })} /></label>
           </div>
         </div>

@@ -54,11 +54,11 @@ describe('gaveta Novo agente', () => {
     expect(html).not.toMatch(/papel|reviewer|developer/i)
   })
 
-  it('só oferece provedores prontos, incluindo Cursor quando está pronto', () => {
+  it('só oferece provedores prontos que podem editar; mantém Claude/Codex disponíveis', () => {
     const html = renderToStaticMarkup(createElement(AgentCreateForm, {
       usedAnimals: [],
       detections: [
-        { provider: 'codex-cli', state: 'signed_out', checkedAt: '2026-12-18T10:00:00.000Z', nextAction: 'Entre no Codex.' },
+        ready('codex-cli'),
         { provider: 'claude-code', state: 'missing', checkedAt: '2026-12-18T10:00:00.000Z', nextAction: 'Instale o Claude Code.' },
         ready('cursor-agent')
       ],
@@ -67,14 +67,26 @@ describe('gaveta Novo agente', () => {
       onSubmit: noop,
       onCancel: noop
     }))
-    expect(html).toContain('<option value="cursor-agent" selected="">Cursor</option>')
-    expect(html).not.toContain('<option value="codex-cli"')
+    expect(html).toContain('<option value="codex-cli" selected="">Codex</option>')
+    expect(html).not.toContain('<option value="cursor-agent"')
     expect(html).not.toContain('<option value="claude-code"')
+  })
+
+  it('com só Cursor pronto, explica o limite e abre Ferramentas locais', () => {
+    const html = renderToStaticMarkup(createElement(AgentCreateForm, {
+      usedAnimals: [], detections: [ready('cursor-agent')], busy: false, initialSuggestionId: 'desenvolvedor',
+      onSubmit: noop, onCancel: noop, onOpenTools: noop
+    }))
+    expect(html).toContain('O Cursor está pronto para conversar e ler, mas não pode editar')
+    expect(html).toContain('conecte Claude ou Codex')
+    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).not.toContain('<option value="cursor-agent"')
+    expect(html).toContain('<button type="submit" class="is-primary" disabled="">Criar agente</button>')
   })
 
   it('sem ferramenta pronta, bloqueia a criação e oferece abrir Ferramentas locais', () => {
     const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: [], busy: false, initialSuggestionId: 'desenvolvedor', onSubmit: noop, onCancel: noop, onOpenTools: noop }))
-    expect(html).toContain('Conecte uma ferramenta antes de criar o agente')
+    expect(html).toContain('Conecte Claude ou Codex para criar um agente executor')
     expect(html).toContain('Abrir ferramentas locais')
     expect(html).toContain('<button type="submit" class="is-primary" disabled="">Criar agente</button>')
     expect(html).toMatch(/<select disabled=""><option value="" selected="">Nenhuma ferramenta pronta<\/option><\/select>/)

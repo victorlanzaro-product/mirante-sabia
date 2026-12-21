@@ -24,7 +24,10 @@ describe('tool-status-model', () => {
   })
   it('mostra estado e comando de login do Cursor separadamente', () => {
     const rows = toolStatusRows([det('cursor-agent', 'signed_out')])
-    expect(rows[2]).toMatchObject({ provider: 'cursor-agent', label: 'Cursor CLI', stateLabel: 'Sem login', loginCommand: 'agent login' })
+    expect(rows[2]).toMatchObject({ provider: 'cursor-agent', label: 'Cursor CLI', stateLabel: 'Sem login', loginCommand: 'agent login', capabilityNote: 'Só conversa e leitura por enquanto.' })
+  })
+  it('mantém o estado pronto do Cursor e informa claramente o limite de escrita', () => {
+    expect(toolStatusRows([det('cursor-agent', 'ready')])[2]).toMatchObject({ ready: true, capabilityNote: 'Só conversa e leitura por enquanto.' })
   })
   it('ferramenta ausente na lista vira linha neutra', () => {
     expect(toolStatusRows([det('codex-cli', 'ready')])[1].stateLabel).toBe('Verificando…')
