@@ -17,11 +17,14 @@ export interface AgentCreateFormProps {
   /** Bichos já usados no projeto: a sugestão automática evita repetir. */
   usedAnimals: readonly string[]
   detections: readonly ToolDetection[] | null
+  checking?: boolean
+  toolsError?: string | null
   busy: boolean
   /** Abre direto no formulário com esta sugestão (ex.: cartão do Mirante). */
   initialSuggestionId?: AgentSuggestion['id']
   onSubmit: (input: AgentCreateSubmit) => void
   onCancel: () => void
+  onOpenTools?: () => void
 }
 
 interface Draft { suggestionId?: AgentSuggestion['id']; name: string; mission: string; role: 'developer' | 'reviewer'; animal: OfficeAnimal }
@@ -32,11 +35,12 @@ function draftFor(suggestion: AgentSuggestion | undefined, used: readonly string
 }
 
 /** Criação de agente pela própria pessoa: de uma sugestão ou em branco. Tudo editável antes de salvar. */
-export function AgentCreateForm({ usedAnimals, detections, busy, initialSuggestionId, onSubmit, onCancel }: AgentCreateFormProps) {
+export function AgentCreateForm({ usedAnimals, detections, checking = false, toolsError = null, busy, initialSuggestionId, onSubmit, onCancel, onOpenTools }: AgentCreateFormProps) {
   const initial = initialSuggestionId ? agentSuggestion(initialSuggestionId) : undefined
   const [draft, setDraft] = useState<Draft | null>(initial ? draftFor(initial, usedAnimals) : null)
-  const readyProviders = TOOL_CATALOG.filter((tool) => detections?.some((item) => item.provider === tool.provider && item.state === 'ready')).map((tool) => tool.provider)
+  const readyTools = detections === null ? [] : TOOL_CATALOG.filter((tool) => detections.some((item) => item.provider === tool.provider && item.state === 'ready'))
   const [provider, setProvider] = useState<ToolProvider>(() => (detections && preferredReadyTool(detections)) || TOOL_CATALOG[0].provider)
+  const selectedProvider = readyTools.some((tool) => tool.provider === provider) ? provider : readyTools[0]?.provider
   const [model, setModel] = useState('')
 
   if (!draft) {
@@ -61,11 +65,12 @@ export function AgentCreateForm({ usedAnimals, detections, busy, initialSuggesti
   }
 
   const update = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch })
-  const canSubmit = !busy && draft.name.trim().length > 0 && draft.name.trim().length <= 60 && draft.mission.trim().length > 0
+  const canSubmit = !busy && Boolean(selectedProvider) && draft.name.trim().length > 0 && draft.name.trim().length <= 60 && draft.mission.trim().length > 0
   const submit = () => {
     if (!canSubmit) return
     const trimmedModel = model.trim()
-    onSubmit({ name: draft.name.trim(), mission: draft.mission.trim(), role: draft.role, provider, animal: draft.animal, ...(trimmedModel ? { model: trimmedModel } : {}) })
+    if (!selectedProvider) return
+    onSubmit({ name: draft.name.trim(), mission: draft.mission.trim(), role: draft.role, provider: selectedProvider, animal: draft.animal, ...(trimmedModel ? { model: trimmedModel } : {}) })
   }
 
   return <form className="cz-agent-create" onSubmit={(event) => { event.preventDefault(); submit() }}>
@@ -80,10 +85,19 @@ export function AgentCreateForm({ usedAnimals, detections, busy, initialSuggesti
     </label>
     <label className="cz-agent-field">
       <span>Ferramenta</span>
-      <select value={provider} onChange={(event) => setProvider(event.target.value as ToolProvider)}>
-        {TOOL_CATALOG.map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}{detections && !readyProviders.includes(tool.provider) ? ' (não conectada)' : ''}</option>)}
+      <select value={selectedProvider ?? ''} disabled={!readyTools.length} onChange={(event) => setProvider(event.target.value as ToolProvider)}>
+        {readyTools.length
+          ? readyTools.map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}</option>)
+          : <option value="">Nenhuma ferramenta pronta</option>}
       </select>
-      {detections && readyProviders.length === 0 && <small>Nenhuma ferramenta conectada ainda: o agente fica salvo e começa a trabalhar quando você conectar uma.</small>}
+      {!readyTools.length && <div className="cz-agent-tools-empty" role="status">
+        <small>{checking
+          ? 'Verificando quais ferramentas estão prontas…'
+          : toolsError
+            ? 'Não foi possível verificar as ferramentas. Tente de novo em Configurações.'
+            : 'Conecte uma ferramenta antes de criar o agente. Só ferramentas prontas podem ser escolhidas.'}</small>
+        {onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}
+      </div>}
     </label>
     <fieldset className="cz-agent-field cz-agent-animals">
       <legend>Bicho no Escritório</legend>

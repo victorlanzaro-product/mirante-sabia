@@ -351,6 +351,9 @@
 .cz-agent-field { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
 .cz-agent-field > span, .cz-agent-field > legend { font-weight: 600; }
 .cz-agent-field > small { color: var(--color-text-muted); font-size: 13px; }
+.cz-agent-tools-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cz.cz .cz-agent-tools-empty button { min-height: 32px; padding: 4px 12px; border: 1px solid var(--color-border-strong); border-radius: 999px; background: var(--color-surface-raised); color: var(--color-text); font: 500 13px/1.2 var(--font-ui); cursor: pointer; }
+.cz.cz .cz-agent-tools-empty button:focus-visible { outline: 2px solid var(--color-action-text); outline-offset: 2px; }
 .cz.cz .cz-agent-field input, .cz.cz .cz-agent-field textarea, .cz.cz .cz-agent-field select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 14px/1.45 var(--font-ui); }
 .cz.cz .cz-agent-field textarea { resize: vertical; font-family: var(--font-mono); font-size: 13px; }
 .cz-agent-animals [role='radiogroup'] { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; margin-top: 4px; }

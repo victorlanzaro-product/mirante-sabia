@@ -30,7 +30,7 @@ import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { handleAttentionAction } from './attention-action'
 import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
-import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile } from './settings-model'
+import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsSectionId } from './settings-model'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
 import { castFor } from './cerrado/cast'
@@ -111,6 +111,7 @@ export function App() {
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
   const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
   const [activeView, setActiveView] = useState<AppView>(() => (typeof window !== 'undefined' && window.location.hash) ? viewFromHash() : loadAppPreferences().defaultView)
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSectionId>('project')
   const [selectedAgentId, setSelectedAgentId] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState('')
   const [showTaskForm, setShowTaskForm] = useState(false)
@@ -181,11 +182,28 @@ export function App() {
     if (!isDemoSearch(window.location.search)) return
     const firstUsePreview = demoValue === 'primeiro-uso'
     hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' || demoValue === 't9-escolha' ? createIdleDemoEvents() : demoValue === 't9-proposta' ? createT9ProposalDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
-      setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }, { provider: 'cursor-agent', available: true, version: 'simulada' }])
-    setToolDetections([
-      { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
-      { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
-    ])
+      setRuntimeProviders(firstUsePreview
+        ? [
+            { provider: 'codex-cli', available: false, error: 'login necessário' },
+            { provider: 'claude-code', available: false, error: 'não encontrado' },
+            { provider: 'cursor-agent', available: false, error: 'não encontrado' }
+          ]
+        : [
+            { provider: 'codex-cli', available: true, version: 'simulada' },
+            { provider: 'claude-code', available: true, version: 'simulada' },
+            { provider: 'cursor-agent', available: true, version: 'simulada' }
+          ])
+    setToolDetections(firstUsePreview
+      ? [
+          { provider: 'codex-cli', state: 'signed_out', checkedAt: DEMO_NOW, nextAction: 'Entre na sua conta para continuar.' },
+          { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
+          { provider: 'cursor-agent', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Cursor CLI para continuar.' }
+        ]
+      : [
+          { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
+          { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
+          { provider: 'cursor-agent', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
+        ])
     setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
     setWorktreeSettings({ worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 1 })
     if (firstUsePreview) {
@@ -1396,7 +1414,7 @@ export function App() {
       <div className="cz-top-end">
         <button type="button" className={'cz-bell' + (pendingCount ? '' : ' is-empty')} title={`Ir para o próximo pedido (${appPreferences.nextRequestShortcut})`} onClick={goNextRequest}><Icon name="bell" size={24} />{pendingCount} {pendingCount === 1 ? 'pedido' : 'pedidos'}</button>
         <button type="button" className="cz-icon-button" aria-label="Atividade" title="Atividade" aria-current={activeView === 'activity' ? 'page' : undefined} onClick={() => navigate('activity')}><Icon name="activity" size={24} /></button>
-        <button type="button" className="cz-icon-button" aria-label="Configurações" title="Configurações" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => session.openSettings()}><Icon name="gear" size={26} /></button>
+        <button type="button" className="cz-icon-button" aria-label="Configurações" title="Configurações" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => { setSettingsInitialSection('project'); session.openSettings() }}><Icon name="gear" size={26} /></button>
       </div>
     </header>
     <div className="cz-projects-host" inert={modal || undefined}><ProjectStrip activeId={project?.id} demo={demoStrip} /></div>
@@ -1431,16 +1449,19 @@ export function App() {
         quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />
     </div>
     {activeView === 'activity' && <ActivityPage />}
-    {activeView === 'settings' && <SettingsPage />}
+    {activeView === 'settings' && <SettingsPage initialSection={settingsInitialSection} />}
     {agentCreator && <Drawer key="new-agent" title="Novo agente" onClose={() => setAgentCreator(null)}>
       <AgentCreateForm
         key={`${agentCreator.seat ?? 'any'}-${agentCreator.suggestionId ?? 'choose'}`}
         usedAnimals={workAgents.filter((agent) => !agent.member.mirante).map((agent) => agent.member.animal)}
         detections={toolDetections}
+        checking={checkingTools}
+        toolsError={toolsError}
         busy={busy}
         initialSuggestionId={agentCreator.suggestionId}
         onSubmit={createAgentFromForm}
         onCancel={() => setAgentCreator(null)}
+        onOpenTools={() => { setAgentCreator(null); setSettingsInitialSection('tools'); navigate('settings') }}
       />
     </Drawer>}
     {drawer && !review && <Drawer key={drawer} title={drawerTitle[drawer]} wide={drawer === 'tasks'} onClose={() => { setDrawer(null); setSelectedPlanId(null) }}>
