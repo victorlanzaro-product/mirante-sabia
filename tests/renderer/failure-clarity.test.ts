@@ -89,7 +89,6 @@ describe('falha clara em português', () => {
       selectedAgentId: 'rev',
       onSelectAgent: () => {},
       onOpenSession: () => {},
-      onOpenOffice: () => {},
       requests: projection.requests,
       onOpenRequest: () => {},
       nextRequestControl: null,

@@ -93,7 +93,6 @@ describe('Reviewer que devolve', () => {
       selectedAgentId: 'dev',
       onSelectAgent: () => {},
       onOpenSession: () => {},
-      onOpenOffice: () => {},
       requests: [],
       onOpenRequest: () => {},
       nextRequestControl: null,
@@ -191,7 +190,7 @@ describe('Reviewer que devolve', () => {
       const props: WorkspaceProps = {
         mode: 'ade', demo: false,
         agents: cast.map((member) => ({ id: member.agentId, name: state.agents[member.agentId].name, state: 'idle', member, requests: [] })),
-        selectedAgentId: 'dev', onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {}, requests: [], onOpenRequest: () => {},
+        selectedAgentId: 'dev', onSelectAgent: () => {}, onOpenSession: () => {}, requests: [], onOpenRequest: () => {},
         nextRequestControl: null, timeline, files: [], terminal: null, projection: projectOperational(state, { now, projectId: 'p1' }),
         miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMiranteSend: () => {}, onDrawer: () => {}, usage: []
       }

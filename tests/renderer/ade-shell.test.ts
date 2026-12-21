@@ -25,7 +25,7 @@ const noop = () => {}
 
 const workspaceProps = (overrides: Partial<WorkspaceProps> = {}): WorkspaceProps => ({
   mode: 'ade', demo: true, agents: workAgents, selectedAgentId: workAgents[0].id,
-  onSelectAgent: noop, onOpenSession: noop, onOpenOffice: noop,
+  onSelectAgent: noop, onOpenSession: noop,
   requests: operational.requests, onOpenRequest: noop, nextRequestControl: null,
   timeline: [], files: [], terminal: null, projection: operational, miranteMessages: [],
   draft: '', onDraft: noop, onSend: noop, canSend: false, busy: false, onMiranteSend: noop, onDrawer: noop,
@@ -73,7 +73,7 @@ describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => 
   })
 
   it('todo botão tem ação (onClick ou submit dentro de form com onSubmit) e nenhum modal abre por padrão', () => {
-    for (const mode of ['ade', 'split', 'office'] as const) {
+    for (const mode of ['ade', 'office'] as const) {
       const elements = expandWithParent(workspaceProps({ mode }))
       const buttons = elements.filter((item) => item.el.type === 'button')
       expect(buttons.length).toBeGreaterThan(3)

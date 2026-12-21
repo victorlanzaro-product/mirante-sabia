@@ -118,11 +118,11 @@ describe('visita na consulta e na revisão', () => {
 })
 
 describe('sessão sobre a mesa', () => {
-  it('abre a sessão de quem precisa de você e oferece longe, meio e perto', () => {
+  it('abre a sessão de quem precisa de você e oferece longe e perto', () => {
     const member = { agentId: 'dev', animal: 'capivara', sprite: spriteForPose('capivara', 'esperando'), mirante: false, seat: 1 }
     const html = renderToStaticMarkup(createElement(Workspace, {
       mode: 'office', demo: false, agents: [{ id: 'dev', name: 'Capivara', state: 'needs_you', reason: 'entrega pronta', line: 'entrega pronta', member, requests: [], since: '2026-12-18T09:00:00.000Z' }],
-      selectedAgentId: 'dev', onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {}, onDistance: () => {},
+      selectedAgentId: 'dev', onSelectAgent: () => {}, onOpenSession: () => {}, onDistance: () => {},
       requests: [], onOpenRequest: () => {}, nextRequestControl: null, timeline: [], files: [], terminal: null,
       projection: { agents: [], requests: [], board: [], awaitingIntegrationTaskIds: [], counters: { agents: 1, running: 0, reviewing: 0, awaitingYou: 1, blocked: 0 } },
       miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false, onMiranteSend: () => {}, onDrawer: () => {}, usage: []
@@ -130,7 +130,6 @@ describe('sessão sobre a mesa', () => {
     expect(html).toContain('data-distance="far"')
     expect(html).toContain('cz-desk-session')
     expect(html).toContain('>Longe<')
-    expect(html).toContain('>Meio<')
     expect(html).toContain('>Perto<')
     expect(html).toContain('is-forward')
   })

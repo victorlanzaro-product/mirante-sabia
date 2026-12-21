@@ -32,6 +32,12 @@ describe('preferência de conversa com agentes', () => {
     expect(loadAppPreferences().conversationMode).toBe('terminal')
   })
 
+  it('abre na ADE quando a vista salva não existe mais', () => {
+    const values = new Map([[APP_PREFERENCES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_APP_PREFERENCES, defaultView: 'split' })]])
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => values.get(key) ?? null } })
+    expect(loadAppPreferences().defaultView).toBe('ade')
+  })
+
   it('mostra o aviso antes de enviar no Chat enquanto o agente trabalha', () => {
     expect(warnsBeforeSending(false, true)).toBe(true)
     expect(warnsBeforeSending(false, false)).toBe(false)

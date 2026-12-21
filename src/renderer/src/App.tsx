@@ -574,7 +574,7 @@ export function App() {
   }
   // Pelas abas o foco fica na aba (padrão WAI-ARIA); agente, tarefa e sessão vivem no App e não mudam.
   const selectTab = (tab: AppTab) => { if (tab === 'office') openOffice(false); else navigate(tab) }
-  const backFromOffice = () => { navigate(returnView); if (returnView === 'ade' || returnView === 'split') focusSelectedAgent() }
+  const backFromOffice = () => { navigate(returnView); if (returnView === 'ade') focusSelectedAgent() }
   const openSessionFromOffice = (agentId: string) => { selectAgent(agentId); navigate('ade'); setSessionOpenRequest((request) => request + 1); focusSelectedAgent() }
   const startMiranteConversation = (miranteId?: string) => {
     const targetId = miranteId ?? workAgents.find((item) => item.member.mirante)?.id ?? agents.find((item) => item.role === 'maestro')?.id
@@ -1407,8 +1407,8 @@ export function App() {
 
   const modal = Boolean(review) || Boolean(drawer)
   const demoStrip = useMemo(() => isDemo ? demoProjectStrip(project ? { project, working: operational.counters.running + operational.counters.reviewing, needsYou: operational.counters.awaitingYou } : undefined) : undefined, [isDemo, project, operational])
-  const workMode = activeView === 'ade' || activeView === 'office' || activeView === 'split' ? activeView : undefined
-  const lastWorkMode = useRef<'ade' | 'office' | 'split'>('ade')
+  const workMode = activeView === 'ade' || activeView === 'office' ? activeView : undefined
+  const lastWorkMode = useRef<AppTab>('ade')
   if (workMode) lastWorkMode.current = workMode
   useEffect(() => {
     if (workMode || typeof document === 'undefined') return
@@ -1451,7 +1451,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}

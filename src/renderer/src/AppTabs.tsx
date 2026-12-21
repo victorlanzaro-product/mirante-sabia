@@ -1,13 +1,12 @@
 import type { AppView } from './app-views'
 import { nextTabForKey, Tabs } from './ui'
 
-export type AppTab = 'ade' | 'office' | 'split'
+export type AppTab = 'ade' | 'office'
 
-/** Três formas de ver a mesma sessão, nesta ordem. Atividade e Configurações ficam fora da lista de abas. */
+/** Duas formas de ver a mesma sessão, nesta ordem. Atividade e Configurações ficam fora da lista de abas. */
 export const APP_TABS: ReadonlyArray<{ view: AppTab; label: string }> = [
   { view: 'ade', label: 'Trabalho' },
-  { view: 'office', label: 'Escritório' },
-  { view: 'split', label: 'Dividido' }
+  { view: 'office', label: 'Escritório' }
 ]
 
 export const tabPanelId = 'app-tab-panel'
@@ -15,7 +14,7 @@ export const tabId = (view: AppTab) => `app-tab-${view}`
 
 /** Aba que deve aparecer marcada para a visão atual; Atividade e Configurações não marcam nenhuma. */
 export function selectedTab(view: AppView): AppTab | undefined {
-  return view === 'ade' || view === 'office' || view === 'split' ? view : undefined
+  return view === 'ade' || view === 'office' ? view : undefined
 }
 
 const tabItems = APP_TABS.map(({ view, label }) => ({ id: view, label }))

@@ -73,7 +73,6 @@ describe('andamento durante execução longa', () => {
       selectedAgentId: 'dev',
       onSelectAgent: () => {},
       onOpenSession: () => {},
-      onOpenOffice: () => {},
       requests: [],
       onOpenRequest: () => {},
       nextRequestControl: null,

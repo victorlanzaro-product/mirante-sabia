@@ -208,7 +208,7 @@ describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
   const agentWithRequest = workAgents.find((item) => item.requests.length > 0)!
   const renderWorkspace = (requestPosition?: string) => renderToStaticMarkup(createElement(Workspace, {
     mode: 'ade', demo: true, agents: workAgents, selectedAgentId: agentWithRequest.id,
-    onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
+    onSelectAgent: () => {}, onOpenSession: () => {},
     requests: operational.requests, requestPosition, onOpenRequest: () => {},
     nextRequestControl: null, timeline: [], files: [], terminal: null, projection: operational,
     miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false,
