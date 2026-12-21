@@ -1252,7 +1252,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         `Objetivo desta operação: ${goal}`,
         'Responda APENAS JSON válido neste formato:',
         '{"summary":"...","specialists":[{"key":"especialista","name":"Nome escolhido","mission":"...","provider":"codex-cli","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}',
-        'Regras: proponha de 1 a 3 especialistas com nome e missão que façam sentido, sem papéis fixos. Provedor é opcional e só pode ser codex-cli ou claude-code; modelo é opcional. Cada tarefa escolhe um especialista e pode escolher outro para revisar. Siga a preferência de revisão salva no projeto; se ela for always, todas as tarefas precisam de revisor. Chaves em minúsculas, 1-20 tarefas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
+        'Regras: proponha de 1 a 3 especialistas com nome e missão que façam sentido, sem papéis fixos. Provedor é opcional e pode ser codex-cli, claude-code ou cursor-agent; modelo é opcional. Cada tarefa escolhe um especialista e pode escolher outro para revisar. Siga a preferência de revisão salva no projeto; se ela for always, todas as tarefas precisam de revisor. Chaves em minúsculas, 1-20 tarefas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
         'Modelo do Mirante: o Dev trabalha em worktree Git isolada (detached HEAD), o próprio Mirante cria o commit isolado e o diff, e o humano integra na branch local após revisão — não inclua "criar branch", "fazer commit" ou "atualizar branch" nos acceptanceCriteria.'
       ].join('\n\n')
       const limits = await getResourceLimits(bus, projectId)
@@ -1311,7 +1311,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const state = projectEvents(await bus.list(targetProjectId))
     if (targetProjectId === projectId) {
       usageLimitPause.sync(state)
-      for (const provider of ['claude-code', 'codex-cli'] as const) {
+      for (const provider of ['claude-code', 'codex-cli', 'cursor-agent'] as const) {
         const reset = state.usageLimits[provider]?.resetsAt
         if (reset && Number.isFinite(Date.parse(reset)) && Date.parse(reset) <= Date.now()) await clearUsageLimit(provider, 'time')
       }

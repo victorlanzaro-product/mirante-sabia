@@ -214,7 +214,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
           return <fieldset key={key} className="settings-form-grid">
             <legend>{label}</legend>
             <label>Ferramenta<select value={choice.provider} onChange={e => setModels({ ...models, [key]: { ...choice, provider: e.target.value } })}>
-              <option value="claude-code">Claude Code</option><option value="codex-cli">Codex</option>
+              <option value="claude-code">Claude Code</option><option value="codex-cli">Codex</option><option value="cursor-agent">Cursor CLI</option>
             </select></label>
             <label>Modelo<input value={choice.model} placeholder="Usa o modelo de cada agente" onChange={e => setModels({ ...models, [key]: { ...choice, model: e.target.value } })} /></label>
           </fieldset>
@@ -256,7 +256,7 @@ function AgentConfigCard({
   busy: boolean
   onSave: SettingsSessionData['onSaveAgent']
 }) {
-  const initialProvider: ProviderId = agent.runtime === 'claude-code' ? 'claude-code' : 'codex-cli'
+  const initialProvider: ProviderId = agent.runtime === 'claude-code' || agent.runtime === 'cursor-agent' ? agent.runtime : 'codex-cli'
   const [name, setName] = useState(agent.name)
   const [provider, setProvider] = useState<ProviderId>(initialProvider)
   const [model, setModel] = useState(agent.model ?? '')
@@ -264,7 +264,7 @@ function AgentConfigCard({
 
   useEffect(() => {
     setName(agent.name)
-    setProvider(agent.runtime === 'claude-code' ? 'claude-code' : 'codex-cli')
+    setProvider(agent.runtime === 'claude-code' || agent.runtime === 'cursor-agent' ? agent.runtime : 'codex-cli')
     setModel(agent.model ?? '')
     setMission(agent.mission ?? '')
   }, [agent.id, agent.name, agent.runtime, agent.model, agent.mission])

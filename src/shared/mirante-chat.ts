@@ -41,7 +41,7 @@ export const MIRANTE_CONVERSATION_TASK_ID = 'conversation:maestro'
 
 const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 const isSuggestionId = (value: unknown): value is AgentSuggestionId => typeof value === 'string' && (AGENT_SUGGESTION_IDS as readonly string[]).includes(value)
-const isToolProvider = (value: unknown): value is ToolProvider => value === 'claude-code' || value === 'codex-cli'
+const isToolProvider = (value: unknown): value is ToolProvider => value === 'claude-code' || value === 'codex-cli' || value === 'cursor-agent'
 
 /** Uma ação válida, ou `undefined` para qualquer coisa desconhecida ou malformada. */
 export function sanitizeMiranteAction(value: unknown, options: { allowSystem?: boolean } = {}): MiranteAction | undefined {

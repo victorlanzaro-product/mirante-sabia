@@ -1,5 +1,6 @@
 import type { Agent, Execution, ProviderId } from '../../shared/domain'
 import type { ToolDetection, ToolProvider, ToolState } from '../../shared/tool-detection'
+import { TOOL_CATALOG, toolDescriptor } from '../../shared/tool-detection'
 import { isVerificationCommand } from '../../shared/verification-command'
 
 export type SquadRoleKey = 'maestro' | 'developer' | 'reviewer'
@@ -63,11 +64,6 @@ const ROLE_LABEL: Record<SquadRoleKey, string> = {
   reviewer: 'Reviewer'
 }
 
-const TOOL_LABEL: Record<ToolProvider, string> = {
-  'codex-cli': 'Codex CLI',
-  'claude-code': 'Claude Code'
-}
-
 const STATE_LABEL: Record<ToolState, string> = {
   ready: 'Pronto',
   signed_out: 'Sem login',
@@ -77,15 +73,8 @@ const STATE_LABEL: Record<ToolState, string> = {
 }
 
 const providerDisplayName = (provider: ProviderId | 'unsupported'): string =>
-  provider === 'codex-cli' ? 'Codex CLI'
-    : provider === 'claude-code' ? 'Claude Code'
-      : provider === 'openai-compatible' ? 'OpenAI compatível'
-        : 'Não suportado'
-
-const otherTool = (provider: ProviderId | 'unsupported'): ToolProvider | undefined =>
-  provider === 'codex-cli' ? 'claude-code'
-    : provider === 'claude-code' ? 'codex-cli'
-      : undefined
+  provider === 'codex-cli' || provider === 'claude-code' || provider === 'cursor-agent' ? toolDescriptor(provider).label
+    : provider === 'openai-compatible' ? 'OpenAI compatível' : 'Não suportado'
 
 function selectThreeRoles(agents: readonly Agent[], taskAssigneeId?: string): Array<{ role: SquadRoleKey; agent: Agent }> {
   const maestro = agents.find((a) => a.role === 'maestro')
@@ -119,12 +108,13 @@ export function buildTaskStartPreview(input: {
 
   const roles: TaskRolePreview[] = selectThreeRoles(input.agents, input.taskAssigneeId).map(({ role, agent }) => {
     const provider = agent.runtime === 'human' ? 'unsupported' : agent.runtime
-    const detection = provider === 'codex-cli' || provider === 'claude-code' ? byProvider.get(provider) : undefined
+    const detection = provider === 'codex-cli' || provider === 'claude-code' || provider === 'cursor-agent' ? byProvider.get(provider) : undefined
     const toolState: ToolState | 'unknown' = detection?.state ?? 'unknown'
     const toolReady = toolState === 'ready'
     const label = providerDisplayName(provider)
-    const fallback = otherTool(provider)
-    const fallbackReady = fallback ? byProvider.get(fallback)?.state === 'ready' : false
+    const fallback = provider === 'codex-cli' || provider === 'claude-code' || provider === 'cursor-agent'
+      ? TOOL_CATALOG.find((tool) => tool.provider !== provider && byProvider.get(tool.provider)?.state === 'ready')?.provider
+      : undefined
 
     return {
       role,
@@ -143,8 +133,8 @@ export function buildTaskStartPreview(input: {
           ? `${label} ainda não foi verificado.`
           : `${label} não está pronto (${STATE_LABEL[toolState]}).`
       } : {}),
-      ...(!toolReady && fallback && fallbackReady ? {
-        swapTo: { provider: fallback, label: `Trocar para ${TOOL_LABEL[fallback]}` }
+      ...(!toolReady && fallback ? {
+        swapTo: { provider: fallback, label: `Trocar para ${toolDescriptor(fallback).label}` }
       } : {})
     }
   })
@@ -177,10 +167,8 @@ export function buildRolePresetPreview(input: {
   targetProvider: ToolProvider
   detections: readonly ToolDetection[] | null
 }): RolePresetPreview {
-  const targetLabel = TOOL_LABEL[input.targetProvider]
-  const actionLabel = input.targetProvider === 'claude-code'
-    ? 'Usar Claude nos três papéis'
-    : 'Usar Codex nos três papéis'
+  const targetLabel = toolDescriptor(input.targetProvider).label
+  const actionLabel = `Usar ${targetLabel} nos três papéis`
   const targetReady = (input.detections ?? []).some((d) => d.provider === input.targetProvider && d.state === 'ready')
 
   const items: RolePresetChange[] = selectThreeRoles(input.agents).map(({ role, agent }) => {

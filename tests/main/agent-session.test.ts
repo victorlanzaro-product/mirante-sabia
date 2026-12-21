@@ -32,7 +32,7 @@ function setup(options: { exists?: (path: string) => boolean; projectId?: string
   const service = createAgentSessionService({
     terminal, projectId: () => options.projectId ?? 'projeto-ficticio',
     worktrees: () => worktrees, exists: options.exists ?? (() => true),
-    resolveExecutable: async (agent) => `/opt/ficticio/bin/${agent === 'claude-code' ? 'claude' : 'codex'}`,
+    resolveExecutable: async (agent) => `/opt/ficticio/bin/${agent === 'claude-code' ? 'claude' : agent === 'cursor-agent' ? 'agent' : 'codex'}`,
     listEvents: async (projectId) => events.filter((event) => event.projectId === projectId) as AgentEvent[],
     newConversationId: () => conversation++ === 0 ? '4a2b73f2-cd31-47da-9c0c-f5e33029e196' : '5b3c84a3-de42-48eb-8d1d-06f4413af2a7', now: () => '2026-12-19T12:00:00.000Z'
   })
@@ -67,6 +67,8 @@ describe('sessões de agente no terminal', () => {
     expect(agentCommand('codex-cli', { kind: 'new', conversationId: 'uuid' })).toEqual([])
     expect(agentCommand('codex-cli', { kind: 'resume', conversationId: 'uuid' })).toEqual(['resume', 'uuid'])
     expect(agentCommand('codex-cli', { kind: 'resume' })).toEqual(['resume'])
+    expect(agentCommand('cursor-agent', { kind: 'new', conversationId: 'uuid' })).toEqual([])
+    expect(agentCommand('cursor-agent', { kind: 'resume', conversationId: 'thread-cursor-ficticio' })).toEqual(['--resume', 'thread-cursor-ficticio'])
   })
 
   it('recusa campos extras, agente desconhecido e conversationId enviado pelo renderer', async () => {
@@ -84,10 +86,12 @@ describe('sessões de agente no terminal', () => {
     const { service, fake } = setup()
     await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code' })
     await service.open({ worktreeId: 'wt-ficticio', agent: 'codex-cli' })
+    await service.open({ worktreeId: 'wt-ficticio', agent: 'cursor-agent' })
     await service.open({ worktreeId: 'wt-ficticio' })
     expect(fake.spawned.map(({ options }) => [options.command, options.cwd])).toEqual([
       ['/opt/ficticio/bin/claude', '/tmp/projeto-ficticio'],
       ['/opt/ficticio/bin/codex', '/tmp/projeto-ficticio'],
+      ['/opt/ficticio/bin/agent', '/tmp/projeto-ficticio'],
       ['/bin/sh', '/tmp/projeto-ficticio']
     ])
   })
@@ -201,6 +205,19 @@ describe('sessões de agente no terminal', () => {
       { payload: { executionId, path: executionPath } }
     ])
     expect(terminal.hasRunningSessionForExecution(executionId)).toBe(true)
+  })
+
+  it('abre e retoma a CLI simulada do Cursor com o ID de conversa do provedor', async () => {
+    const { terminal, fake, worktrees } = setup()
+    worktrees.push({ id: 'wt-execucao-ficticia', path: executionPath })
+    const service = createAgentSessionService({
+      terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true,
+      resolveExecutable: async (agent) => agent === 'cursor-agent' ? '/opt/ficticio/bin/agent' : '/opt/ficticio/bin/claude',
+      listEvents: async () => executionEvents({ execution: { provider: 'cursor-agent' } })
+    })
+    expect(await service.canContinue(executionId)).toEqual({ allowed: true })
+    await service.open({ executionId })
+    expect(fake.spawned[0].options).toMatchObject({ command: '/opt/ficticio/bin/agent', args: ['--resume', 'thread-ficticio-123'], cwd: executionPath })
   })
 
   it.each([

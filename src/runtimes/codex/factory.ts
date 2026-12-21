@@ -2,6 +2,7 @@ import type { RuntimeAdapter, RuntimeAdapterFactory, RuntimeAdapterOptions } fro
 import { RuntimeRegistry } from '../registry'
 import { CodexCliAdapter } from './runtime'
 import { ClaudeCodeAdapter } from '../claude/runtime'
+import { CursorAgentAdapter } from '../cursor/runtime'
 
 /**
  * Fabrica do adapter Codex. Mora em modulo proprio de proposito: os testes de
@@ -18,10 +19,15 @@ export const claudeAdapterFactory: RuntimeAdapterFactory = {
   create: (options: RuntimeAdapterOptions): RuntimeAdapter => new ClaudeCodeAdapter(options)
 }
 
+export const cursorAdapterFactory: RuntimeAdapterFactory = {
+  provider: 'cursor-agent',
+  create: (options: RuntimeAdapterOptions): RuntimeAdapter => new CursorAgentAdapter(options)
+}
+
 /**
  * Registry padrao do Main. Novos providers entram aqui — e apenas aqui — sem que
  * a orquestracao precise saber que eles existem.
  */
 export function createDefaultRuntimeRegistry(): RuntimeRegistry {
-  return new RuntimeRegistry().register(codexAdapterFactory).register(claudeAdapterFactory)
+  return new RuntimeRegistry().register(codexAdapterFactory).register(claudeAdapterFactory).register(cursorAdapterFactory)
 }

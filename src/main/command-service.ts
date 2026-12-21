@@ -193,7 +193,7 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
 
 export async function selectRuntimePersonalProfile(bus: EventBus, provider: ProviderId, requestedProjectId?: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
-  const profile = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : undefined
+  const profile = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : provider === 'cursor-agent' ? 'cursor-personal' : undefined
   if (!profile) throw new Error(`Não há perfil pessoal suportado para ${provider}.`)
   const state = await projection(bus)
   const workspacePath = state.projects[projectId]?.workspacePath
@@ -210,7 +210,7 @@ export async function setProjectModels(bus: EventBus, input: { projectId?: strin
   for (const key of ['quick', 'standard', 'review'] as const) {
     const choice = input.models[key]
     if (choice === undefined) continue
-    if (!choice || !['claude-code', 'codex-cli'].includes(choice.provider) || typeof choice.model !== 'string' ||
+    if (!choice || !['claude-code', 'codex-cli', 'cursor-agent'].includes(choice.provider) || typeof choice.model !== 'string' ||
         /\s/.test(choice.model) || choice.model.length > 120 || redactBounded(choice.model) !== choice.model) throw new Error('Informe um modelo válido, sem espaços.')
     const model = optionalModel(choice.model)
     if (model) models[key] = { provider: choice.provider, model }

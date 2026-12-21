@@ -72,7 +72,7 @@ export function adeAgentRows(agents: Agent[], attention: Record<string, NeedsYou
   })
   const sessionRows = (projection?.requests ?? []).filter((item) => item.kind === 'session').flatMap((item): AdeAgentRow[] => {
     if (item.target.type !== 'session') return []
-    const name = item.target.agent === 'claude-code' ? 'Claude Code' : item.target.agent === 'codex-cli' ? 'Codex' : 'Sessão do terminal'
+    const name = item.target.agent === 'claude-code' ? 'Claude Code' : item.target.agent === 'codex-cli' ? 'Codex' : item.target.agent === 'cursor-agent' ? 'Cursor CLI' : 'Sessão do terminal'
     return [{ id: item.agentId, name, runtime: item.target.agent ?? 'openai-compatible', state: 'needs_you', needsYou: item.needsYou, reason: item.label, requests: [item] }]
   })
   return [...rows, ...sessionRows]
@@ -136,14 +136,15 @@ export function boardFor(tasks: Task[]): Array<{ id: BoardColumnId; title: strin
  * Sinais que cada provider envia hoje, lidos no código dos adapters.
  * A barra "Uso" só mostra o que está aqui como `true`; o resto aparece como "sem dado".
  */
-export const providerSignals: Record<'codex-cli' | 'claude-code', { messages: boolean; tools: boolean; state: boolean; model: boolean; tokens: boolean; cost: boolean; diff: boolean }> = {
+export const providerSignals: Record<'codex-cli' | 'claude-code' | 'cursor-agent', { messages: boolean; tools: boolean; state: boolean; model: boolean; tokens: boolean; cost: boolean; diff: boolean }> = {
   'codex-cli': { messages: true, tools: true, state: true, model: false, tokens: true, cost: false, diff: false },
-  'claude-code': { messages: true, tools: true, state: true, model: false, tokens: true, cost: true, diff: false }
+  'claude-code': { messages: true, tools: true, state: true, model: false, tokens: true, cost: true, diff: false },
+  'cursor-agent': { messages: true, tools: true, state: true, model: false, tokens: true, cost: false, diff: false }
 }
 
 export const NO_DATA = 'sem dado'
-export interface UsageRow { provider: 'codex-cli' | 'claude-code'; label: string; inputTokens: string; outputTokens: string; cost: string }
-const providerLabel = { 'codex-cli': 'Codex', 'claude-code': 'Claude' } as const
+export interface UsageRow { provider: 'codex-cli' | 'claude-code' | 'cursor-agent'; label: string; inputTokens: string; outputTokens: string; cost: string }
+const providerLabel = { 'codex-cli': 'Codex', 'claude-code': 'Claude', 'cursor-agent': 'Cursor' } as const
 
 function sum(values: Array<number | undefined>): number | undefined {
   const present = values.filter((value): value is number => typeof value === 'number')
@@ -151,7 +152,7 @@ function sum(values: Array<number | undefined>): number | undefined {
 }
 
 export function usageRows(executions: Execution[]): UsageRow[] {
-  return (Object.keys(providerSignals) as Array<'codex-cli' | 'claude-code'>).map((provider) => {
+  return (Object.keys(providerSignals) as Array<'codex-cli' | 'claude-code' | 'cursor-agent'>).map((provider) => {
     const signals = providerSignals[provider]
     const usage = executions.filter((execution) => execution.provider === (provider as ProviderId)).map((execution) => execution.usage)
     const input = signals.tokens ? sum(usage.map((item) => item?.inputTokens)) : undefined

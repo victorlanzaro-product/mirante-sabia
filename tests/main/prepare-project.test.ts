@@ -51,6 +51,14 @@ describe('prepareProject', () => {
     expect(result.createdAgentIds.sort()).toEqual([developers[0].id, reviewers[0].id].sort())
   })
 
+  it('declara o perfil pessoal do Cursor ao preparar o projeto', async () => {
+    const bus = await projectWithFolder()
+    await prepareProject(bus, { ...input, provider: 'cursor-agent' })
+    const current = await state(bus)
+    expect(current.projects[projectId].runtimeProfiles?.['cursor-agent']).toBe('cursor-personal')
+    expect(Object.values(current.agents).filter((agent) => agent.role === 'developer' || agent.role === 'reviewer').every((agent) => agent.runtime === 'cursor-agent')).toBe(true)
+  })
+
   it('não duplica agentes', async () => {
     const sequential = await projectWithFolder()
     await prepareProject(sequential, input)

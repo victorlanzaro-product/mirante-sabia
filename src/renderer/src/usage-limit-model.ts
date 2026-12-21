@@ -17,6 +17,7 @@ export interface PausedTaskUsageLimit {
 const TOOL_NAMES: Record<ProviderId, string> = {
   'claude-code': 'Claude Code',
   'codex-cli': 'Codex',
+  'cursor-agent': 'Cursor CLI',
   'openai-compatible': 'OpenAI'
 }
 

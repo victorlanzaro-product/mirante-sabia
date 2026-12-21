@@ -9,18 +9,22 @@ describe('tool-status-model', () => {
   it('mapeia os cinco estados para rótulo e tom', () => {
     const states: ToolState[] = ['ready', 'signed_out', 'missing', 'incompatible', 'error']
     const rows = toolStatusRows(states.map((s, i) => det(i % 2 ? 'claude-code' : 'codex-cli', s)).slice(0, 2))
-    expect(rows.map((r) => r.provider)).toEqual(['codex-cli', 'claude-code'])
+    expect(rows.map((r) => r.provider)).toEqual(['codex-cli', 'claude-code', 'cursor-agent'])
     const tones = states.map((s) => toolStatusRows([det('codex-cli', s)])[0])
     expect(tones.map((r) => [r.stateLabel, r.tone])).toEqual([['Pronto', 'ok'], ['Sem login', 'attention'], ['Não encontrado', 'danger'], ['Incompatível', 'danger'], ['Falha ao verificar', 'attention']])
     expect(tones[1].nextAction).toBe('acao-signed_out')
     expect(tones[0].ready).toBe(true)
     expect(tones[1].ready).toBe(false)
   })
-  it('sem resultado: duas linhas neutras, nada pronto', () => {
+  it('sem resultado: três linhas neutras, nada pronto', () => {
     const rows = toolStatusRows(null)
-    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.provider)).toEqual(['codex-cli', 'claude-code', 'cursor-agent'])
     expect(rows.every((r) => r.tone === 'neutral' && !r.ready)).toBe(true)
     expect(hasUsableTool(rows)).toBe(false)
+  })
+  it('mostra estado e comando de login do Cursor separadamente', () => {
+    const rows = toolStatusRows([det('cursor-agent', 'signed_out')])
+    expect(rows[2]).toMatchObject({ provider: 'cursor-agent', label: 'Cursor CLI', stateLabel: 'Sem login', loginCommand: 'agent login' })
   })
   it('ferramenta ausente na lista vira linha neutra', () => {
     expect(toolStatusRows([det('codex-cli', 'ready')])[1].stateLabel).toBe('Verificando…')

@@ -5,7 +5,8 @@ export const NOT_REPORTED = 'não informado'
 
 const profileLabels: Record<RuntimeProfileId, string> = {
   'codex-personal': 'perfil pessoal Codex',
-  'claude-personal': 'perfil pessoal Claude'
+  'claude-personal': 'perfil pessoal Claude',
+  'cursor-personal': 'perfil pessoal Cursor'
 }
 
 /**

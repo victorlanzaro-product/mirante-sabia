@@ -37,6 +37,7 @@ export function SessionList(props: SessionListProps) {
       <label>Agente<select value={props.agent} onChange={(event) => props.onSelectAgent(event.target.value as SessionAgent)}>
         <option value="claude-code">Claude Code</option>
         <option value="codex-cli">Codex</option>
+        <option value="cursor-agent">Cursor CLI</option>
       </select></label>
       <label>Pasta<select value={props.selectedWorktreeId} onChange={(event) => props.onSelectWorktree(event.target.value)} disabled={!props.worktrees.length}>
         {props.worktrees.map((worktree) => <option key={worktree.id} value={worktree.id}>{folderLabel(worktree, props.projectPath)}</option>)}

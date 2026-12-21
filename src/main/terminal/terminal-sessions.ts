@@ -114,7 +114,7 @@ export class TerminalSessions {
   openAgent(input: { worktreeId: string; agent: SessionAgent; conversationId: string; command: string; args: string[]; resumeThreadId?: string; executionId?: string }): { sessionId: string; reused: false } {
     const worktree = this.deps.knownWorktrees().find((item) => item.id === input.worktreeId)
     if (!worktree || !isAbsolute(worktree.path) || normalize(worktree.path) !== worktree.path || !this.deps.exists(worktree.path)) throw new TerminalRequestError('pasta de trabalho não encontrada')
-    if (input.agent !== 'claude-code' && input.agent !== 'codex-cli') throw new TerminalRequestError('agente inválido')
+    if (input.agent !== 'claude-code' && input.agent !== 'codex-cli' && input.agent !== 'cursor-agent') throw new TerminalRequestError('agente inválido')
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.conversationId)) throw new TerminalRequestError('conversa inválida')
     if (!isAbsolute(input.command) || input.args.some((arg) => typeof arg !== 'string')) throw new TerminalRequestError('CLI inválida')
     if (input.executionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.executionId)) throw new TerminalRequestError('execução inválida')

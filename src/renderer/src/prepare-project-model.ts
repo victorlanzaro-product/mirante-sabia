@@ -21,7 +21,7 @@ export function needsPreparation(input: {
   if (!input.hasFolder) return false
   if (!input.hasDeveloper || !input.hasReviewer) return true
   const provider = input.miranteProvider as ToolProvider | undefined
-  return provider === 'claude-code' || provider === 'codex-cli' ? !input.profiles[provider] : true
+  return provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? !input.profiles[provider] : true
 }
 
 export function initialPrepareDraft(input: {
@@ -124,7 +124,7 @@ export function readPrepareEdits(projectId: string, storage?: DraftStorage): Pre
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
     for (const [key, field] of Object.entries(value)) {
       if (typeof field !== 'string' || !['model', 'provider', 'verificationCommand', 'autonomy'].includes(key)) return
-      if (key === 'provider' && field !== 'claude-code' && field !== 'codex-cli') return
+      if (key === 'provider' && field !== 'claude-code' && field !== 'codex-cli' && field !== 'cursor-agent') return
       if (key === 'autonomy' && field !== 'autonomous' && field !== 'approval') return
     }
     return value

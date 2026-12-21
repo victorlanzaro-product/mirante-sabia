@@ -489,6 +489,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const runtime = runtimeInstances[0]
     expect(runtime.starts[0].mode).toBe('read-only')
     expect(runtime.starts[0].prompt).toContain('Objetivo desta operação: Criar um portal acessível')
+    expect(runtime.starts[0].prompt).toContain('codex-cli, claude-code ou cursor-agent')
     runtime.options.onExit?.({ runId: handle.id, taskId: handle.taskId, code: 0, status: 'succeeded', finalMessage: JSON.stringify({
       summary: 'Portal dividido em uma tarefa.',
       specialists: [

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { claudeAdapterFactory, codexAdapterFactory, createDefaultRuntimeRegistry } from '../../src/runtimes/codex/factory'
+import { claudeAdapterFactory, codexAdapterFactory, createDefaultRuntimeRegistry, cursorAdapterFactory } from '../../src/runtimes/codex/factory'
 import { CodexCliAdapter, type CodexRuntimeOptions } from '../../src/runtimes/codex/runtime'
 import { ClaudeCodeAdapter } from '../../src/runtimes/claude/runtime'
+import { CursorAgentAdapter } from '../../src/runtimes/cursor/runtime'
 import { CommonCliRuntime } from '../../src/runtimes/cli-runtime'
 import type { ProviderId, RunSpec, RuntimeAdapter, RuntimeAdapterFactory } from '../../src/runtimes/domain'
 
@@ -11,7 +12,8 @@ const runtimeCases: Array<{
   make: (options: CodexRuntimeOptions) => RuntimeAdapter
 }> = [
   { provider: 'codex-cli', factory: codexAdapterFactory, make: (options) => new CodexCliAdapter(options) },
-  { provider: 'claude-code', factory: claudeAdapterFactory, make: (options) => new ClaudeCodeAdapter(options) }
+  { provider: 'claude-code', factory: claudeAdapterFactory, make: (options) => new ClaudeCodeAdapter(options) },
+  { provider: 'cursor-agent', factory: cursorAdapterFactory, make: (options) => new CursorAgentAdapter(options) }
 ]
 
 const fakeCli = (state: 'missing' | 'logged-out') => vi.fn((_command: string, args: string[]) => {
@@ -21,10 +23,10 @@ const fakeCli = (state: 'missing' | 'logged-out') => vi.fn((_command: string, ar
 }) as never
 
 describe('runtime contract', () => {
-  it('registers Codex and Claude adapters, leaving OpenAI compatible unimplemented', () => {
+  it('registers Codex, Claude and Cursor adapters, leaving OpenAI compatible unimplemented', () => {
     const registry = createDefaultRuntimeRegistry()
 
-    expect(registry.providers()).toEqual(['codex-cli', 'claude-code'])
+    expect(registry.providers()).toEqual(['codex-cli', 'claude-code', 'cursor-agent'])
     expect(registry.has('claude-code')).toBe(true)
     expect(registry.has('openai-compatible')).toBe(false)
   })
@@ -41,6 +43,7 @@ describe('runtime contract', () => {
   it('runs both providers through the shared CLI executor', () => {
     expect(codexAdapterFactory.create({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
     expect(new ClaudeCodeAdapter({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
+    expect(cursorAdapterFactory.create({ cwd: '/workspace' })).toBeInstanceOf(CommonCliRuntime)
   })
 
   it.each(runtimeCases)('$provider limits availability probes with a 5s timeout', async ({ make }) => {

@@ -123,7 +123,7 @@ const LOGIN_TEXT = /sem login|not logged in|signed[ _-]?out|logged[ _-]?out/i
 const NOT_FOUND_TEXT = /não encontrad|nao encontrad|not found|enoent/i
 
 function waitingSessionRequests(sessions: Projection['terminalSessions'], projectId?: string): OperationalRequest[] {
-  const providerName = (agent?: SessionAgent) => agent === 'claude-code' ? 'Claude Code' : agent === 'codex-cli' ? 'Codex' : 'A sessão do terminal'
+  const providerName = (agent?: SessionAgent) => agent === 'claude-code' ? 'Claude Code' : agent === 'cursor-agent' ? 'Cursor CLI' : agent === 'codex-cli' ? 'Codex' : 'A sessão do terminal'
   const detailFor = (kind?: WaitingKind) => kind === 'permission' ? 'quer permissão para continuar' : kind === 'question' ? 'fez uma pergunta' : kind === 'auth' ? 'pediu login' : 'espera você'
   const out: OperationalRequest[] = []
   for (const [sessionId, current] of Object.entries(sessions)) {

@@ -330,7 +330,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
     return {
       id: agent.id,
       name: agent.name,
-      runtimeLabel: agent.runtime === 'codex-cli' ? 'Codex' : agent.runtime === 'claude-code' ? 'Claude Code' : undefined,
+      runtimeLabel: agent.runtime === 'codex-cli' ? 'Codex' : agent.runtime === 'claude-code' ? 'Claude Code' : agent.runtime === 'cursor-agent' ? 'Cursor CLI' : undefined,
       role: agent.role,
       visualState,
       zone,

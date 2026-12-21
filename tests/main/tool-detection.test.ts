@@ -6,10 +6,12 @@ import { join } from 'node:path'
 import { TOOL_SPECS, defaultExec, detectTool, detectTools, hydrateUserPath, readLoginShellPath, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
 import { CLAUDE_REQUIRED_FLAGS } from '../../src/runtimes/claude/runtime'
 import { CODEX_REQUIRED_FLAGS } from '../../src/runtimes/codex/runtime'
+import { CURSOR_REQUIRED_FLAGS } from '../../src/runtimes/cursor/runtime'
 
 // Executores falsos: nenhum teste chama `codex` nem `claude` de verdade.
 const codex = TOOL_SPECS.find((s) => s.provider === 'codex-cli')!
 const claude = TOOL_SPECS.find((s) => s.provider === 'claude-code')!
+const cursor = TOOL_SPECS.find((s) => s.provider === 'cursor-agent')!
 const ok = (stdout: string): ExecOutcome => ({ kind: 'exit', code: 0, stdout, stderr: '' })
 const helpFor = (flags: readonly string[]) => flags.map((f) => `      ${f} <X>`).join('\n')
 const now = () => new Date('2026-01-02T03:04:05.000Z')
@@ -26,6 +28,35 @@ function fake(answers: { version?: ExecOutcome; help?: ExecOutcome; auth?: ExecO
 }
 
 describe('detecção de ferramentas', () => {
+  it('Cursor usa o CLI agent, status de login sem expor sua saída e instrução de login', async () => {
+    const ready = fake({}, cursor)
+    expect(await detectTool(cursor, ready.options)).toMatchObject({ provider: 'cursor-agent', state: 'ready', executablePath: '/fake/bin/agent' })
+    expect(ready.calls.map((call) => call.args)).toEqual([['--version'], ['--help'], ['status']])
+
+    const signedOut = fake({ auth: { kind: 'exit', code: 1, stdout: 'Authentication required PRIVATE_CURSOR_ACCOUNT', stderr: '' } }, cursor)
+    const result = await detectTool(cursor, signedOut.options)
+    expect(result).toMatchObject({ provider: 'cursor-agent', state: 'signed_out', nextAction: expect.stringContaining('agent login') })
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_CURSOR_ACCOUNT')
+  })
+
+  it('Cursor reconhece "Not logged in" mesmo quando status termina com código zero', async () => {
+    const signedOut = fake({ auth: ok('Not logged in\nPRIVATE_CURSOR_ACCOUNT') }, cursor)
+    const result = await detectTool(cursor, signedOut.options)
+    expect(result).toMatchObject({ provider: 'cursor-agent', state: 'signed_out', nextAction: expect.stringContaining('agent login') })
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_CURSOR_ACCOUNT')
+  })
+
+  it('Cursor não declara pronto sem uma resposta reconhecível de autenticação', async () => {
+    const result = await detectTool(cursor, fake({ auth: ok('') }, cursor).options)
+    expect(result).toMatchObject({ provider: 'cursor-agent', state: 'error', detail: 'Não foi possível confirmar o login ativo do Cursor CLI.' })
+  })
+
+  it('Cursor não confunde falha de diagnóstico com sessão encerrada', async () => {
+    const result = await detectTool(cursor, fake({ auth: { kind: 'exit', code: 2, stdout: 'network failure', stderr: '' } }, cursor).options)
+    expect(result.state).toBe('error')
+    expect(result.detail).toBe('Não foi possível confirmar o login ativo do Cursor CLI.')
+  })
+
   it('pronto: versão, ajuda compatível e login ok', async () => {
     const f = fake({})
     const r = await detectTool(codex, f.options)
@@ -75,12 +106,12 @@ describe('detecção de ferramentas', () => {
   })
   it('nenhuma chamada envia prompt: só --version, ajuda e status de login, via argv', async () => {
     const calls: Array<{ file: string; args: string[] }> = []
-    const allFlags = [...CODEX_REQUIRED_FLAGS, ...CLAUDE_REQUIRED_FLAGS].join(' ')
+    const allFlags = [...CODEX_REQUIRED_FLAGS, ...CLAUDE_REQUIRED_FLAGS, ...CURSOR_REQUIRED_FLAGS].join(' ')
     const exec: ToolExec = async (file, args) => { calls.push({ file, args: [...args] }); return ok(`1.0.0 ${allFlags}`) }
     await detectTools({ exec, now, resolveExecutable: (c) => `/fake/bin/${c}` })
     const f = { calls }
     const used = f.calls.map((c) => c.args.join(' ')).sort()
-    expect(used).toEqual(['--help', '--version', '--version', 'auth status', 'exec --help', 'login status'])
+    expect(used).toEqual(['--help', '--help', '--version', '--version', '--version', 'auth status', 'exec --help', 'login status', 'status'])
     for (const call of f.calls) {
       expect(call.args.some((a) => ['exec', '-p', '--print'].includes(a) && call.args.length > 2)).toBe(false)
       expect(call.args).not.toContain('--')
@@ -97,9 +128,9 @@ describe('IPC de detecção', () => {
     registerToolDetectionIpc({ handle: (c, h) => void handlers.set(c, h) }, { exec, resolveExecutable: (c) => `/x/${c}`, now })
     await handlers.get('mirante:runtime:detect-tools')!()
     await handlers.get('mirante:runtime:detect-tools')!()
-    expect(runs).toBe(2)
+    expect(runs).toBe(3)
     await handlers.get('mirante:runtime:recheck-tools')!()
-    expect(runs).toBe(4)
+    expect(runs).toBe(6)
   })
 })
 
@@ -163,19 +194,28 @@ if [ "$1" = "--version" ]; then echo "claude-fake 2.1.0"; exit 0; fi
 if [ "$1" = "--help" ]; then echo "--print --output-format --verbose --model --tools --allowedTools --setting-sources --strict-mcp-config --permission-mode --resume --include-partial-messages --settings"; exit 0; fi
 if [ "$1" = "auth" ] && [ "$2" = "status" ]; then echo "SECRET_CLAUDE_SESSION_IGNORED"; exit 0; fi
 exit 2`)
+      const cursorBin = writeCli('agent', `
+if [ "$1" = "--version" ]; then echo "agent-fake 2026.12.1"; exit 0; fi
+if [ "$1" = "--help" ]; then echo "--print --output-format --model --resume --mode --sandbox --force --trust"; exit 0; fi
+if [ "$1" = "status" ]; then echo "Login successful SECRET_CURSOR_ACCOUNT_IGNORED"; exit 0; fi
+exit 2`)
 
       const results = await detectTools({
-        resolveExecutable: (cmd) => (cmd === 'codex' ? codexBin : cmd === 'claude' ? claudeBin : undefined),
+        resolveExecutable: (cmd) => (cmd === 'codex' ? codexBin : cmd === 'claude' ? claudeBin : cmd === 'agent' ? cursorBin : undefined),
         timeoutMs: 10_000
       })
 
       const byProvider = Object.fromEntries(results.map((r) => [r.provider, r]))
       expect(byProvider['codex-cli']).toMatchObject({ state: 'signed_out', version: 'codex-fake 1.4.2' })
       expect(byProvider['claude-code']).toMatchObject({ state: 'ready', version: 'claude-fake 2.1.0' })
+      expect(byProvider['cursor-agent']).toMatchObject({ state: 'ready', version: 'agent-fake 2026.12.1' })
       expect(JSON.stringify(results)).not.toContain('SECRET_')
 
       const logged = readFileSync(logFile, 'utf8').trim().split('\n').sort()
       expect(logged).toEqual([
+        'agent --help',
+        'agent --version',
+        'agent status',
         'claude --help',
         'claude --version',
         'claude auth status',

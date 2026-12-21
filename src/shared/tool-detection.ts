@@ -1,6 +1,6 @@
 import type { ProviderId } from './domain'
 
-export type ToolProvider = Extract<ProviderId, 'codex-cli' | 'claude-code'>
+export type ToolProvider = Extract<ProviderId, 'codex-cli' | 'claude-code' | 'cursor-agent'>
 export type ToolState = 'missing' | 'signed_out' | 'incompatible' | 'error' | 'ready'
 
 /** Resultado da detecção de uma ferramenta; `nextAction` já vem em português e é acionável. */
@@ -59,6 +59,15 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     command: 'codex',
     installCommand: 'npm install -g @openai/codex',
     loginCommand: 'codex login',
+    capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
+  },
+  {
+    provider: 'cursor-agent',
+    name: 'Cursor',
+    label: 'Cursor CLI',
+    command: 'agent',
+    installCommand: 'curl https://cursor.com/install -fsSL | bash',
+    loginCommand: 'agent login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
   }
 ]

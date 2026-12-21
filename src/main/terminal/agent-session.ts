@@ -12,6 +12,10 @@ export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversat
     if (mode.kind === 'new') return ['--session-id', mode.conversationId]
     return mode.conversationId ? ['--resume', mode.conversationId] : ['--resume']
   }
+  if (agent === 'cursor-agent') {
+    if (mode.kind === 'new') return []
+    return mode.conversationId ? ['--resume', mode.conversationId] : ['--resume']
+  }
   if (mode.kind === 'new') return []
   return mode.conversationId ? ['resume', mode.conversationId] : ['resume']
 }
@@ -19,8 +23,8 @@ export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversat
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const WORKTREE_ID = /^[\w.-]{1,128}$/
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
-const isAgent = (value: unknown): value is SessionAgent => value === 'claude-code' || value === 'codex-cli'
-const agentMissing = (agent: SessionAgent) => agent === 'claude-code' ? 'Claude Code não encontrado.' : 'Codex não encontrado.'
+const isAgent = (value: unknown): value is SessionAgent => value === 'claude-code' || value === 'codex-cli' || value === 'cursor-agent'
+const agentMissing = (agent: SessionAgent) => agent === 'claude-code' ? 'Claude Code não encontrado.' : agent === 'cursor-agent' ? 'Cursor CLI não encontrado.' : 'Codex não encontrado.'
 
 function parseRequest(input: unknown): TerminalOpenRequest {
   if (!isRecord(input)) throw new TerminalRequestError('pedido inválido')
@@ -135,7 +139,7 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
     }
     const worktree = deps.worktrees().find((item) => item.path === execution.workspacePath && isAbsolute(item.path) && normalize(item.path) === item.path)
     if (!worktree) throw new TerminalRequestError('A pasta própria desta execução não existe mais.')
-    const agent: SessionAgent | undefined = execution.provider === 'claude-code' || execution.provider === 'codex-cli' ? execution.provider : undefined
+    const agent: SessionAgent | undefined = execution.provider === 'claude-code' || execution.provider === 'codex-cli' || execution.provider === 'cursor-agent' ? execution.provider : undefined
     if (!agent) throw new TerminalRequestError('Este agente não pode continuar no terminal.')
     return { agent, worktree, threadId: execution.providerThreadId }
   }

@@ -180,7 +180,7 @@ export function App() {
     if (!isDemoSearch(window.location.search)) return
     const firstUsePreview = demoValue === 'primeiro-uso'
     hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' || demoValue === 't9-escolha' ? createIdleDemoEvents() : demoValue === 't9-proposta' ? createT9ProposalDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
-    setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
+      setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }, { provider: 'cursor-agent', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
       { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
@@ -949,6 +949,7 @@ export function App() {
     demoMode: isDemo,
     codexAvailable: isDemo ? true : (codexAvailability?.available),
     claudeAvailable: isDemo ? true : runtimeProviders.find((item) => item.provider === 'claude-code')?.available,
+    cursorAvailable: isDemo ? true : runtimeProviders.find((item) => item.provider === 'cursor-agent')?.available,
     usedProviders: agents.filter((agent) => agent.runtime !== 'human' && agent.runtime !== 'unsupported').map((agent) => agent.runtime as import('../../shared/domain').ProviderId),
     workspaceReady: Boolean(workspacePath),
     taskCount: tasks.length,
@@ -1066,7 +1067,7 @@ export function App() {
         if (isDemo || !window.mirante) return
         void execute(async () => {
           await window.mirante!.commands.setAgentRuntime({ agentId: miranteAgentId, provider: action.provider })
-          setMiranteAnnounce(`O Mirante passa a conversar pelo ${action.provider === 'claude-code' ? 'Claude Code' : 'Codex'}. Toque em Tentar de novo para repetir a mensagem.`)
+          setMiranteAnnounce(`O Mirante passa a conversar pelo ${action.provider === 'claude-code' ? 'Claude Code' : action.provider === 'cursor-agent' ? 'Cursor' : 'Codex'}. Toque em Tentar de novo para repetir a mensagem.`)
         })
     }
   }
@@ -1075,7 +1076,8 @@ export function App() {
     ? buildWelcome({
         detections: [
           { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
-          { provider: 'codex-cli', state: 'signed_out', checkedAt: DEMO_NOW, nextAction: 'Entre na sua conta para continuar.' }
+          { provider: 'codex-cli', state: 'signed_out', checkedAt: DEMO_NOW, nextAction: 'Entre na sua conta para continuar.' },
+          { provider: 'cursor-agent', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Cursor CLI para continuar.' }
         ],
         checking: false,
         hasProject: false,

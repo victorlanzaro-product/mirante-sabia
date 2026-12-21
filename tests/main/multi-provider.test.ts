@@ -48,6 +48,8 @@ describe('multi-provider domain', () => {
   it('selects the declared profile for the requested provider', () => {
     expect(profileFor('claude-code', { runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } })).toBe('claude-personal')
     expect(profileFor('codex-cli', { runtimeProfile: 'codex-personal' })).toBe('codex-personal')
+    expect(profileFor('cursor-agent', { runtimeProfiles: { 'cursor-agent': 'cursor-personal' } })).toBe('cursor-personal')
+    expect(() => profileFor('cursor-agent', { runtimeProfiles: { 'cursor-agent': 'codex-personal' } })).toThrow('cursor-agent')
     expect(() => profileFor('claude-code', { runtimeProfile: 'codex-personal' })).toThrow('claude-code')
   })
   it('resolves an adapter per provider from the registry', () => {

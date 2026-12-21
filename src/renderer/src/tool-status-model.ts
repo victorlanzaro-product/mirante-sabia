@@ -1,4 +1,5 @@
 import type { ToolDetection, ToolProvider, ToolState } from '../../shared/tool-detection'
+import { TOOL_CATALOG, toolDescriptor } from '../../shared/tool-detection'
 
 export type ToolTone = 'ok' | 'attention' | 'danger' | 'neutral'
 export type ToolNextActionKind = 'recheck' | 'declare_profile' | 'none'
@@ -35,15 +36,13 @@ export interface ToolStatusContext {
   checking?: boolean
 }
 
-export const TOOL_LOGIN_COMMAND: Record<ToolProvider, string> = {
-  'codex-cli': 'codex login',
-  'claude-code': 'claude auth login'
-}
+export const TOOL_LOGIN_COMMAND: Record<ToolProvider, string> = Object.fromEntries(
+  TOOL_CATALOG.map((tool) => [tool.provider, tool.loginCommand])
+) as Record<ToolProvider, string>
 
 export const PROFILE_DECLARATION_NOTICE =
   'Perfil é declaração do usuário, não prova de titularidade. A presença do CLI e o status de login não provam que a conta é pessoal. Declare somente perfis pessoais ou de teste.'
 
-const PROVIDER_LABEL: Record<ToolProvider, string> = { 'codex-cli': 'Codex CLI', 'claude-code': 'Claude Code' }
 const STATE: Record<ToolState, { label: string; tone: ToolTone }> = {
   ready: { label: 'Pronto', tone: 'ok' },
   signed_out: { label: 'Sem login', tone: 'attention' },
@@ -51,7 +50,7 @@ const STATE: Record<ToolState, { label: string; tone: ToolTone }> = {
   incompatible: { label: 'Incompatível', tone: 'danger' },
   error: { label: 'Falha ao verificar', tone: 'attention' }
 }
-const ORDER: ToolProvider[] = ['codex-cli', 'claude-code']
+const ORDER: ToolProvider[] = ['codex-cli', 'claude-code', 'cursor-agent']
 
 const checkedLabel = (iso: string): string => {
   const date = new Date(iso)
@@ -68,7 +67,7 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
     if (!found) {
       return {
         provider,
-        label: PROVIDER_LABEL[provider],
+        label: toolDescriptor(provider).label,
         state: 'error',
         stateLabel: context.failed ? 'Falha ao verificar' : context.checking === false ? 'Ainda não verificado' : 'Verificando…',
         tone: context.failed ? 'danger' : 'neutral',
@@ -92,7 +91,7 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
         : undefined
     return {
       provider,
-      label: PROVIDER_LABEL[provider],
+      label: toolDescriptor(provider).label,
       state: found.state,
       stateLabel: label,
       tone,

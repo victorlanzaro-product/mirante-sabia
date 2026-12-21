@@ -27,6 +27,7 @@ describe('initialPrepareDraft', () => {
   it('usa a primeira ferramenta pronta', () => {
     const draft = initialPrepareDraft({ detections: [detection('codex-cli', 'ready'), detection('claude-code', 'missing')], autonomy: 'approval' })
     expect(draft).toMatchObject({ provider: 'codex-cli', model: '', autonomy: 'approval' })
+    expect(initialPrepareDraft({ detections: [detection('cursor-agent', 'ready')], autonomy: 'approval' }).provider).toBe('cursor-agent')
     expect(initialPrepareDraft({ detections: [detection('codex-cli', 'missing')], autonomy: 'approval' }).provider).toBeUndefined()
     expect(initialPrepareDraft({ detections: null, autonomy: 'approval' }).provider).toBeUndefined()
   })
@@ -176,10 +177,12 @@ it('restaura por projeto fictício e apaga somente após começar',()=>{
   const storage={getItem:(k:string)=>entries.get(k)??null,setItem:(k:string,v:string)=>entries.set(k,v),removeItem:(k:string)=>entries.delete(k)}
   savePrepareEdits('a',{model:'ficticio',verificationCommand:'npm test'},storage)
   savePrepareEdits('b',{autonomy:'approval'},storage)
+  savePrepareEdits('cursor',{provider:'cursor-agent'},storage)
   expect(readPrepareEdits('a',storage)).toEqual({model:'ficticio',verificationCommand:'npm test'})
   savePrepareEdits('a',undefined,storage)
   expect(readPrepareEdits('a',storage)).toBeUndefined()
   expect(readPrepareEdits('b',storage)).toEqual({autonomy:'approval'})
+  expect(readPrepareEdits('cursor',storage)).toEqual({provider:'cursor-agent'})
   for(const invalid of ['{','null','[]','{"model":3}','{"provider":"x"}','{"autonomy":"x"}','{"outra":1}']){
     entries.set([...entries.keys()][0],invalid)
     expect(readPrepareEdits('b',storage)).toBeUndefined()
