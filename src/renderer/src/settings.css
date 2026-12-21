@@ -33,8 +33,6 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .settings-sidebar-head h2 {
@@ -74,8 +72,6 @@
   padding: 0 8px 4px;
   color: var(--color-text-muted);
   font: 600 11px/1.2 var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .settings-nav-list {
@@ -429,9 +425,8 @@ button.settings-swatch.is-selected {
   padding: 2px 8px;
   border: 1px solid var(--color-border-strong);
   border-radius: 999px;
-  color: var(--color-action-text);
+  color: var(--color-text-muted);
   font: 600 11px/1.2 var(--font-ui);
-  text-transform: uppercase;
 }
 
 .settings-agent-status {
