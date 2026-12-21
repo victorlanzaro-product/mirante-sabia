@@ -113,7 +113,7 @@ async function saveCapture(window, outputDir, screen, demo, size) {
     window.webContents.sendInputEvent({ type: 'mouseLeave', x: 0, y: 0 })
     const hovered = await window.webContents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(
       Array.from(document.querySelectorAll('button:hover, input:hover, select:hover, textarea:hover, summary:hover, a:hover')).map(element => element.outerHTML.slice(0, 120))
-    )))`)
+    ))))`)
     if (hovered.length) throw new Error(`O ponteiro ainda está sobre controles em ${screen}: ${hovered.join(', ')}`)
   }
   window.webContents.invalidate()
