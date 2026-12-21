@@ -41,12 +41,13 @@ export function parsePlanProposal(output: string, input: { id: string; projectId
     } catch { /* try the next balanced object */ }
   }
   if (!raw) throw new Error('O Mirante retornou JSON inválido.')
-  if (!Array.isArray(raw.specialists) || raw.specialists.length < 2 || raw.specialists.length > 12) throw new Error('O plano deve propor entre 2 e 12 especialistas.')
+  if (!Array.isArray(raw.specialists) || raw.specialists.length < 1 || raw.specialists.length > 3) throw new Error('O plano deve propor entre 1 e 3 especialistas.')
   if (!Array.isArray(raw.tasks) || raw.tasks.length < 1 || raw.tasks.length > 20) throw new Error('O plano deve propor entre 1 e 20 tarefas.')
   const specialists: PlanSpecialist[] = raw.specialists.map((item, index) => {
     const source = item && typeof item === 'object' ? item as Record<string, unknown> : {}
-    if (source.role !== 'developer' && source.role !== 'reviewer') throw new Error(`Plano inválido: specialists[${index}].role.`)
-    return { key: key(source.key, `specialists[${index}].key`), name: required(source.name, `specialists[${index}].name`, 120), role: source.role, mission: required(source.mission, `specialists[${index}].mission`) }
+    const role = source.role === undefined ? 'specialist' : source.role
+    if (role !== 'developer' && role !== 'reviewer' && role !== 'specialist') throw new Error(`Plano inválido: specialists[${index}].role.`)
+    return { key: key(source.key, `specialists[${index}].key`), name: required(source.name, `specialists[${index}].name`, 120), role, mission: required(source.mission, `specialists[${index}].mission`), ...(typeof source.provider === 'string' ? { provider: source.provider as PlanSpecialist['provider'] } : {}), ...(typeof source.model === 'string' ? { model: source.model.trim() } : {}) }
   })
   if (new Set(specialists.map((item) => item.key)).size !== specialists.length) throw new Error('O plano contém chaves de especialistas duplicadas.')
   const specialistByKey = new Map(specialists.map((item) => [item.key, item]))
@@ -55,22 +56,20 @@ export function parsePlanProposal(output: string, input: { id: string; projectId
     const acceptanceCriteria = Array.isArray(source.acceptanceCriteria) ? source.acceptanceCriteria.map((criterion) => required(criterion, `tasks[${index}].acceptanceCriteria`, 500)) : []
     if (!acceptanceCriteria.length) throw new Error(`Plano inválido: tasks[${index}] precisa de critérios de aceite.`)
     const dependencyKeys = Array.isArray(source.dependencyKeys) ? [...new Set(source.dependencyKeys.map((dependency) => key(dependency, `tasks[${index}].dependencyKeys`)))] : []
+    const assigneeKey = key(source.assigneeKey ?? source.developerKey, `tasks[${index}].assigneeKey`)
+    const reviewerKey = typeof source.reviewerKey === 'string' && source.reviewerKey.trim() ? key(source.reviewerKey, `tasks[${index}].reviewerKey`) : undefined
     return {
       key: key(source.key, `tasks[${index}].key`), title: required(source.title, `tasks[${index}].title`, 160), objective: required(source.objective, `tasks[${index}].objective`),
       ...(typeof source.scope === 'string' && source.scope.trim() ? { scope: source.scope.trim().slice(0, 1_000) } : {}), acceptanceCriteria,
-      developerKey: key(source.developerKey, `tasks[${index}].developerKey`), reviewerKey: key(source.reviewerKey, `tasks[${index}].reviewerKey`), dependencyKeys
+      assigneeKey, developerKey: assigneeKey, ...(reviewerKey ? { reviewerKey } : {}), dependencyKeys
     }
   })
   if (new Set(tasks.map((item) => item.key)).size !== tasks.length) throw new Error('O plano contém chaves de tarefas duplicadas.')
   const taskKeys = new Set(tasks.map((item) => item.key))
-  const reviewerByDeveloper = new Map<string, string>()
   for (const task of tasks) {
-    if (specialistByKey.get(task.developerKey)?.role !== 'developer') throw new Error(`A tarefa ${task.key} referencia um developer inválido.`)
-    if (specialistByKey.get(task.reviewerKey)?.role !== 'reviewer') throw new Error(`A tarefa ${task.key} referencia um reviewer inválido.`)
+    if (!specialistByKey.has(task.assigneeKey)) throw new Error(`A tarefa ${task.key} referencia um especialista inválido.`)
+    if (task.reviewerKey && (!specialistByKey.has(task.reviewerKey) || task.reviewerKey === task.assigneeKey)) throw new Error(`A tarefa ${task.key} referencia um revisor inválido.`)
     if (task.dependencyKeys.includes(task.key) || task.dependencyKeys.some((dependency) => !taskKeys.has(dependency))) throw new Error(`A tarefa ${task.key} possui dependências inválidas.`)
-    const reviewer = reviewerByDeveloper.get(task.developerKey)
-    if (reviewer && reviewer !== task.reviewerKey) throw new Error(`O developer ${task.developerKey} possui mais de uma rota de revisão.`)
-    reviewerByDeveloper.set(task.developerKey, task.reviewerKey)
   }
   topologicalTasks(tasks)
   return { id: input.id, projectId: input.projectId, goal: required(input.goal, 'goal'), summary: required(raw.summary, 'summary'), specialists, tasks, status: 'proposed', createdAt: input.createdAt }
@@ -87,12 +86,13 @@ export function validatePlanDraft(input: {
   specialists: unknown
   tasks: unknown
 }): { goal: string; summary: string; specialists: PlanSpecialist[]; tasks: PlanTask[] } {
-  if (!Array.isArray(input.specialists) || input.specialists.length < 2 || input.specialists.length > 12) throw new Error('O plano deve conter entre 2 e 12 especialistas.')
+  if (!Array.isArray(input.specialists) || input.specialists.length < 1 || input.specialists.length > 3) throw new Error('O plano deve conter entre 1 e 3 especialistas.')
   if (!Array.isArray(input.tasks) || input.tasks.length < 1 || input.tasks.length > 20) throw new Error('O plano deve conter entre 1 e 20 tarefas.')
   const specialists: PlanSpecialist[] = input.specialists.map((item, index) => {
     const source = item && typeof item === 'object' ? item as Record<string, unknown> : {}
-    if (source.role !== 'developer' && source.role !== 'reviewer') throw new Error(`Plano inválido: specialists[${index}].role.`)
-    return { key: key(source.key, `specialists[${index}].key`), name: required(source.name, `specialists[${index}].name`, 120), role: source.role, mission: required(source.mission, `specialists[${index}].mission`) }
+    const role = source.role === undefined ? 'specialist' : source.role
+    if (role !== 'developer' && role !== 'reviewer' && role !== 'specialist') throw new Error(`Plano inválido: specialists[${index}].role.`)
+    return { key: key(source.key, `specialists[${index}].key`), name: required(source.name, `specialists[${index}].name`, 120), role, mission: required(source.mission, `specialists[${index}].mission`), ...(typeof source.provider === 'string' ? { provider: source.provider as PlanSpecialist['provider'] } : {}), ...(typeof source.model === 'string' ? { model: source.model.trim() } : {}) }
   })
   if (new Set(specialists.map((item) => item.key)).size !== specialists.length) throw new Error('O plano contém chaves de especialistas duplicadas.')
   const specialistByKey = new Map(specialists.map((item) => [item.key, item]))
@@ -101,22 +101,20 @@ export function validatePlanDraft(input: {
     const acceptanceCriteria = Array.isArray(source.acceptanceCriteria) ? source.acceptanceCriteria.map((criterion) => required(criterion, `tasks[${index}].acceptanceCriteria`, 500)) : []
     if (!acceptanceCriteria.length) throw new Error(`Plano inválido: tasks[${index}] precisa de critérios de aceite.`)
     const dependencyKeys = Array.isArray(source.dependencyKeys) ? [...new Set(source.dependencyKeys.map((dependency) => key(dependency, `tasks[${index}].dependencyKeys`)))] : []
+    const assigneeKey = key(source.assigneeKey ?? source.developerKey, `tasks[${index}].assigneeKey`)
+    const reviewerKey = typeof source.reviewerKey === 'string' && source.reviewerKey.trim() ? key(source.reviewerKey, `tasks[${index}].reviewerKey`) : undefined
     return {
       key: key(source.key, `tasks[${index}].key`), title: required(source.title, `tasks[${index}].title`, 160), objective: required(source.objective, `tasks[${index}].objective`),
       ...(typeof source.scope === 'string' && source.scope.trim() ? { scope: source.scope.trim().slice(0, 1_000) } : {}), acceptanceCriteria,
-      developerKey: key(source.developerKey, `tasks[${index}].developerKey`), reviewerKey: key(source.reviewerKey, `tasks[${index}].reviewerKey`), dependencyKeys
+      assigneeKey, developerKey: assigneeKey, ...(reviewerKey ? { reviewerKey } : {}), dependencyKeys
     }
   })
   if (new Set(tasks.map((item) => item.key)).size !== tasks.length) throw new Error('O plano contém chaves de tarefas duplicadas.')
   const taskKeys = new Set(tasks.map((item) => item.key))
-  const reviewerByDeveloper = new Map<string, string>()
   for (const task of tasks) {
-    if (specialistByKey.get(task.developerKey)?.role !== 'developer') throw new Error(`A tarefa ${task.key} referencia um developer inválido.`)
-    if (specialistByKey.get(task.reviewerKey)?.role !== 'reviewer') throw new Error(`A tarefa ${task.key} referencia um reviewer inválido.`)
+    if (!specialistByKey.has(task.assigneeKey)) throw new Error(`A tarefa ${task.key} referencia um especialista inválido.`)
+    if (task.reviewerKey && (!specialistByKey.has(task.reviewerKey) || task.reviewerKey === task.assigneeKey)) throw new Error(`A tarefa ${task.key} referencia um revisor inválido.`)
     if (task.dependencyKeys.includes(task.key) || task.dependencyKeys.some((dependency) => !taskKeys.has(dependency))) throw new Error(`A tarefa ${task.key} possui dependências inválidas.`)
-    const reviewer = reviewerByDeveloper.get(task.developerKey)
-    if (reviewer && reviewer !== task.reviewerKey) throw new Error(`O developer ${task.developerKey} possui mais de uma rota de revisão.`)
-    reviewerByDeveloper.set(task.developerKey, task.reviewerKey)
   }
   topologicalTasks(tasks)
   return { goal: required(input.goal, 'goal'), summary: required(input.summary, 'summary'), specialists, tasks }
@@ -131,4 +129,16 @@ export function topologicalTasks(tasks: PlanTask[]): PlanTask[] {
     for (const task of ready) { ordered.push(task); remaining.delete(task.key) }
   }
   return ordered
+}
+
+/** Confere os agentes resolvidos antes da aplicação gravar especialistas, rotas ou tarefas. */
+export function assertDistinctResolvedPlanAgents(tasks: readonly PlanTask[], agentIdsByKey: ReadonlyMap<string, string>): void {
+  for (const task of tasks) {
+    if (!task.reviewerKey) continue
+    const assigneeId = agentIdsByKey.get(task.assigneeKey ?? task.developerKey)
+    const reviewerId = agentIdsByKey.get(task.reviewerKey)
+    if (assigneeId && reviewerId && assigneeId === reviewerId) {
+      throw new Error(`A tarefa “${task.title}” não pode ter o mesmo agente como responsável e revisor.`)
+    }
+  }
 }

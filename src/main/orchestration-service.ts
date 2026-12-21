@@ -671,37 +671,42 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
           await requestHumanApproval(bus, { projectId, taskId, executionId: exit.runId, summary, correlationId: run?.correlationId ?? exit.runId })
         } else if (kind === 'implementation') {
           const state = projectEvents(await bus.list(projectId))
-          const route = Object.values(state.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === agentId && state.agents[connection.targetId]?.role === 'reviewer').at(-1)
-          const reviewerAgentId = route?.targetId
+          const task = state.tasks[taskId]
+          const route = Object.values(state.connections).filter((connection) => connection.kind === 'reviews' && connection.sourceId === agentId && state.agents[connection.targetId]?.runtime !== 'human').at(-1)
+          const assignedReviewerId = task?.reviewerId
+          const reviewerAgentId = assignedReviewerId && state.agents[assignedReviewerId]?.runtime !== 'human' && assignedReviewerId !== agentId
+            ? assignedReviewerId
+            : route?.targetId
           if (!reviewerAgentId) {
-            const reason = `Nenhum Reviewer está conectado ao agente ${state.agents[agentId]?.name ?? agentId}.`
-            await emitForRun(exit.runId, 'task.failed', 'maestro', { taskId, reason })
-            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'blocked' })
-            activeRuns.delete(exit.runId)
-            return
-          }
-          await emitForRun(exit.runId, 'context.shared', agentId, {
-            context: {
-              id: `context:${exit.runId}:implementation-summary`, projectId, taskId,
-              sourceAgentId: agentId, kind: 'implementation_summary', content: summary,
-              audienceIds: [reviewerAgentId], executionId: exit.runId, evidenceIds, createdAt: finishedAt
+            const settledEntry = verifications.get(exit.runId)
+            if (settledEntry) settledEntry.settled = true
+            await emitForRun(exit.runId, 'task.completed', agentId, { taskId }, run)
+            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
+            await requestHumanApproval(bus, { projectId, taskId, executionId: exit.runId, summary, correlationId: run?.correlationId ?? exit.runId })
+          } else {
+            await emitForRun(exit.runId, 'context.shared', agentId, {
+              context: {
+                id: `context:${exit.runId}:implementation-summary`, projectId, taskId,
+                sourceAgentId: agentId, kind: 'implementation_summary', content: summary,
+                audienceIds: [reviewerAgentId], executionId: exit.runId, evidenceIds, createdAt: finishedAt
+              }
+            })
+            await emitForRun(exit.runId, 'message.sent', agentId, {
+              from: agentId, to: reviewerAgentId, taskId, threadId: `task:${taskId}`, act: 'done',
+              body: summary, executionId: exit.runId
+            })
+            await emitForRun(exit.runId, 'review.requested', agentId, { taskId, reviewerId: reviewerAgentId, subjectExecutionId: exit.runId })
+            await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
+            const stopBeforeReview = run ? pendingStop(exit.runId, false) : undefined
+            if (stopBeforeReview && run) {
+              await closeStopped(exit.runId, run, stopBeforeReview, finishedAt, telemetry, false)
+              activeRuns.delete(exit.runId)
+              return
             }
-          })
-          await emitForRun(exit.runId, 'message.sent', agentId, {
-            from: agentId, to: reviewerAgentId, taskId, threadId: `task:${taskId}`, act: 'done',
-            body: summary, executionId: exit.runId
-          })
-          await emitForRun(exit.runId, 'review.requested', agentId, { taskId, reviewerId: reviewerAgentId, subjectExecutionId: exit.runId })
-          await emitForRun(exit.runId, 'agent.status.changed', 'system', { agentId, status: 'idle' })
-          const stopBeforeReview = run ? pendingStop(exit.runId, false) : undefined
-          if (stopBeforeReview && run) {
-            await closeStopped(exit.runId, run, stopBeforeReview, finishedAt, telemetry, false)
-            activeRuns.delete(exit.runId)
-            return
+            const settledEntry = verifications.get(exit.runId)
+            if (settledEntry) settledEntry.settled = true
+            await startReview(taskId, exit.runId, summary, reviewerAgentId)
           }
-          const settledEntry = verifications.get(exit.runId)
-          if (settledEntry) settledEntry.settled = true
-          await startReview(taskId, exit.runId, summary, reviewerAgentId)
         } else if (kind === 'review') {
           const decision = parseReviewDecision(text(exit.finalMessage), summary)
           await submitReviewDecision(bus, {
@@ -1123,7 +1128,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const before = projectEvents(await bus.list(projectId))
     const hasTest = parseVerificationCommands(before.projects[projectId]?.verificationCommand).length > 0
     const quick = quickTaskFromText(input?.body, hasTest)
-    if (!Object.values(before.agents).some((agent) => agent.role === 'developer' && agent.runtime !== 'human')) throw new Error('Prepare o projeto antes de usar o Modo Rápido.')
+    if (!Object.values(before.agents).some((agent) => agent.role !== 'maestro' && agent.role !== 'human' && agent.runtime !== 'human')) throw new Error('Prepare o projeto antes de usar o Modo Rápido.')
     // Política negada: recusa antes de criar a tarefa, para não deixar tarefa sobrando.
     const effectBefore = before.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation
     if (effectBefore === 'deny') throw new Error('Negado pela política do projeto.')
@@ -1241,13 +1246,13 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, planTaskId, 'planning', 'maestro')
       const project = state.projects[projectId]
       const prompt = [
-        'Você é o Mirante de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um squad e um DAG executável.',
+        'Você é o Mirante de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um time de especialistas e um DAG executável.',
         `Projeto: ${project?.name ?? projectId}`,
         `Objetivo do projeto: ${project?.goal ?? ''}`,
         `Objetivo desta operação: ${goal}`,
         'Responda APENAS JSON válido neste formato:',
-        '{"summary":"...","specialists":[{"key":"frontend","name":"Frontend","role":"developer","mission":"..."},{"key":"frontend_review","name":"Frontend Reviewer","role":"reviewer","mission":"..."}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"developerKey":"frontend","reviewerKey":"frontend_review","dependencyKeys":[]}]}',
-        'Regras: 2-12 especialistas, 1-20 tarefas, toda tarefa tem developer e reviewer, chaves em minúsculas, dependências sem ciclos, um reviewer estável por developer. Não altere arquivos nem tente gravar arquivo de plano.',
+        '{"summary":"...","specialists":[{"key":"especialista","name":"Nome escolhido","mission":"...","provider":"codex-cli","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}',
+        'Regras: proponha de 1 a 3 especialistas com nome e missão que façam sentido, sem papéis fixos. Provedor é opcional e só pode ser codex-cli ou claude-code; modelo é opcional. Cada tarefa escolhe um especialista e pode escolher outro para revisar. Siga a preferência de revisão salva no projeto; se ela for always, todas as tarefas precisam de revisor. Chaves em minúsculas, 1-20 tarefas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
         'Modelo do Mirante: o Dev trabalha em worktree Git isolada (detached HEAD), o próprio Mirante cria o commit isolado e o diff, e o humano integra na branch local após revisão — não inclua "criar branch", "fazer commit" ou "atualizar branch" nos acceptanceCriteria.'
       ].join('\n\n')
       const limits = await getResourceLimits(bus, projectId)
