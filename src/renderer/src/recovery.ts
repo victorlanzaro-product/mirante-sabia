@@ -84,8 +84,9 @@ export function RecoveryPanel({
       createElement('ul', null, recovery.preserved.map((item) => createElement('li', { key: item }, item)))
     ),
     createElement('div', { className: 'recovery-actions' },
-      createElement('button', { className: 'secondary', disabled: busy, onClick: onOpenNewTask }, 'Abrir nova missão'),
+      createElement('button', { disabled: busy, onClick: onOpenNewTask }, 'Abrir nova missão'),
       createElement('button', {
+        className: 'is-primary',
         disabled: busy || consultationsRunning,
         onClick: () => (hasWorkspace ? (recovery.canResume ? onResume() : onStartNewAttempt()) : onChooseWorkspace())
       }, recovery.actionLabel)

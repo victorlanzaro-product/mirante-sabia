@@ -54,7 +54,6 @@ body { min-width:920px; }
 .attention-queue article { display:grid; grid-template-columns:minmax(100px,1fr) minmax(140px,2fr) auto auto; align-items:center; gap:10px; font-size:12px; }
 .attention-queue button { min-height:32px; }
 .office-stage-wrap { position:relative; width:100%; aspect-ratio:16 / 9; max-height:calc(100vh - 280px); overflow:hidden; background:var(--color-bg); }
-.office-stage-wrap canvas { display:block; width:100% !important; height:100% !important; object-fit:contain; image-rendering:pixelated; }
 .office-dom-layer { position:absolute; inset:0; pointer-events:none; }
 .office-hit-target,.office-task-target,.office-room-target { position:absolute; z-index:4; padding:0; border:1px solid transparent; background:transparent; box-shadow:none; color:var(--color-text); transform:translate(-50%, -50%); pointer-events:auto; }
 .office-hit-target { width:58px; height:74px; }
@@ -93,7 +92,6 @@ body { min-width:920px; }
 .mirante-decision-actions button,.mirante-command-actions button { min-width:0; padding:9px 10px; font-size:13px; }
 .mirante-command-hint { color:var(--color-text-muted); font-size:12px; line-height:1.4; }
 .office-selection-empty { display:grid; gap:10px; min-height:215px; align-content:center; padding:24px; }
-.office-selection-kicker { color:var(--work-teal) !important; font-size:var(--text-xs); letter-spacing:.12em; text-transform:uppercase; }
 .office-selection-empty h2,.office-selected-agent h2 { margin:0; color:var(--color-text); font:650 15px/1.2 var(--font-ui); }
 .office-selection-empty p { color:var(--color-text-muted); font-size:var(--text-xs); line-height:1.5; }
 .office-selection-empty ul { display:grid; gap:6px; margin:3px 0 0; padding-left:16px; color:var(--color-text-muted); font-size:var(--text-xs); }
@@ -111,7 +109,6 @@ body { min-width:920px; }
 .office-command:disabled { cursor:not-allowed; opacity:.5; box-shadow:none; }
 .office-command kbd { display:grid; place-items:center; min-width:20px; height:18px; border:1px solid var(--color-border); color:var(--color-text-muted); font:var(--text-xs) var(--font-ui); }
 .office-command small { grid-column:1 / -1; color:var(--color-text-muted); font-size:var(--text-xs); line-height:1.4; }
-.office-secondary-run { padding:9px 12px; border-top:1px solid var(--color-border); color:var(--color-action-text) !important; font-size:var(--text-xs) !important; }
 .focused-task { display:grid; gap:9px; padding:14px; border-bottom:1px solid var(--color-border); }
 .focused-task button { padding:10px; font-size:var(--text-xs); }
 .focused-task > div:first-child { display:flex; justify-content:space-between; gap:10px; color:var(--color-text-muted); font-size:var(--text-xs); text-transform:uppercase; }
@@ -176,6 +173,7 @@ body { min-width:920px; }
   .settings-summary > div { border-right:0; border-bottom:1px solid var(--color-border); }
 }
 
+/* !important: com movimento reduzido, nenhuma animação de componente pode vencer esta regra. */
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
 }

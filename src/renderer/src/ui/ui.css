@@ -1,5 +1,5 @@
-/* Primitivos do Mirante (5c). Só tokens de tokens.css, sem !important: a folha é importada por último
- * e os seletores levam o elemento (button.ui-button) para empatar com `.ade button` e vencer pela ordem. */
+/* Primitivos do Mirante (5c). Só tokens de tokens.css, vencendo só pela ordem e pela especificidade:
+ * os seletores levam o elemento (button.ui-button) para empatar com regras de região como `.task-review button`. */
 
 .ui-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

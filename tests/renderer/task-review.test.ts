@@ -279,8 +279,7 @@ describe('G2 · fronteira e acessibilidade', () => {
     const css = readFileSync('src/renderer/src/ade.css', 'utf8')
     const block = css.slice(css.indexOf('G2 · Revisar tarefa'))
     expect(block).not.toMatch(/transition|animation/)
-    // natural-theme.css pinta todo h2 com !important; sem isto o título fica escuro sobre o painel escuro (achado no Electron).
-    expect(block).toContain('.task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text) !important; }')
+    expect(block).toContain('.task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text); }')
   })
 })
 

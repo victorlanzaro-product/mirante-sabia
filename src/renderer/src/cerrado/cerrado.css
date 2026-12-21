@@ -1,10 +1,9 @@
 /* Telas Trabalho e Escritório (Cerrado ao Entardecer v2). Cores só por token.
- * O prefixo duplo `.cz.cz` vence as folhas legadas sem !important; os títulos e o foco delas usam !important
- * e por isso precisam das poucas exceções marcadas abaixo (saem junto com o legado, etapa 5e). */
+ * O prefixo duplo `.cz.cz` vence as folhas legadas pela especificidade. */
 .cz.cz { max-width: none; width: 100%; height: 100vh; min-height: 0; padding: 0; margin: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--color-bg); color: var(--color-text); font: 400 15px/1.45 var(--font-ui); }
 .cz.cz.is-page { height: auto; min-height: 100vh; overflow: visible; }
 .cz.is-page > .view-page { padding: 20px 28px 36px; }
-.cz.cz h2, .cz.cz h3, .cz.cz h1 { margin: 0; color: var(--color-text) !important; letter-spacing: 0; } /* legado */
+.cz.cz h2, .cz.cz h3, .cz.cz h1 { margin: 0; color: var(--color-text); letter-spacing: 0; }
 .cz .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cz-top button, .cz-work-area button, .cz-drawer > header button { font-family: var(--font-ui); cursor: pointer; }
 .cz svg { flex: none; }
@@ -14,7 +13,7 @@
 .cz-top > div { display: flex; align-items: center; min-width: 0; }
 .cz-brand { gap: 12px; }
 .cz-brand-logo { flex: none; width: 40px; height: 40px; }
-.cz.cz .cz-brand h1 { font: 600 20px/1 var(--font-ui) !important; white-space: nowrap; } /* legado */
+.cz.cz .cz-brand h1 { font: 600 20px/1 var(--font-ui); white-space: nowrap; }
 .cz.cz button.cz-project { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: 8px; padding: 4px 8px 4px 20px; border: 0; border-left: 1px solid var(--color-border); border-radius: 0; background: none; color: var(--color-text); font-size: 17px; font-weight: 400; box-shadow: none; }
 .cz-project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cz.cz .cz-top .ui-tabs { display: flex; gap: 0; padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; background: none; }
@@ -129,7 +128,7 @@
 .cz-session-history li small { color: var(--color-text-muted); font-size: 11px; }
 .cz-center-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .cz-session-head.cz-session-head { display: flex; justify-content: flex-start; align-items: center; gap: 20px; padding: 10px 4px; margin: 0 0 22px; border: 0; border-bottom: 1px solid var(--color-border); }
-.cz.cz .cz-session-head h2 { font: 600 22px/1.3 var(--font-ui) !important; } /* legado */
+.cz.cz .cz-session-head h2 { font: 600 22px/1.3 var(--font-ui); }
 .cz-session-head .cz-state { font-size: 16px; } .cz-session-head .cz-state > span { color: var(--color-text); }
 .cz-timeline { display: flex; flex-direction: column; gap: 16px; padding: 0 6px 16px 2px; font-size: 16px; }
 .cz p { margin: 0; overflow-wrap: anywhere; }
@@ -137,7 +136,7 @@
 .cz-bubble.cz-bubble { align-self: flex-end; max-width: 80%; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-raised); }
 .cz-turn { display: flex; align-items: flex-start; gap: 16px; min-width: 0; }
 .cz-turn > p, .cz-turn > div { min-width: 0; padding-top: 8px; }
-.cz.cz .cz-turn h3 { font: 400 16px/1.45 var(--font-ui) !important; } /* legado */
+.cz.cz .cz-turn h3 { font: 400 16px/1.45 var(--font-ui); }
 .cz-turn h3 small { color: var(--color-state-needs-you); font-size: 13px; }
 .cz-work { align-self: flex-start; width: min(546px, calc(100% - 60px)); margin-left: 60px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); }
 .cz.cz .cz-work summary { display: flex; align-items: center; gap: 18px; padding: 10px 20px; color: var(--color-text-muted); font-size: 16px; cursor: pointer; list-style: none; }
@@ -179,7 +178,7 @@
 .cz-right { display: flex; flex-direction: column; min-height: 0; overflow: auto; border-left: 1px solid var(--color-border); }
 .cz-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-bottom: 1px solid var(--color-border); padding: 0 14px 14px; }
 .cz-panel > header.cz-panel-head, .cz.cz .cz-panel > header { flex: none; display: flex; justify-content: flex-start; align-items: center; gap: 14px; height: 48px; margin: 0; padding: 0 0 0 6px; border: 0; }
-.cz.cz .cz-panel > header h2 { flex: 1; font: 600 18px/1.2 var(--font-ui) !important; } /* legado */
+.cz.cz .cz-panel > header h2 { flex: 1; font: 600 18px/1.2 var(--font-ui); }
 .cz-right > :is(.cz-queue, .cz-board, .cz-prepare-cta) { flex: none; }
 .cz-right > .cz-mirante { flex: 1 0 300px; min-height: 300px; }
 .cz-right > .cz-mirante.is-closed { flex: none; min-height: auto; }
@@ -234,10 +233,8 @@
 /* Gaveta */
 .cz-drawer-backdrop { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; background: color-mix(in srgb, var(--color-bg) 70%, transparent); }
 .cz-drawer { display: flex; flex-direction: column; width: min(680px, 100%); height: 100%; border-left: 1px solid var(--color-border-strong); background: var(--color-surface); }
-.cz.cz .cz-drawer > header { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--color-border); } .cz.cz .cz-drawer > header h2 { font: 600 18px var(--font-ui) !important; } /* legado */
+.cz.cz .cz-drawer > header { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--color-border); } .cz.cz .cz-drawer > header h2 { font: 600 18px var(--font-ui); }
 .cz-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 18px; } .cz-drawer-body > * + * { margin-top: 16px; }
-.cz-tasks h3 { margin: 14px 0 6px !important; font-size: 15px !important; } .cz-tasks ul { list-style: none; margin: 0; padding: 0; } /* legado */
-.cz.cz .cz-tasks li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 6px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font-weight: 500; text-align: left; box-shadow: none; } .cz.cz .cz-tasks li .is-selected { border-color: var(--color-state-running); background: var(--color-state-running-bg); } .cz-tasks small { color: var(--color-text-muted); }
 .task-review-decision { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-border); } .task-review-decision textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 400 14px var(--font-ui); } .task-review-decision > div { display: flex; gap: 10px; } .cz.cz .task-review-decision button { border: 1px solid var(--color-state-running); background: var(--color-state-running); color: var(--color-bg); } .cz.cz .task-review-decision button + button { border-color: var(--color-border-strong); background: transparent; color: var(--color-text); }
 
 @media (max-width: 1280px) { .cz-work-area { grid-template-columns: 240px minmax(0, 1fr) 340px; } .cz.cz .cz-top .ui-tab { min-width: 100px; } }
@@ -259,7 +256,7 @@
 
 /* Boas-vindas do Mirante na conversa vazia */
 .cz-start-here { display: flex; flex-direction: column; gap: 10px; max-width: 560px; margin: 12px 4px; padding: 20px 22px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
-.cz.cz .cz-start-here h3 { font: 600 18px/1.3 var(--font-ui) !important; } /* legado */
+.cz.cz .cz-start-here h3 { font: 600 18px/1.3 var(--font-ui); }
 .cz-start-here p { color: var(--color-text-muted); font-size: 15px; line-height: 1.45; }
 .cz-start-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .cz.cz .cz-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font-size: 14px; font-weight: 400; text-align: left; box-shadow: none; }
