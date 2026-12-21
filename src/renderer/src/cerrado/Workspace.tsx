@@ -3,6 +3,7 @@ import { quickToggle } from '../quick-mode-model'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
+import { STAGE_NAMES, stageInSentence } from '../stage-names'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import { renderInlineMarkdown } from '../inline-markdown'
 import { miranteSprite, type CastMember } from './cast'
@@ -407,7 +408,7 @@ export function Workspace(props: WorkspaceProps) {
   </section>
 
   const queue = <section className={'cz-panel cz-queue' + (agent?.requests.length ? '' : ' is-unfocused')} aria-labelledby="cz-queue-title">
-    <header><Icon name="bell" size={24} /><h2 id="cz-queue-title">Precisa de você</h2>{props.nextRequestControl}</header>
+    <header><Icon name="bell" size={24} /><h2 id="cz-queue-title">{STAGE_NAMES.needsYou}</h2>{props.nextRequestControl}</header>
     {requests.length ? <ul className="cz-scroll">{requests.map((request) => {
       const owner = agents.find((item) => item.id === request.agentId)
       const inFocus = agent?.requests.some((item) => item.id === request.id)
@@ -466,7 +467,7 @@ export function Workspace(props: WorkspaceProps) {
       {entry.button === 'right' && <div className="cz-prepare-cta">{prepareButton}</div>}{queue}{board}{mode === 'ade' && !props.firstRunWelcome && !agent?.member.mirante && miranteSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">
-      <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} em execução</span><span className="ui-state--review">{counters.reviewing} em revisão</span><span className="ui-state--needs-you">{counters.awaitingYou} aguardando</span>
+      <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} {stageInSentence('doing')}</span><span className="ui-state--review">{counters.reviewing} {stageInSentence('review')}</span><span className="ui-state--needs-you">{counters.awaitingYou} {stageInSentence('needsYou')}</span>
       <details className="cz-usage"><summary>Uso</summary><ul>{props.usage.map((row) => <li key={row.provider}><b>{row.label}</b> entrada {row.inputTokens} · saída {row.outputTokens} · custo {row.cost}</li>)}</ul></details>
       {props.demo && <span role="status" className="cz-demo">Dados fictícios</span>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{props.miranteAnnouncement ?? ''}</span>

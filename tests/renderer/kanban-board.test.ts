@@ -112,9 +112,9 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
       fakeTask('rascunho', 'draft'),
       fakeTask('falhou', 'failed')
     ], onDispatchBatch)
-    expect(html).toContain('Despachar fila (2)')
+    expect(html).toContain('Começar todas (2)')
 
-    buttons.find((button) => [button.children].flat().join('').startsWith('Despachar fila'))?.onClick?.()
+    buttons.find((button) => [button.children].flat().join('').startsWith('Começar todas'))?.onClick?.()
     expect(onDispatchBatch).toHaveBeenCalledTimes(1)
     expect(onDispatchBatch.mock.calls[0][0].map((task: Task) => task.id)).toEqual(['a', 'b'])
   })
@@ -124,7 +124,7 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
       fakeTask('a', 'queued'),
       fakeTask('bloqueada', 'queued', { dependencyIds: ['a'] }),
       fakeTask('falhou', 'failed')
-    ], noop)).not.toContain('Despachar fila')
+    ], noop)).not.toContain('Começar todas')
   })
 
   it('conta na pílula toda execução que ocupa vaga no limite, inclusive consulta e planejamento', () => {
