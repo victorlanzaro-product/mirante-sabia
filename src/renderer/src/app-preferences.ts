@@ -62,8 +62,8 @@ export const APP_THEMES: ReadonlyArray<{ id: AppThemeId; label: string; descript
   {
     id: 'cerrado-night',
     label: 'Cerrado ao Entardecer',
-    description: 'Tema escuro padrão com superfícies azul-noite e acentos menta e âmbar.',
-    swatches: ['#10182b', '#19233a', '#86e5cc']
+    description: 'Tema escuro padrão com superfícies azul-noite, verde só na ação principal e âmbar só para o que espera você.',
+    swatches: ['#10182b', '#141d31', '#1f7a4d']
   },
   {
     id: 'cerrado-morning',
