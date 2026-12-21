@@ -14,6 +14,8 @@ import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './
 import { MiranteLiveBody, MiranteReplyBody, type MiranteChatControls } from './MiranteChat'
 import type { MiranteChatMessage } from '../mirante-chat-model'
 import { chatScroll, mentionsPrepareCard, prepareEntry } from '../prepare-project-model'
+import { conversationTabForSelection, warnsBeforeSending } from '../conversation-mode'
+import type { AgentConversationMode } from '../app-preferences'
 
 export type WorkMode = 'ade' | 'office' | 'split'
 export type DrawerId = 'plan' | 'tasks' | 'agent' | 'mirante' | 'project'
@@ -42,6 +44,10 @@ export interface WorkspaceProps {
   permissionFocus?: { id: string }
   mode: WorkMode
   demo: boolean
+  conversationMode?: AgentConversationMode
+  sessionOpenRequest?: number
+  agentHasTask?: boolean
+  agentWorking?: boolean
   agents: WorkAgent[]
   selectedAgentId: string
   onSelectAgent: (id: string) => void
@@ -230,7 +236,7 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
 
 export function Workspace(props: WorkspaceProps) {
   const { mode, agents, requests, projection } = props
-  const [tab, setTab] = useState<CenterTab>('chat')
+  const [tab, setTab] = useState<CenterTab>(() => conversationTabForSelection(props.conversationMode ?? 'chat', Boolean(agents.find((item) => item.id === props.selectedAgentId)?.member.mirante)))
   const [terminalVisited, setTerminalVisited] = useState(false)
   const [filePath, setFilePath] = useState<string>()
   const [explorerOpen, setExplorerOpen] = useState(props.files.length > 0)
@@ -260,6 +266,12 @@ export function Workspace(props: WorkspaceProps) {
   useEffect(() => { miranteLog.current?.scrollTo({ top: miranteLog.current.scrollHeight }) }, [props.miranteMessages.length, miranteOpen, props.miranteLive?.text])
   const [miranteDraft, setMiranteDraft] = useState('')
   const agent = agents.find((item) => item.id === props.selectedAgentId)
+  const agentWithoutTask = Boolean(agent && !agent.member.mirante && props.agentHasTask === false)
+  const conversationModeRef = useRef(props.conversationMode ?? 'chat')
+  conversationModeRef.current = props.conversationMode ?? 'chat'
+  const selectedIsMiranteRef = useRef(Boolean(agent?.member.mirante))
+  selectedIsMiranteRef.current = Boolean(agent?.member.mirante)
+  const lastSelectedAgentId = useRef(props.selectedAgentId)
   const mirante = agents.find((item) => item.member.mirante)
   const tree = useMemo(() => fileTree(props.files), [props.files])
   const agentFile = [...props.timeline].reverse().flatMap((item) => item.kind === 'work' ? item.files.map((file) => file.path) : [])[0]
@@ -290,9 +302,23 @@ export function Workspace(props: WorkspaceProps) {
     if (!delta) return
     event.preventDefault()
     const next = (index + delta + agents.length) % agents.length
-    props.onSelectAgent(agents[next].id)
+    selectAgent(agents[next].id)
     event.currentTarget.closest('ul')?.querySelectorAll<HTMLElement>('button')[next]?.focus()
   }
+  const selectAgent = (agentId: string) => {
+    const picked = agents.find((item) => item.id === agentId)
+    props.onSelectAgent(agentId)
+    setTab(conversationTabForSelection(props.conversationMode ?? 'chat', Boolean(picked?.member.mirante)))
+  }
+  useEffect(() => {
+    if (lastSelectedAgentId.current === props.selectedAgentId) return
+    lastSelectedAgentId.current = props.selectedAgentId
+    setTab(conversationTabForSelection(conversationModeRef.current, selectedIsMiranteRef.current))
+  }, [props.selectedAgentId])
+  useEffect(() => {
+    if (!props.sessionOpenRequest) return
+    setTab(conversationTabForSelection(conversationModeRef.current, selectedIsMiranteRef.current))
+  }, [props.sessionOpenRequest])
   const moveTab = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === 'ArrowRight' ? (index + 1) % 3 : event.key === 'ArrowLeft' ? (index + 2) % 3 : event.key === 'Home' ? 0 : event.key === 'End' ? 2 : undefined
     if (next === undefined) return
@@ -320,7 +346,7 @@ export function Workspace(props: WorkspaceProps) {
     <section className="cz-agents">
       <h2><button type="button" aria-expanded={agentsOpen} onClick={() => setAgentsOpen(!agentsOpen)}>Agentes<Icon name={agentsOpen ? 'down' : 'right'} size={18} /></button></h2>
       {agentsOpen && (agents.length ? <ul className="cz-scroll">{agents.map((item, index) => <li key={item.id}>
-        <button type="button" className={'cz-agent' + (item.id === props.selectedAgentId ? ' is-selected' : '')} aria-current={item.id === props.selectedAgentId ? 'true' : undefined} title={item.reason} onClick={() => props.onSelectAgent(item.id)} onKeyDown={(event) => moveAgent(event, index)}>
+        <button type="button" className={'cz-agent' + (item.id === props.selectedAgentId ? ' is-selected' : '')} aria-current={item.id === props.selectedAgentId ? 'true' : undefined} title={item.reason} onClick={() => selectAgent(item.id)} onKeyDown={(event) => moveAgent(event, index)}>
           <Avatar src={item.member.sprite} size="md" /><span><strong>{item.name}</strong><StateText state={item.state} /></span>
         </button>
       </li>)}</ul> : <p className="cz-empty">Nenhum agente registrado ainda.</p>)}
@@ -334,14 +360,31 @@ export function Workspace(props: WorkspaceProps) {
       {props.firstRunWelcome && !agent
         ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
         : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
-      {agent && tab === 'chat' && <Timeline props={props} agent={agent} onOpenFile={openFile} showPrepare={entry.card} />}
+      {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
+        <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
+        <div className="cz-actions">
+          {mirante && <button type="button" className="cz-primary" onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button>}
+          <button type="button" className="cz-outline" onClick={() => setTab('terminal')}>Abrir terminal</button>
+        </div>
+      </section>}
+      {agent && tab === 'terminal' && agentWithoutTask && <section className="cz-empty" role="status">
+        <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma; a sessão do terminal continua aberta.</p>
+        {mirante && <div className="cz-actions"><button type="button" className="cz-outline" onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button></div>}
+      </section>}
+      {agent && tab === 'chat' && !agentWithoutTask && <Timeline props={props} agent={agent} onOpenFile={openFile} showPrepare={entry.card} />}
       {(tab === 'terminal' || terminalVisited) && <div className="cz-terminal" hidden={tab !== 'terminal'} inert={tab !== 'terminal' || undefined} aria-hidden={tab !== 'terminal' || undefined} style={tab !== 'terminal' ? { display: 'none' } : undefined}>{props.terminal}</div>}
       {tab === 'code' && (file ? <section className="cz-code" aria-label={`Alterações em ${file.path}`}>
         <header><code>{file.path}</code><span className="cz-added">+{file.added}</span><span className="cz-removed">−{file.removed}</span><small>Último diff registrado · somente leitura</small></header>
         <pre tabIndex={0}>{file.lines.filter((line) => !/^(---|\+\+\+|index |new file|deleted file)/.test(line.text)).map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.text || ' '}{'\n'}</span>)}</pre>
       </section> : <p className="cz-empty">Sem alterações registradas para mostrar.</p>)}
     </div>
-    {agent && tab === 'chat' && <Composer id="agent-message" quick={quickFor(Boolean(agent.member.mirante))} label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.sendHint} attach={() => props.onDrawer('agent')} />}
+    {agent && tab === 'chat' && !agentWithoutTask && <>
+      {warnsBeforeSending(Boolean(agent.member.mirante), props.agentWorking ?? false) && <aside className="cz-empty" role="note">
+        <strong>Enviar uma orientação interrompe a execução atual.</strong>
+        <div className="cz-actions"><button type="button" className="cz-outline" onClick={() => setTab('terminal')}>Abrir terminal</button></div>
+      </aside>}
+      <Composer id="agent-message" quick={quickFor(Boolean(agent.member.mirante))} label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.agentWorking ? undefined : props.sendHint} attach={() => props.onDrawer('agent')} />
+    </>}
   </section>
 
   const queue = <section className={'cz-panel cz-queue' + (agent?.requests.length ? '' : ' is-unfocused')} aria-labelledby="cz-queue-title">
@@ -398,12 +441,12 @@ export function Workspace(props: WorkspaceProps) {
   </aside> : null
   return <div className={`cz-work-area is-${mode}`} data-distance={distance}>
     <div className="usage-limit-slot" hidden={!props.usageNotice}>{props.usageNotice}</div>
-    {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} onSelect={(agentId) => { props.onSelectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{deskSession}{entry.button === 'office' && <div className="cz-prepare-cta">{prepareButton}</div>}</div>}
+    {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} onSelect={(agentId) => { selectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{deskSession}{entry.button === 'office' && <div className="cz-prepare-cta">{prepareButton}</div>}</div>}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
       {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
-        <OfficeScene compact city={props.officeCity} seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
+        <OfficeScene compact city={props.officeCity} seats={seats} selectedAgentId={props.selectedAgentId} onSelect={selectAgent} /></section>}
       {entry.button === 'right' && <div className="cz-prepare-cta">{prepareButton}</div>}{queue}{board}{mode === 'ade' && !props.firstRunWelcome && !agent?.member.mirante && miranteSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">

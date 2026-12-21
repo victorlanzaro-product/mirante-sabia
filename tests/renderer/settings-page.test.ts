@@ -316,6 +316,9 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Restaurar padrões')
     expect(html).toContain('Tamanho de fonte da interface')
     expect(html).toContain('Vista inicial ao abrir o Mirante')
+    expect(html).toContain('Como conversar com os agentes')
+    expect(html).toContain('Enviar enquanto ele trabalha interrompe a execução')
+    expect(html).toContain('A conversa com o Mirante continua no Chat')
     expect(html).toContain('Reduzir animações no Escritório')
     expect(html).toContain('Terminal embutido')
     expect(html).toContain('Tamanho da fonte mono')
@@ -324,6 +327,7 @@ describe('Configurações · layout estilo Orca', () => {
       theme: 'cerrado-morning',
       fontScale: 'comfortable',
       defaultView: 'split',
+      conversationMode: 'terminal',
       reducedMotion: true,
       terminalFontSize: 15,
       terminalCursorStyle: 'bar',
@@ -335,6 +339,7 @@ describe('Configurações · layout estilo Orca', () => {
       theme: 'cerrado-morning',
       fontScale: 'comfortable',
       defaultView: 'split',
+      conversationMode: 'terminal',
       reducedMotion: true,
       terminalFontSize: 15,
       terminalCursorStyle: 'bar',
