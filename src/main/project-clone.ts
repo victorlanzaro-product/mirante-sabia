@@ -24,7 +24,6 @@ interface CloneRun {
   parent: string
   destination: string
   stagingPath: string
-  stagingIdentity: { dev: number; ino: number }
   targetName: string
   child?: ChildProcess
   stderr: string
@@ -81,22 +80,25 @@ async function preparePrivateStagingRoot(path: string) {
   }
   const info = await lstat(path)
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('A área privada de download não é segura.')
-  if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) throw new Error('A área privada de download não é segura.')
+  const currentUid = process.getuid?.()
+  if (process.platform !== 'win32' && (currentUid === undefined || info.uid !== currentUid || (info.mode & 0o777) !== 0o700)) {
+    throw new Error('A área privada de download não é segura.')
+  }
   return info
 }
 
 async function createStagingFolder(stagingRoot: string, parent: string) {
   const privateRoot = await preparePrivateStagingRoot(stagingRoot)
   const parentInfo = await stat(parent)
-  const path = privateRoot.dev === parentInfo.dev
-    ? await mkdtemp(join(stagingRoot, 'clone-'))
-    : await mkdtemp(join(parent, '.mirante-sabia-clone-'))
+  if (privateRoot.dev !== parentInfo.dev) throw new Error('A pasta escolhida está em outro disco.')
+  const path = await mkdtemp(join(stagingRoot, 'clone-'))
   const info = await lstat(path)
-  if (!info.isDirectory() || info.isSymbolicLink() || (process.platform !== 'win32' && (info.mode & 0o077) !== 0)) {
+  const currentUid = process.getuid?.()
+  if (!info.isDirectory() || info.isSymbolicLink() || (process.platform !== 'win32' && (currentUid === undefined || info.uid !== currentUid || (info.mode & 0o777) !== 0o700))) {
     await rm(path, { recursive: true, force: true })
     throw new Error('Não consegui criar uma área privada para o download.')
   }
-  return { path, identity: { dev: info.dev, ino: info.ino } }
+  return path
 }
 function messageForProgress(phase: ClonePhase, percent?: number): string | undefined {
   if (phase === 'preparing') return 'Preparando o download…'
@@ -145,10 +147,9 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
     run.killTimer = run.idleTimer = run.totalTimer = run.throttleTimer = undefined
   }
 
+  // Unix: staging fica em raiz do usuário atual com modo 0700; processos sob o mesmo UID ficam fora do modelo de ameaça.
   const cleanupStaging = async (run: CloneRun) => {
     try {
-      const current = await lstat(run.stagingPath)
-      if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== run.stagingIdentity.dev || current.ino !== run.stagingIdentity.ino) return false
       await rm(run.stagingPath, { recursive: true, force: true })
       return true
     } catch (error) {
@@ -291,14 +292,19 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
           if (!isMissing(error)) throw error
         }
         if (reservation.cancelled) throw new Error(interruptedMessage)
-        let staging: Awaited<ReturnType<typeof createStagingFolder>>
-        try { staging = await createStagingFolder(deps.stagingRoot, selectedParent) }
-        catch { throw new Error('Não consegui preparar uma pasta privada para o download.') }
+        let stagingPath: Awaited<ReturnType<typeof createStagingFolder>>
+        try { stagingPath = await createStagingFolder(deps.stagingRoot, selectedParent) }
+        catch (error) {
+          if (error instanceof Error && error.message === 'A pasta escolhida está em outro disco.') {
+            throw new Error('Escolha uma pasta no mesmo disco do app para baixar com segurança.')
+          }
+          throw new Error('Não consegui preparar uma pasta privada para o download.')
+        }
 
         let resolveDone: () => void = () => {}
         const done = new Promise<void>((resolve) => { resolveDone = resolve })
         const run: CloneRun = {
-          id: newId(), parent: selectedParent, destination, stagingPath: staging.path, stagingIdentity: staging.identity,
+          id: newId(), parent: selectedParent, destination, stagingPath,
           targetName: parsed.repo, stderr: '', cancelled: false, timedOut: false,
           settled: false, lastPublishedAt: -Infinity, progressRemainder: '', done, resolveDone
         }
@@ -326,7 +332,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
         try {
           run.child = spawnProcess('git', [
             '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'protocol.ssh.allow=always',
-            '-c', 'core.askPass=', '-c', 'credential.interactive=never', 'clone', '--progress', '--', remote, staging.path
+            '-c', 'core.askPass=', '-c', 'credential.interactive=never', 'clone', '--progress', '--', remote, stagingPath
           ], { cwd: selectedParent, env, detached: true, stdio: ['ignore', 'ignore', 'pipe'], shell: false })
         } catch {
           await finish(run, 1, null)

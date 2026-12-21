@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtemp, mkdir, readdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readdir, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Project } from '../../src/shared/domain'
@@ -61,6 +61,24 @@ describe('createProjectCloneService', () => {
   })
 
   afterEach(async () => { await rm(root, { recursive: true, force: true }) })
+
+  it.skipIf(process.platform === 'win32')('recusa a raiz de staging existente sem modo privado 0700', async () => {
+    await service.chooseParent()
+    await mkdir(stagingRoot, { mode: 0o755 })
+    await chmod(stagingRoot, 0o755)
+    await expect(service.startClone({ url: 'https://github.com/o/r' })).rejects.toThrow('Não consegui preparar uma pasta privada')
+    expect(await readdir(parent)).toEqual([])
+  })
+
+  it('recusa uma raiz de staging que seja link simbólico', async () => {
+    await service.chooseParent()
+    const target = join(root, 'target-staging')
+    await mkdir(target, { mode: 0o700 })
+    await symlink(target, stagingRoot)
+    await expect(service.startClone({ url: 'https://github.com/o/r' })).rejects.toThrow('Não consegui preparar uma pasta privada')
+    expect(await readdir(target)).toEqual([])
+    expect(await readdir(parent)).toEqual([])
+  })
 
   it('baixa de um remoto bare local e abre a pasta uma vez sem ecoar a URL', async () => {
     expect(await service.chooseParent()).toBe('destinos')
