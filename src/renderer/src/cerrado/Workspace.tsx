@@ -48,6 +48,7 @@ export interface WorkspaceProps {
   sessionOpenRequest?: number
   agentHasTask?: boolean
   agentWorking?: boolean
+  selectedTaskTitle?: string
   agents: WorkAgent[]
   selectedAgentId: string
   onSelectAgent: (id: string) => void
@@ -379,8 +380,9 @@ export function Workspace(props: WorkspaceProps) {
       </section> : <p className="cz-empty">Sem alterações registradas para mostrar.</p>)}
     </div>
     {agent && tab === 'chat' && !agentWithoutTask && <>
+      {props.selectedTaskTitle && <p className="cz-message-target" role="note">Mensagem destinada à tarefa: <strong>{props.selectedTaskTitle}</strong></p>}
       {warnsBeforeSending(Boolean(agent.member.mirante), props.agentWorking ?? false) && <aside className="cz-empty" role="note">
-        <strong>Enviar uma orientação interrompe a execução atual.</strong>
+        <strong>Enviar uma orientação interrompe a execução de “{props.selectedTaskTitle ?? 'esta tarefa'}”.</strong>
         <div className="cz-actions"><button type="button" className="cz-outline" onClick={() => setTab('terminal')}>Abrir terminal</button></div>
       </aside>}
       <Composer id="agent-message" quick={quickFor(Boolean(agent.member.mirante))} label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.agentWorking ? undefined : props.sendHint} attach={() => props.onDrawer('agent')} />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APP_PREFERENCES_STORAGE_KEY, DEFAULT_APP_PREFERENCES, loadAppPreferences, normalizeAppPreferences, saveAppPreferences } from '../../src/renderer/src/app-preferences'
-import { conversationTabForSelection, warnsBeforeSending } from '../../src/renderer/src/conversation-mode'
+import { conversationTabForSelection, isTaskExecutionActive, taskForAgentSelection, warnsBeforeSending } from '../../src/renderer/src/conversation-mode'
 
 describe('preferência de conversa com agentes', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -36,5 +36,27 @@ describe('preferência de conversa com agentes', () => {
     expect(warnsBeforeSending(false, true)).toBe(true)
     expect(warnsBeforeSending(false, false)).toBe(false)
     expect(warnsBeforeSending(true, true)).toBe(false)
+  })
+
+  it('ao abrir um agente ocupado seleciona a tarefa ativa quando não há pedido pendente', () => {
+    const tasks = [
+      { id: 'task-active', assigneeId: 'agent-a', status: 'in_progress' as const },
+      { id: 'task-other', assigneeId: 'agent-a', status: 'queued' as const }
+    ]
+    const executions = [{ agentId: 'agent-a', taskId: 'task-active', status: 'running' as const }]
+
+    expect(taskForAgentSelection('agent-a', undefined, tasks, executions)).toBe('task-active')
+  })
+
+  it('preserva o pedido pendente e distingue execução na tarefa selecionada da execução em outra tarefa', () => {
+    const tasks = [
+      { id: 'task-active', assigneeId: 'agent-a', status: 'in_progress' as const },
+      { id: 'task-other', assigneeId: 'agent-a', status: 'queued' as const }
+    ]
+    const executions = [{ agentId: 'agent-a', taskId: 'task-active', status: 'running' as const }]
+
+    expect(taskForAgentSelection('agent-a', 'task-other', tasks, executions)).toBe('task-other')
+    expect(isTaskExecutionActive('agent-a', 'task-active', executions)).toBe(true)
+    expect(isTaskExecutionActive('agent-a', 'task-other', executions)).toBe(false)
   })
 })

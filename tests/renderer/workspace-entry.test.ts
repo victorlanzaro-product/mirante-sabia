@@ -164,7 +164,7 @@ describe('ponto de entrada na tela Trabalho', () => {
       onOpenSession: openSession
     })
     const html = renderToStaticMarkup(createElement(Workspace, { ...props, conversationMode: 'chat' }))
-    expect(html).toContain('Enviar uma orientação interrompe a execução atual.')
+    expect(html).toContain('Enviar uma orientação interrompe a execução de “esta tarefa”.')
     expect(html).toContain('Abrir terminal')
 
     const elements = expandWorkspace({ ...props, conversationMode: 'chat' }, (_initial, value) => stateChanges.push(value))
@@ -174,6 +174,30 @@ describe('ponto de entrada na tela Trabalho', () => {
     expect(stateChanges).toContain('terminal')
     expect(send).not.toHaveBeenCalled()
     expect(openSession).not.toHaveBeenCalled()
+  })
+
+  it('mostra a tarefa destinatária e só avisa quando a execução dela será interrompida', () => {
+    const activeTask = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      agentHasTask: true,
+      agentWorking: true,
+      selectedTaskTitle: 'Atualizar a tela de entrada',
+      conversationMode: 'chat'
+    })))
+    expect(activeTask).toContain('Mensagem destinada à tarefa:')
+    expect(activeTask).toContain('Atualizar a tela de entrada')
+    expect(activeTask).toContain('Enviar uma orientação interrompe a execução de “Atualizar a tela de entrada”.')
+
+    const otherTask = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      agentHasTask: true,
+      agentWorking: false,
+      selectedTaskTitle: 'Rever o texto de boas-vindas',
+      conversationMode: 'chat'
+    })))
+    expect(otherTask).toContain('Mensagem destinada à tarefa:')
+    expect(otherTask).toContain('Rever o texto de boas-vindas')
+    expect(otherTask).not.toContain('Enviar uma orientação interrompe')
   })
 
   it('explica o estado sem tarefa e não mostra um campo de mensagem sem ação', () => {
