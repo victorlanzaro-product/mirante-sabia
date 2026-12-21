@@ -26,7 +26,7 @@ describe('higiene das folhas de estilo', () => {
       'cerrado/cerrado.css': 11,
       'cerrado/office-cta.css': 0,
       'cerrado/office-floor.css': 10,
-      'controls.css': 10,
+      'controls.css': 9,
       'kanban.css': 0,
       'natural-theme.css': 0,
       'office.css': 9,
@@ -36,5 +36,14 @@ describe('higiene das folhas de estilo', () => {
       'tokens.css': 0,
       'ui/ui.css': 1,
     })
+  })
+
+  it('mantém os estados comuns de botão com o peso do elemento', () => {
+    // Dentro de :where() a regra vale zero e perde para o fundo base de `button`, e o botão deixa de reagir.
+    const sources = cssFiles(rendererRoot).map((path) => readFileSync(path, 'utf8')).join('\n')
+    expect(sources).not.toMatch(/:where\([^)]*\bbutton\b[^)]*:(hover|active|disabled|focus-visible)/)
+    for (const state of ['button:hover {', 'button:active:not(:disabled) {', 'button:disabled {']) {
+      expect(sources.split('\n').filter((line) => line.startsWith(state)), state).not.toEqual([])
+    }
   })
 })

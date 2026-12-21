@@ -48,15 +48,12 @@ button {
   box-shadow: none;
   transition: transform 100ms ease-out, filter 120ms ease, background 120ms ease;
 }
-:where(button:hover) { background: var(--color-surface-raised); filter: none; box-shadow: none; transform: none; }
-:where(button:active:not(:disabled)) { transform: scale(.97); }
 button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
 button.is-primary:hover:not(:disabled) { background: var(--color-action-primary); filter: brightness(1.06); }
 button.is-quiet { border-color: transparent; background: transparent; color: var(--color-action-text); }
 button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--color-text); }
 button.secondary { border: 1px solid var(--color-border-strong); background: var(--color-surface-raised); color: var(--color-text); box-shadow: none; }
 button.secondary:hover { background: var(--color-surface-raised); border-color: var(--color-text); box-shadow: none; }
-:where(button:disabled) { opacity: .45; box-shadow: none; cursor: not-allowed; }
 
 .panel {
   border: 1px solid var(--natural-line);
@@ -108,7 +105,6 @@ button.secondary:hover { background: var(--color-surface-raised); border-color: 
   border-radius: var(--radius-md);
   font-family: var(--ui-font);
 }
-.cz.cz .cz-prepare .ui-field-control { border-radius: var(--radius-md); }
 .settings-search {
   border: 1px solid var(--color-border-strong);
   background: var(--color-bg);
@@ -342,7 +338,7 @@ button.secondary:hover { background: var(--color-surface-raised); border-color: 
 .plan-editor-heading p { margin: 0; color: var(--natural-muted); font-size: 13px; line-height: 1.5; }
 .plan-editor-basics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .plan-editor label { display: grid; gap: 6px; color: var(--natural-ink); font-size: 12px; text-transform: none; }
-.plan-editor input, .plan-editor textarea, .plan-editor select { width: 100%; box-sizing: border-box; border: 1px solid var(--natural-line); background: var(--natural-surface); color: var(--natural-ink); padding: 9px 11px; font: inherit; text-transform: none; border-radius: var(--radius-md); }
+.plan-editor input, .plan-editor textarea, .plan-editor select { width: 100%; box-sizing: border-box; padding: 9px 11px; font: inherit; text-transform: none; }
 .plan-impact-warning { padding: 12px 14px; border-left: 3px solid var(--natural-amber); background: var(--color-state-needs-you-bg); color: var(--natural-ink); border-radius: var(--radius-md); }
 .plan-impact-warning strong { font-size: 13px; }
 .plan-impact-warning ul { margin: 8px 0 0; padding-left: 18px; color: var(--natural-muted); font-size: 13px; line-height: 1.5; }
@@ -399,7 +395,7 @@ button.secondary:hover { background: var(--color-surface-raised); border-color: 
 }
 
 /* Anel de foco único do chrome: âmbar (--color-focus), >= 3:1 sobre bg, painel, elevado e botão primário. */
-:where(button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--color-focus); }
 
 
 @media (max-width: 1120px) {
