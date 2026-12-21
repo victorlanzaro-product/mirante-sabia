@@ -1,49 +1,54 @@
-/* Tokens do Mirante (paleta Cerrado ao Entardecer).
+/* Tokens do Mirante (paleta Sóbria).
  * Espelho de palette.ts: tokens.test.ts exige os mesmos nomes e valores. Mude os dois juntos.
  * Importado antes de todas as folhas. Por enquanto só declara variáveis: nenhuma regra visual nova. */
 :root {
   /* Primitivos: só para os semânticos abaixo. */
+  --cerrado-night-950: #0d1424;
   --cerrado-night-900: #10182b;
-  --cerrado-night-800: #19233a;
-  --cerrado-night-700: #293750;
-  --cerrado-night-600: #344058;
+  --cerrado-night-800: #141d31;
+  --cerrado-night-700: #24304a;
+  --cerrado-night-600: #2d3a55;
   --cerrado-slate-500: #7f8fa8;
-  --cerrado-mint-300: #86e5cc;
-  --cerrado-amber-200: #ffd181;
+  --cerrado-mint-300: #86d9b4;
+  --cerrado-blue-300: #8ec5ff;
+  --cerrado-amber-200: #ffc65c;
   --cerrado-rose-300: #ff9db4;
   --cerrado-violet-300: #b89cff;
   --cerrado-snow-50: #f5f7fc;
-  --cerrado-slate-200: #c1d0e6;
-  --cerrado-teal-700: #00846c;
+  --cerrado-slate-200: #b4c2d9;
+  --cerrado-teal-700: #1f7a4d;
   --cerrado-white: #ffffff;
 
   /* Semânticos: o que as folhas devem consumir. */
   --color-bg: #10182b;
-  --color-surface: #19233a;
-  --color-surface-raised: #293750;
-  --color-border: #344058;
+  --color-surface: #141d31;
+  --color-surface-raised: #24304a;
+  --color-border: #2d3a55;
   --color-border-strong: #7f8fa8;
   --color-text: #f5f7fc;
-  --color-text-muted: #c1d0e6;
-  --color-focus: #ffd181;
-  --color-action-primary: #00846c;
+  --color-text-muted: #b4c2d9;
+  --color-focus-ring: #f5f7fc;
+  --color-focus: #f5f7fc;
+  --color-positive: #86d9b4;
+  --color-code-bg: #0d1424;
+  --color-action-primary: #1f7a4d;
   --color-on-action-primary: #ffffff;
-  --color-action-text: #86e5cc;
-  --color-state-running: #86e5cc;
-  --color-state-running-bg: #283e4e;
-  --color-state-running-border: #86e5cc;
+  --color-action-text: #86d9b4;
+  --color-state-running: #8ec5ff;
+  --color-state-running-bg: #25354e;
+  --color-state-running-border: #8ec5ff;
   --color-state-review: #b89cff;
-  --color-state-review-bg: #2f3456;
+  --color-state-review-bg: #2b2f4e;
   --color-state-review-border: #b89cff;
-  --color-state-needs-you: #ffd181;
-  --color-state-needs-you-bg: #393b44;
-  --color-state-needs-you-border: #ffd181;
+  --color-state-needs-you: #ffc65c;
+  --color-state-needs-you-bg: #353537;
+  --color-state-needs-you-border: #ffc65c;
   --color-state-blocked: #ff9db4;
-  --color-state-blocked-bg: #39344b;
+  --color-state-blocked-bg: #352f43;
   --color-state-blocked-border: #ff9db4;
-  --color-state-idle: #c1d0e6;
-  --color-state-idle-bg: #313b52;
-  --color-state-idle-border: #c1d0e6;
+  --color-state-idle: #b4c2d9;
+  --color-state-idle-bg: #2a3449;
+  --color-state-idle-border: #b4c2d9;
 
   /* Tipografia: fontes empacotadas via @fontsource (main.tsx), sem CDN. */
   --font-ui: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;

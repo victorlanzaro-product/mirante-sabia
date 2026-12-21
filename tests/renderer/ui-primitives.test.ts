@@ -43,9 +43,11 @@ describe('stateMeta e StateBadge', () => {
 
   it('o violeta de "em revisão" é a cor de revisão e o âmbar fica para quem espera você', () => {
     expect(semanticColors[stateMeta.reviewing.token]).toBe('#b89cff')
-    for (const state of ['needs_you', 'delivery_ready', 'plan_pending'] as const) expect(semanticColors[stateMeta[state].token]).toBe('#ffd181')
-    expect(semanticColors[stateMeta.running.token]).toBe('#86e5cc')
+    for (const state of ['needs_you', 'delivery_ready', 'plan_pending'] as const) expect(semanticColors[stateMeta[state].token]).toBe('#ffc65c')
+    expect(semanticColors[stateMeta.running.token]).toBe('#8ec5ff')
     expect(semanticColors[stateMeta.blocked.token]).toBe('#ff9db4')
+    const amberTokens = Object.entries(semanticColors).filter(([, value]) => value === semanticColors.stateNeedsYou).map(([token]) => token)
+    expect(amberTokens).toEqual(['stateNeedsYou', 'stateNeedsYouBorder'])
   })
 
   it('estados de cor diferente nunca compartilham ícone (forma distingue sem cor)', () => {

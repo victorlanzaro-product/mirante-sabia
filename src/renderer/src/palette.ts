@@ -1,5 +1,5 @@
 /**
- * Tokens visuais do Mirante (paleta Cerrado ao Entardecer). Fonte única: `tokens.css`, a ADE e a cena leem daqui.
+ * Tokens visuais do Mirante (paleta Sóbria). Fonte única: `tokens.css`, a ADE e a cena leem daqui.
  *
  * Três camadas:
  * 1. `primitives`: as cores cruas, com nome de matiz e degrau. Ninguém fora deste arquivo deve usá-las direto.
@@ -9,21 +9,25 @@
  * `usedPairs` lista os pares (frente, fundo) que as folhas realmente usam; `palette-contrast.test.ts` cobra AA de cada um.
  */
 export const primitives = {
+  night950: '#0d1424',
   night900: '#10182b',
-  night800: '#19233a',
-  /** Elevado da paleta Cerrado. Vale também para a ADE (o antigo `#202b40` saiu no 5b). */
-  night700: '#293750',
-  night600: '#344058',
-  /** Borda de controle: 3,64:1 sobre night700 e 4,76:1 sobre night800 (WCAG 1.4.11). */
+  night800: '#141d31',
+  night700: '#24304a',
+  night600: '#2d3a55',
+  /** Borda de controle: 4,01:1 sobre night700 e 5,12:1 sobre night800 (WCAG 1.4.11). */
   slate500: '#7f8fa8',
-  mint300: '#86e5cc',
-  amber200: '#ffd181',
+  mint300: '#86d9b4',
+  /** Azul de "trabalhando": matiz ~211°, fora do verde da ação e do âmbar. 9,27:1 sobre night800. */
+  blue300: '#8ec5ff',
+  /** Só para "esperando você". */
+  amber200: '#ffc65c',
   rose300: '#ff9db4',
-  /** Violeta de "em revisão": matiz ~254°, longe do rosa de bloqueio (346°) e do cinza-azul ocioso. 6,88:1 sobre night800. */
+  /** Violeta de "em revisão": matiz ~254°, longe do rosa de bloqueio (346°) e do cinza-azul ocioso. 7,39:1 sobre night800. */
   violet300: '#b89cff',
   snow50: '#f5f7fc',
-  slate200: '#c1d0e6',
-  teal700: '#00846c',
+  slate200: '#b4c2d9',
+  /** O único verde de preenchimento: a ação principal. Branco sobre ele dá 5,32:1. */
+  teal700: '#1f7a4d',
   white: '#ffffff'
 } as const
 
@@ -32,31 +36,37 @@ export const primitives = {
  * Fica escrito em hex para o teste de contraste e o `tokens.css` compararem valores exatos.
  */
 const stateTints = {
-  running: '#283e4e',
-  review: '#2f3456',
-  needsYou: '#393b44',
-  blocked: '#39344b',
-  idle: '#313b52'
+  running: '#25354e',
+  review: '#2b2f4e',
+  needsYou: '#353537',
+  blocked: '#352f43',
+  idle: '#2a3449'
 } as const
 
 export const semanticColors = {
   bg: primitives.night900,
   surface: primitives.night800,
   surfaceRaised: primitives.night700,
-  /** Divisória decorativa (1,15–1,70:1): separa regiões, não identifica controle. */
+  /** Divisória decorativa (abaixo de 1,6:1): separa regiões, não identifica controle. */
   border: primitives.night600,
   /** Borda de controle (input, botão secundário, item selecionado): ≥ 3:1 sobre surface e surface-raised. */
   borderStrong: primitives.slate500,
   text: primitives.snow50,
   textMuted: primitives.slate200,
-  focus: primitives.amber200,
+  /** Anel de foco: claro, para o âmbar ficar só com "esperando você". */
+  focusRing: primitives.snow50,
+  focus: primitives.snow50,
+  /** Texto "ok" e linha `+` do diff; nunca preenchimento. */
+  positive: primitives.mint300,
+  /** Fundo de bloco de código e diff. */
+  codeBg: primitives.night950,
   actionPrimary: primitives.teal700,
   onActionPrimary: primitives.white,
-  /** Ação em forma de texto (link, botão de texto, contador de raia): o verde da ação, legível no escuro. */
+  /** Ação em forma de texto (link, botão de texto, contador de raia): verde claro, legível no escuro. */
   actionText: primitives.mint300,
-  stateRunning: primitives.mint300,
+  stateRunning: primitives.blue300,
   stateRunningBg: stateTints.running,
-  stateRunningBorder: primitives.mint300,
+  stateRunningBorder: primitives.blue300,
   stateReview: primitives.violet300,
   stateReviewBg: stateTints.review,
   stateReviewBorder: primitives.violet300,
@@ -97,10 +107,10 @@ export const palette = {
   line: semanticColors.border,
   text: semanticColors.text,
   textMuted: semanticColors.textMuted,
-  focus: semanticColors.focus,
+  focus: semanticColors.focusRing,
   primary: semanticColors.actionPrimary,
   onPrimary: semanticColors.onActionPrimary,
-  demo: semanticColors.stateNeedsYou,
+  demo: semanticColors.textMuted,
   stateWorking: semanticColors.stateRunning,
   stateNeedsYou: semanticColors.stateNeedsYou,
   stateBlocked: semanticColors.stateBlocked,
@@ -167,7 +177,7 @@ export const usedPairs: readonly UsedPair[] = [
   ...onEveryGround('text', 'text', 'títulos, corpo, inputs (--natural-ink, --ade-text)'),
   ...onEveryGround('textMuted', 'text', 'rótulos, horários, dicas (--natural-muted, --ade-text-muted)'),
   ...onEveryGround('actionText', 'text', 'botão de texto, links, contadores de raia (--natural-blue)'),
-  ...onEveryGround('stateRunning', 'text', 'em fluxo, trabalhando, diff +, números verdes (--natural-sage-deep)'),
+  ...onEveryGround('stateRunning', 'text', 'em fluxo, trabalhando (--natural-sage-deep)'),
   ...onEveryGround('stateNeedsYou', 'text', 'aguardando você, decisão (--natural-amber)'),
   ...onEveryGround('stateBlocked', 'text', 'bloqueio, erro, diff − (--natural-brick)'),
   ...onEveryGround('stateReview', 'text', 'em revisão'),
@@ -177,13 +187,17 @@ export const usedPairs: readonly UsedPair[] = [
   { fg: 'textMuted', bg: 'stateNeedsYouBg', kind: 'text', where: 'lista do aviso de impacto do plano' },
   { fg: 'text', bg: 'stateRunningBg', kind: 'text', where: 'opção selecionada (dependência, consultor)' },
   { fg: 'onActionPrimary', bg: 'actionPrimary', kind: 'text', where: 'botão primário' },
-  ...onEveryGround('focus', 'ui', 'anel de foco (--color-focus, --ade-focus)'),
+  ...onEveryGround('focus', 'ui', 'anel de foco (--color-focus)'),
+  ...onEveryGround('focusRing', 'ui', 'anel de foco (--color-focus-ring, --ade-focus)'),
   { fg: 'focus', bg: 'actionPrimary', kind: 'ui', where: 'anel de foco em volta do botão primário' },
   ...onEveryGround('borderStrong', 'ui', 'borda de input, select, botão secundário, item selecionado'),
   { fg: 'actionPrimary', bg: 'bg', kind: 'ui', where: 'botão primário sobre o fundo' },
   { fg: 'actionPrimary', bg: 'surface', kind: 'ui', where: 'botão primário sobre painel' },
-  { fg: 'stateRunningBorder', bg: 'surfaceRaised', kind: 'ui', where: 'borda do botão primário dentro do cartão elevado "Esperando você"' },
+  { fg: 'text', bg: 'surfaceRaised', kind: 'ui', where: 'contorno do botão primário dentro do cartão elevado "Esperando você"' },
   { fg: 'stateNeedsYouBorder', bg: 'surfaceRaised', kind: 'ui', where: 'faixa lateral do cartão "Esperando você"' },
+  { fg: 'positive', bg: 'codeBg', kind: 'text', where: 'linha + no bloco de código' },
+  { fg: 'positive', bg: 'surface', kind: 'text', where: 'texto "ok"' },
+  { fg: 'textMuted', bg: 'codeBg', kind: 'text', where: 'linhas de contexto no bloco de código' },
   // 5c · primitivos (ui/ui.css).
   { fg: 'textMuted', bg: 'surfaceRaised', kind: 'text', where: 'Button desabilitado: texto secundário sobre o elevado (sem opacidade)' },
   { fg: 'borderStrong', bg: 'surfaceRaised', kind: 'ui', where: 'Button desabilitado: borda que delimita o controle' },

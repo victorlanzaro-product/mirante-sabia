@@ -21,7 +21,7 @@ describe('tokens.css espelha palette.ts', () => {
 
   it('cobre os semânticos pedidos pelo plano', () => {
     const names = Object.keys(tokenCssVariables)
-    for (const name of ['bg', 'surface', 'surface-raised', 'border', 'border-strong', 'text', 'text-muted', 'focus', 'action-primary', 'on-action-primary', 'action-text'])
+    for (const name of ['bg', 'surface', 'surface-raised', 'border', 'border-strong', 'text', 'text-muted', 'focus', 'focus-ring', 'positive', 'code-bg', 'action-primary', 'on-action-primary', 'action-text'])
       expect(names).toContain(`--color-${name}`)
     for (const state of ['running', 'review', 'needs-you', 'blocked', 'idle'])
       for (const suffix of ['', '-bg', '-border']) expect(names).toContain(`--color-state-${state}${suffix}`)
@@ -29,14 +29,13 @@ describe('tokens.css espelha palette.ts', () => {
       expect(names).toContain(name)
   })
 
-  // 5b: o elevado da ADE passa a ser o elevado Cerrado (#293750); o resto dos --ade-* não muda de valor.
-  it('os tokens --ade-* derivam dos semânticos Cerrado (elevado único #293750)', () => {
+  it('os tokens --ade-* derivam dos semânticos Cerrado (elevado único #24304a)', () => {
     expect(paletteCssVariables['--ade-surface-raised']).toBe(tokenCssVariables['--color-surface-raised'])
     expect(paletteCssVariables).toEqual({
-      '--ade-bg': '#10182b', '--ade-surface': '#19233a', '--ade-surface-raised': '#293750', '--ade-line': '#344058',
-      '--ade-text': '#f5f7fc', '--ade-text-muted': '#c1d0e6', '--ade-focus': '#ffd181', '--ade-primary': '#00846c',
-      '--ade-on-primary': '#ffffff', '--ade-demo': '#ffd181', '--ade-state-working': '#86e5cc',
-      '--ade-state-needs-you': '#ffd181', '--ade-state-blocked': '#ff9db4', '--ade-state-idle': '#c1d0e6'
+      '--ade-bg': '#10182b', '--ade-surface': '#141d31', '--ade-surface-raised': '#24304a', '--ade-line': '#2d3a55',
+      '--ade-text': '#f5f7fc', '--ade-text-muted': '#b4c2d9', '--ade-focus': '#f5f7fc', '--ade-primary': '#1f7a4d',
+      '--ade-on-primary': '#ffffff', '--ade-demo': '#b4c2d9', '--ade-state-working': '#8ec5ff',
+      '--ade-state-needs-you': '#ffc65c', '--ade-state-blocked': '#ff9db4', '--ade-state-idle': '#b4c2d9'
     })
   })
 })
