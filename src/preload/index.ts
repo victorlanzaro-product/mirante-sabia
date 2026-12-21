@@ -60,6 +60,14 @@ const bridge: MiranteBridge = {
     resume: (id) => ipcRenderer.invoke('mirante:projects:resume', id),
     close: (id) => ipcRenderer.invoke('mirante:projects:close', id),
     inspect: () => ipcRenderer.invoke('mirante:projects:inspect'),
+    chooseCloneParent: () => ipcRenderer.invoke('mirante:projects:choose-clone-parent'),
+    startClone: (input) => ipcRenderer.invoke('mirante:projects:start-clone', input),
+    cancelClone: (input) => ipcRenderer.invoke('mirante:projects:cancel-clone', input),
+    onCloneProgress: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, progress: Parameters<typeof listener>[0]) => listener(progress)
+      ipcRenderer.on('mirante:projects:clone-progress', handler)
+      return () => ipcRenderer.removeListener('mirante:projects:clone-progress', handler)
+    },
     onChanged: (listener) => {
       const handler = () => listener()
       ipcRenderer.on('mirante:projects:changed', handler)
