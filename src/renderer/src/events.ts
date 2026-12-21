@@ -36,5 +36,5 @@ export function useEventStream() {
 /** Modos de demonstração mostram dados fictícios no renderer em vez do Event Log local. */
 export function isDemoSearch(search: string): boolean {
   const value = new URLSearchParams(search).get('demo')
-  return value === '6' || value === '12' || value === 'ipe' || value === 'ocioso' || value === 'integracao'
+  return value === '6' || value === '12' || value === 'ipe' || value === 'ocioso' || value === 'primeiro-uso' || value === 'integracao'
 }

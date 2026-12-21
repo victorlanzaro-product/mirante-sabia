@@ -54,12 +54,12 @@ describe('PrepareProjectCard', () => {
     expect(html).not.toContain('Conecte uma ferramenta')
     expect(html).not.toMatch(/<button[^>]*disabled/)
   })
-  it('pasta sem Git com comando preenchido avisa que o teste não roda; sem comando ou sem saber ainda, não avisa', () => {
-    const warning = 'Esta pasta não é um repositório Git: o teste não roda antes da revisão.'
-    expect(render({ notGit: true })).toContain(warning)
-    expect(render({ notGit: true, draft: { ...draft, verificationCommand: '' } })).not.toContain(warning)
-    expect(render({ notGit: false })).not.toContain(warning)
-    expect(render()).not.toContain(warning)
+  it('pasta sem Git explica como corrigir e oferece Conferir de novo', () => {
+    const html = render({ notGit: true, onChooseOtherFolder: () => undefined })
+    expect(html).toContain('Esta pasta não tem Git')
+    expect(html).toContain('Escolha a raiz de um projeto Git existente')
+    expect(html).toContain('Conferir de novo')
+    expect(render({ notGit: false })).not.toContain('Conferir de novo')
   })
   it('sem teste avisa que o Revisor fica sem prova', () => {
     expect(render({ draft: { ...draft, verificationCommand: '' } })).toContain('Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.')

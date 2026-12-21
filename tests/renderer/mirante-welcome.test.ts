@@ -73,9 +73,38 @@ describe('mensagem de boas-vindas', () => {
     expect(html).toContain('<code>claude auth login</code>')
     expect(html).toContain('Copiar')
     expect(html).toContain('Escolher pasta do projeto')
-    expect(html).toContain('Verificar de novo')
+    expect(html).toContain('Conferir de novo')
     expect(html).toContain('Ver demonstração')
     expect(html).not.toContain('<details')
+  })
+
+  it('CLI ausente e CLI sem login explicam o próximo passo e oferecem Conferir de novo', () => {
+    const html = renderToStaticMarkup(createElement(MiranteWelcome, {
+      model: pending, display: 'open', onRecheck: () => {}, onChooseProject: () => {}, onRecheckProject: () => {}
+    }))
+    expect(html).toContain('não encontrei no computador')
+    expect(html).toContain('falta entrar com a sua conta')
+    expect(html).toContain('<code>claude auth login</code>')
+    expect(html).toContain('<code>npm install -g @openai/codex</code>')
+    expect(html).toContain('Conferir de novo')
+  })
+
+  it('sem projeto aberto explica que pasta Git escolher e tem ação Conferir de novo', () => {
+    const html = renderToStaticMarkup(createElement(MiranteWelcome, {
+      model: pending, display: 'open', onRecheck: () => {}, onChooseProject: () => {}, onRecheckProject: () => {}
+    }))
+    expect(html).toContain('Nenhum projeto está aberto')
+    expect(html).toContain('Escolha uma pasta que já use Git')
+    expect(html).toContain('Conferir de novo')
+  })
+
+  it('pasta sem Git explica a correção e reabre a conferência da pasta', () => {
+    const html = renderToStaticMarkup(createElement(MiranteWelcome, {
+      model: pending, display: 'open', projectIssue: 'not_git', onChooseProject: () => {}
+    }))
+    expect(html).toContain('Esta pasta não tem Git')
+    expect(html).toContain('Escolha a raiz de um projeto Git existente')
+    expect(html).toContain('Conferir de novo')
   })
 
   it('oferece baixar no app desktop e oculta a ação na demonstração', () => {
