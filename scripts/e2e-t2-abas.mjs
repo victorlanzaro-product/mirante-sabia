@@ -78,6 +78,14 @@ const scenario = String.raw`(async (selftest) => {
   const state = () => ({ agent: $(CENTER + ' .ade-session-head h2')?.textContent, task: $('#active-task')?.value })
   out.tabs = $$('[role=tablist] [role=tab]').map((b) => b.textContent)
 
+  tab('Trabalho')?.focus()
+  tab('Trabalho')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  await wait(250)
+  out.arrowFocus = { selected: tab('Escritório')?.getAttribute('aria-selected'), focused: document.activeElement?.id }
+  tab('Escritório')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+  await wait(250)
+  out.homeFocus = { selected: tab('Trabalho')?.getAttribute('aria-selected'), focused: document.activeElement?.id }
+
   $$('.ade-agent')[2].click(); await wait(200)
   const sel = $('#active-task'); const opt = [...sel.options].filter((o) => o.value).at(-1)
   sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(200)
@@ -86,13 +94,13 @@ const scenario = String.raw`(async (selftest) => {
 
   tab('Escritório').click(); await wait(300)
   out.officeSelected = tab('Escritório').getAttribute('aria-selected')
-  tab('ADE').click(); await wait(300)
+  tab('Trabalho').click(); await wait(300)
   out.backAde = state()
 
   tab('Escritório').click(); await wait(300)
   const other = $$('.eixo-hit:not(.is-selected)')[0]
   out.clicked = other?.getAttribute('aria-label')?.split(',')[0] ?? null
-  if (!selftest) other?.click(); else { tab('ADE').click(); await window.mirante.workspace.current() }
+  if (!selftest) other?.click(); else { tab('Trabalho').click(); await window.mirante.workspace.current() }
   await wait(400)
 
   const center = $(CENTER)
@@ -109,7 +117,9 @@ const r = await ev(scenario)
 const spyEnd = await mainEval(readSpy)
 r.spy = { wrapped: spyInfo.wrapped, probe: probe.calls, calls: spyEnd.calls, windowsBefore: spyStart.windows, windowsAfter: spyEnd.windows }
 const checks = [
-  ['duas abas ADE e Escritório', JSON.stringify(r.tabs) === '["ADE","Escritório"]'],
+  ['duas abas Trabalho e Escritório', JSON.stringify(r.tabs) === '["Trabalho","Escritório"]'],
+  ['seta direita seleciona Escritório e move o foco', r.arrowFocus?.selected === 'true' && r.arrowFocus.focused === 'app-tab-office'],
+  ['Home volta ao Trabalho e move o foco', r.homeFocus?.selected === 'true' && r.homeFocus.focused === 'app-tab-ade'],
   ['agente A e motivo capturados antes da troca', Boolean(r.a.agent) && Boolean(r.a.reason)],
   ['aba Escritório selecionada', r.officeSelected === 'true'],
   ['ADE→Escritório→ADE preserva agente e tarefa', r.backAde.agent === r.a.agent && r.backAde.task === r.a.task],

@@ -1,4 +1,4 @@
-/* Telas Trabalho, Escritório e Dividido (Cerrado ao Entardecer v2). Cores só por token.
+/* Telas Trabalho e Escritório (Cerrado ao Entardecer v2). Cores só por token.
  * O prefixo duplo `.cz.cz` vence as folhas legadas sem !important; os títulos e o foco delas usam !important
  * e por isso precisam das poucas exceções marcadas abaixo (saem junto com o legado, etapa 5e). */
 .cz.cz { max-width: none; width: 100%; height: 100vh; min-height: 0; padding: 0; margin: 0; position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--color-bg); color: var(--color-text); font: 400 15px/1.45 var(--font-ui); }
@@ -59,7 +59,6 @@
 /* Grade das três telas */
 .cz-panel-host { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cz-work-area { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) 52px / 292px minmax(0, 1fr) clamp(340px, 29.6vw, 560px); }
-.cz-work-area.is-split { grid-template-columns: 276px minmax(340px, 1fr) minmax(480px, 50.4vw); }
 .cz-work-area.is-office { grid-template-columns: minmax(0, 1fr); }
 .cz-office-stage { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .cz-desk-session { position: absolute; right: 20px; bottom: 16px; z-index: 40; display: grid; gap: 10px; width: min(380px, calc(100% - 32px)); max-height: min(440px, 72%); overflow: auto; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 16px; background: color-mix(in srgb, var(--color-bg) 92%, transparent); box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38); }
@@ -197,16 +196,7 @@
 .cz-mirante-head { flex: none; display: flex; align-items: center; gap: 14px; padding: 6px 0; border-block: 1px solid var(--color-border); } .cz-mirante-head strong { display: block; font-size: 18px; font-weight: 500; }
 .cz-mirante-log { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 10px 0; font-size: 15px; } .cz-mirante-log strong { font-weight: 500; } .cz-mirante-log time { margin-left: 6px; color: var(--color-text-muted); font-size: 14px; }
 
-/* Dividido: uma fileira da sala em cima, no tamanho das mesas; fila e quadro ficam com o resto */
-.is-split .cz-right { display: grid; grid-auto-rows: minmax(max-content, 1fr); grid-template: max-content minmax(max-content, 1fr) / minmax(0, 1.08fr) minmax(0, 1fr); gap: 10px; padding: 8px; border-left: 0; }
-.is-split .cz-panel { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0 10px 10px; }
-.is-split .cz-live { grid-column: 1 / -1; padding: 0; overflow: hidden; } .cz.cz .is-split .cz-live > header { height: 42px; padding: 0 8px 0 16px; }
-.is-split .cz-live .cz-office-canvas { flex: none; height: 312px; }
-.cz.cz .cz-live > header h2 { flex: none; } .cz-live-dot { flex: 1; color: var(--color-state-running); } .cz-live-dot::before, .cz-dot::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; background: var(--color-state-running); }
-.is-split .cz-queue ul { max-height: 172px; padding: 0; border: 0; } .is-split .cz-queue li { min-height: 64px; margin-bottom: 8px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
-.cz.cz .is-split .cz-queue .cz-outline { min-height: 34px; padding: 0 12px; font-size: 14px; }
-.is-split .cz-board ul { padding: 0; border: 0; } .is-split .cz-board li { margin-bottom: 5px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); } .cz.cz .is-split .cz-board li button { height: 29px; padding: 0 12px; }
-.is-split .cz-left { margin: 8px 0 8px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .is-split .cz-center { margin: 8px 0 8px 8px; padding: 0 10px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .is-split .cz-work { width: calc(100% - 50px); margin-left: 46px; }
+.cz-dot::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; background: var(--color-state-running); }
 
 /* Cena */
 .cz-scene { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: #4a354c; }
@@ -218,7 +208,6 @@
 .cz-plate { position: absolute; left: 50%; display: flex; align-items: center; gap: .5em; max-width: 96%; box-sizing: border-box; overflow: hidden; padding: .18em .55em; transform: translateX(-50%); border: 2px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); text-align: left; white-space: nowrap; }
 .cz-plate > span { min-width: 0; overflow: hidden; }
 .cz-plate > svg { width: 1.3em; height: 1.3em; } .cz-plate strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1em; font-weight: 600; line-height: 1.2; } .cz-plate small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(11px, .86em); font-weight: 400; line-height: 1.2; }
-.is-compact .cz-plate { gap: .35em; padding: .1em .45em; border-width: 1px; border-radius: var(--radius-sm); } .is-compact .cz-plate strong { font-size: .95em; font-weight: 500; } .is-compact .cz-plate > svg { width: 1em; height: 1em; }
 .cz-plate:is(.ui-state--needs-you, .ui-state--blocked) { border-color: var(--cz-tone); }
 .cz-plate.is-selected { background: var(--color-state-running-bg); border-color: var(--color-state-running); }
 .cz-pager { position: absolute; right: 16px; bottom: 12px; z-index: 620; }
@@ -250,11 +239,11 @@
 .cz.cz .cz-tasks li button { display: flex; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 6px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font-weight: 500; text-align: left; box-shadow: none; } .cz.cz .cz-tasks li .is-selected { border-color: var(--color-state-running); background: var(--color-state-running-bg); } .cz-tasks small { color: var(--color-text-muted); }
 .task-review-decision { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-border); } .task-review-decision textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 400 14px var(--font-ui); } .task-review-decision > div { display: flex; gap: 10px; } .cz.cz .task-review-decision button { border: 1px solid var(--color-state-running); background: var(--color-state-running); color: var(--color-bg); } .cz.cz .task-review-decision button + button { border-color: var(--color-border-strong); background: transparent; color: var(--color-text); }
 
-@media (max-width: 1280px) { .cz.cz .is-split .cz-queue .cz-outline { flex: 1 0 100%; } .is-split .cz-queue li { flex-wrap: wrap; align-content: center; gap: 6px 10px; padding-block: 8px; } .cz-work-area { grid-template-columns: 240px minmax(0, 1fr) 340px; } .cz-work-area.is-split { grid-template-columns: 220px minmax(300px, 1fr) minmax(440px, 46vw); } .cz.cz .cz-top .ui-tab { min-width: 100px; } }
-/* Dividido estreito: abas e detalhes cabem na coluna do centro sem invadir o Escritório; o centro ganha largura do resto. */
-@media (max-width: 1100px) { .cz-work-area.is-split { grid-template-columns: 208px minmax(330px, 1fr) minmax(400px, 40vw); } .cz-center-tabs [role="tablist"] { gap: 0; } .cz.cz .cz-center-tabs [role="tab"] { gap: 6px; padding: 0 8px; font-size: 15px; } .is-split .cz-panel > header { gap: 8px; } .cz-terminal .ade-terminal-sessions-head { grid-template-columns: 1fr auto; } .cz-terminal-session-tabs { grid-row: 2; grid-column: 1 / -1; } }
-@media (max-height: 820px) { .cz-explorer { max-height: 32%; } .cz-queue li { min-height: 62px; } .cz-work-area:not(.is-split) .cz-queue ul { max-height: 128px; } }
-@media (max-height: 760px) { .cz-work-area:not(.is-split) .cz-queue ul { max-height: 118px; } .cz-queue li { min-height: 58px; } .cz-work-area:not(.is-split) .cz-panel { padding-bottom: 8px; } .cz-mirante-head { padding: 2px 0; } }
+@media (max-width: 1280px) { .cz-work-area { grid-template-columns: 240px minmax(0, 1fr) 340px; } .cz.cz .cz-top .ui-tab { min-width: 100px; } }
+/* Janela estreita: abas e detalhes cabem na coluna do centro. */
+@media (max-width: 1100px) { .cz-center-tabs [role="tablist"] { gap: 0; } .cz.cz .cz-center-tabs [role="tab"] { gap: 6px; padding: 0 8px; font-size: 15px; } .cz-terminal .ade-terminal-sessions-head { grid-template-columns: 1fr auto; } .cz-terminal-session-tabs { grid-row: 2; grid-column: 1 / -1; } }
+@media (max-height: 820px) { .cz-explorer { max-height: 32%; } .cz-queue li { min-height: 62px; } .cz-work-area .cz-queue ul { max-height: 128px; } }
+@media (max-height: 760px) { .cz-work-area .cz-queue ul { max-height: 118px; } .cz-queue li { min-height: 58px; } .cz-work-area .cz-panel { padding-bottom: 8px; } .cz-mirante-head { padding: 2px 0; } }
 
 /* Integrar: caminho em linha própria, resumo em largura total e altura limitada. */
 .task-review-path { display: grid; gap: 2px; margin: 0; } .task-review-path span { color: var(--color-text-muted, var(--ade-text-muted)); font-size: 12px; } .task-review-path code { display: block; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; }
@@ -390,8 +379,6 @@
 /* Cartão "Preparar projeto": cabe numa coluna estreita; ids e rótulos vêm de ui/Field. */
 .cz-prepare { gap: 10px; min-width: 0; }
 .cz-prepare-cta { display: flex; flex: none; padding: 10px 14px; }
-.is-split .cz-right:has(.cz-prepare-cta) { grid-template-rows: max-content auto minmax(max-content, 1fr); }
-.is-split .cz-prepare-cta { grid-column: 1 / -1; padding: 0 4px; }
 .cz.cz .cz-board li button { gap: 6px; }
 .cz .cz-board li span { white-space: normal; overflow: visible; font-size: 14px; line-height: 1.15; }
 .cz .kanban-shell { grid-template-columns: minmax(0, 1fr); }
@@ -403,13 +390,9 @@
 @media (max-height: 800px) {
   .cz-right > .cz-mirante:not(.is-closed) { flex-basis: 210px; min-height: 210px; }
   .cz-right .cz-prepare-cta { padding-block: 8px; }
-  .is-split .cz-right .cz-prepare-cta { padding: 0 4px; }
-  .cz.cz .is-split .cz-board li button { height: 27px; padding-inline: 6px; }
-  .is-split .cz-board li { margin-bottom: 2px; }
   .cz-right .cz-mirante-head { display: none; }
   .cz.cz .cz-right .cz-panel > header { height: 40px; }
   .cz.cz .cz-board li button { height: 32px; }
-  .cz.cz .is-split .cz-live .cz-office-canvas { height: 228px; }
   .cz-right .cz-mirante-log { min-height: 64px; }
 }
 

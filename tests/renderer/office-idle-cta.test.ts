@@ -48,7 +48,7 @@ describe('office-idle-cta', () => {
     expect(findMiranteSeat(seats)?.member.agentId).toBe('m1')
   })
 
-  it('OfficeScene renderiza CTA do Mirante quando ocioso e não compacto', () => {
+  it('OfficeScene renderiza CTA do Mirante quando ocioso', () => {
     const seats = [
       makeSeat({ agentId: 'm1', mirante: true, seat: 0, state: 'idle' }),
       makeSeat({ agentId: 'a1', mirante: false, seat: 1, state: 'idle' }),
@@ -61,13 +61,6 @@ describe('office-idle-cta', () => {
     // Com o balão aberto o Mirante fica no poleiro: o voo o levaria para cima do próprio balão.
     expect(html).not.toContain('is-sortie')
     expect(html).toContain('cz-mirante-zone')
-  })
-
-  it('OfficeScene não renderiza CTA quando compact=true', () => {
-    const seats = [makeSeat({ agentId: 'm1', mirante: true, seat: 0, state: 'idle' })]
-    const html = renderToStaticMarkup(createElement(OfficeScene, { seats, compact: true, onSelect: () => {} }))
-    expect(html).not.toContain('cz-mirante-cta')
-    expect(html).not.toContain(OFFICE_IDLE_CTA_TEXT)
   })
 
   it('OfficeScene não renderiza CTA quando algum agente está ativo, revisando, aguardando, bloqueado ou sem sinal', () => {

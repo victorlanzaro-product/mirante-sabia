@@ -59,12 +59,9 @@ describe('cidades da janela do Escritório', () => {
     expect(html).toMatch(/<option value="salvador" selected="">/)
   })
 
-  it('sem quem troque a cidade, ou na versão compacta, não mostra o seletor e usa Brasília por padrão', () => {
+  it('sem quem troque a cidade não mostra o seletor e usa Brasília por padrão', () => {
     const plain = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
     expect(plain).toContain('data-city="brasilia"')
     expect(plain).not.toContain('cz-office-city')
-    const compact = renderToStaticMarkup(createElement(OfficeScene, { seats, compact: true, onSelect: () => {}, city: 'rio-de-janeiro', onChangeCity: () => {} }))
-    expect(compact).toContain('data-city="rio-de-janeiro"')
-    expect(compact).not.toContain('cz-office-city')
   })
 })

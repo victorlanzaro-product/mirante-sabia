@@ -28,8 +28,8 @@ export const MIRANTE_HOME = { x: 384, y: 276 } as const
 const MAX_SCENERY_CROP = 0.1
 export const TWO_LINE_MIN_SCALE = 1
 
-export function isCompactPlate(scale: number, compact?: boolean): boolean {
-  return Boolean(compact) || scale < TWO_LINE_MIN_SCALE
+export function isCompactPlate(scale: number): boolean {
+  return scale < TWO_LINE_MIN_SCALE
 }
 
 export interface SceneSeat {
@@ -56,7 +56,6 @@ export interface SceneDelegation { id: string; agentId: string }
 export interface OfficeSceneProps {
   seats: SceneSeat[]
   selectedAgentId?: string
-  compact?: boolean
   onSelect: (agentId: string) => void
   onStartConversation?: (agentId: string) => void
   delegation?: SceneDelegation
@@ -76,9 +75,9 @@ export const MIRANTE_FLIGHT_MIN_WIDTH = 1081
 export const MIRANTE_PERCH_SWAP_MS = 3200
 const FLIGHT_QUERY = `(min-width: ${MIRANTE_FLIGHT_MIN_WIDTH}px)`
 
-/** O Mirante voa pela sala quando há alguém nela. Parado só no Dividido, no convite ocioso ou bloqueado. */
-export function shouldMiranteSortie(input: { compact?: boolean; showIdleCta: boolean; workers: number; pose: AgentPose }): boolean {
-  return !input.compact && !input.showIdleCta && input.workers > 0 && input.pose !== 'bloqueado'
+/** O Mirante voa pela sala quando há alguém nela. Parado só no convite ocioso ou bloqueado. */
+export function shouldMiranteSortie(input: { showIdleCta: boolean; workers: number; pose: AgentPose }): boolean {
+  return !input.showIdleCta && input.workers > 0 && input.pose !== 'bloqueado'
 }
 
 interface MiranteFlight { key: string; dx: number; dy: number; reduced: boolean }
@@ -128,9 +127,6 @@ export function sceneScale(width: number, height: number, ratio = 1): number {
   const steps = Math.max(1, Math.floor(maxScale * dpr))
   return steps / dpr
 }
-
-/** No Dividido cabe uma fileira de mesas, no tamanho da sala, sem encolher o escritório inteiro. */
-export const COMPACT_PER_ROW = 4
 
 export function seatPosition(seat: number) {
   const slot = seat % SEATS_PER_PAGE
@@ -289,7 +285,7 @@ function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
   )
 }
 
-export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity, onCreateAgentAtSeat }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity, onCreateAgentAtSeat }: OfficeSceneProps) {
   const [filter, setFilter] = useState<OfficeFilter>('all')
   const rootRef = useRef<HTMLDivElement>(null)
   const birdRef = useRef<HTMLSpanElement>(null)
@@ -300,7 +296,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   const cues = useMemo<DeskCue[]>(() => seats.map((seat) => ({
     agentId: seat.member.agentId, state: seat.state, since: seat.since, fatigue: seat.fatigue, mirante: seat.member.mirante
   })), [seats])
-  const watch = useMemo(() => (compact ? undefined : miranteWatch(cues)), [compact, cues])
+  const watch = useMemo(() => miranteWatch(cues), [cues])
   const forwardId = forwardDesk(cues)
   // O pássaro em voo sai do empilhamento da sala (position: fixed) para passar na frente
   // das mesas e do cartão. A âncora é o poleiro, não o quadro atual do arco.
@@ -339,14 +335,14 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
     if (!next) return
     if (next.kind === 'delegation' && delegation) seenDelegation.current = delegation.id
     else if (watch) seenWatch.current = watch.id
-    if (compact || !matches(FLIGHT_QUERY)) return
+    if (!matches(FLIGHT_QUERY)) return
     // O voo até a mesa também acontece com "reduzir movimento": sem ele o sabiá só troca de lugar.
     const frame = window.requestAnimationFrame(() => {
       const offset = measureFlight(rootRef.current, birdRef.current, next.agentId)
       if (offset) setFlight({ key: next.key, ...offset, reduced: false })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [delegation, watch, compact])
+  }, [delegation, watch])
   // Movimento reduzido: não há animação (o CSS global zera todas); o sabiá só aparece pousado na
   // mesa do agente por alguns segundos e volta ao poleiro.
   useEffect(() => {
@@ -368,36 +364,21 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   const workerSeats = pageSeats.filter((seat) => !seat.member.mirante)
   /**
    * Mesas na ordem do número delas: uma vaga no meio (agente removido ou mesa escolhida mais
-   * à frente) aparece como mesa livre no lugar certo. No modo compacto só aparecem agentes.
+   * à frente) aparece como mesa livre no lugar certo.
    */
   const cells = useMemo(() => {
     const result: Array<{ kind: 'worker'; seat: SceneSeat } | { kind: 'free'; castSeat: number }> = []
     let cursor = page * SEATS_PER_PAGE + 1
     for (const seat of [...workerSeats].sort((a, b) => a.member.seat - b.member.seat)) {
-      while (!compact && cursor < seat.member.seat) result.push({ kind: 'free', castSeat: cursor++ })
+      while (cursor < seat.member.seat) result.push({ kind: 'free', castSeat: cursor++ })
       result.push({ kind: 'worker', seat })
       cursor = seat.member.seat + 1
     }
     const capacity = Math.max(SEATS_PER_PAGE, Math.ceil(result.length / 4) * 4)
-    const trailing = compact ? 0 : Math.max(0, Math.min(4, capacity - result.length))
+    const trailing = Math.max(0, Math.min(4, capacity - result.length))
     for (let i = 0; i < trailing; i++) result.push({ kind: 'free', castSeat: cursor++ })
     return result
-  }, [workerSeats, page, compact])
-  const orderedWorkers = useMemo(
-    () => cells.flatMap((cell) => cell.kind === 'worker' ? [cell.seat] : []),
-    [cells]
-  )
-  const followedIndex = (() => {
-    const selectedIndex = orderedWorkers.findIndex((seat) => seat.member.agentId === selectedAgentId)
-    if (selectedIndex >= 0) return selectedIndex
-    return orderedWorkers.findIndex((seat) => seat.member.agentId === forwardId)
-  })()
-  const followedRow = followedIndex >= 0 ? Math.floor(followedIndex / COMPACT_PER_ROW) : 0
-  const [rowOverride, setRowOverride] = useState<number | null>(null)
-  useEffect(() => setRowOverride(null), [selectedAgentId])
-  const compactRows = Math.max(1, Math.ceil(orderedWorkers.length / COMPACT_PER_ROW))
-  const row = Math.min(rowOverride ?? followedRow, compactRows - 1)
-  const shownCells = compact ? cells.slice(row * COMPACT_PER_ROW, row * COMPACT_PER_ROW + COMPACT_PER_ROW) : cells
+  }, [workerSeats, page])
   const freeDesksCount = cells.filter((cell) => cell.kind === 'free').length
 
   const workingCount = seats.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length
@@ -416,7 +397,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   ), [seats, pages])
 
   const officeIdle = isOfficeIdle(seats)
-  const idleMirante = !compact && officeIdle ? findMiranteSeat(seats) : undefined
+  const idleMirante = officeIdle ? findMiranteSeat(seats) : undefined
   const showIdleCta = Boolean(idleMirante && seatPosition(idleMirante.member.seat).page === page)
 
   const matchesFilter = (state: UiState): boolean => {
@@ -428,52 +409,43 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
   return (
     <div
       ref={rootRef}
-      className={'cz-office-canvas' + (compact ? ' is-compact' : '')}
+      className="cz-office-canvas"
       role="group"
       aria-label="Escritório do squad"
       style={{ fontSize: '12px' }}
     >
-      {!compact && (
-        <div className="cz-office-hud">
-          <p className="cz-office-hud-stats">
-            {workerSeats.length === 0
-              ? <span className="cz-office-stat"><strong>0</strong> agentes · converse com o Mirante para começar</span>
-              : <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>}
-            <span className="cz-office-stat"><strong>{workingCount}</strong> ativos</span>
-            <span className={'cz-office-stat' + (attentionCount > 0 ? ' is-attention' : '')}>
-              <strong>{attentionCount}</strong> precisando de você
-            </span>
-            {freeDesksCount > 0 && <span className="cz-office-stat"><strong>+{freeDesksCount}</strong> mesas livres</span>}
-          </p>
+      <div className="cz-office-hud">
+        <p className="cz-office-hud-stats">
+          {workerSeats.length === 0
+            ? <span className="cz-office-stat"><strong>0</strong> agentes · converse com o Mirante para começar</span>
+            : <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>}
+          <span className="cz-office-stat"><strong>{workingCount}</strong> ativos</span>
+          <span className={'cz-office-stat' + (attentionCount > 0 ? ' is-attention' : '')}>
+            <strong>{attentionCount}</strong> precisando de você
+          </span>
+          {freeDesksCount > 0 && <span className="cz-office-stat"><strong>+{freeDesksCount}</strong> mesas livres</span>}
+        </p>
 
-          <div className="cz-office-filters" role="group" aria-label="Filtrar mesas do Escritório">
-            <button type="button" className={'cz-office-filter' + (filter === 'all' ? ' is-active' : '')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
-            <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>Trabalhando</button>
-            <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>Precisa de você</button>
-          </div>
-
-          {onChangeCity && (
-            <label className="cz-office-city">
-              <span>Vista</span>
-              <select value={city} aria-label="Cidade vista pela janela do Escritório" onChange={(event) => { if (isOfficeCityId(event.target.value)) onChangeCity(event.target.value) }}>
-                {OFFICE_CITIES.map((option) => <option key={option.id} value={option.id}>{option.name} · {option.uf}</option>)}
-              </select>
-            </label>
-          )}
+        <div className="cz-office-filters" role="group" aria-label="Filtrar mesas do Escritório">
+          <button type="button" className={'cz-office-filter' + (filter === 'all' ? ' is-active' : '')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
+          <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>Trabalhando</button>
+          <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>Precisa de você</button>
         </div>
-      )}
+
+        {onChangeCity && (
+          <label className="cz-office-city">
+            <span>Vista</span>
+            <select value={city} aria-label="Cidade vista pela janela do Escritório" onChange={(event) => { if (isOfficeCityId(event.target.value)) onChangeCity(event.target.value) }}>
+              {OFFICE_CITIES.map((option) => <option key={option.id} value={option.id}>{option.name} · {option.uf}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
 
       <div className="cz-office-stage">
       <OfficeBackdrop city={city} />
 
       <div className="cz-office-floor">
-        {compact && compactRows > 1 && (
-          <div className="cz-row-switch" role="group" aria-label="Fileiras do Escritório">
-            <button type="button" aria-label="Fileira anterior" disabled={row === 0} onClick={() => setRowOverride(row - 1)}>‹</button>
-            <span>{row + 1} de {compactRows}</span>
-            <button type="button" aria-label="Próxima fileira" disabled={row >= compactRows - 1} onClick={() => setRowOverride(row + 1)}>›</button>
-          </div>
-        )}
         {miranteSeat && (() => {
           const { member, name, state, reason, line } = miranteSeat
           const meta = stateMeta[state]
@@ -482,7 +454,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
           const selected = member.agentId === selectedAgentId
           const silent = state === 'no_signal'
           const bubble = visibleBubble(line, false, false)
-          const sortie = !flight && shouldMiranteSortie({ compact, showIdleCta, workers: workerSeats.length, pose })
+          const sortie = !flight && shouldMiranteSortie({ showIdleCta, workers: workerSeats.length, pose })
           const flightVars = flight ? ({ '--cz-fly-x': `${flight.dx}px`, '--cz-fly-y': `${flight.dy}px`, '--cz-fly-face': flight.dx < 0 ? -1 : 1 } as CSSProperties) : undefined
           const birdStyle = flight?.reduced ? { ...flightVars, transform: `translate(${flight.dx}px, ${flight.dy}px)` } : flightVars
           return (
@@ -519,7 +491,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                   <StateIconGlyph icon={meta.icon} />
                   <span className="cz-pod-plate-text">
                     <strong>{name}</strong>
-                    {!compact && <small>{reason || meta.label}</small>}
+                    <small>{reason || meta.label}</small>
                   </span>
                 </span>
               </button>
@@ -540,7 +512,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
         })()}
 
         <div className="cz-office-wings">
-          {shownCells.map((cell, index) => {
+          {cells.map((cell, index) => {
             if (cell.kind === 'free') {
               const isRightWing = (index % 4) >= 2
               const desk = <>
@@ -599,7 +571,7 @@ export function OfficeScene({ seats, selectedAgentId, compact, onSelect, onStart
                   <StateIconGlyph icon={meta.icon} />
                   <span className="cz-pod-plate-text">
                     <strong>{name}</strong>
-                    {!compact && <small>{reason || meta.label}</small>}
+                    <small>{reason || meta.label}</small>
                   </span>
                 </span>
               </button>
