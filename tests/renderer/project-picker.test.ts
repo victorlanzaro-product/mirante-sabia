@@ -1,10 +1,12 @@
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { Root } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { projectError } from '../../src/renderer/src/ProjectPicker'
 import { ProjectPicker } from '../../src/renderer/src/ProjectPicker'
 import { useAppStore } from '../../src/renderer/src/store'
 import { LEGACY_PROJECT_ID, type DomainEvent } from '../../src/shared/domain'
+import { MiniDocument, MiniEvent, type MiniElement } from './support/mini-dom'
 
 describe('Projetos locais fictícios', () => {
   it.each([
@@ -27,6 +29,32 @@ describe('Projetos locais fictícios', () => {
     expect(html).toContain('Baixar do GitHub')
     expect(html).toContain('aria-expanded="false"')
     vi.unstubAllGlobals()
+  })
+
+  it('após recusar uma pasta sem Git, Conferir de novo abre novamente o seletor', async () => {
+    const choose = vi.fn().mockRejectedValueOnce(new Error('project path rejected: pasta sem repositório Git')).mockResolvedValueOnce(null)
+    const doc = new MiniDocument()
+    const view = { document: doc, HTMLIFrameElement: class {}, event: undefined, addEventListener: () => {}, removeEventListener: () => {} }
+    doc.defaultView = view
+    vi.stubGlobal('window', { ...view, mirante: { projects: { list: async () => ({ recent: [] }), choose } } })
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const { createRoot } = await import('react-dom/client')
+    const container = doc.createElement('div')
+    doc.body.appendChild(container)
+    const root = createRoot(container as unknown as Element)
+    const button = (label: string) => container.querySelectorAll('button').find((item: MiniElement) => item.textContent === label)!
+    try {
+      act(() => root.render(createElement(ProjectPicker, { activeId: 'ativo', busy: false })))
+      await act(async () => { button('Abrir pasta').dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve(); await Promise.resolve() })
+      expect(button('Conferir de novo')).toBeTruthy()
+      await act(async () => { button('Conferir de novo').dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve(); await Promise.resolve() })
+      expect(choose).toHaveBeenCalledTimes(2)
+      expect(button('Abrir pasta')).toBeTruthy()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
   })
 
   it('a nova projeção substitui agentes e tarefas da origem', () => {

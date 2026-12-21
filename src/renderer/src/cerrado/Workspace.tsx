@@ -83,6 +83,8 @@ export interface WorkspaceProps {
   quick?: { enabled: boolean; toggle(): void; notice: string }
   /** Mensagem do Mirante fixa no topo da conversa (boas-vindas ou abertura de projeto). Recebe como preencher o campo. */
   miranteIntro?: (fillDraft: (text: string) => void) => ReactNode
+  /** Primeiro uso sem agentes: dá espaço à explicação antes de existir uma sessão para selecionar. */
+  firstRunWelcome?: boolean
   /** O projeto ainda precisa do "Preparar projeto". Quem decide onde isso aparece é o Workspace. */
   unprepared?: boolean
   /** Cartão "Preparar projeto"; só é desenhado no centro, com o Mirante selecionado. */
@@ -329,7 +331,9 @@ export function Workspace(props: WorkspaceProps) {
     <div className="cz-center-tabs"><div role="tablist" aria-label="Sessão">{centerTabs.map((item, index) => <button key={item.id} id={`cz-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls="cz-tab-panel" tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => moveTab(event, index)}><Icon name={item.icon} />{item.label}</button>)}</div>
       <IconButton icon="more" label="Detalhes do agente" onClick={() => props.onDrawer('agent')} /></div>
     <div ref={scroll} id="cz-tab-panel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-center-scroll" tabIndex={-1}>
-      {agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
+      {props.firstRunWelcome && !agent
+        ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
+        : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
       {agent && tab === 'chat' && <Timeline props={props} agent={agent} onOpenFile={openFile} showPrepare={entry.card} />}
       {(tab === 'terminal' || terminalVisited) && <div className="cz-terminal" hidden={tab !== 'terminal'} inert={tab !== 'terminal' || undefined} aria-hidden={tab !== 'terminal' || undefined} style={tab !== 'terminal' ? { display: 'none' } : undefined}>{props.terminal}</div>}
       {tab === 'code' && (file ? <section className="cz-code" aria-label={`Alterações em ${file.path}`}>
@@ -359,7 +363,7 @@ export function Workspace(props: WorkspaceProps) {
   const lastMirante = props.miranteMessages.slice(-6)
   const panelControls = props.miranteControls && { ...props.miranteControls, answering: Boolean(props.miranteLive) }
   // O cartão nunca vem pela coluna direita: lá ficam só as boas-vindas.
-  const introContent = mode === 'ade' && !agent?.member.mirante ? props.miranteIntro?.(setMiranteDraft) : null
+  const introContent = mode === 'ade' && !props.firstRunWelcome && !agent?.member.mirante ? props.miranteIntro?.(setMiranteDraft) : null
   const intro = introContent ? <div className="cz-turn cz-turn-intro">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong>{introContent}</div></div> : null
   const miranteSession = <section className={'cz-panel cz-mirante' + (miranteOpen ? '' : ' is-closed')} aria-labelledby="cz-mirante-title">
     <header><button type="button" className="cz-icon-button" aria-label={miranteOpen ? 'Recolher sessão do Mirante' : 'Mostrar sessão do Mirante'} aria-expanded={miranteOpen} onClick={() => setMiranteOpen(!miranteOpen)}><Icon name={miranteOpen ? 'down' : 'right'} /></button><h2 id="cz-mirante-title">Sessão do Mirante</h2><IconButton icon="more" label="Planejar com o Mirante" onClick={() => props.onDrawer('mirante')} /></header>
@@ -400,7 +404,7 @@ export function Workspace(props: WorkspaceProps) {
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
       {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
         <OfficeScene compact city={props.officeCity} seats={seats} selectedAgentId={props.selectedAgentId} onSelect={props.onSelectAgent} /></section>}
-      {entry.button === 'right' && <div className="cz-prepare-cta">{prepareButton}</div>}{queue}{board}{mode === 'ade' && !agent?.member.mirante && miranteSession}
+      {entry.button === 'right' && <div className="cz-prepare-cta">{prepareButton}</div>}{queue}{board}{mode === 'ade' && !props.firstRunWelcome && !agent?.member.mirante && miranteSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">
       <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} em execução</span><span className="ui-state--review">{counters.reviewing} em revisão</span><span className="ui-state--needs-you">{counters.awaitingYou} aguardando</span>

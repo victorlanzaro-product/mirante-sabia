@@ -145,6 +145,18 @@ describe('ponto de entrada na tela Trabalho', () => {
     expect(html).toContain('id="agent-message"')
   })
 
+  it('dá espaço às boas-vindas no centro quando a pessoa ainda não tem projeto nem agentes', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({
+      agents: [],
+      selectedAgentId: '',
+      firstRunWelcome: true,
+      miranteIntro: () => createElement('p', null, 'Nenhum projeto está aberto. Escolha uma pasta Git.')
+    })))
+    expect(html).toContain('Nenhum projeto está aberto. Escolha uma pasta Git.')
+    expect(html).not.toContain('Selecione um agente.')
+    expect(html).not.toContain('Sessão do Mirante')
+  })
+
   it('inicia o Explorador recolhido quando não há arquivos alterados e aberto quando há arquivos', () => {
     const emptyHtml = renderToStaticMarkup(createElement(Workspace, buildProps({ files: [] })))
     expect(emptyHtml).toContain('class="cz-explorer is-closed"')
