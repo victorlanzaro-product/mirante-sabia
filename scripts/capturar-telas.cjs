@@ -17,6 +17,7 @@ const BASE_URL = process.env.MIRANTE_CAPTURE_URL || 'http://localhost:5174/'
 const SIZES = [{ width: 1024, height: 700 }, { width: 1440, height: 900 }]
 const DEMOS = ['ipe', '12']
 const CAPTURE_NOW = '2026-08-28T10:01:10.000Z'
+const capturedFiles = new Set()
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -134,6 +135,7 @@ async function saveCapture(window, outputDir, screen, demo, size) {
   const filename = `${screen}-${demo}-${size.width}x${size.height}.png`
   const target = path.join(outputDir, filename)
   fs.writeFileSync(target, image.resize({ width: size.width, height: size.height, quality: 'best' }).toPNG())
+  capturedFiles.add(filename)
   console.log(path.relative(ROOT, target))
 }
 
@@ -149,7 +151,7 @@ async function click(window, selector, label) {
 
 async function captureSettings(window, outputDir, demo, size) {
   await loadDemo(window, demo, '#/settings')
-  await waitFor(window, "document.querySelector('.settings-main .settings-section-head h3')", 'Configurações')
+  await waitFor(window, "!document.querySelector('[aria-modal=\"true\"]') && document.querySelector('.settings-main .settings-section-head h3')", 'Configurações sem diálogo aberto')
   const labels = await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('.settings-nav-item')).map(button => button.querySelector(':scope > span')?.textContent.trim() ?? button.textContent.trim())`)
   if (!labels.length) throw new Error('Configurações não mostrou seções para captura.')
   for (let index = 0; index < labels.length; index += 1) {
@@ -161,9 +163,10 @@ async function captureSettings(window, outputDir, demo, size) {
       if (!button) throw new Error('Seção de Configurações não encontrada: ' + ${JSON.stringify(label)})
       button.click()
     })()`)
-    await waitFor(window, `document.querySelector('.settings-main .settings-section-head h3')?.textContent.trim() === ${JSON.stringify(label)}`, label)
+    await waitFor(window, `!document.querySelector('[aria-modal=\"true\"]') && document.querySelector('.settings-main .settings-section-head h3')?.textContent.trim() === ${JSON.stringify(label)}`, `${label}, sem diálogo aberto`)
     await saveCapture(window, outputDir, `configuracoes-${slug}`, demo, size)
   }
+  return labels.length
 }
 
 async function capturePrepareProject(window, outputDir, demo, size) {
@@ -201,15 +204,24 @@ async function captureDemo(window, outputDir, demo, size) {
     action.click()
     return true
   })()`)
-  if (review) {
-    await waitFor(window, "document.querySelector('[aria-modal=\"true\"]')", 'Revisão')
-    await saveCapture(window, outputDir, 'revisao', demo, size)
-  } else {
-    console.log(`Não capturada: revisão no demo ${demo} (sem ação de revisão disponível).`)
-  }
+  if (!review) throw new Error(`Ação para abrir Revisão não encontrada no demo ${demo}; a captura é obrigatória.`)
+  await waitFor(window, "document.querySelector('[aria-modal=\"true\"]')", `Revisão no demo ${demo}`)
+  await saveCapture(window, outputDir, 'revisao', demo, size)
 
-  await captureSettings(window, outputDir, demo, size)
+  const closed = await window.webContents.executeJavaScript(`(() => {
+    const modal = document.querySelector('[aria-modal="true"]')
+    if (!modal) return false
+    const close = Array.from(modal.querySelectorAll('button')).find(button => button.textContent.trim() === 'Fechar')
+    if (!close) throw new Error('Revisão abriu sem controle Fechar.')
+    close.click()
+    return true
+  })()`)
+  if (!closed) throw new Error(`O diálogo de Revisão do demo ${demo} desapareceu antes de ser fechado.`)
+  await waitFor(window, "!document.querySelector('[aria-modal=\"true\"]')", `Fechamento de Revisão no demo ${demo}`)
+
+  const settingsCount = await captureSettings(window, outputDir, demo, size)
   await capturePrepareProject(window, outputDir, demo, size)
+  return settingsCount
 }
 
 async function main() {
@@ -219,6 +231,7 @@ async function main() {
   fs.mkdirSync(outputDir, { recursive: true })
   clearPreviousCaptures(outputDir)
   await app.whenReady()
+  let settingsCount
   for (const size of SIZES) {
     const window = new BrowserWindow({
       ...size,
@@ -244,12 +257,22 @@ async function main() {
     })
     console.log('Relógio fixo preparado')
     try {
-      for (const demo of DEMOS) await captureDemo(window, outputDir, demo, size)
+      for (const demo of DEMOS) {
+        const count = await captureDemo(window, outputDir, demo, size)
+        if (settingsCount === undefined) settingsCount = count
+        else if (settingsCount !== count) throw new Error(`Número de seções de Configurações variou: esperado ${settingsCount}, recebido ${count}.`)
+      }
     } finally {
       if (window.webContents.debugger.isAttached()) window.webContents.debugger.detach()
       window.destroy()
     }
   }
+  const expectedCount = DEMOS.length * SIZES.length * (6 + settingsCount)
+  const actualFiles = fs.readdirSync(outputDir).filter((name) => name.endsWith('.png') && /^(trabalho-|escritorio-|atividade-|quadro-|revisao-|configuracoes-|preparar-projeto-|diff-)/.test(name))
+  if (capturedFiles.size !== expectedCount || actualFiles.length !== expectedCount || actualFiles.some((name) => !capturedFiles.has(name))) {
+    throw new Error(`Conjunto incompleto de capturas: esperado ${expectedCount}, gravado ${capturedFiles.size}, encontrado ${actualFiles.length}.`)
+  }
+  console.log(`Conjunto completo: ${capturedFiles.size}/${expectedCount} imagens.`)
 }
 
 main().then(() => app.quit()).catch((error) => {
