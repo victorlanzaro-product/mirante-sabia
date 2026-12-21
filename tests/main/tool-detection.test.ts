@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -216,7 +217,22 @@ exit 2`)
       stdout: 'mensagem do perfil\n__MIRANTE_LOGIN_PATH__/opt/homebrew/bin:/Users/ficticio/.local/bin\n'
     }))
     expect(readLoginShellPath('/bin/zsh', runner)).toBe('/opt/homebrew/bin:/Users/ficticio/.local/bin')
-    expect(runner).toHaveBeenCalledWith('/bin/zsh', ['-lc', "printf '\\n__MIRANTE_LOGIN_PATH__%s\\n' \"$PATH\""])
+    expect(runner).toHaveBeenCalledWith('/bin/zsh', ['-lc', "printf '%s%s' '__MIRANTE_LOGIN_PATH__' \"$PATH\""])
+  })
+
+  it('preserves a custom final PATH entry when parsing output from a real shell', () => {
+    const customPath = '/opt/ficticio/cli-final'
+    let shellOutput = ''
+    const runner = (_shell: string, args: readonly string[]) => {
+      const result = spawnSync('/bin/bash', ['-c', args[1]], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: customPath }
+      })
+      shellOutput = result.stdout ?? ''
+      return { status: result.status, stdout: result.stdout ?? '' }
+    }
+    expect(readLoginShellPath('/bin/bash', runner)).toBe(customPath)
+    expect(shellOutput).toBe(`__MIRANTE_LOGIN_PATH__${customPath}`)
   })
 
   it('falls back when the login shell fails or does not print the marker', () => {

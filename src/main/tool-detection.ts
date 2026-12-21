@@ -137,7 +137,7 @@ export function readLoginShellPath(
 ): string | undefined {
   if (!shell) return undefined
   try {
-    const result = run(shell, ['-lc', `printf '\\n${LOGIN_PATH_MARKER}%s\\n' "$PATH"`])
+    const result = run(shell, ['-lc', `printf '%s%s' '${LOGIN_PATH_MARKER}' "$PATH"`])
     if (result.status !== 0) return undefined
     const markerAt = result.stdout.lastIndexOf(LOGIN_PATH_MARKER)
     if (markerAt < 0) return undefined
