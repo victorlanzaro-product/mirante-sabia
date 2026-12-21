@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Agent, PolicyAction, PolicyEffect, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
+import type { Agent, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
 import { autonomyModeForPolicy, autonomyRules } from '../../shared/mirante-intent'
 import type { AutonomyMode } from '../../shared/mirante-intent'
 import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS, NEXT_REQUEST_SHORTCUTS, TERMINAL_CURSOR_STYLES, TERMINAL_FONT_SIZES, TERMINAL_SCROLLBACK_OPTIONS, type NextRequestShortcut, type TerminalCursorStyle } from './app-preferences'
@@ -37,6 +37,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
   const [badgeColor, setBadgeColor] = useState<ProjectBadgeColor | ''>(project?.badgeColor ?? '')
   const [shortCode, setShortCode] = useState(project?.shortCode ?? '')
   const [instructions, setInstructions] = useState(project?.instructions ?? '')
+  const [reviewPreference, setReviewPreference] = useState<Project['reviewPreference']>(project?.reviewPreference)
 
   useEffect(() => {
     setName(project?.name ?? '')
@@ -44,7 +45,8 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
     setBadgeColor(project?.badgeColor ?? '')
     setShortCode(project?.shortCode ?? '')
     setInstructions(project?.instructions ?? '')
-  }, [project?.id, project?.name, project?.goal, project?.badgeColor, project?.shortCode, project?.instructions])
+    setReviewPreference(project?.reviewPreference)
+  }, [project?.id, project?.name, project?.goal, project?.badgeColor, project?.shortCode, project?.instructions, project?.reviewPreference])
 
   const trimmedName = name.trim()
   const trimmedGoal = goal.trim()
@@ -58,6 +60,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
     || badgeColor !== (project?.badgeColor ?? '')
     || normalizedShortCode !== (project?.shortCode ?? '').trim().toLocaleUpperCase('pt-BR')
     || trimmedInstructions !== (project?.instructions ?? '').trim()
+    || reviewPreference !== project?.reviewPreference
 
   const canSave = !busy && Boolean(project) && Boolean(trimmedName) && Boolean(trimmedGoal) && !shortCodeError && dirty
   const previewBg = projectColor(project?.id ?? 'preview', badgeColor || undefined)
@@ -70,6 +73,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
     setBadgeColor(project?.badgeColor ?? '')
     setShortCode(project?.shortCode ?? '')
     setInstructions(project?.instructions ?? '')
+    setReviewPreference(project?.reviewPreference)
   }
 
   return <>
@@ -93,6 +97,13 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             placeholder="Ex.: Mirante Sabiá"
             onChange={(event) => setName(event.target.value)}
           />
+
+          <fieldset className="settings-review-preference is-full" aria-describedby="settings-review-preference-help">
+            <legend>Revisão das entregas</legend>
+            <p id="settings-review-preference-help">Você pode mudar esta escolha depois. Sem revisor, cada entrega vai direto para sua aprovação.</p>
+            <label><input type="radio" name="review-preference" checked={reviewPreference === 'always'} disabled={busy || !project} onChange={() => setReviewPreference('always')} />Sempre incluir um revisor</label>
+            <label><input type="radio" name="review-preference" checked={reviewPreference === 'as-needed'} disabled={busy || !project} onChange={() => setReviewPreference('as-needed')} />Incluir revisor quando ajudar <small>Recomendado pelo Mirante</small></label>
+          </fieldset>
           <Field
             id="settings-project-shortcode"
             label="Sigla na faixa (opcional)"
@@ -174,7 +185,8 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
                 goal: trimmedGoal,
                 badgeColor,
                 shortCode: normalizedShortCode,
-                instructions: trimmedInstructions
+                instructions: trimmedInstructions,
+                reviewPreference
               })}
             >
               Salvar projeto

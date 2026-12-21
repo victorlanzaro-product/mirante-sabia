@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Agent, PlanProposal } from '../../shared/domain'
 import { resolvePlanSpecialistAgents } from '../../shared/plan-agents'
+import { providerLabel } from './runtime-provider-view'
 
 /** Seleciona o plano do pedido clicado quando ainda está pendente; aberto sem pedido, mantém o último proposto. */
 export function selectPendingPlan(plans: PlanProposal[], requestedPlanId?: string | null): PlanProposal | undefined {
@@ -15,11 +16,12 @@ export interface PlanProposalPanelProps {
   plan: PlanProposal
   busy: boolean
   agents?: readonly Agent[]
+  reviewPreference?: 'always' | 'as-needed'
   onEdit: () => void
   onDecide: (approved: boolean, reason?: string) => void
 }
 
-export function PlanProposalPanel({ plan, busy, agents = [], onEdit, onDecide }: PlanProposalPanelProps) {
+export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, onEdit, onDecide }: PlanProposalPanelProps) {
   const executors = resolvePlanSpecialistAgents(plan.specialists, agents)
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
@@ -49,22 +51,26 @@ export function PlanProposalPanel({ plan, busy, agents = [], onEdit, onDecide }:
         <strong>Última revisão registrada</strong>
         <ul>{plan.impactSummary.map((impact) => <li key={impact}>{impact}</li>)}</ul>
       </div>}
+      <p className="plan-review-note">{reviewPreference === 'always' ? 'Este projeto exige revisão por outro agente antes da sua aprovação.' : 'Você aprova todas as entregas. Quando não houver revisor, a entrega vem direto para você.'}</p>
     </div>
     <div className="plan-columns">
       <div>
         <h4>Especialistas ({plan.specialists.length})</h4>
         {plan.specialists.map((specialist) => <article key={specialist.key}>
           <strong>{specialist.name}</strong>
-          <small>{specialist.role} · {executors.get(specialist.key) ? `executa com ${executors.get(specialist.key)!.name} (já no squad)` : 'agente novo'}</small>
+          <small>{executors.get(specialist.key) ? `Já no squad · ${executors.get(specialist.key)!.name}` : 'Novo especialista'}</small>
           <p>{specialist.mission}</p>
+          <small>{specialist.provider ? `${providerLabel(specialist.provider)}${specialist.model ? ` · ${specialist.model}` : ''}` : 'Provedor conforme o projeto'}</small>
         </article>)}
       </div>
       <div>
         <h4>DAG ({plan.tasks.length} tarefas)</h4>
         {plan.tasks.map((proposed) => <article key={proposed.key}>
           <strong>{proposed.title}</strong>
-          <small>{proposed.dependencyKeys.length ? 'depende de ' + proposed.dependencyKeys.join(', ') : 'pronta no início'}</small>
+          <small>Responsável: {plan.specialists.find((item) => item.key === (proposed.assigneeKey || proposed.developerKey))?.name ?? 'a definir'}</small>
           <p>{proposed.objective}</p>
+          <small>{proposed.reviewerKey ? `Revisão: ${plan.specialists.find((item) => item.key === proposed.reviewerKey)?.name ?? 'outro especialista'}` : 'Sem revisor · você aprova a entrega'}</small>
+          {proposed.dependencyKeys.length > 0 && <small>Depois de: {proposed.dependencyKeys.join(', ')}</small>}
         </article>)}
       </div>
     </div>
@@ -84,7 +90,8 @@ export function PlanProposalPanel({ plan, busy, agents = [], onEdit, onDecide }:
     <div className="plan-actions">
       <button type="button" className="secondary" disabled={busy} onClick={onEdit}>Editar proposta</button>
       <button type="button" className="secondary" disabled={busy} onClick={reject}>Rejeitar plano</button>
-      <button type="button" disabled={busy} onClick={() => onDecide(true)}>Aplicar squad e DAG</button>
+      <button type="button" disabled={busy || (reviewPreference === 'always' && plan.tasks.some((task) => !task.reviewerKey))} onClick={() => onDecide(true)}>Montar time e começar</button>
     </div>
+    {reviewPreference === 'always' && plan.tasks.some((task) => !task.reviewerKey) && <p role="alert">Este projeto exige revisor em cada tarefa. Edite a proposta para escolher quem revisa.</p>}
   </div>
 }

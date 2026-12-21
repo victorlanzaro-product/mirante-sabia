@@ -1,4 +1,4 @@
-import type { Agent, DomainEvent, Execution, Project, Task } from '../../shared/domain'
+import type { Agent, DomainEvent, Execution, PlanProposal, Project, Task } from '../../shared/domain'
 
 /** Demo fictícia `?demo=ipe`: o squad de 12 das telas aprovadas (Cerrado ao Entardecer v2). Nunca chega ao SQLite. */
 const projectId = 'project-demo-ipe'
@@ -158,5 +158,29 @@ export function createIdleDemoEvents(): DomainEvent[] {
   add(-59, 'agent.created', 'human', { agent: agent('maestro', 'Mirante', 'maestro', 'claude-code') })
   add(-58, 'agent.created', 'maestro', { agent: agent('idle-dev-1', 'Capivara', 'developer', 'codex-cli') })
   add(-57, 'agent.created', 'maestro', { agent: agent('idle-rev-1', 'Tatu-bola', 'reviewer', 'claude-code') })
+  return events
+}
+
+/** Prévia fictícia da proposta de time livre; nunca chega ao SQLite. */
+export function createT9ProposalDemoEvents(): DomainEvent[] {
+  const id = 'project-demo-time-livre'
+  const events: DomainEvent[] = []
+  const add = (type: DomainEvent['type'], actorId: string, payload: unknown) => events.push({ id: `t9-${events.length}`, type, projectId: id, actorId, correlationId: `t9-${events.length}`, occurredAt: at(100 + events.length), payload: payload as Record<string, unknown> })
+  const project: Project = { id, name: 'Projeto Ipê', goal: 'Ajudar equipes pequenas a acompanhar entregas', status: 'active', createdAt: at(0), reviewPreference: 'as-needed' }
+  add('project.created', 'human', { project })
+  const maestro: Agent = { id: 'maestro', projectId: id, name: 'Mirante', role: 'maestro', runtime: 'claude-code', status: 'waiting', mission: 'Ajudar a montar um time de especialistas.' }
+  add('agent.created', 'human', { agent: maestro })
+  const plan: PlanProposal = {
+    id: 't9-plan', projectId: id, goal: 'Criar uma área clara para acompanhar entregas e riscos', summary: 'Um painel leve que mostra progresso e próximos passos', status: 'proposed', createdAt: at(101),
+    specialists: [
+      { key: 'entregas', name: 'Nina · entregas', role: 'specialist', mission: 'Organizar o painel e resumir o andamento sem esconder riscos.', provider: 'claude-code' },
+      { key: 'dados', name: 'Caio · dados', role: 'specialist', mission: 'Definir as informações de entrega e validar os estados vazios.', provider: 'codex-cli' }
+    ],
+    tasks: [
+      { key: 't1', title: 'Definir o resumo das entregas', objective: 'Mostrar andamento, bloqueios e próximos passos em linguagem simples.', acceptanceCriteria: ['O resumo mostra progresso e bloqueios'], assigneeKey: 'entregas', developerKey: 'entregas', reviewerKey: 'dados', dependencyKeys: [] },
+      { key: 't2', title: 'Montar a lista de entregas', objective: 'Exibir itens e deixar claro quando ainda não há dados.', acceptanceCriteria: ['A lista tem estado vazio claro'], assigneeKey: 'dados', developerKey: 'dados', dependencyKeys: ['t1'] }
+    ]
+  }
+  add('plan.proposed', 'maestro', { plan })
   return events
 }

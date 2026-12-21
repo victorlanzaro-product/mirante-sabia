@@ -135,6 +135,17 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Trocar pasta')
   })
 
+  it('seção Projeto permite salvar e mudar a revisão das entregas', () => {
+    const html = render(session(), 'project')
+    const source = readFileSync('src/renderer/src/SettingsPage.tsx', 'utf8')
+    expect(html).toContain('Revisão das entregas')
+    expect(html).toContain('Sempre incluir um revisor')
+    expect(html).toContain('Incluir revisor quando ajudar')
+    expect(html).toContain('Sem revisor, cada entrega vai direto para sua aprovação.')
+    expect(source).toContain('reviewPreference !== project?.reviewPreference')
+    expect(source).toMatch(/instructions: trimmedInstructions,\s*reviewPreference/)
+  })
+
   it('seção Squad e agentes lista apenas agentes operacionais editáveis e sinaliza execução ativa', () => {
     const html = render(session({}, { activeAgentIds: ['dev'] }), 'squad')
     expect(html).toContain('Agentes do projeto')
