@@ -9,9 +9,17 @@
 .cz svg { flex: none; }
 
 /* Topo */
-.cz.cz .cz-top { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 16px; height: 54px; min-height: 0; padding: 0 22px 0 14px; margin: 0; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: var(--color-bg); box-shadow: none; }
+.cz.cz .cz-top { flex: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 54px; padding: 0 22px 0 14px; margin: 0; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: var(--color-bg); box-shadow: none; }
 .cz-top > div { display: flex; align-items: center; min-width: 0; }
-.cz-brand { gap: 12px; }
+.cz-brand { flex: 1 1 0; gap: 12px; }
+/* Até ~1500px a faixa de projetos ganha uma segunda linha inteira, como antes; acima, cabe ao lado do logo. */
+@media (max-width: 1499px) {
+  .cz-top > .cz-brand { display: contents; }
+  .cz-top > .cz-brand > :is(img, h1, .cz-demo, .cz-project) { flex: none; }
+  .cz-top .ui-tabs { margin-left: auto; }
+  .cz-top .cz-top-end { height: 54px; }
+  .cz.cz .cz-top .cz-projects-host { order: 10; flex: 1 0 100%; margin: 0 -22px 0 -14px; padding: 0 10px; border-left: 0; border-top: 1px solid var(--color-border); background: var(--color-surface); }
+}
 .cz-brand-logo { flex: none; width: 40px; height: 40px; }
 .cz.cz .cz-brand h1 { font: 600 20px/1 var(--font-ui); white-space: nowrap; }
 .cz.cz button.cz-project { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0; margin-left: 4px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text); font-size: 17px; font-weight: 400; box-shadow: none; }
@@ -29,7 +37,7 @@
 /* Faixa de projetos abertos: abas de projeto logo abaixo do cabeçalho. */
 .cz-projects-host { flex: 1; min-width: 0; padding-left: 6px; border-left: 1px solid var(--color-border); }
 .cz-top .cz-demo { flex: none; padding: 2px 8px; border: 1px solid var(--color-border-strong); border-radius: 999px; color: var(--color-text-muted); font-size: 12px; white-space: nowrap; }
-.cz-projects { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+.cz-projects { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .cz-projects ul { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .cz-project-chip { position: relative; display: flex; align-items: center; border-radius: var(--radius-sm); }
 .cz-project-chip:hover, .cz-project-chip:focus-within { background: var(--color-surface-raised); }
@@ -44,7 +52,7 @@
 .cz-project-chip:hover button.cz-project-close, .cz.cz button.cz-project-close:focus-visible { opacity: 1; }
 .cz.cz button.cz-project-close:hover { color: var(--color-text); background: var(--color-surface); }
 .cz.cz button.cz-project-close:disabled { opacity: 0; pointer-events: none; }
-.cz.cz button.cz-project-add { flex: none; height: 30px; min-height: 0; padding: 0 10px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-sm); background: none; color: var(--color-action-text); font: 500 14px/1 var(--font-ui); box-shadow: none; cursor: pointer; white-space: nowrap; }
+.cz.cz button.cz-project-add { position: sticky; right: 0; flex: none; background: var(--color-surface); height: 30px; min-height: 0; padding: 0 10px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-sm); color: var(--color-action-text); font: 500 14px/1 var(--font-ui); box-shadow: none; cursor: pointer; white-space: nowrap; }
 .cz.cz button.cz-project-add:hover { background: var(--color-surface-raised); }
 .cz-projects small[role="alert"] { margin-left: 8px; color: var(--color-state-blocked); font-size: 13px; white-space: nowrap; }
 @keyframes cz-project-pulse { 50% { opacity: .35; } }
