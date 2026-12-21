@@ -54,7 +54,7 @@ export interface OfficeAgent {
   currentActivity?: Agent['currentActivity']
   activityCount: number
   needsYou?: NeedsYou
-  readableState: 'trabalhando' | 'aguardando você' | 'pronto' | 'falhou' | 'ocioso' | 'desconhecido'
+  readableState: 'trabalhando' | 'esperando você' | 'pronto' | 'falhou' | 'ocioso' | 'desconhecido'
   stateSince?: string
 }
 
@@ -343,7 +343,7 @@ export function projectOfficeScene(input: OfficeSceneInput): OfficeSceneModel {
       currentActivity,
       activityCount: agent.activityCount ?? 0,
       ...(input.attention?.[agent.id] ? { needsYou: input.attention[agent.id] } : {}),
-      readableState: input.attention?.[agent.id] ? 'aguardando você'
+      readableState: input.attention?.[agent.id] ? 'esperando você'
         : task?.status === 'failed' || principal?.status === 'failed' || principal?.status === 'timed_out' ? 'falhou'
           : task?.status === 'completed' || principal?.status === 'succeeded' ? 'pronto'
             : staleRunning ? 'desconhecido'

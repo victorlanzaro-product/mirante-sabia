@@ -39,7 +39,7 @@ const stateOf = (events: DomainEvent[], id: string, options: Partial<Operational
 
 describe('P2 · estado operacional por agente, um rótulo por caso', () => {
   const cases: Array<[OperationalState, DomainEvent[], string]> = [
-    ['running', [agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'running', 'implementation', { startedAt: at(2) })], 'em execução: Tarefa t'],
+    ['running', [agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'running', 'implementation', { startedAt: at(2) })], 'trabalhando: Tarefa t'],
     ['reviewing', [agent('lia', 'reviewing'), task('t', 'lia', 'in_review'), execution(2, 'r1', 'lia', 't', 'running', 'review', { startedAt: at(2) })], 'revisando: Tarefa t'],
     ['delivery_ready', [agent('lia'), task('t', 'lia', 'awaiting_human'), gate(3, 'ap1', 't')], 'entrega pronta para sua aprovação'],
     ['plan_pending', [agent('maestro', 'idle', 'maestro'), plan(3, 'pl1')], 'plano proposto aguardando decisão'],
@@ -72,12 +72,12 @@ describe('P2 · estado operacional por agente, um rótulo por caso', () => {
 
 describe('P2 · sem sinal do provider com now injetado', () => {
   const base = [agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'running', 'implementation', { startedAt: at(2) })]
-  it('o mesmo log é "em execução" antes do limite e "sem sinal" depois', () => {
+  it('o mesmo log é "trabalhando" antes do limite e "sem sinal" depois', () => {
     expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS }).state).toBe('running')
     expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS + 1 })).toMatchObject({ state: 'no_signal', reason: 'sem sinal do provider há 2 min', executionId: 'r1' })
     expect(stateOf(base, 'lia', { now: T0 + 2_000 + 10 * 60_000 }).reason).toBe('sem sinal do provider há 10 min')
   })
-  it('atividade recente do agente mantém "em execução"', () => {
+  it('atividade recente do agente mantém "trabalhando"', () => {
     const later = { ...activity(0, 'lia', 'r1'), occurredAt: new Date(T0 + 200_000).toISOString() }
     expect(stateOf([...base, later], 'lia', { now: T0 + 250_000 }).state).toBe('running')
     expect(stateOf([...base, later], 'lia', { now: T0 + 200_000 + NO_SIGNAL_MS + 1 }).state).toBe('no_signal')
@@ -289,7 +289,7 @@ describe('pedido para executar o Dev (modo "sempre pedir aprovação")', () => {
     const events = [agent('lia'), policy('ask'), task('t', 'lia', 'queued', 3)]
     const result = run(events)
     expect(result.requests).toHaveLength(1)
-    expect(result.requests[0]).toMatchObject({ kind: 'start_task', reason: 'ready_to_run', agentId: 'lia', taskId: 't', target: { type: 'task', taskId: 't' }, label: 'pronta para executar, aguardando você', needsYou: { action: 'start_dev', taskId: 't' } })
+    expect(result.requests[0]).toMatchObject({ kind: 'start_task', reason: 'ready_to_run', agentId: 'lia', taskId: 't', target: { type: 'task', taskId: 't' }, label: 'pronta para executar, esperando você', needsYou: { action: 'start_dev', taskId: 't' } })
     expect(result.counters.awaitingYou).toBe(1)
     expect(result.agents[0]).toMatchObject({ state: 'needs_you', taskId: 't', requestIds: ['task:t'] })
     expect(projectAttention(events).lia).toMatchObject({ reason: 'ready_to_run', action: 'start_dev', taskId: 't' })

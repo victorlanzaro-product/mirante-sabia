@@ -1,6 +1,6 @@
 import type { Agent, Approval, Execution, Task, UsageLimitPause } from '../../shared/domain'
 import { taskStatusLabel } from './ade-model'
-import { STAGE_NAMES } from './stage-names'
+import { STAGE_NAMES, stageInSentence } from './stage-names'
 import { pausedTaskUsageLimit } from './usage-limit-model'
 
 export type KanbanColumnId = 'backlog' | 'developing' | 'reviewing' | 'needs_you' | 'done'
@@ -111,7 +111,7 @@ export function buildKanbanCards(input: {
     if (!liveActivity) {
       if (task.status === 'failed' && latestExec?.error) liveActivity = latestExec.error
       else if (awaitingIntegration) liveActivity = 'Aprovada · pronta para integrar na branch local'
-      else if (hasPendingApproval) liveActivity = 'Entrega pronta aguardando sua revisão'
+      else if (hasPendingApproval) liveActivity = `Entrega pronta, ${stageInSentence('needsYou')}`
       else if (isBlockedByDeps) liveActivity = `Aguardando ${pendingDependencies} dependência(s)`
     }
 
