@@ -82,11 +82,11 @@ function buildProps(overrides: Partial<WorkspaceProps> = {}): WorkspaceProps {
   }
 }
 
-function expandWorkspace(props: WorkspaceProps): ReactElement<Record<string, unknown>>[] {
+function expandWorkspace(props: WorkspaceProps, onStateSet: (initial: unknown, value: unknown) => void = () => {}): ReactElement<Record<string, unknown>>[] {
   const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
   const previous = internals.H
   internals.H = {
-    useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, () => {}],
+    useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, (value: unknown) => onStateSet(typeof init === 'function' ? (init as () => unknown)() : init, value)],
     useEffect: () => {},
     useLayoutEffect: () => {},
     useRef: (init: unknown) => ({ current: init }),
@@ -129,6 +129,100 @@ describe('ponto de entrada na tela Trabalho', () => {
     expect(html).not.toContain('class="cz-start-here"')
     expect(html).toContain('Nada registrado para Capivara ainda.')
     expect(html).toContain('placeholder="Mensagem para Capivara..."')
+  })
+
+  it('abre a sessão de agente no Terminal quando essa é a preferência, sem enviar uma instrução', () => {
+    const send = vi.fn()
+    const select = vi.fn()
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      conversationMode: 'terminal',
+      agentHasTask: true,
+      agentWorking: true,
+      draft: 'Mensagem fictícia preservada',
+      onSend: send,
+      onSelectAgent: select,
+      terminal: createElement('p', null, 'Sessão fictícia do terminal')
+    })))
+
+    expect(html).toContain('Sessão fictícia do terminal')
+    expect(html).not.toContain('Enviar uma orientação interrompe')
+    expect(send).not.toHaveBeenCalled()
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('avisa antes do envio no Chat e oferece Terminal sem enviar ou cancelar a execução', () => {
+    const send = vi.fn()
+    const openSession = vi.fn()
+    const stateChanges: unknown[] = []
+    const props = buildProps({
+      selectedAgentId: 'capivara',
+      conversationMode: 'terminal',
+      agentHasTask: true,
+      agentWorking: true,
+      onSend: send,
+      onOpenSession: openSession
+    })
+    const html = renderToStaticMarkup(createElement(Workspace, { ...props, conversationMode: 'chat' }))
+    expect(html).toContain('Enviar uma orientação interrompe a execução de “esta tarefa”.')
+    expect(html).toContain('Abrir terminal')
+
+    const elements = expandWorkspace({ ...props, conversationMode: 'chat' }, (_initial, value) => stateChanges.push(value))
+    const terminalButton = elements.find((element) => element.type === 'button' && element.props.children === 'Abrir terminal')
+    expect(terminalButton).toBeDefined()
+    ;(terminalButton?.props.onClick as () => void)()
+    expect(stateChanges).toContain('terminal')
+    expect(send).not.toHaveBeenCalled()
+    expect(openSession).not.toHaveBeenCalled()
+  })
+
+  it('mostra a tarefa destinatária e só avisa quando a execução dela será interrompida', () => {
+    const activeTask = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      agentHasTask: true,
+      agentWorking: true,
+      selectedTaskTitle: 'Atualizar a tela de entrada',
+      conversationMode: 'chat'
+    })))
+    expect(activeTask).toContain('Mensagem destinada à tarefa:')
+    expect(activeTask).toContain('Atualizar a tela de entrada')
+    expect(activeTask).toContain('Enviar uma orientação interrompe a execução de “Atualizar a tela de entrada”.')
+
+    const otherTask = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      agentHasTask: true,
+      agentWorking: false,
+      selectedTaskTitle: 'Rever o texto de boas-vindas',
+      conversationMode: 'chat'
+    })))
+    expect(otherTask).toContain('Mensagem destinada à tarefa:')
+    expect(otherTask).toContain('Rever o texto de boas-vindas')
+    expect(otherTask).not.toContain('Enviar uma orientação interrompe')
+  })
+
+  it('explica o estado sem tarefa e não mostra um campo de mensagem sem ação', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      agentHasTask: false,
+      conversationMode: 'chat'
+    })))
+    expect(html).toContain('Este agente ainda não tem uma tarefa.')
+    expect(html).toContain('Peça ao Mirante para criar ou atribuir uma')
+    expect(html).toContain('Abrir terminal')
+    expect(html).not.toContain('placeholder="Mensagem para Capivara..."')
+  })
+
+  it('explica a falta de tarefa mesmo quando a preferência abre o Terminal', () => {
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({
+      selectedAgentId: 'capivara',
+      agentHasTask: false,
+      conversationMode: 'terminal',
+      terminal: createElement('p', null, 'Sessão fictícia do terminal')
+    })))
+    expect(html).toContain('Sessão fictícia do terminal')
+    expect(html).toContain('Este agente ainda não tem uma tarefa.')
+    expect(html).toContain('Falar com o Mirante')
+    expect(html).not.toContain('placeholder="Mensagem para Capivara..."')
   })
 
   it('oculta o painel duplicado Sessão do Mirante quando o Mirante já está selecionado no centro', () => {

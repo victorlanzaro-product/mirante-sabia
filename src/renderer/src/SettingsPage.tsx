@@ -935,6 +935,33 @@ function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
           </div>
         </div>
 
+        <div className="settings-swatch-field">
+          <span className="settings-swatch-label">Como conversar com os agentes</span>
+          <div className="settings-segmented-grid" role="group" aria-label="Como conversar com os agentes">
+            <button
+              type="button"
+              className={'settings-choice-card' + (prefs.conversationMode === 'chat' ? ' is-selected' : '')}
+              aria-pressed={prefs.conversationMode === 'chat'}
+              disabled={busy}
+              onClick={() => data.onUpdateAppPreferences({ conversationMode: 'chat' })}
+            >
+              <strong>Chat</strong>
+              <small>Mostra o histórico e permite orientar um agente ligado a uma tarefa. Enviar enquanto ele trabalha interrompe a execução; o app avisa antes e oferece o Terminal.</small>
+            </button>
+            <button
+              type="button"
+              className={'settings-choice-card' + (prefs.conversationMode === 'terminal' ? ' is-selected' : '')}
+              aria-pressed={prefs.conversationMode === 'terminal'}
+              disabled={busy}
+              onClick={() => data.onUpdateAppPreferences({ conversationMode: 'terminal' })}
+            >
+              <strong>Terminal</strong>
+              <small>Abre a sessão do Claude Code ou Codex. Trocar a preferência não fecha sessões abertas nem interrompe o trabalho.</small>
+            </button>
+          </div>
+          <small>Vale para os agentes. A conversa com o Mirante continua no Chat.</small>
+        </div>
+
         <label className="settings-toggle-row">
           <div>
             <strong>Reduzir animações no Escritório</strong>

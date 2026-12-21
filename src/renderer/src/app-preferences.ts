@@ -3,6 +3,7 @@ import { DEFAULT_OFFICE_CITY, isOfficeCityId, type OfficeCityId } from './cerrad
 export type AppThemeId = 'cerrado-night' | 'cerrado-morning' | 'high-contrast'
 export type AppFontScale = 'compact' | 'default' | 'comfortable'
 export type DefaultWorkView = 'ade' | 'office' | 'split'
+export type AgentConversationMode = 'chat' | 'terminal'
 export type TerminalCursorStyle = 'block' | 'bar' | 'underline'
 export type NextRequestShortcut = 'F8' | 'Alt+N' | 'Alt+J'
 
@@ -17,6 +18,7 @@ export interface AppPreferences {
   theme: AppThemeId
   fontScale: AppFontScale
   defaultView: DefaultWorkView
+  conversationMode: AgentConversationMode
   reducedMotion: boolean
   terminalFontSize: number
   terminalCursorStyle: TerminalCursorStyle
@@ -33,6 +35,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   theme: 'cerrado-night',
   fontScale: 'default',
   defaultView: 'ade',
+  conversationMode: 'chat',
   reducedMotion: false,
   terminalFontSize: 13,
   terminalCursorStyle: 'block',
@@ -93,6 +96,7 @@ export function normalizeAppPreferences(raw: unknown): AppPreferences {
   const theme = source.theme === 'cerrado-morning' || source.theme === 'high-contrast' ? source.theme : 'cerrado-night'
   const fontScale = source.fontScale === 'compact' || source.fontScale === 'comfortable' ? source.fontScale : 'default'
   const defaultView = source.defaultView === 'office' || source.defaultView === 'split' ? source.defaultView : 'ade'
+  const conversationMode: AgentConversationMode = source.conversationMode === 'terminal' ? 'terminal' : 'chat'
   const reducedMotion = source.reducedMotion === true
   const rawFont = typeof source.terminalFontSize === 'number' ? Math.round(source.terminalFontSize) : 13
   const terminalFontSize = TERMINAL_FONT_SIZES.includes(rawFont) ? rawFont : 13
@@ -102,7 +106,7 @@ export function normalizeAppPreferences(raw: unknown): AppPreferences {
   const terminalScrollback = TERMINAL_SCROLLBACK_OPTIONS.includes(rawScroll) ? rawScroll : 5000
   const nextRequestShortcut: NextRequestShortcut = source.nextRequestShortcut === 'Alt+N' || source.nextRequestShortcut === 'Alt+J' ? source.nextRequestShortcut : 'F8'
   const officeCity: OfficeCityId = isOfficeCityId(source.officeCity) ? source.officeCity : DEFAULT_OFFICE_CITY
-  return { theme, fontScale, defaultView, reducedMotion, terminalFontSize, terminalCursorStyle, terminalCursorBlink, terminalScrollback, nextRequestShortcut, officeCity }
+  return { theme, fontScale, defaultView, conversationMode, reducedMotion, terminalFontSize, terminalCursorStyle, terminalCursorBlink, terminalScrollback, nextRequestShortcut, officeCity }
 }
 
 export function terminalPreferencesFrom(prefs: AppPreferences): TerminalPreferences {

@@ -54,6 +54,7 @@ import { ProjectStrip } from './ProjectStrip'
 import { isNonGitProjectError } from './ProjectPicker'
 import { demoProjectStrip } from './project-strip-model'
 import { TaskReviewDialog } from './TaskReviewDialog'
+import { isTaskExecutionActive, taskForAgentSelection } from './conversation-mode'
 import { UsageLimitNotice } from './UsageLimitNotice'
 import { pausedTaskReviewText, pausedTaskUsageLimit, usageLimitView } from './usage-limit-model'
 import { latestImplementationId, taskReview } from './task-review-model'
@@ -164,6 +165,7 @@ export function App() {
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
   const [welcomeProjectIssue, setWelcomeProjectIssue] = useState<'not_git' | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
+  const [sessionOpenRequest, setSessionOpenRequest] = useState(0)
   /** Gaveta "Novo agente": aberta pela mesa livre (com a mesa), pelo Mirante (com sugestão) ou por Configurações. */
   const [prepareEdits, setPrepareEdits] = useState<Record<string, PrepareProjectEdits>>({})
   const [prepareErrors, setPrepareErrors] = useState<Record<string, string>>({})
@@ -525,8 +527,8 @@ export function App() {
   const selectAgent = (agentId: string) => {
     const row = adeRows.find((item) => item.id === agentId)
     setSelectedAgentId(agentId)
-    const agentTaskId = row?.needsYou?.taskId ?? tasks.find((item) => item.assigneeId === agentId && item.status !== 'completed')?.id
-    if (agentTaskId) setSelectedTaskId(agentTaskId)
+    const agentTaskId = taskForAgentSelection(agentId, row?.needsYou?.taskId, tasks, executions)
+    setSelectedTaskId(agentTaskId ?? '')
   }
   const focusSelectedAgent = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.cz-agent.is-selected')?.focus())
   const openOffice = (moveFocus = true) => {
@@ -537,7 +539,7 @@ export function App() {
   // Pelas abas o foco fica na aba (padrão WAI-ARIA); agente, tarefa e sessão vivem no App e não mudam.
   const selectTab = (tab: AppTab) => { if (tab === 'office') openOffice(false); else navigate(tab) }
   const backFromOffice = () => { navigate(returnView); if (returnView === 'ade' || returnView === 'split') focusSelectedAgent() }
-  const openSessionFromOffice = (agentId: string) => { selectAgent(agentId); navigate('ade'); focusSelectedAgent() }
+  const openSessionFromOffice = (agentId: string) => { selectAgent(agentId); navigate('ade'); setSessionOpenRequest((request) => request + 1); focusSelectedAgent() }
   const startMiranteConversation = (miranteId?: string) => {
     const targetId = miranteId ?? workAgents.find((item) => item.member.mirante)?.id ?? agents.find((item) => item.role === 'maestro')?.id
     if (targetId) selectAgent(targetId)
@@ -1373,10 +1375,11 @@ export function App() {
     if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.cz-terminal')) document.activeElement.blur()
   }, [workMode])
   const pendingCount = operational.requests.length
-  const agentRunning = executions.some((execution) => execution.agentId === selectedAgentId && ['queued', 'starting', 'running'].includes(execution.status))
+  const agentRunning = Boolean(selectedAgent && task && isTaskExecutionActive(selectedAgent.id, task.id, executions))
   const isMirante = selectedAgent?.role === 'maestro'
+  const agentHasTask = Boolean(selectedAgent && task && (task.assigneeId === selectedAgent.id || executions.some((execution) => execution.taskId === task.id && execution.agentId === selectedAgent.id && ['queued', 'starting', 'running'].includes(execution.status))))
   const sendHint = !window.mirante && !isMirante ? (isDemo ? 'Envio desligado na demonstração.' : 'Enviar mensagem requer o app desktop.')
-    : isMirante ? undefined : !task ? 'Escolha uma tarefa no Quadro antes de enviar.'
+    : isMirante ? undefined : !agentHasTask ? 'Este agente ainda não tem uma tarefa.'
     : agentRunning ? `Enviar interrompe a execução atual de ${selectedAgent?.name ?? 'agente'}.` : undefined
   const drawerTitle: Record<DrawerId, string> = { plan: 'Plano do projeto', tasks: 'Quadro', agent: selectedAgent ? `Detalhes de ${selectedAgent.name}` : 'Detalhes', mirante: 'Planejar com o Mirante', project: 'Projeto' }
   const openDrawer = (id: DrawerId) => { if (id === 'mirante') setShowMirante(true); if (id === 'plan' || id === 'mirante') setSelectedPlanId(null); setDrawer(id) }
@@ -1408,7 +1411,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
@@ -1420,7 +1423,7 @@ export function App() {
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} events={typeof window === 'undefined' ? undefined : window.mirante?.events} demo={isDemo} prefill={terminalPrefill} selectSessionId={terminalSessionToSelect}
           agentId={selectedAgentId} agentName={selectedAgent?.name} projectId={project?.id} executions={executions} projectPath={workspacePath ?? undefined} preferences={terminalPreferencesFrom(appPreferences)} />}
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
-        canSend={isMirante || Boolean(window.mirante && selectedAgent && task)}
+        canSend={isMirante || Boolean(window.mirante && selectedAgent && agentHasTask)}
         onSend={() => { if (isMirante) { submitMirante(messageDraft, () => setMessageDraft('')) } else void sendMessage() }}
         quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />
     </div>

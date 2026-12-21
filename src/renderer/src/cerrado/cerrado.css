@@ -162,6 +162,8 @@
 .cz.cz :is(.cz-primary, .cz-outline) { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 18px; border: 1px solid var(--color-state-running); border-radius: var(--radius-sm); background: var(--color-state-running); color: var(--color-bg); font-size: 16px; font-weight: 600; white-space: nowrap; box-shadow: none; }
 .cz.cz .cz-outline { border-color: var(--color-border-strong); background: none; color: var(--color-text); font-weight: 400; }
 .cz-composer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.cz-message-target { flex: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 0 12px 4px; color: var(--color-text-muted); font-size: 12px; }
+.cz-message-target strong { color: var(--color-text); }
 .cz.cz .cz-composer textarea { flex: 1; min-width: 0; height: 42px; min-height: 42px; margin: 0; padding: 9px 12px; resize: none; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: 400 16px/1.4 var(--font-ui); box-shadow: none; }
 .cz-composer textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
 .cz.cz .cz-send { display: grid; place-items: center; width: 42px; height: 42px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--color-state-running); color: var(--color-bg); box-shadow: none; }
