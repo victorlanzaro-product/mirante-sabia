@@ -451,7 +451,7 @@ export function Workspace(props: WorkspaceProps) {
   const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
     <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
     <p>{agent.line || agent.reason}</p>
-    {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request) => <button key={request.id} type="button" className="cz-primary is-primary" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
+    {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request, index) => <button key={request.id} type="button" className={index ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
     <div className="cz-distance" role="group" aria-label="Distância da sala">
       <button type="button" aria-pressed="true" onClick={() => props.onDistance?.('office')}>Longe</button>
       <button type="button" onClick={() => props.onOpenSession(agent.id)}>Perto</button>

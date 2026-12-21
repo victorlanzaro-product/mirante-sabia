@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { Agent, DomainEvent } from '../../src/shared/domain'
 import { projectEvents } from '../../src/core/projector'
-import { projectOperational } from '../../src/renderer/src/operational-projection'
+import { projectOperational, type OperationalRequest } from '../../src/renderer/src/operational-projection'
 import { castFor } from '../../src/renderer/src/cerrado/cast'
 import { Workspace, type WorkAgent, type WorkspaceProps } from '../../src/renderer/src/cerrado/Workspace'
 import type { ChangedFile } from '../../src/renderer/src/cerrado/session-model'
@@ -107,6 +107,26 @@ function expandWorkspace(props: WorkspaceProps, onStateSet: (initial: unknown, v
 }
 
 describe('ponto de entrada na tela Trabalho', () => {
+  it('mantém só uma ação principal no cartão do Escritório com vários pedidos do mesmo agente', () => {
+    const request = (id: string): OperationalRequest => ({
+      id, kind: 'delivery_approval', reason: 'ready_to_run', agentId: 'capivara', taskId: id,
+      since: AT, target: { type: 'approval', approvalId: id }, targetId: id, label: 'Revisar entrega', needsYou: 'delivery_ready'
+    })
+    const html = renderToStaticMarkup(createElement(Workspace, buildProps({
+      mode: 'office',
+      selectedAgentId: 'capivara',
+      agents: workAgents.map((agent) => agent.id === 'capivara' ? {
+        ...agent,
+        state: 'delivery_ready',
+        requests: [request('pedido-1'), request('pedido-2')]
+      } : agent)
+    })))
+    const card = html.match(/<aside class="cz-desk-session"[\s\S]*?<\/aside>/)?.[0] ?? ''
+    const primaries = [...card.matchAll(/<button\b[^>]*class="[^"]*\bis-primary\b/g)]
+    expect(primaries).toHaveLength(1)
+    expect(card.match(/Revisar entrega/g)).toHaveLength(2)
+  })
+
   it('exibe bloco de boas-vindas do Mirante, 3 sugestões clicáveis e placeholder convidativo quando a conversa está vazia', () => {
     const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'maestro' })))
     expect(html).toContain('class="cz-start-here"')
