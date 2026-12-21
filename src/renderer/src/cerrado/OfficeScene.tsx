@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { motionProps } from '../agent-motion'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
 import { forwardDesk, miranteWatch, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
@@ -74,11 +75,6 @@ export const MIRANTE_FLIGHT_MIN_WIDTH = 1081
 /** Quanto tempo o sabiá fica na mesa do agente quando o movimento está reduzido. */
 export const MIRANTE_PERCH_SWAP_MS = 3200
 const FLIGHT_QUERY = `(min-width: ${MIRANTE_FLIGHT_MIN_WIDTH}px)`
-
-/** O Mirante voa pela sala quando há alguém nela. Parado só no convite ocioso ou bloqueado. */
-export function shouldMiranteSortie(input: { showIdleCta: boolean; workers: number; pose: AgentPose }): boolean {
-  return !input.showIdleCta && input.workers > 0 && input.pose !== 'bloqueado'
-}
 
 interface MiranteFlight { key: string; dx: number; dy: number; reduced: boolean }
 
@@ -277,7 +273,7 @@ function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
         return (
           <span key={visitor.member.agentId} className="cz-visitor" data-visit={visitor.visitKind} data-phase={waiting ? 'waiting' : 'joined'} data-agent-id={visitor.member.agentId}>
             {visitor.line && <span className="cz-pod-bubble">{visitor.line}</span>}
-            <img src={sprite} alt="" draggable={false} />
+            <img src={sprite} alt="" draggable={false} {...(waiting ? {} : motionProps(visitor.member.agentId, visitor.state))} />
           </span>
         )
       })}
@@ -454,11 +450,10 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
           const selected = member.agentId === selectedAgentId
           const silent = state === 'no_signal'
           const bubble = visibleBubble(line, false, false)
-          const sortie = !flight && shouldMiranteSortie({ showIdleCta, workers: workerSeats.length, pose })
           const flightVars = flight ? ({ '--cz-fly-x': `${flight.dx}px`, '--cz-fly-y': `${flight.dy}px`, '--cz-fly-face': flight.dx < 0 ? -1 : 1 } as CSSProperties) : undefined
           const birdStyle = flight?.reduced ? { ...flightVars, transform: `translate(${flight.dx}px, ${flight.dy}px)` } : flightVars
           return (
-            <div className={'cz-mirante-zone' + (sortie ? ' is-sortie' : '') + (flight ? ' is-delegating' : '')}>
+            <div className={'cz-mirante-zone' + (flight ? ' is-delegating' : '')}>
               <button
                 key={member.agentId}
                 type="button"
@@ -483,7 +478,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
                     style={birdStyle}
                     onAnimationEnd={(event) => { if (event.animationName === 'cz-mirante-delegate') setFlight(null) }}
                   >
-                    <img className="cz-mirante-perched" src={sprite} alt="" draggable={false} />
+                    <img className="cz-mirante-perched" src={sprite} alt="" draggable={false} {...motionProps(member.agentId, state)} />
                     <span className="cz-mirante-flier" aria-hidden="true" style={{ backgroundImage: `url("${sceneArt.miranteFlight}")` }} />
                   </span>
                 </div>
@@ -563,7 +558,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
                 {bubble && <span className="cz-pod-bubble" aria-hidden="true">{bubble}</span>}
                 <div className="cz-workstation">
                   <WorkstationChair />
-                  {!away && <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} />}
+                  {!away && <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} {...motionProps(member.agentId, state)} />}
                   <WorkstationDesk pose={monitorPose} screen={monitor} dark={silent} fatigue={fatigue} />
                   <DeskVisitors visitors={visitors} />
                 </div>

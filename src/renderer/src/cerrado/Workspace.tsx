@@ -5,6 +5,7 @@ import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import { renderInlineMarkdown } from '../inline-markdown'
+import { motionProps } from '../agent-motion'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
@@ -106,8 +107,9 @@ export interface WorkspaceProps {
   usage: UsageRow[]
 }
 
-export function Avatar({ src, size }: { src: string; size: 'sm' | 'md' | 'lg' }) {
-  return <span className={`cz-avatar is-${size}${src === miranteSprite ? ' is-mirante' : ''}`} aria-hidden="true"><img src={src} alt="" draggable={false} /></span>
+/** Com `agentId` e `state`, o bicho se mexe enquanto trabalha ou revisa. Sem eles, fica parado. */
+export function Avatar({ src, size, agentId, state }: { src: string; size: 'sm' | 'md' | 'lg'; agentId?: string; state?: UiState }) {
+  return <span className={`cz-avatar is-${size}${src === miranteSprite ? ' is-mirante' : ''}`} aria-hidden="true"><img src={src} alt="" draggable={false} {...(agentId && state ? motionProps(agentId, state) : {})} /></span>
 }
 
 function StateText({ state }: { state: UiState }) {
@@ -365,7 +367,7 @@ export function Workspace(props: WorkspaceProps) {
       <h2><button type="button" aria-expanded={agentsOpen} onClick={() => setAgentsOpen(!agentsOpen)}>Agentes<Icon name={agentsOpen ? 'down' : 'right'} size={18} /></button></h2>
       {agentsOpen && (agents.length ? <ul className="cz-scroll">{agents.map((item, index) => <li key={item.id}>
         <button type="button" className={'cz-agent' + (item.id === props.selectedAgentId ? ' is-selected' : '')} aria-current={item.id === props.selectedAgentId ? 'true' : undefined} title={item.reason} onClick={() => selectAgent(item.id)} onKeyDown={(event) => moveAgent(event, index)}>
-          <Avatar src={item.member.sprite} size="md" /><span><strong>{item.name}</strong><StateText state={item.state} /></span>
+          <Avatar src={item.member.sprite} size="md" agentId={item.id} state={item.state} /><span><strong>{item.name}</strong><StateText state={item.state} /></span>
         </button>
       </li>)}</ul> : <p className="cz-empty">Nenhum agente registrado ainda.</p>)}
     </section>
@@ -377,7 +379,7 @@ export function Workspace(props: WorkspaceProps) {
     <div ref={scroll} id="cz-tab-panel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-center-scroll" tabIndex={-1}>
       {props.firstRunWelcome && !agent
         ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
-        : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
+        : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" agentId={agent.id} state={agent.state} /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
       {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
         <div className="cz-actions">
@@ -430,7 +432,7 @@ export function Workspace(props: WorkspaceProps) {
   const miranteSession = <section className={'cz-panel cz-mirante' + (miranteOpen ? '' : ' is-closed')} aria-labelledby="cz-mirante-title">
     <header><button type="button" className="cz-icon-button" aria-label={miranteOpen ? 'Recolher sessão do Mirante' : 'Mostrar sessão do Mirante'} aria-expanded={miranteOpen} onClick={() => setMiranteOpen(!miranteOpen)}><Icon name={miranteOpen ? 'down' : 'right'} /></button><h2 id="cz-mirante-title">Sessão do Mirante</h2><IconButton icon="more" label="Planejar com o Mirante" onClick={() => props.onDrawer('mirante')} /></header>
     {miranteOpen && <>
-      {mirante && <div className="cz-mirante-head"><Avatar src={mirante.member.sprite} size="lg" /><div><strong>{mirante.name}</strong><StateText state={mirante.state} /></div></div>}
+      {mirante && <div className="cz-mirante-head"><Avatar src={mirante.member.sprite} size="lg" agentId={mirante.id} state={mirante.state} /><div><strong>{mirante.name}</strong><StateText state={mirante.state} /></div></div>}
       <div ref={miranteLog} className="cz-scroll cz-mirante-log">{props.reviewPreferenceRequired && !props.reviewPreference && <ReviewPreferenceChoice onChoose={props.onChooseReviewPreference} />}{intro}{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
         : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><MiranteReplyBody message={message} controls={panelControls} /></div></div>) : !intro && !props.miranteLive && <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}
         {props.miranteLive && panelControls && <div className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong><MiranteLiveBody text={props.miranteLive.text} onStop={panelControls.onStop} /></div></div>}</div>
@@ -449,7 +451,7 @@ export function Workspace(props: WorkspaceProps) {
   const distance = isOffice ? 'far' : 'near'
   const approached = isOffice && agent && needsApproach(agent.state)
   const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
-    <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
+    <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" agentId={agent.id} state={agent.state} /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
     <p>{agent.line || agent.reason}</p>
     {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request, index) => <button key={request.id} type="button" className={index ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
     <div className="cz-distance" role="group" aria-label="Distância da sala">

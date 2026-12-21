@@ -7,7 +7,7 @@ import React, { createElement, isValidElement, type ReactElement, type ReactNode
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ANIMALS, POSES, miranteSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { flightOffset, isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, shouldMiranteSortie, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { flightOffset, isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -504,27 +504,35 @@ describe('escritório que reage ao trabalho', () => {
   })
 })
 
-describe('voo do Mirante', () => {
+describe('movimento no Escritório', () => {
   const workers = [workerSeat('running', 1), workerSeat('reviewing', 2)]
+  const actorTag = (html: string, className: string) => html.match(new RegExp(`<img class="${className}"[^>]*>`))?.[0] ?? ''
 
-  it('faz voos curtos quando há workers ativos e ele não está esperando nem bloqueado', () => {
-    for (const state of uiStates.filter((item) => !['esperando', 'bloqueado'].includes(poseForState[item]))) {
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-sortie"')
-    }
-  })
-
-  it('voa também quando espera alguém, e fica parado quando está bloqueado', () => {
-    for (const state of ['needs_you', 'delivery_ready', 'plan_pending'] as const) {
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-sortie"')
-    }
-    for (const state of ['blocked', 'failed'] as const) {
+  it('o Mirante não passeia mais pela sala, em nenhum estado', () => {
+    for (const state of uiStates) {
       expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone"')
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).not.toContain('is-sortie')
     }
   })
 
-  it('fica parado sem workers na sala', () => {
-    expect(renderScene({ seats: [miranteSeat('running')] })).toContain('class="cz-mirante-zone"')
+  it('o Mirante e os agentes só se mexem quando trabalham ou revisam', () => {
+    const expected: Partial<Record<UiState, string>> = { running: 'data-motion="work"', reviewing: 'data-motion="read"' }
+    for (const state of uiStates) {
+      const tags = [
+        actorTag(renderScene({ seats: [miranteSeat(state)] }), 'cz-mirante-perched'),
+        actorTag(renderScene({ seats: [workerSeat(state, 1)] }), 'cz-workstation-actor')
+      ]
+      for (const tag of tags) {
+        expect(tag, state).not.toBe('')
+        if (expected[state]) expect(tag, state).toContain(expected[state])
+        else expect(tag, state).not.toMatch(/data-motion|--cz-delay/)
+      }
+    }
+  })
+
+  it('quem espera ao lado da mesa fica parado, e quem entrou na revisão se mexe', () => {
+    const visitor = (visitPhase: 'waiting' | 'joined'): SceneSeat => ({ ...workerSeat('reviewing', 2), visitHostId: workerSeat('idle', 1).member.agentId, visitKind: 'review', visitPhase })
+    expect(renderScene({ seats: [workerSeat('idle', 1), visitor('waiting')] })).not.toContain('data-motion')
+    expect(renderScene({ seats: [workerSeat('idle', 1), visitor('joined')] }).match(/data-motion="read"/g)).toHaveLength(1)
   })
 })
 
@@ -549,12 +557,7 @@ describe('poleiro e voo do sabiá', () => {
     expect(perched).toEqual({ dx: 180 + 30 - (400 + 34), dy: 420 + 70 - (200 + 68) })
   })
 
-  it('a regra do voo curto segue a pose, os workers e o balão ocioso', () => {
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(true)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 0, pose: 'trabalhando' })).toBe(false)
-    expect(shouldMiranteSortie({ showIdleCta: true, workers: 2, pose: 'ocioso' })).toBe(false)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'esperando' })).toBe(true)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'bloqueado' })).toBe(false)
+  it('o voo de delegação só acontece em janela larga', () => {
     expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
   })
 
