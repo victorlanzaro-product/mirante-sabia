@@ -3,14 +3,16 @@ import { isAbsolute, normalize } from 'node:path'
 import { TerminalRequestError, type KnownWorktree, type TerminalSessions } from './terminal-sessions'
 import { projectEvents } from '../../core/projector'
 import type { AgentSessionItem, DomainEvent, SessionActivity, SessionAgent, TerminalOpenRequest, WaitingKind } from '../../shared/domain'
+import { claudeStatusSettings } from './claude-status-hooks'
 export type { AgentSessionItem, SessionAgent, TerminalOpenRequest } from '../../shared/domain'
 
 export interface AgentEvent { type: string; projectId?: string; payload: unknown; occurredAt?: string }
 
-export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversationId: string } | { kind: 'resume'; conversationId?: string }): string[] {
+export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversationId: string } | { kind: 'resume'; conversationId?: string }, extra?: { settings?: string }): string[] {
+  const settings = agent === 'claude-code' && extra?.settings ? ['--settings', extra.settings] : []
   if (agent === 'claude-code') {
-    if (mode.kind === 'new') return ['--session-id', mode.conversationId]
-    return mode.conversationId ? ['--resume', mode.conversationId] : ['--resume']
+    if (mode.kind === 'new') return [...settings, '--session-id', mode.conversationId]
+    return mode.conversationId ? [...settings, '--resume', mode.conversationId] : [...settings, '--resume']
   }
   if (agent === 'cursor-agent') {
     if (mode.kind === 'new') return []
@@ -71,6 +73,7 @@ export interface AgentSessionServiceDeps {
   resolveExecutable: (agent: SessionAgent) => string | undefined | Promise<string | undefined>
   listEvents: (projectId: string) => Promise<AgentEvent[]>
   newConversationId?: () => string
+  statusGateway?: { openStatus(sessionId: string): { token: string; url: string }; closeStatus(sessionId: string): void }
   now?: () => string
 }
 
@@ -163,11 +166,19 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
     if (projectId !== deps.projectId() || !deps.worktrees().some((item) => item.id === candidate.worktree.id && item.path === candidate.worktree.path)) throw new TerminalRequestError('o projeto ativo mudou; abra a sessão de novo')
     const conversationId = (deps.newConversationId ?? randomUUID)()
     if (!UUID.test(conversationId)) throw new TerminalRequestError('conversa inválida')
-    return deps.terminal.openAgent({
-      worktreeId: candidate.worktree.id, agent: candidate.agent, conversationId, command,
-      args: agentCommand(candidate.agent, { kind: 'resume', conversationId: candidate.threadId }),
-      resumeThreadId: candidate.threadId, executionId
-    })
+    const sessionId = deps.terminal.newAgentSessionId()
+    const status = candidate.agent === 'claude-code' ? deps.statusGateway?.openStatus(sessionId) : undefined
+    const args = agentCommand(candidate.agent, { kind: 'resume', conversationId: candidate.threadId }, status ? { settings: claudeStatusSettings(status.url) } : undefined)
+    try {
+      return deps.terminal.openAgent({
+        sessionId, statusToken: status?.token, worktreeId: candidate.worktree.id, agent: candidate.agent, conversationId,
+        ...(candidate.agent === 'claude-code' && UUID.test(candidate.threadId) ? { providerConversationId: candidate.threadId } : {}),
+        command, args, resumeThreadId: candidate.threadId, executionId
+      })
+    } catch (error) {
+      if (status) deps.statusGateway?.closeStatus(sessionId)
+      throw error
+    }
   }
 
   async function open(input: unknown): Promise<{ sessionId: string; reused: boolean }> {
@@ -183,10 +194,17 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
       if (projectId !== deps.projectId() || !deps.worktrees().some((item) => item.id === target.id && item.path === target.path)) throw new TerminalRequestError('o projeto ativo mudou; abra a sessão de novo')
       const conversationId = (deps.newConversationId ?? randomUUID)()
       if (!UUID.test(conversationId)) throw new TerminalRequestError('conversa inválida')
-      return deps.terminal.openAgent({
-        worktreeId: target.id, agent: request.agent, conversationId, command,
-        args: agentCommand(request.agent, { kind: 'new', conversationId })
-      })
+      const sessionId = deps.terminal.newAgentSessionId()
+      const status = request.agent === 'claude-code' ? deps.statusGateway?.openStatus(sessionId) : undefined
+      try {
+        return deps.terminal.openAgent({
+          sessionId, statusToken: status?.token, worktreeId: target.id, agent: request.agent, conversationId, command,
+          args: agentCommand(request.agent, { kind: 'new', conversationId }, status ? { settings: claudeStatusSettings(status.url) } : undefined)
+        })
+      } catch (error) {
+        if (status) deps.statusGateway?.closeStatus(sessionId)
+        throw error
+      }
     }
 
     const running = deps.terminal.liveAgentSessions(projectId).find((item) => item.sessionId === request.resumeSessionId)
@@ -199,11 +217,20 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
     if (target.path !== previous.folder) throw new TerminalRequestError('A pasta de trabalho não existe mais.')
     const command = await executable(previous.agent)
     if (projectId !== deps.projectId() || !deps.worktrees().some((item) => item.id === target.id && item.path === target.path)) throw new TerminalRequestError('o projeto ativo mudou; abra a sessão de novo')
-    // O Codex escolhe a conversa pela própria lista; o UUID do app só agrupa as sessões no Event Log.
+    // Falta provar no Mac que o Codex aceita hooks só por execução. Até lá, sem id registrado, a retomada abre a lista dele.
+    const sessionId = deps.terminal.newAgentSessionId()
+    const status = previous.agent === 'claude-code' ? deps.statusGateway?.openStatus(sessionId) : undefined
+    const providerConversationId = previous.resumeThreadId ?? previous.conversationId
     const args = previous.agent === 'codex-cli' && !previous.resumeThreadId
       ? agentCommand(previous.agent, { kind: 'resume' })
-      : agentCommand(previous.agent, { kind: 'resume', conversationId: previous.resumeThreadId ?? previous.conversationId })
-    return deps.terminal.openAgent({ worktreeId: target.id, agent: previous.agent, conversationId: previous.conversationId, command, args, resumeThreadId: previous.resumeThreadId, executionId: previous.executionId })
+      : agentCommand(previous.agent, { kind: 'resume', conversationId: providerConversationId }, status ? { settings: claudeStatusSettings(status.url) } : undefined)
+    try {
+      return deps.terminal.openAgent({ sessionId, statusToken: status?.token, worktreeId: target.id, agent: previous.agent, conversationId: previous.conversationId,
+        ...(previous.agent === 'claude-code' && UUID.test(providerConversationId) ? { providerConversationId } : {}), command, args, resumeThreadId: previous.resumeThreadId, executionId: previous.executionId })
+    } catch (error) {
+      if (status) deps.statusGateway?.closeStatus(sessionId)
+      throw error
+    }
   }
 
   async function sessions(): Promise<AgentSessionItem[]> {

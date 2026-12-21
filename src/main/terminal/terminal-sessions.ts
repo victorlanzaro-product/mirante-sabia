@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { isAbsolute, normalize, resolve } from 'node:path'
 import type { SessionAgent } from './agent-session'
 import { createSessionActivity, type ActivitySignal } from './session-activity'
+import { createProgramStatusScanner, PROGRAM_STATUS_QUERY_REPLY, signalFromProgramStatus } from './program-status'
 
 export interface KnownWorktree { id: string; path: string }
 
@@ -41,6 +42,7 @@ export interface TerminalDeps {
   sessionMembers?: (sessionLeaderPid: number) => number[]
   now?: () => string
   newId?: () => string
+  closeStatus?: (sessionId: string) => void
   killGraceMs?: number
   scrollbackChars?: number
 }
@@ -79,7 +81,7 @@ export function parseInput(input: unknown): { sessionId: string; data: string; k
 }
 
 export type SessionStatus = { state: 'running' } | { state: 'closed'; exitCode: number | null; message: string }
-interface Session { id: string; projectId: string; worktreeId: string; process: ShellProcess; status: SessionStatus; screen: string; listeners: Set<(data: string) => void>; agent?: SessionAgent; conversationId?: string; resumeThreadId?: string; executionId?: string; openedAt: string; path: string; killTimer?: ReturnType<typeof setTimeout>; closeReason?: 'closed_by_user' | 'app_quit' }
+interface Session { id: string; projectId: string; worktreeId: string; process: ShellProcess; status: SessionStatus; screen: string; listeners: Set<(data: string) => void>; agent?: SessionAgent; conversationId?: string; providerConversationId?: string; resumeThreadId?: string; executionId?: string; statusToken?: string; openedAt: string; path: string; killTimer?: ReturnType<typeof setTimeout>; closeReason?: 'closed_by_user' | 'app_quit'; statusScanner?: ReturnType<typeof createProgramStatusScanner> }
 
 export const closedMessage = (exitCode: number | null) => `sessão encerrada (código ${exitCode ?? '?'})`
 
@@ -111,16 +113,21 @@ export class TerminalSessions {
   }
 
   /** Abre uma CLI selecionada pelo Main, sem ocupar o limite de uma sessão shell por pasta. */
-  openAgent(input: { worktreeId: string; agent: SessionAgent; conversationId: string; command: string; args: string[]; resumeThreadId?: string; executionId?: string }): { sessionId: string; reused: false } {
+  openAgent(input: { sessionId?: string; statusToken?: string; worktreeId: string; agent: SessionAgent; conversationId: string; providerConversationId?: string; command: string; args: string[]; resumeThreadId?: string; executionId?: string }): { sessionId: string; reused: false } {
     const worktree = this.deps.knownWorktrees().find((item) => item.id === input.worktreeId)
     if (!worktree || !isAbsolute(worktree.path) || normalize(worktree.path) !== worktree.path || !this.deps.exists(worktree.path)) throw new TerminalRequestError('pasta de trabalho não encontrada')
     if (input.agent !== 'claude-code' && input.agent !== 'codex-cli' && input.agent !== 'cursor-agent') throw new TerminalRequestError('agente inválido')
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.conversationId)) throw new TerminalRequestError('conversa inválida')
+    if (input.providerConversationId !== undefined && (input.agent !== 'claude-code' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.providerConversationId))) throw new TerminalRequestError('conversa do agente inválida')
+    if (input.sessionId !== undefined && !/^[\w-]{1,128}$/.test(input.sessionId)) throw new TerminalRequestError('sessão inválida')
     if (!isAbsolute(input.command) || input.args.some((arg) => typeof arg !== 'string')) throw new TerminalRequestError('CLI inválida')
     if (input.executionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.executionId)) throw new TerminalRequestError('execução inválida')
     if (input.resumeThreadId !== undefined && (typeof input.resumeThreadId !== 'string' || !input.resumeThreadId || input.resumeThreadId.length > 500)) throw new TerminalRequestError('conversa inválida')
-    return this.start({ worktreeId: input.worktreeId, path: worktree.path, command: input.command, args: input.args, agent: input.agent, conversationId: input.conversationId, resumeThreadId: input.resumeThreadId, executionId: input.executionId })
+    if (input.statusToken !== undefined && (input.agent !== 'claude-code' || !/^mirante_hook_[a-f0-9]{64}$/.test(input.statusToken))) throw new TerminalRequestError('gancho de estado inválido')
+    return this.start({ sessionId: input.sessionId, statusToken: input.statusToken, worktreeId: input.worktreeId, path: worktree.path, command: input.command, args: input.args, agent: input.agent, conversationId: input.conversationId, providerConversationId: input.providerConversationId, resumeThreadId: input.resumeThreadId, executionId: input.executionId })
   }
+
+  newAgentSessionId(): string { return (this.deps.newId ?? randomUUID)() }
 
   input(request: unknown): void {
     const { sessionId, data } = parseInput(request)
@@ -152,6 +159,8 @@ export class TerminalSessions {
   runningAgent(conversationId: string, projectId: string): string | undefined {
     return [...this.sessions.values()].find((session) => session.projectId === projectId && session.conversationId === conversationId && session.status.state === 'running')?.id
   }
+  hookConversationId(sessionId: string): string | undefined { return this.sessions.get(sessionId)?.providerConversationId ?? this.sessions.get(sessionId)?.conversationId }
+  projectForSession(sessionId: string): string | undefined { return this.sessions.get(sessionId)?.projectId }
   runningSessionForExecution(executionId: string, projectId?: string): string | undefined {
     return [...this.sessions.values()].find((session) => session.executionId === executionId && (!projectId || session.projectId === projectId) && session.status.state === 'running')?.id
   }
@@ -176,6 +185,9 @@ export class TerminalSessions {
     const session = this.sessions.get(sessionId)
     if (!session || session.status.state !== 'running') return
     session.closeReason = reason
+    this.deps.closeStatus?.(session.id)
+    session.statusToken = undefined
+    session.statusScanner = undefined
     this.signal(session, 'SIGTERM')
     session.killTimer = setTimeout(() => {
       // Só força se ainda há alguém: o shell vivo ou jobs que sobraram na sessão.
@@ -186,7 +198,7 @@ export class TerminalSessions {
   closeAll(): void { for (const id of this.sessions.keys()) this.close(id, 'app_quit') }
 
   /** Na saída do app não dá para esperar o prazo: manda o sinal forçado a todo grupo ainda vivo. */
-  killAll(): void { for (const session of this.sessions.values()) if (session.status.state === 'running') this.signal(session, 'SIGKILL') }
+  killAll(): void { for (const session of this.sessions.values()) if (session.status.state === 'running') { this.deps.closeStatus?.(session.id); session.statusToken = undefined; session.statusScanner = undefined; this.signal(session, 'SIGKILL') } }
 
   private signal(session: Session, signal: NodeJS.Signals) {
     try { this.deps.kill(-session.process.pid, signal) } catch { /* o grupo já saiu */ }
@@ -201,6 +213,9 @@ export class TerminalSessions {
     // Se foi um fechamento pedido, o SIGKILL agendado continua valendo para quem sobrou.
     if (!session.closeReason) this.signal(session, 'SIGHUP')
     session.status = { state: 'closed', exitCode, message: closedMessage(exitCode) }
+    this.deps.closeStatus?.(session.id)
+    session.statusToken = undefined
+    session.statusScanner = undefined
     this.activity.closed(session.id)
     // A tela pode conter segredos: some da memória assim que a sessão termina.
     session.screen = ''
@@ -216,17 +231,30 @@ export class TerminalSessions {
     void this.deps.publish({ type: 'terminal.closed', projectId: session.projectId, payload: { sessionId: session.id, worktreeId: session.worktreeId, closedAt: this.now(), exitCode, reason: session.closeReason ?? 'exited' } })
   }
 
-  private start(input: { worktreeId: string; path: string; command: string; args: string[]; agent?: SessionAgent; conversationId?: string; resumeThreadId?: string; executionId?: string }): { sessionId: string; reused: false } {
+  private start(input: { sessionId?: string; statusToken?: string; worktreeId: string; path: string; command: string; args: string[]; agent?: SessionAgent; conversationId?: string; providerConversationId?: string; resumeThreadId?: string; executionId?: string }): { sessionId: string; reused: false } {
     const env = minimalEnv(this.deps.sourceEnv)
-    const process = this.deps.spawn({ command: input.command, args: input.args, cwd: input.path, env, cols: 80, rows: 24 })
-    const id = (this.deps.newId ?? randomUUID)()
+    if (input.statusToken) env.MIRANTE_HOOK_TOKEN = input.statusToken
+    const id = input.sessionId ?? (this.deps.newId ?? randomUUID)()
     const openedAt = this.now()
     const projectId = typeof this.deps.projectId === 'function' ? this.deps.projectId() : this.deps.projectId
-    const session: Session = { id, projectId, worktreeId: input.worktreeId, process, status: { state: 'running' }, screen: '', listeners: new Set(), agent: input.agent, conversationId: input.conversationId, resumeThreadId: input.resumeThreadId, executionId: input.executionId, openedAt, path: input.path }
+    const process = this.deps.spawn({ command: input.command, args: input.args, cwd: input.path, env, cols: 80, rows: 24 })
+    const session: Session = { id, projectId, worktreeId: input.worktreeId, process, status: { state: 'running' }, screen: '', listeners: new Set(), agent: input.agent, conversationId: input.conversationId, providerConversationId: input.providerConversationId, resumeThreadId: input.resumeThreadId, executionId: input.executionId, statusToken: input.statusToken, openedAt, path: input.path }
     this.sessions.set(id, session)
     if (input.agent) this.activity.opened(id, projectId, input.worktreeId)
     if (!input.agent) this.byWorktree.set(input.worktreeId, id)
     process.onData((data) => {
+      if (session.agent && !session.closeReason) {
+        for (const event of (session.statusScanner ??= createProgramStatusScanner()).push(data)) {
+          if (event.type === 'query') {
+            if (session.agent === 'codex-cli' && session.status.state === 'running') process.write(PROGRAM_STATUS_QUERY_REPLY)
+            continue
+          }
+          if (session.agent === 'claude-code' && session.statusToken) continue
+          if (session.agent === 'cursor-agent') continue
+          const signal = signalFromProgramStatus(event, () => this.now())
+          if (signal) this.activity.report({ ...signal, sessionId: session.id, source: 'osc' })
+        }
+      }
       const cap = this.deps.scrollbackChars ?? 200_000
       session.screen = (session.screen + data).slice(-cap)
       for (const listener of session.listeners) listener(data)

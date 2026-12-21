@@ -1,0 +1,4 @@
+texto de terminal antes
+\u001b]7501;state=working:id=4a2b73f2-cd31-47da-9c0c-f5e33029e196:msg=prompt secreto fictício\u001b\\
+\u001b]7501;state=blocked:kind=permission:msg=segredo fictício\u0007
+\u001b]7501;state=done\u001b\\

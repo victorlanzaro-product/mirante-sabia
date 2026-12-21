@@ -1,0 +1,10 @@
+{"hook_event_name": "UserPromptSubmit", "prompt": "texto privado fictício", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "segredo fictício"}, "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": "conteúdo privado fictício", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "conteúdo privado fictício", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "error": "segredo fictício", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "Notification", "notification_type": "elicitation_dialog", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "Notification", "notification_type": "elicitation_response", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "Stop", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "StopFailure", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}
+{"hook_event_name": "Interrupt", "source": "user", "reason": "stop", "session_id": "4a2b73f2-cd31-47da-9c0c-f5e33029e196"}

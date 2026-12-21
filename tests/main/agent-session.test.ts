@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentCommand, createAgentSessionService, type AgentEvent } from '../../src/main/terminal/agent-session'
+import { claudeStatusSettings } from '../../src/main/terminal/claude-status-hooks'
+import { reportClaudeStatus } from '../../src/main/terminal/terminal-service'
 import { TerminalSessions, type ShellFactory, type ShellProcess, type ShellSpawnOptions, type TerminalEvent } from '../../src/main/terminal/terminal-sessions'
 
 function fakeFactory() {
@@ -16,7 +18,7 @@ function fakeFactory() {
   return { factory, spawned }
 }
 
-function setup(options: { exists?: (path: string) => boolean; projectId?: string } = {}) {
+function setup(options: { exists?: (path: string) => boolean; projectId?: string; statusGateway?: { openStatus(sessionId: string): { token: string; url: string }; closeStatus(sessionId: string): void } } = {}) {
   const fake = fakeFactory()
   const events: Array<TerminalEvent | AgentEvent> = []
   const kills: Array<[number, NodeJS.Signals]> = []
@@ -27,6 +29,7 @@ function setup(options: { exists?: (path: string) => boolean; projectId?: string
     publish: (event) => { events.push(event) }, knownWorktrees: () => worktrees,
     exists: options.exists ?? (() => true), sourceEnv: { PATH: '/usr/bin:/bin', HOME: '/home/ficticio', SHELL: '/bin/sh', TEST_SECRET: 'nao-enviar' },
     kill: (pid, signal) => { kills.push([pid, signal]) }, killGraceMs: 10,
+    closeStatus: options.statusGateway ? (sessionId) => options.statusGateway?.closeStatus(sessionId) : undefined,
     newId: (() => { let id = 0; return () => `sessao-${++id}` })(), now: () => '2026-12-19T12:00:00.000Z'
   })
   const service = createAgentSessionService({
@@ -34,6 +37,7 @@ function setup(options: { exists?: (path: string) => boolean; projectId?: string
     worktrees: () => worktrees, exists: options.exists ?? (() => true),
     resolveExecutable: async (agent) => `/opt/ficticio/bin/${agent === 'claude-code' ? 'claude' : agent === 'cursor-agent' ? 'agent' : 'codex'}`,
     listEvents: async (projectId) => events.filter((event) => event.projectId === projectId) as AgentEvent[],
+    statusGateway: options.statusGateway,
     newConversationId: () => conversation++ === 0 ? '4a2b73f2-cd31-47da-9c0c-f5e33029e196' : '5b3c84a3-de42-48eb-8d1d-06f4413af2a7', now: () => '2026-12-19T12:00:00.000Z'
   })
   return { service, terminal, fake, events, kills, worktrees }
@@ -69,6 +73,9 @@ describe('sessões de agente no terminal', () => {
     expect(agentCommand('codex-cli', { kind: 'resume' })).toEqual(['resume'])
     expect(agentCommand('cursor-agent', { kind: 'new', conversationId: 'uuid' })).toEqual([])
     expect(agentCommand('cursor-agent', { kind: 'resume', conversationId: 'thread-cursor-ficticio' })).toEqual(['--resume', 'thread-cursor-ficticio'])
+    expect(agentCommand('claude-code', { kind: 'new', conversationId: 'uuid' }, { settings: '{"hooks":{}}' })).toEqual(['--settings', '{"hooks":{}}', '--session-id', 'uuid'])
+    expect(agentCommand('claude-code', { kind: 'resume', conversationId: 'thread' }, { settings: '{"hooks":{}}' })).toEqual(['--settings', '{"hooks":{}}', '--resume', 'thread'])
+    expect(agentCommand('codex-cli', { kind: 'new', conversationId: 'uuid' }, { settings: '{"hooks":{}}' })).toEqual([])
   })
 
   it('recusa campos extras, agente desconhecido e conversationId enviado pelo renderer', async () => {
@@ -94,6 +101,51 @@ describe('sessões de agente no terminal', () => {
       ['/opt/ficticio/bin/agent', '/tmp/projeto-ficticio'],
       ['/bin/sh', '/tmp/projeto-ficticio']
     ])
+  })
+
+  it('passa settings e token só à sessão Claude, e fecha o endpoint quando ela termina', async () => {
+    const statusCalls: string[] = []
+    const closes: string[] = []
+    const { service, fake } = setup({ statusGateway: {
+      openStatus: (sessionId) => { statusCalls.push(sessionId); return { token: 'mirante_hook_' + 'a'.repeat(64), url: `http://127.0.0.1:4567/s/${sessionId}` } },
+      closeStatus: (sessionId) => closes.push(sessionId)
+    } })
+    const claude = await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code' })
+    const claudeSpawn = fake.spawned[0].options
+    expect(statusCalls).toEqual([claude.sessionId])
+    expect(claudeSpawn.args.slice(0, 3)).toEqual(['--settings', claudeStatusSettings(`http://127.0.0.1:4567/s/${claude.sessionId}`), '--session-id'])
+    expect(claudeSpawn.env.MIRANTE_HOOK_TOKEN).toBe('mirante_hook_' + 'a'.repeat(64))
+    expect(claudeSpawn.env.TEST_SECRET).toBeUndefined()
+    const codex = await service.open({ worktreeId: 'wt-ficticio', agent: 'codex-cli' })
+    expect(fake.spawned[1].options.args).toEqual([])
+    expect(fake.spawned[1].options.env.MIRANTE_HOOK_TOKEN).toBeUndefined()
+    fake.spawned[0].exit(0)
+    expect(closes).toEqual([claude.sessionId])
+    expect(codex.sessionId).not.toBe(claude.sessionId)
+  })
+
+  it('reabre os hooks numa sessão Claude retomada e valida o id do provedor', async () => {
+    const statusCalls: string[] = []
+    const closes: string[] = []
+    const { service, terminal, fake } = setup({ statusGateway: {
+      openStatus: (sessionId) => { statusCalls.push(sessionId); return { token: 'mirante_hook_' + 'b'.repeat(64), url: `http://127.0.0.1:4567/s/${sessionId}` } },
+      closeStatus: (sessionId) => closes.push(sessionId)
+    } })
+    const first = await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code' })
+    const conversationId = '4a2b73f2-cd31-47da-9c0c-f5e33029e196'
+    fake.spawned[0].exit(0)
+
+    const resumed = await service.open({ resumeSessionId: first.sessionId })
+    expect(statusCalls).toEqual([first.sessionId, resumed.sessionId])
+    expect(fake.spawned[1].options.args).toEqual([
+      '--settings', claudeStatusSettings(`http://127.0.0.1:4567/s/${resumed.sessionId}`), '--resume', conversationId
+    ])
+    expect(fake.spawned[1].options.env.MIRANTE_HOOK_TOKEN).toBe('mirante_hook_' + 'b'.repeat(64))
+    expect(terminal.projectForSession(resumed.sessionId)).toBe('projeto-ficticio')
+    expect(reportClaudeStatus(terminal, 'projeto-ficticio', resumed.sessionId,
+      { hook_event_name: 'UserPromptSubmit', session_id: conversationId })).toBe(true)
+    expect(terminal.activityFor(resumed.sessionId)).toMatchObject({ state: 'working' })
+    expect(closes).toContain(first.sessionId)
   })
 
   it('lista o estado da sessão viva e marca encerrada sem expor a saída do terminal', async () => {
@@ -124,6 +176,26 @@ describe('sessões de agente no terminal', () => {
     expect(events.filter((event) => event.type === 'terminal.opened').map((event) => (event.payload as { conversationId?: string }).conversationId)).toEqual([
       '4a2b73f2-cd31-47da-9c0c-f5e33029e196', '4a2b73f2-cd31-47da-9c0c-f5e33029e196'
     ])
+  })
+
+  it('Codex simulado retoma o ID de execução já registrado e, sem ID, mantém a lista nativa', async () => {
+    const { service, terminal, fake, worktrees } = setup()
+    worktrees.push({ id: 'wt-execucao-ficticia', path: executionPath })
+    const codexHistory = executionEvents({ execution: { provider: 'codex-cli' } })
+    const continued = createAgentSessionService({
+      terminal, projectId: () => projectId, worktrees: () => worktrees, exists: () => true,
+      resolveExecutable: async () => '/opt/ficticio/bin/codex', listEvents: async () => codexHistory
+    })
+    await continued.open({ executionId })
+    expect(fake.spawned[0].options.args).toEqual(['resume', 'thread-ficticio-123'])
+    expect(fake.spawned[0].options.env.MIRANTE_HOOK_TOKEN).toBeUndefined()
+
+    const opened = await service.open({ worktreeId: 'wt-ficticio', agent: 'codex-cli' })
+    fake.spawned[1].exit(0)
+    const resumed = await service.open({ resumeSessionId: opened.sessionId })
+    expect(resumed.reused).toBe(false)
+    expect(fake.spawned[2].options.args).toEqual(['resume'])
+    expect(fake.spawned[2].options.env.MIRANTE_HOOK_TOKEN).toBeUndefined()
   })
 
   it('isola sessões por projeto e não lista nem retoma sessão de outro projeto', async () => {
