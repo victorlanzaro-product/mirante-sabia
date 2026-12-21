@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
 import { spriteForPose } from '../../src/renderer/src/cerrado/cast'
-import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, cardPlacement, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, miranteWatch, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
+import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, cardPlacement, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 import type { Agent, Execution, Task } from '../../src/shared/domain'
 
@@ -81,13 +81,10 @@ describe('cansaço, vigília e mesa da frente', () => {
     expect(deskFatigue({ state: 'running', now: FATIGUE_SLUMPED_MS })).toBeUndefined()
   })
 
-  it('o sabiá vai a quem precisa de você e, sem isso, a quem está calado há mais tempo', () => {
-    const quiet = { agentId: 'dev', state: 'running' as const, fatigue: 'slumped' as const, since: '2026-12-18T10:00:00.000Z' }
-    const fresh = { agentId: 'outro', state: 'running' as const, since: '2026-12-18T10:05:00.000Z' }
-    expect(miranteWatch([quiet, fresh])?.agentId).toBe('dev')
+  it('traz para a frente quem espera há mais tempo, sem contar o Mirante nem quem está calado', () => {
+    const quiet = { agentId: 'dev', state: 'running' as const, since: '2026-12-18T08:30:00.000Z' }
     const needy = { agentId: 'rev', state: 'needs_you' as const, since: '2026-12-18T10:04:00.000Z' }
     const older = { agentId: 'ana', state: 'failed' as const, since: '2026-12-18T09:00:00.000Z' }
-    expect(miranteWatch([quiet, needy, older])).toEqual({ id: 'attention:ana', agentId: 'ana' })
     expect(forwardDesk([quiet, needy, older])).toBe('ana')
     expect(forwardDesk([{ agentId: 'maestro', state: 'needs_you', mirante: true, since: '2026-12-18T08:00:00.000Z' }, needy])).toBe('rev')
   })

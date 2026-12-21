@@ -63,7 +63,7 @@ const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail'
   },
   watch_squad: {
     label: 'O squad está no fluxo',
-    detail: 'Acompanhe o escritório. O gate humano aparece aqui quando o Reviewer devolver a entrega.'
+    detail: 'Acompanhe o escritório. Quando o Reviewer devolver a entrega, ela aparece aqui, esperando você.'
   }
 }
 

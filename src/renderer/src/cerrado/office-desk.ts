@@ -87,13 +87,18 @@ export function deskFatigue(input: { state: UiState; lastSignalAt?: string; now:
   return elapsed < FATIGUE_SLUMPED_MS ? 'tiring' : 'slumped'
 }
 
+/** Tempo sem novidade, em palavras, nos mesmos cortes do cansaço (40 s e 80 s). */
+export function quietText(fatigue: DeskFatigue | undefined): string | undefined {
+  if (!fatigue) return undefined
+  return fatigue === 'tiring' ? 'sem novidade há 40 s' : 'sem novidade há 1 min'
+}
+
 const ATTENTION_STATES: ReadonlySet<UiState> = new Set(['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'])
 
 export interface DeskCue {
   agentId: string
   state: UiState
   since?: string
-  fatigue?: DeskFatigue
   mirante?: boolean
 }
 
@@ -104,16 +109,6 @@ function oldest(items: readonly DeskCue[]): DeskCue | undefined {
 /** A mesa que espera há mais tempo vem para a frente. */
 export function forwardDesk(seats: readonly DeskCue[]): string | undefined {
   return oldest(seats.filter((seat) => !seat.mirante && ATTENTION_STATES.has(seat.state)))?.agentId
-}
-
-/** O sabiá pousa em quem precisa de você; se ninguém precisa, em quem está calado há mais tempo. */
-export function miranteWatch(seats: readonly DeskCue[]): { id: string; agentId: string } | undefined {
-  const people = seats.filter((seat) => !seat.mirante)
-  const attention = oldest(people.filter((seat) => ATTENTION_STATES.has(seat.state)))
-  if (attention) return { id: `attention:${attention.agentId}`, agentId: attention.agentId }
-  const quiet = oldest(people.filter((seat) => seat.fatigue === 'tiring' || seat.fatigue === 'slumped'))
-  if (quiet) return { id: `quiet:${quiet.agentId}:${quiet.fatigue}`, agentId: quiet.agentId }
-  return undefined
 }
 
 export function needsApproach(state: UiState): boolean {

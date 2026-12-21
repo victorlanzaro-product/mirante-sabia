@@ -14,7 +14,7 @@ export function Operations({ selectedTaskId, onSelectTask, onDispatchBatch, busy
   const usage = Math.min(100, Math.round((operations.activeExecutions / operations.maxConcurrentExecutions) * 100))
   const readyCount = operations.tasks.filter((item) => item.task.status === 'queued' || item.task.status === 'failed').length
   return <section className="operations panel" aria-label="Operations Center">
-    <div className="panel-title"><span>Operations center</span><small>fila → execução → gate → entrega</small></div>
+    <div className="panel-title"><span>Operations center</span><small>{[STAGE_NAMES.queue, STAGE_NAMES.doing, STAGE_NAMES.needsYou, STAGE_NAMES.done].join(' → ')}</small></div>
     {onDispatchBatch && readyCount > 1 && <div className="operations-batch-action"><span>{readyCount} missões prontas</span><Button variant="secondary" size="sm" disabled={busy || !workspaceReady} onClick={onDispatchBatch}>Mirante: começar todas</Button></div>}
     <div className="operations-summary">
       <div className="capacity"><span>Capacidade</span><strong>{operations.activeExecutions} / {operations.maxConcurrentExecutions}</strong><i><b style={{ width: `${usage}%` }} /></i></div>

@@ -275,7 +275,7 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
   }
   // Aprovação humana ligada: tarefa pronta na fila (dependências aprovadas) só começa no clique do humano.
   for (const task of Object.values(state.tasks).filter((item) => item.status === 'queued' && startNeedsHuman(state, item))) {
-    out.push(request(task.assigneeId, { reason: 'ready_to_run', since: task.updatedAt, action: 'start_dev', taskId: task.id }, { type: 'task', taskId: task.id }, task.id, 'pronta para executar, aguardando você'))
+    out.push(request(task.assigneeId, { reason: 'ready_to_run', since: task.updatedAt, action: 'start_dev', taskId: task.id }, { type: 'task', taskId: task.id }, task.id, `pronta para executar, ${stageInSentence('needsYou')}`))
   }
   for (const decision of Object.values(state.policyDecisions).filter((item) => !item.allowed)) {
     const text = decision.reason.toLowerCase()
@@ -369,7 +369,7 @@ function agentState(agent: Agent, state: Projection, requests: OperationalReques
     return { state: 'no_signal', reason: `sem sinal do provider há ${minutes(now - last)} min`, ...ids }
   }
   if (active?.kind === 'review' || agent.status === 'reviewing') return { state: 'reviewing', reason: `revisando${on}`, ...ids }
-  if (active || agent.status === 'working') return { state: 'running', reason: active?.status === 'running' || !active ? `em execução${on}` : `iniciando${on}`, ...ids }
+  if (active || agent.status === 'working') return { state: 'running', reason: active?.status === 'running' || !active ? `${stageInSentence('doing')}${on}` : `iniciando${on}`, ...ids }
   if (agent.status === 'idle' || agent.status === 'waiting') return { state: 'idle', reason: 'ocioso' }
   return { state: 'unknown', reason: `status desconhecido: ${String(agent.status)}` }
 }

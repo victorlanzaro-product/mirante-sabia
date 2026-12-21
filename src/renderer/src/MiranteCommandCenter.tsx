@@ -1,6 +1,7 @@
 import type { PlanProposal } from '../../shared/domain'
 import type { OfficeSceneModel } from './office-scene-model'
 import { resolveOperatorActionRow, type NextOperatorAction } from './operator-next-action'
+import { STAGE_NAMES } from './stage-names'
 
 export interface MiranteCommandCenterProps {
   summary: OfficeSceneModel['summary']
@@ -87,7 +88,7 @@ export function MiranteCommandCenter({
         </div>
       </>}
       {!pendingPlan && pendingApproval && <>
-        <span className="mirante-command-label">Gate humano</span>
+        <span className="mirante-command-label">{STAGE_NAMES.needsYou}</span>
         <strong>{pendingApproval.title}</strong>
         <p>{pendingApproval.count > 1 ? `${pendingApproval.count} entregas aguardam sua decisão.` : 'Uma entrega aguarda sua decisão.'}</p>
         <div className="mirante-decision-actions">

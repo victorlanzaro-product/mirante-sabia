@@ -119,7 +119,7 @@ describe('G3-1 · clique duplo e Mirante não duplicam', () => {
     const { service, busca } = await setup()
     const outcomes = await Promise.allSettled([service.start(busca, 'a'), service.start(busca, 'a')])
     expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['fulfilled', 'rejected'])
-    expect(String((outcomes.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult).reason)).toContain('já está sendo iniciada ou em execução')
+    expect(String((outcomes.find((outcome) => outcome.status === 'rejected') as PromiseRejectedResult).reason)).toContain('já está sendo iniciada ou na etapa Trabalhando')
     expect(startsOf(busca)).toBe(1)
     await service.shutdown()
   })

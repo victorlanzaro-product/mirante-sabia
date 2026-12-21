@@ -28,6 +28,7 @@ import { agentsWithActiveRun } from './task-preview-model'
 import { OperatorSessionProvider, type OperatorSessionValue } from './operator-session'
 import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
+import { stageInSentence } from './stage-names'
 import { handleAttentionAction } from './attention-action'
 import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
 import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsSectionId } from './settings-model'
@@ -71,7 +72,7 @@ const toolsFailure = (error: unknown): string => `A verificação falhou${error 
 const labels: Record<string, string> = {
   'message.sent': 'Mensagem enviada', 'task.started': 'Tarefa iniciada', 'task.completed': 'Implementação entregue',
   'review.requested': 'Revisão solicitada', 'review.completed': 'Revisão concluída', 'human.approval.requested': 'Aprovação necessária',
-  'human.approval.granted': 'Entrega aprovada', 'approval.requested': 'Gate humano aberto', 'approval.granted': 'Entrega aprovada',
+  'human.approval.granted': 'Entrega aprovada', 'approval.requested': `Entrega ${stageInSentence('needsYou')}`, 'approval.granted': 'Entrega aprovada',
   'approval.rejected': 'Aprovação rejeitada', 'execution.created': 'Execução criada', 'execution.started': 'Execução iniciada',
   'execution.succeeded': 'Execução concluída', 'execution.failed': 'Execução falhou', 'execution.cancelled': 'Execução cancelada',
   'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Mirante', 'plan.proposed': 'Plano proposto',
@@ -981,7 +982,7 @@ export function App() {
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
   const taskStatus = task ? taskStatusLabel(task.status, operational.awaitingIntegrationTaskIds.includes(task.id)) : 'sincronizando'
-  const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? 'Dev em execução' : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : 'Reviewer analisando') : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
+  const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? `Dev ${stageInSentence('doing')}` : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : `Reviewer ${stageInSentence('review')}`) : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
   const setupAction = nextOperatorAction({
     hasBridge: Boolean(window.mirante),
