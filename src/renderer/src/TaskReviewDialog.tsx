@@ -407,7 +407,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           {publish && <PublishButton publish={publish} pending={false} />}
           {publish?.preview?.hasGitHub || publish?.opening
             ? <details><summary>Outras opções</summary><IntegrationForm primary={false} integration={{ ...integration, busy: integration.busy || Boolean(publish?.opening) }} /></details>
-            : <IntegrationForm primary={!publish} integration={integration} />}
+            : <IntegrationForm integration={integration} />}
         </>}
         {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
         {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
