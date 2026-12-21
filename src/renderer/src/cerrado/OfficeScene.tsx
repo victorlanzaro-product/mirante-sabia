@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { STAGE_NAMES, stageInSentence } from '../stage-names'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
 import { forwardDesk, miranteWatch, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
@@ -421,15 +422,15 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
             : <span className="cz-office-stat"><strong>{seats.length}</strong> agentes</span>}
           <span className="cz-office-stat"><strong>{workingCount}</strong> ativos</span>
           <span className={'cz-office-stat' + (attentionCount > 0 ? ' is-attention' : '')}>
-            <strong>{attentionCount}</strong> precisando de você
+            <strong>{attentionCount}</strong> {stageInSentence('needsYou')}
           </span>
           {freeDesksCount > 0 && <span className="cz-office-stat"><strong>+{freeDesksCount}</strong> mesas livres</span>}
         </p>
 
         <div className="cz-office-filters" role="group" aria-label="Filtrar mesas do Escritório">
           <button type="button" className={'cz-office-filter' + (filter === 'all' ? ' is-active' : '')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todos</button>
-          <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>Trabalhando</button>
-          <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>Precisa de você</button>
+          <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>{STAGE_NAMES.doing}</button>
+          <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>{STAGE_NAMES.needsYou}</button>
         </div>
 
         {onChangeCity && (
@@ -592,8 +593,8 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
             >
               <span>Sala {room.index + 1}</span>
               <small>{room.total}</small>
-              {room.working > 0 && <i className="cz-room-working" title={`${room.working} trabalhando`} aria-hidden="true" />}
-              {room.attention > 0 && <b className="cz-room-attention" title={`${room.attention} precisando de você`}>{room.attention}</b>}
+              {room.working > 0 && <i className="cz-room-working" title={`${room.working} ${stageInSentence('doing')}`} aria-hidden="true" />}
+              {room.attention > 0 && <b className="cz-room-attention" title={`${room.attention} ${stageInSentence('needsYou')}`}>{room.attention}</b>}
             </button>
           ))}
         </nav>

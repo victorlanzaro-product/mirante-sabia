@@ -2,6 +2,7 @@ import type { Agent, DomainEvent, Execution, Message, ProviderId, Task } from '.
 import { relativeTargetForExecution } from './activity-path'
 import type { PaletteToken } from './palette'
 import { attentionQueue, attentionReasonLabel, type NeedsYou } from './project-attention'
+import { STAGE_NAMES, stageInSentence } from './stage-names'
 import { stateMeta, type UiState } from './ui/state-meta'
 import { operationalBoard, primaryRequest, type OperationalAgent, type OperationalColumnId, type OperationalProjection, type OperationalRequest } from './operational-projection'
 
@@ -106,20 +107,20 @@ export function adeSession(row: AdeAgentRow | undefined, events: DomainEvent[], 
 export type BoardColumnId = 'ideas' | 'doing' | 'review' | 'done'
 /**
  * Quadro legado de quatro colunas (a cena e a ADE desenham quatro). Deriva de
- * `operationalBoard`, que separa "Entrega pronta" (`awaiting_human`); aqui ela volta a
- * dobrar dentro de "Revisão" até a UI passar a ler o quadro operacional.
+ * `operationalBoard`, que separa "Esperando você" (`awaiting_human`); aqui ela volta a
+ * dobrar dentro de "Revisando" até a UI passar a ler o quadro operacional.
  */
 export const boardColumns: Array<{ id: BoardColumnId; title: string; statuses: Task['status'][] }> = [
-  { id: 'ideas', title: 'Ideias', statuses: ['draft', 'queued'] },
-  { id: 'doing', title: 'Em curso', statuses: ['in_progress', 'failed'] },
-  { id: 'review', title: 'Revisão', statuses: ['in_review', 'awaiting_human'] },
-  { id: 'done', title: 'Entregue', statuses: ['completed'] }
+  { id: 'ideas', title: STAGE_NAMES.queue, statuses: ['draft', 'queued'] },
+  { id: 'doing', title: STAGE_NAMES.doing, statuses: ['in_progress', 'failed'] },
+  { id: 'review', title: STAGE_NAMES.review, statuses: ['in_review', 'awaiting_human'] },
+  { id: 'done', title: STAGE_NAMES.done, statuses: ['completed'] }
 ]
 
 const foldedInto: Record<OperationalColumnId, BoardColumnId> = { ideas: 'ideas', doing: 'doing', review: 'review', awaiting: 'review', done: 'done' }
 
 export const taskStatusText: Record<Task['status'], string> = {
-  draft: 'rascunho', queued: 'na fila', in_progress: 'em execução', failed: 'falhou', in_review: 'em revisão', awaiting_human: 'aguardando você', completed: 'entregue'
+  draft: 'rascunho', queued: stageInSentence('queue'), in_progress: stageInSentence('doing'), failed: 'falhou', in_review: stageInSentence('review'), awaiting_human: stageInSentence('needsYou'), completed: stageInSentence('done')
 }
 
 /** `awaitingIntegration`: aprovada em worktree Git, falta integrar; o status gravado continua `completed`. */

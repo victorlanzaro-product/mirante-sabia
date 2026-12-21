@@ -1,4 +1,5 @@
 import type { PaletteToken } from './palette'
+import { STAGE_NAMES } from './stage-names'
 
 /**
  * Estado operacional de um agente, derivado por `projectOperational`. Um vocabulário só
@@ -22,11 +23,11 @@ export interface OperationalStateMeta {
 }
 
 export const stateMeta: Record<OperationalState, OperationalStateMeta> = {
-  running: { label: 'Em execução', icon: '▶', token: 'stateWorking', cssVar: '--color-state-running' },
-  reviewing: { label: 'Em revisão', icon: '◆', token: 'stateWorking', cssVar: '--color-state-review' },
+  running: { label: STAGE_NAMES.doing, icon: '▶', token: 'stateWorking', cssVar: '--color-state-running' },
+  reviewing: { label: STAGE_NAMES.review, icon: '◆', token: 'stateWorking', cssVar: '--color-state-review' },
   delivery_ready: { label: 'Entrega pronta', icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
   plan_pending: { label: 'Plano aguardando você', icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
-  needs_you: { label: 'Aguardando você', icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
+  needs_you: { label: STAGE_NAMES.needsYou, icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
   blocked: { label: 'Bloqueado', icon: '⛔', token: 'stateBlocked', cssVar: '--color-state-blocked' },
   failed: { label: 'Falhou', icon: '✕', token: 'stateBlocked', cssVar: '--color-state-blocked' },
   no_signal: { label: 'Sem sinal do provider', icon: '?', token: 'stateIdle', cssVar: '--color-state-idle' },
