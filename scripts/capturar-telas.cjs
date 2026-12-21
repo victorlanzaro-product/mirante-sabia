@@ -101,7 +101,7 @@ async function loadDemo(window, demo, hash) {
   await window.webContents.executeJavaScript(`(() => {
     const style = document.createElement('style')
     style.dataset.qaCapture = 'true'
-    style.textContent = '*{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*::before,*::after{animation:none!important;transition:none!important}'
+    style.textContent = '*{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important;pointer-events:none!important}*::before,*::after{animation:none!important;transition:none!important}'
     document.head.append(style)
   })()`)
 }
