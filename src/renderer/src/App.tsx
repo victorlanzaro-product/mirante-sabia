@@ -37,7 +37,7 @@ import brandLogo from '../../brand/sabia-64.png'
 import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
-import { createIdleDemoEvents, createIpeEvents, createUsageLimitDemoEvents, IPE_NOW } from './demo-ipe'
+import { createIdleDemoEvents, createIntegrationDemoEvents, createIpeEvents, createUsageLimitDemoEvents, IPE_NOW } from './demo-ipe'
 import { primaryRequest, projectOperational, type OperationalRequest } from './operational-projection'
 import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrado/office-desk'
 import { projectEvents } from '../../core/projector'
@@ -176,7 +176,7 @@ export function App() {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (!isDemoSearch(window.location.search)) return
     const firstUsePreview = demoValue === 'primeiro-uso'
-    hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
@@ -187,6 +187,11 @@ export function App() {
     if (firstUsePreview) {
       setSelectedTaskId('')
       setSelectedAgentId('')
+      setReviewTarget(null)
+    } else if (demoValue === 'integracao') {
+      setSelectedTaskId('ipe-done-0')
+      setSelectedAgentId('ipe-agent-2')
+      setReviewTarget({ projectId: 'project-demo-ipe', taskId: 'ipe-done-0', agentId: 'ipe-agent-2', executionId: 'ipe-run-done' })
     } else if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
   }, [hydrate])
   const isFirstUsePreview = isDemo && new URLSearchParams(window.location.search).get('demo') === 'primeiro-uso'
@@ -342,6 +347,27 @@ export function App() {
       setIntegrationError(undefined)
       return
     }
+    if (demoMode === 'integracao') {
+      setIntegrationPreview({
+        executionId: reviewIntegrableExecution.id,
+        taskId: reviewIntegrableExecution.taskId,
+        taskTitle: review?.taskTitle ?? 'Entrega fictícia',
+        sourceWorktreePath: reviewIntegrableExecution.workspacePath ?? '/projetos/ipe-ficticio/entregas/demo',
+        sourceCommitSha: reviewIntegrableExecution.commitSha ?? 'c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe',
+        sourceBaseSha: reviewIntegrableExecution.isolationBaseSha,
+        targetWorkspacePath: '/projetos/ipe-ficticio',
+        targetBranch: 'main',
+        targetHeadSha: 'ba5eba1ba5eba1ba5eba1ba5eba1ba5eba1ba5eb',
+        targetDirty: false,
+        targetDetached: false,
+        summary: 'Entrega fictícia para mostrar o destino e o aviso de conflito.',
+        alreadyIntegrated: false,
+        canIntegrate: true
+      })
+      setIntegrationLoading(false)
+      setIntegrationError('A integração encontrou conflitos na branch main. O destino foi restaurado ao estado anterior (ba5eba1b) e o worktree de origem foi preservado.')
+      return
+    }
     if (!window.mirante?.commands.previewIntegration) {
       setIntegrationPreview(undefined)
       setIntegrationLoading(false)
@@ -362,7 +388,7 @@ export function App() {
       setIntegrationError(error instanceof Error ? error.message : String(error))
     })
     return () => { cancelled = true }
-  }, [reviewIntegrableExecution?.id, integrationTick])
+  }, [demoMode, review?.taskTitle, reviewIntegrableExecution?.id, integrationTick])
   const [prPreview, setPrPreview] = useState<import('../../shared/bridge').PullRequestPreview>()
   const [opening, setOpening] = useState(false)
   const [prMessage, setPrMessage] = useState('')
@@ -1489,10 +1515,11 @@ export function App() {
     } : undefined} integration={reviewIntegrableExecution ? {
       busy,
       loading: integrationLoading,
+      projectName: project?.name,
       preview: integrationPreview,
       error: integrationError ?? launchError ?? undefined,
-      onIntegrate: (input) => { void integrateExecutionFor(reviewIntegrableExecution.id, input) },
-      onRefresh: () => setIntegrationTick((tick) => tick + 1)
+      onIntegrate: (input) => { if (!isDemo) void integrateExecutionFor(reviewIntegrableExecution.id, input) },
+      onRefresh: isDemo ? () => undefined : () => setIntegrationTick((tick) => tick + 1)
     } : undefined} pauseNotice={reviewPauseNotice} />}
   </main>
   </OperatorSessionProvider>
