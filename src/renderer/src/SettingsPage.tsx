@@ -8,6 +8,7 @@ import { PROJECT_BADGE_SWATCHES, projectColor, projectMarkInk, projectMarkText }
 import { runtimeSelectorOptions } from './runtime-provider-view'
 import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, importResultMessage, KEYBOARD_SHORTCUTS, NO_IMPORT_CONFIRMATION, parseProjectConfigJson, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsGroupId, type SettingsSectionId } from './settings-model'
 import { RolePresetActions } from './TaskStartPreview'
+import { STAGE_NAMES } from './stage-names'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
 import { WorkFoldersCard } from './WorkFoldersCard'
@@ -290,7 +291,7 @@ function AgentConfigCard({
         <span className="settings-agent-role">{AGENT_ROLE_LABELS[agent.role]}</span>
         <strong>{agent.name}</strong>
       </div>
-      <span className="settings-agent-status">{isRunning ? 'Em execução (ferramenta travada)' : agent.specialistVersion ? `v${agent.specialistVersion}` : 'Pronto'}</span>
+      <span className="settings-agent-status">{isRunning ? `${STAGE_NAMES.doing} (ferramenta travada)` : agent.specialistVersion ? `v${agent.specialistVersion}` : 'Pronto'}</span>
     </div>
 
     <div className="settings-agent-fields">

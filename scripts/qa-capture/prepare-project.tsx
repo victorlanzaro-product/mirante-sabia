@@ -51,10 +51,10 @@ function PrepareProjectCapture() {
         </div></div>
       </section>
       <aside className="cz-right" aria-label="Pedidos e quadro">
-        <section className="cz-queue"><header><h2>Precisa de você</h2></header><p className="cz-empty">Nenhum pedido agora. O squad segue sozinho.</p></section>
-        <section className="cz-board"><header><h2>Quadro</h2></header><ul><li>Ideias　0</li><li>Em curso　0</li><li>Revisão　0</li><li>Entregue　0</li></ul></section>
+        <section className="cz-queue"><header><h2>Esperando você</h2></header><p className="cz-empty">Nenhum pedido agora. O squad segue sozinho.</p></section>
+        <section className="cz-board"><header><h2>Quadro</h2></header><ul><li>Na fila　0</li><li>Trabalhando　0</li><li>Revisando　0</li><li>Esperando você　0</li><li>Entregue　0</li></ul></section>
       </aside>
-      <footer className="cz-footer"><span>0 agentes</span><span className="ui-state--running">0 em execução</span><span className="ui-state--review">0 em revisão</span><span className="ui-state--needs-you">0 aguardando</span><span className="cz-demo">Dados fictícios</span></footer>
+      <footer className="cz-footer"><span>0 agentes</span><span className="ui-state--running">0 trabalhando</span><span className="ui-state--review">0 revisando</span><span className="ui-state--needs-you">0 esperando você</span><span className="cz-demo">Dados fictícios</span></footer>
     </section>
     <style>{`
       .qa-work-area{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr) 52px}

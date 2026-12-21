@@ -25,8 +25,7 @@ describe('estado da ADE (item 13 e borda de estado desconhecido)', () => {
   })
   it('cada estado conhecido tem cor própria e texto, nunca só cor', () => {
     const known = (['working', 'needs_you', 'blocked', 'idle'] as const).map((state) => adeStates[state])
-    // 5c: rótulos vêm de stateMeta; "Trabalhando" passa a "Em execução", como no plano.
-    expect(known.map((item) => item.label)).toEqual(['Em execução', 'Aguardando você', 'Bloqueado', 'Ocioso'])
+    expect(known.map((item) => item.label)).toEqual(['Trabalhando', 'Esperando você', 'Bloqueado', 'Ocioso'])
     expect(new Set(known.map((item) => item.token)).size).toBe(4)
   })
 })
@@ -66,11 +65,11 @@ describe('sessão no centro (item 4 e borda de troca A→B)', () => {
 })
 
 describe('tarefas à direita (item 5) e quadro da cena (item 12)', () => {
-  it('agrupa em Ideias, Em curso, Revisão e Entregue', () => {
+  it('agrupa em Na fila, Trabalhando, Revisando e Entregue', () => {
     const task = (id: string, status: Task['status']) => ({ id, status }) as Task
     const board = boardFor([task('a', 'queued'), task('b', 'in_progress'), task('c', 'awaiting_human'), task('d', 'completed'), task('e', 'failed'), task('f', 'draft')])
     expect(board.map((column) => [column.title, column.tasks.map((item) => item.id)])).toEqual([
-      ['Ideias', ['a', 'f']], ['Em curso', ['b', 'e']], ['Revisão', ['c']], ['Entregue', ['d']]
+      ['Na fila', ['a', 'f']], ['Trabalhando', ['b', 'e']], ['Revisando', ['c']], ['Entregue', ['d']]
     ])
   })
 })

@@ -20,13 +20,13 @@ const rule = (selector: string) => styles.match(new RegExp(`${selector.replace(/
 
 describe('5c · cartões de Operações', () => {
   it('status do cartão em português (o mesmo texto do quadro da ADE), não o enum cru', () => {
-    expect(html).toContain('<small>em execução</small>')
+    expect(html).toContain('<small>trabalhando</small>')
     expect(html).toContain('<small>na fila</small>')
     expect(html).not.toMatch(/<small>(in progress|queued|awaiting human|completed)<\/small>/)
   })
 
   it('despachar a fila usa o Button e, sem workspace, fica desabilitado de forma legível', () => {
-    expect(html).toContain('<button type="button" class="ui-button ui-button--secondary ui-button--sm" disabled="">Mirante: despachar fila</button>')
+    expect(html).toContain('<button type="button" class="ui-button ui-button--secondary ui-button--sm" disabled="">Mirante: começar todas</button>')
   })
 
   it('corpo do cartão sem mono e sem caixa alta; cantos da escala', () => {
