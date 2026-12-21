@@ -115,16 +115,19 @@ describe('G4b · projeção operacional e tela de integração', () => {
     const html = renderToStaticMarkup(createElement(TaskReviewDialog, {
       review,
       onClose: () => {},
-      integration: { busy: false, preview, onIntegrate: () => {} }
+      integration: { busy: false, projectName: 'Fictício', preview, onIntegrate: () => {} }
     }))
     expect(html).toContain('/ficticio/wt/e1')
     expect(html).toContain('main')
     expect(html).toContain('aaaaaaa')
     expect(html).toContain('2222222')
     expect(html).toContain('Implementação fictícia.')
+    expect(html).toContain('Projeto de destino')
+    expect(html).toContain('Fictício')
+    expect(html).toContain('Branch de destino')
     expect(html).toContain('type="checkbox"')
     expect(html).toContain('Integrar na branch local')
-    expect(html).toMatch(/nunca faz push|sem push/i)
+    expect(html).toMatch(/sem envio ao GitHub/i)
   })
 
   const granted = (): DomainEvent => ({ id: '8', type: 'approval.granted', projectId: P, actorId: 'human', correlationId: 'c', occurredAt: at(5), payload: { approvalId: 'ap1', taskId: 't1', executionId: 'e1' } })
@@ -184,14 +187,54 @@ describe('G4b · projeção operacional e tela de integração', () => {
     expect(html).not.toContain('<dt>Resumo</dt>')
   })
 
+  it('explica um conflito em português simples, diz que o projeto foi restaurado e orienta o próximo passo', () => {
+    const events = [...baseEvents(), granted()]
+    const state = projectEvents(events)
+    const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
+    const html = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review,
+      onClose: () => {},
+      integration: {
+        busy: false,
+        error: 'A integração encontrou conflitos na branch main. O destino foi restaurado ao estado anterior (22222222) e o worktree de origem foi preservado.',
+        onIntegrate: () => {}
+      }
+    }))
+    expect(html).toContain('O projeto mudou nos mesmos trechos da entrega.')
+    expect(html).toContain('A integração foi cancelada e o projeto voltou ao estado anterior.')
+    expect(html).toContain('Peça um ajuste para resolver as diferenças antes de tentar novamente.')
+    expect(html).not.toContain('worktree')
+    expect(html).not.toContain('merge')
+  })
+
+  it('quando não consegue restaurar tudo, avisa para conferir o projeto antes de continuar', () => {
+    const events = [...baseEvents(), granted()]
+    const state = projectEvents(events)
+    const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
+    const html = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review,
+      onClose: () => {},
+      integration: {
+        busy: false,
+        error: 'A integração falhou na branch main e não foi possível desfazer tudo automaticamente. Nada foi apagado: confira git status no projeto.',
+        onIntegrate: () => {}
+      }
+    }))
+    expect(html).toContain('não conseguiu voltar tudo ao estado anterior')
+    expect(html).toContain('confira os arquivos do projeto antes de continuar')
+    expect(html).not.toContain('git status')
+    expect(html).not.toContain('worktree')
+    expect(html).not.toContain('merge')
+  })
+
   it('o rodapé não promete restauração que pode falhar', () => {
     const events = [...baseEvents(), granted()]
     const state = projectEvents(events)
     const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
     const html = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {}, integration: { busy: false, onIntegrate: () => {} } }))
     expect(html).not.toContain('o destino volta ao estado anterior')
-    expect(html).toContain('nunca faz push')
-    expect(html).toContain('git status')
+    expect(html).toContain('Nada é enviado ao GitHub')
+    expect(html).toContain('o que conferir antes de continuar')
   })
 
   it('a fala do Mirante no Workspace não mostra ** nem crases e não cria HTML bruto', () => {
