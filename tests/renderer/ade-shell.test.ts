@@ -10,6 +10,7 @@ import { castFor } from '../../src/renderer/src/cerrado/cast'
 import { Workspace, type WorkAgent, type WorkspaceProps } from '../../src/renderer/src/cerrado/Workspace'
 import { stateMeta, type UiState } from '../../src/renderer/src/ui/state-meta'
 import { readFileSync } from 'node:fs'
+import { agentGroups } from '../../src/renderer/src/agent-groups-model'
 
 // Demo fictícia de 12 agentes, a mesma de `?demo=12`.
 const events = createDemoOfficeEvents(12)
@@ -62,10 +63,18 @@ function expandWithParent(props: WorkspaceProps): Array<{ el: ReactElement<Recor
 describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => {
   const markup = renderToStaticMarkup(createElement(Workspace, workspaceProps()))
 
-  it('tem os marcos de região principais na ordem esquerda → centro → direita → rodapé', () => {
+  it('tem os marcos de região principais na ordem esquerda → centro → direita, sem rodapé', () => {
     const landmarks = [...markup.matchAll(/<(nav|section|aside|footer)[^>]*aria-label="([^"]+)"/g)].map((match) => `${match[1]}:${match[2]}`)
-    const main = landmarks.filter((item) => ['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Mirante', 'footer:Resumo do squad'].includes(item))
-    expect(main).toEqual(['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Mirante', 'footer:Resumo do squad'])
+    const main = landmarks.filter((item) => ['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Mirante'].includes(item))
+    expect(main).toEqual(['nav:Arquivos e agentes', 'section:Sessão do agente', 'aside:Pedidos, quadro e Mirante'])
+    expect(markup).not.toMatch(/<footer|cz-footer|cz-queue/)
+  })
+
+  it('a lista de pedidos não depende da altura da janela', () => {
+    const css = readFileSync('src/renderer/src/cerrado/cerrado.css', 'utf8')
+    const rules = css.match(/[^{}]*\.cz-after[^{}]*\{[^}]*\}/g) ?? []
+    expect(rules.length).toBeGreaterThan(0)
+    for (const rule of rules) expect(rule).not.toMatch(/\d+vh/)
   })
 
   it('não muda a ordem natural de foco com tabindex positivo', () => {
@@ -98,7 +107,9 @@ describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => 
     for (const [, tone, label] of states) expect(validLabels.has(`${tone}:${label}`)).toBe(true)
     const listPart = withMirantePanel.slice(withMirantePanel.indexOf('class="cz-agents"'), withMirantePanel.indexOf('<section class="cz-center"'))
     const listLabels = [...listPart.matchAll(/<span class="cz-state ui-state--[a-z-]+"><svg[^>]*>[\s\S]*?<\/svg><span>([^<]+)<\/span><\/span>/g)].map((m) => m[1])
-    expect(listLabels).toEqual(workAgents.map((item) => stateMeta[item.state].label))
+    // A lista vem por grupo: Esperando você, Trabalhando, Revisando, Parados.
+    const grouped = agentGroups(workAgents).flatMap((group) => group.agentIds.map((id) => workAgents.find((item) => item.id === id)!))
+    expect(listLabels).toEqual(grouped.map((item) => stateMeta[item.state].label))
     expect(withMirantePanel).not.toMatch(/style="color:/)
   })
 

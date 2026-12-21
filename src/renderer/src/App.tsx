@@ -1429,7 +1429,9 @@ export function App() {
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
     <header className="cz-top" inert={modal || undefined}>
       <div className="cz-brand"><img className="cz-brand-logo" src={brandLogo} alt="" width={40} height={40} draggable={false} /><h1>Mirante Sabiá</h1>
-        <button type="button" className="cz-project" title={project?.workspacePath ?? projectGoal} onClick={() => setDrawer('project')}><Icon name="folder" size={24} /><span>{projectName}</span></button></div>
+        {isDemo && <span className="cz-demo">Dados fictícios</span>}
+        <button type="button" className="cz-project" aria-label={`Projeto ${projectName}`} title={project?.workspacePath ?? projectGoal} onClick={() => setDrawer('project')}><Icon name="folder" size={22} /></button>
+        <div className="cz-projects-host"><ProjectStrip activeId={project?.id} demo={demoStrip} /></div></div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} />
       <div className="cz-top-end">
         <button type="button" className={'cz-bell' + (pendingCount ? '' : ' is-empty')} title={`Ir para o próximo pedido (${appPreferences.nextRequestShortcut})`} onClick={goNextRequest}><Icon name="bell" size={24} />{pendingCount} {pendingCount === 1 ? 'pedido' : 'pedidos'}</button>
@@ -1437,7 +1439,6 @@ export function App() {
         <button type="button" className="cz-icon-button" aria-label="Configurações" title="Configurações" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => { setSettingsInitialSection('project'); session.openSettings() }}><Icon name="gear" size={26} /></button>
       </div>
     </header>
-    <div className="cz-projects-host" inert={modal || undefined}><ProjectStrip activeId={project?.id} demo={demoStrip} /></div>
     <p className="sr-only" role="status">{requestStatus}</p>
 
     {projectError && <div className="global-error" role="alert">{projectError}</div>}
