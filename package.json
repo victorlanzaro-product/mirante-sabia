@@ -26,6 +26,8 @@
     "test:pty": "node scripts/test-pty.cjs",
     "dev": "node scripts/ensure-electron.cjs && electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts --host localhost",
+    "qa:telas": "node scripts/capturar-telas.cjs",
+    "qa:comparar": "node scripts/comparar-telas.cjs",
     "build": "electron-vite build",
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64",
     "preview": "electron-vite preview",
