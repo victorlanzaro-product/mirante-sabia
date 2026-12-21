@@ -43,7 +43,59 @@ async function waitFor(window, predicate, label) {
   return result
 }
 
+async function resetWebStorage(window) {
+  const appOrigin = new URL(BASE_URL).origin
+  if (!window.webContents.getURL().startsWith(appOrigin)) await window.loadURL(BASE_URL)
+  await window.webContents.executeJavaScript('localStorage.clear(); sessionStorage.clear()')
+}
+
+async function captureDemoMarker(window, demo, screen) {
+  const projectName = screen === 'preparar-projeto'
+    ? (demo === 'ipe' ? 'Loja Ipê (fictícia)' : 'Site da Padaria (fictício)')
+    : (demo === 'ipe' ? 'Projeto Ipê' : 'Demonstração fictícia · Squad 12')
+  await window.webContents.executeJavaScript(`(() => {
+    const candidates = Array.from(document.querySelectorAll('.cz-project-name, .cz-project'))
+    const element = candidates.find(candidate => candidate.textContent.trim().includes(${JSON.stringify(projectName)}))
+    if (!element) throw new Error('A demo ${demo} não mostrou o projeto esperado em ${screen}: ' + ${JSON.stringify(projectName)})
+    const bounds = element.getBoundingClientRect()
+    const style = getComputedStyle(element)
+    if (!bounds.width || !bounds.height || style.visibility === 'hidden' || style.display === 'none' || style.opacity === '0') {
+      throw new Error('O projeto esperado da demo ${demo} não está visível em ${screen}.')
+    }
+    const paintMarker = document.createElement('div')
+    paintMarker.dataset.qaCaptureMarker = 'true'
+    paintMarker.style.cssText = 'position:fixed;left:0;top:0;width:8px;height:8px;background:#ff00ff;z-index:2147483647;pointer-events:none'
+    document.documentElement.append(paintMarker)
+  })()`)
+}
+
+function hasMagentaPaint(image) {
+  const { width } = image.getSize()
+  const bitmap = image.toBitmap()
+  const offset = (4 * width + 4) * 4
+  return bitmap[offset] > 220 && bitmap[offset + 1] < 40 && bitmap[offset + 2] > 220
+}
+
+function differsOutsideMarker(first, second) {
+  const firstSize = first.getSize()
+  const secondSize = second.getSize()
+  if (firstSize.width !== secondSize.width || firstSize.height !== secondSize.height) return true
+  const a = first.toBitmap()
+  const b = second.toBitmap()
+  const { width, height } = firstSize
+  let changed = 0
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (x < 8 && y < 8) continue
+      const offset = (y * width + x) * 4
+      if (a[offset] !== b[offset] || a[offset + 1] !== b[offset + 1] || a[offset + 2] !== b[offset + 2]) changed += 1
+    }
+  }
+  return changed > 0
+}
+
 async function loadDemo(window, demo, hash) {
+  await resetWebStorage(window)
   await window.loadURL(`${BASE_URL}?demo=${encodeURIComponent(demo)}${hash}`)
   await window.webContents.executeJavaScript(`(() => {
     const style = document.createElement('style')
@@ -58,10 +110,23 @@ async function saveCapture(window, outputDir, screen, demo, size) {
   if (actualDemo !== demo) throw new Error(`A demo ${demo} não está carregada em ${screen}; URL indica ${actualDemo ?? 'nenhuma'}.`)
   window.webContents.invalidate()
   await pause(900)
-  const discarded = await window.webContents.capturePage()
-  if (discarded.isEmpty()) throw new Error(`A captura de aquecimento ficou vazia em ${screen}-${demo}.`)
+  await window.webContents.executeJavaScript(`(() => {
+    const log = document.querySelector('.cz-mirante-log')
+    if (log) log.scrollTop = log.scrollHeight
+  })()`)
+  await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+  await captureDemoMarker(window, demo, screen)
+  window.webContents.invalidate()
+  await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+  const painted = await window.webContents.capturePage()
+  if (painted.isEmpty()) throw new Error(`A captura de validação ficou vazia em ${screen}-${demo}.`)
+  if (!hasMagentaPaint(painted)) throw new Error(`A imagem não confirmou a pintura da demo ${demo} em ${screen}.`)
+  await window.webContents.executeJavaScript("document.querySelector('[data-qa-capture-marker]')?.remove()")
+  window.webContents.invalidate()
+  await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
   const image = await window.webContents.capturePage()
   if (image.isEmpty()) throw new Error(`A imagem final ficou vazia em ${screen}-${demo}.`)
+  if (differsOutsideMarker(painted, image)) throw new Error(`A imagem final não corresponde à demo pintada em ${screen}-${demo}.`)
   const sample = image.resize({ width: 32, height: 32 }).toBitmap()
   const colors = new Set()
   for (let offset = 0; offset < sample.length; offset += 4) colors.add(`${sample[offset]},${sample[offset + 1]},${sample[offset + 2]}`)
@@ -102,6 +167,7 @@ async function captureSettings(window, outputDir, demo, size) {
 }
 
 async function capturePrepareProject(window, outputDir, demo, size) {
+  await resetWebStorage(window)
   const page = new URL('scripts/qa-capture/prepare-project.html', BASE_URL)
   page.searchParams.set('demo', demo)
   await window.loadURL(page.toString())
