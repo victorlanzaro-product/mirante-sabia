@@ -46,6 +46,15 @@ describe('aviso de pausa por limite de uso', () => {
     expect(html).toContain('A tentativa falhou.')
   })
 
+  it('mantém uma única ação principal quando há pausas em várias ferramentas', () => {
+    const items = [
+      ...usageLimitView({ 'codex-cli': pause(), 'claude-code': pause() }, now)
+    ]
+    const html = renderToStaticMarkup(createElement(UsageLimitNotice, { items, onRetry: vi.fn() }))
+    expect([...html.matchAll(/<button\b[^>]*class="[^"]*\bis-primary\b/g)]).toHaveLength(1)
+    expect(html.match(/Tentar agora/g)).toHaveLength(2)
+  })
+
   it('não desenha uma faixa sem pausas', () => {
     expect(renderToStaticMarkup(createElement(UsageLimitNotice, { items: [], onRetry: vi.fn() }))).toBe('')
   })

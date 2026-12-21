@@ -291,8 +291,8 @@ function TerminalView({ bridge, worktree, agentName, preferences, prefill, sessi
       {running
         ? <button type="button" onClick={() => void controller.current?.close()}>Encerrar sessão</button>
         : agentSession
-          ? <><button type="button" disabled={phase.phase === 'opening'} onClick={onResume}>Retomar</button><button type="button" className="ade-primary" onClick={onNewSession}>Nova sessão</button></>
-        : <button type="button" className="ade-primary" disabled={phase.phase === 'opening'} onClick={open} aria-keyshortcuts="Control+`">
+          ? <><button type="button" className="is-primary" disabled={phase.phase === 'opening'} onClick={onResume}>Retomar</button><button type="button" onClick={onNewSession}>Nova sessão</button></>
+        : <button type="button" className="is-primary" disabled={phase.phase === 'opening'} onClick={open} aria-keyshortcuts="Control+`">
           {phase.phase === 'closed' || phase.phase === 'error' ? 'Abrir de novo' : 'Abrir terminal'} <kbd>Ctrl+`</kbd></button>}
     </div>
     {phase.phase === 'closed' && <p className="ade-terminal-note" role="status">{phase.message}</p>}

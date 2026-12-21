@@ -399,7 +399,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Registro de auditoria')
     expect(html).toContain('>42<')
     expect(html).toContain('Confirmado explicitamente pelo operador.')
-    expect(html).toMatch(/<button type="button" class="ui-button ui-button--primary ui-button--sm" disabled="">Exportar auditoria/)
+    expect(html).toMatch(/<button type="button" class="ui-button ui-button--primary ui-button--sm is-primary" disabled="">Exportar auditoria/)
   })
 
   it('cada runtime é um bloco em grade: nome, versão, situação e perfil não colam', () => {

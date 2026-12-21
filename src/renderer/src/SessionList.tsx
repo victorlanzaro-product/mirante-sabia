@@ -44,7 +44,7 @@ export function SessionList(props: SessionListProps) {
       </select></label>
       {projectFolderSelected && <p className="cz-session-warning" role="note">O agente vai alterar a pasta do projeto diretamente.</p>}
       {props.startError && <p className="cz-session-error" role="alert">{props.startError}</p>}
-      <div className="cz-session-actions"><button type="submit" className="cz-primary" disabled={props.starting || !props.worktrees.length}>{props.starting ? 'Abrindo…' : 'Começar'}</button></div>
+      <div className="cz-session-actions"><button type="submit" className="cz-primary is-primary" disabled={props.starting || !props.worktrees.length}>{props.starting ? 'Abrindo…' : 'Começar'}</button></div>
     </form>}
     <section className="cz-session-history" aria-labelledby="cz-session-history-title">
       <h4 id="cz-session-history-title">Sessões anteriores</h4>

@@ -268,3 +268,28 @@ it('mantém a aprovação local independente de conferência do GitHub',()=>{
   expect(html).toContain('Aprovar entrega')
   expect(html).not.toContain('Só aprovar')
 })
+
+it('deixa uma ação principal na entrega aprovada, com ou sem GitHub e enquanto a prévia carrega',()=>{
+  const events=[...baseEvents(),{id:'8',type:'approval.granted',projectId:P,actorId:'human',correlationId:'c',occurredAt:at(5),payload:{approvalId:'ap1',taskId:'t1',executionId:'e1'}} as DomainEvent]
+  const state=projectEvents(events)
+  const review=taskReview({projectId:P,task:state.tasks.t1,executions:Object.values(state.executions),agents:Object.values(state.agents),evidence:Object.values(state.evidence)})!
+  const integrationPreview:IntegrationPreview={
+    executionId:'e1',taskId:'t1',taskTitle:'Entrega isolada',sourceWorktreePath:'/ficticio/wt/e1',sourceCommitSha:'a'.repeat(40),sourceBaseSha:'1'.repeat(40),
+    targetWorkspacePath:'/ficticio/repo',targetBranch:'main',targetHeadSha:'2'.repeat(40),targetDirty:false,targetDetached:false,
+    summary:'',alreadyIntegrated:false,canIntegrate:true
+  }
+  const render=(hasGitHub?:boolean)=>renderToStaticMarkup(createElement(TaskReviewDialog,{
+    review,onClose:()=>{},integration:{busy:false,preview:integrationPreview,onIntegrate:()=>{}},
+    publish:{preview:hasGitHub===undefined?undefined:{hasGitHub,available:true,repository:'ficticio/app',baseBranch:'main'},open:()=>{}}
+  }))
+  const primaryButtons=(html:string)=>Array.from(html.matchAll(/<button[^>]*class="[^"]*is-primary[^"]*"[^>]*>(.*?)<\/button>/g),match=>match[1])
+
+  const local=render(false)
+  expect(primaryButtons(local)).toEqual(['Integrar na branch local'])
+
+  const github=render(true)
+  expect(primaryButtons(github)).toEqual(['Abrir PR'])
+
+  const loading=render()
+  expect(primaryButtons(loading)).toEqual(['Integrar na branch local'])
+})

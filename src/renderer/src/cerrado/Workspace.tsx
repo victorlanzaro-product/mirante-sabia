@@ -244,7 +244,7 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
       <div>
         <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'delivery_integration' ? 'Entrega aprovada. Confira as opções de publicação e integração local.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.kind === 'ci_fix' ? `${request.label}${request.detail ? ` · ${request.detail}` : ''}` : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
         <div className="cz-actions">
-          <button type="button" className={index ? 'cz-outline' : 'cz-primary'} onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
+          <button type="button" className={index ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
           {request.kind === 'delivery_approval' && <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request, true)}><Icon name="pencil" />Pedir ajustes</button>}
         </div>
       </div>
@@ -381,7 +381,7 @@ export function Workspace(props: WorkspaceProps) {
       {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
         <div className="cz-actions">
-          {mirante && <button type="button" className="cz-primary" onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button>}
+          {mirante && <button type="button" className="cz-primary is-primary" onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button>}
           <button type="button" className="cz-outline" onClick={() => setTab('terminal')}>Abrir terminal</button>
         </div>
       </section>}
@@ -451,7 +451,7 @@ export function Workspace(props: WorkspaceProps) {
   const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
     <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
     <p>{agent.line || agent.reason}</p>
-    {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request) => <button key={request.id} type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
+    {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request, index) => <button key={request.id} type="button" className={index ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
     <div className="cz-distance" role="group" aria-label="Distância da sala">
       <button type="button" aria-pressed="true" onClick={() => props.onDistance?.('office')}>Longe</button>
       <button type="button" onClick={() => props.onOpenSession(agent.id)}>Perto</button>

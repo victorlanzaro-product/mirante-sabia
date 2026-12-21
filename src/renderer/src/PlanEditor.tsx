@@ -121,7 +121,7 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
   return <section className="plan-editor" aria-label="Editar proposta do Mirante">
     <div className="plan-editor-heading">
       <div><span className="mirante-command-label">Revisão antes de começar</span><h3>Monte o time com o Mirante</h3><p>Ajuste quem entra, o nome e a missão de cada pessoa. Nada é criado antes de você montar o time.</p></div>
-      <button type="button" className="text-action" disabled={busy} onClick={onCancel}>Fechar edição</button>
+      <button type="button" className="text-action is-quiet" disabled={busy} onClick={onCancel}>Fechar edição</button>
     </div>
     <div className="plan-editor-basics">
       <label>Objetivo<textarea rows={2} value={draft.goal} onChange={(event) => setDraft((current) => ({ ...current, goal: event.target.value }))} /></label>
@@ -145,7 +145,7 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
             <label>Modelo (opcional)<input value={specialist.model ?? ''} placeholder="Usar o padrão do provedor" onChange={(event) => updateSpecialist(specialist.key, { model: event.target.value.trim() || undefined })} /></label>
           </div>
         </div>
-        {draft.specialists.length > 1 && <button type="button" className="text-action" disabled={busy} onClick={() => removeSpecialist(specialist.key)}>Retirar da proposta</button>}
+        {draft.specialists.length > 1 && <button type="button" className="text-action is-quiet" disabled={busy} onClick={() => removeSpecialist(specialist.key)}>Retirar da proposta</button>}
       </article>)}
     </section>
     {impacts.length > 0 && <div className="plan-impact-warning" role="status"><strong>O que muda ao salvar</strong><ul>{impacts.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}
@@ -162,6 +162,6 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
         <fieldset className="plan-dependency-picker"><legend>Pré-requisitos</legend><div>{draft.tasks.filter((candidate) => candidate.key !== task.key).map((candidate) => <label key={candidate.key} className={task.dependencyKeys.includes(candidate.key) ? 'selected' : ''}><input type="checkbox" checked={task.dependencyKeys.includes(candidate.key)} onChange={() => toggleDependency(task, candidate.key)} /><span>{candidate.title}</span></label>)}</div></fieldset>
       </article>)}
     </div>
-    <div className="plan-actions plan-editor-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancelar</button><button type="button" disabled={!canSave} onClick={() => onSave(draft)}>Salvar ajustes e revisar impactos</button></div>
+    <div className="plan-actions plan-editor-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancelar</button><button type="button" className="is-primary" disabled={!canSave} onClick={() => onSave(draft)}>Salvar ajustes e revisar impactos</button></div>
   </section>
 }

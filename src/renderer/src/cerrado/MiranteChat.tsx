@@ -28,7 +28,7 @@ export function MiranteReplyBody({ message, controls }: { message: MiranteChatMe
       <span>{message.outcome === 'stopped' ? 'Resposta interrompida.' : message.failureReason ?? 'A resposta falhou.'}</span>
     </p>}
     {controls && (actions.length > 0 || canRetry) && <div className="cz-actions cz-reply-actions">
-      {actions.map((action, index) => <button key={index} type="button" className={index === 0 ? 'cz-primary' : 'cz-outline'} onClick={() => controls.onAction(action)}>{miranteActionLabel(action, suggestionName)}</button>)}
+      {actions.map((action, index) => <button key={index} type="button" className={index === 0 ? 'cz-primary is-primary' : 'cz-outline'} onClick={() => controls.onAction(action)}>{miranteActionLabel(action, suggestionName)}</button>)}
       {canRetry && <button type="button" className="cz-outline" onClick={controls.onRetry}>Tentar de novo</button>}
     </div>}
   </>
