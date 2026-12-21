@@ -2,7 +2,7 @@ import type { Agent, Execution, ProviderId } from '../../shared/domain'
 import type { ToolDetection, ToolProvider, ToolState } from '../../shared/tool-detection'
 import { TOOL_CATALOG, toolDescriptor } from '../../shared/tool-detection'
 import { isVerificationCommand } from '../../shared/verification-command'
-import { CURSOR_WRITE_BLOCK_MESSAGE } from '../../shared/provider-capabilities'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../../shared/provider-capabilities'
 
 export type SquadRoleKey = 'maestro' | 'developer' | 'reviewer'
 
@@ -92,7 +92,7 @@ function selectThreeRoles(agents: readonly Agent[], taskAssigneeId?: string): Ar
 function permissionsFor(role: SquadRoleKey, provider: ProviderId | 'unsupported', verificationCommand?: string): string {
   if (role === 'maestro') return 'Lê o repositório e planeja; não edita arquivos.'
   if (role === 'reviewer') return 'Somente leitura no worktree; analisa o diff e evidências sem editar arquivos.'
-  if (provider === 'cursor-agent') return CURSOR_WRITE_BLOCK_MESSAGE
+  if (!providerCanImplement(provider)) return CURSOR_WRITE_BLOCK_MESSAGE
   const cmd = isVerificationCommand(verificationCommand) ? verificationCommand : undefined
   return cmd
     ? `Lê e edita arquivos no worktree isolado; pode rodar "${cmd}" sem perguntar.`

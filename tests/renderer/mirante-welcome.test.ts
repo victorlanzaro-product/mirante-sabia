@@ -52,6 +52,13 @@ describe('estado real das ferramentas e do projeto', () => {
     expect(onlyCodex.setupComplete).toBe(false)
   })
 
+  it('marca o Cursor como somente conversa e leitura em primeiro uso, mesmo quando pronto', () => {
+    const model = buildWelcome({ detections: [detection('cursor-agent', 'ready', { version: '1.0' })], checking: false, hasProject: true, desktop: true })
+    expect(model.tools.find((tool) => tool.provider === 'cursor-agent')).toMatchObject({ status: 'ready', capabilityNote: 'Só conversa e leitura por enquanto.' })
+    const html = renderToStaticMarkup(createElement(MiranteWelcome, { model, display: 'open' }))
+    expect(html).toContain('Só conversa e leitura por enquanto.')
+  })
+
   it('na versão web não promete detectar nada', () => {
     const model = buildWelcome({ detections: null, checking: false, hasProject: false, desktop: false })
     expect(model.tools.every((tool) => tool.status === 'desktop_only')).toBe(true)

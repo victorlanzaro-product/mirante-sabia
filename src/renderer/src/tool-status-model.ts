@@ -1,5 +1,6 @@
 import type { ToolDetection, ToolProvider, ToolState } from '../../shared/tool-detection'
 import { TOOL_CATALOG, toolDescriptor } from '../../shared/tool-detection'
+import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export type ToolTone = 'ok' | 'attention' | 'danger' | 'neutral'
 export type ToolNextActionKind = 'recheck' | 'declare_profile' | 'none'
@@ -25,6 +26,7 @@ export interface ToolStatusRow {
   checkedLabel: string
   /** Ferramenta usável agora. */
   ready: boolean
+  capabilityNote?: string
 }
 
 export interface ToolStatusContext {
@@ -76,7 +78,8 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
         ...(context.failed || context.checking === false ? { actionLabel: 'Verificar novamente' } : {}),
         declaredProfile,
         checkedLabel: 'Ainda não verificado',
-        ready: false
+        ready: false,
+        ...(!providerCanImplement(provider) ? { capabilityNote: 'Só conversa e leitura por enquanto.' } : {})
       }
     }
     const { label, tone } = STATE[found.state]
@@ -104,7 +107,8 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
       ...(actionLabel ? { actionLabel } : {}),
       declaredProfile,
       checkedLabel: checkedLabel(found.checkedAt),
-      ready
+      ready,
+      ...(!providerCanImplement(provider) ? { capabilityNote: 'Só conversa e leitura por enquanto.' } : {})
     }
   })
 }

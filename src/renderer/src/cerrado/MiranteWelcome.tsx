@@ -63,6 +63,7 @@ function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject
             return <li key={tool.provider} className={status.tone}>
               <span className="cz-welcome-mark" aria-hidden="true">{status.mark}</span>
               <span><b>{tool.label}</b> <span className="sr-only">({status.label})</span>· {tool.detail}</span>
+              {tool.capabilityNote && <small className="cz-welcome-capability">{tool.capabilityNote}</small>}
               {tool.command && <CommandLine command={tool.command} onRunInTerminal={onRunInTerminal} />}
             </li>
           })}

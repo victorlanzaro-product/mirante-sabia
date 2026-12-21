@@ -1,4 +1,5 @@
 import type { ProviderId, RuntimeProfileId } from '../../shared/domain'
+import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export interface RuntimeProviderAvailability { provider: ProviderId; available: boolean; version?: string; error?: string }
 export const providerLabel = (provider: ProviderId): string => provider === 'codex-cli' ? 'Codex' : provider === 'claude-code' ? 'Claude Code' : provider === 'cursor-agent' ? 'Cursor CLI' : 'OpenAI compatível'
@@ -12,5 +13,13 @@ export function runtimeProviderRows(items: RuntimeProviderAvailability[], profil
   }))
 }
 export function runtimeSelectorOptions(items: RuntimeProviderAvailability[]) {
-  return items.map((item) => ({ provider: item.provider, label: providerLabel(item.provider), disabled: !item.available, reason: item.available ? undefined : item.error ?? 'Provider indisponível.' }))
+  return items.map((item) => {
+    const canImplement = providerCanImplement(item.provider)
+    return {
+      provider: item.provider,
+      label: providerLabel(item.provider),
+      disabled: !item.available || !canImplement,
+      reason: !item.available ? item.error ?? 'Provider indisponível.' : !canImplement ? 'Só conversa e leitura por enquanto.' : undefined
+    }
+  })
 }
