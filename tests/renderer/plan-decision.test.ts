@@ -4,6 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { PlanProposal } from '../../src/shared/domain'
 import { PlanProposalPanel, selectPendingPlan } from '../../src/renderer/src/PlanProposalPanel'
+import { PlanEditor } from '../../src/renderer/src/PlanEditor'
+import { reviewPreferenceUpdate } from '../../src/renderer/src/review-preference-model'
+import { ReviewPreferenceChoice } from '../../src/renderer/src/cerrado/Workspace'
+import { createT9ProposalDemoEvents } from '../../src/renderer/src/demo-ipe'
+import { isDemoSearch } from '../../src/renderer/src/events'
 
 const makePlan = (id: string, summary: string, status: PlanProposal['status'] = 'proposed'): PlanProposal => ({
   id,
@@ -13,7 +18,7 @@ const makePlan = (id: string, summary: string, status: PlanProposal['status'] = 
   status,
   createdAt: `2026-01-0${id.endsWith('1') ? '1' : '2'}T10:00:00.000Z`,
   specialists: [{ key: 'dev', name: 'Dev', role: 'developer', mission: 'Implementar.' }],
-  tasks: [{ key: 't1', title: 'Tarefa 1', objective: 'Entregar', acceptanceCriteria: ['OK'], developerKey: 'dev', reviewerKey: 'rev', dependencyKeys: [] }]
+  tasks: [{ key: 't1', title: 'Tarefa 1', objective: 'Entregar', acceptanceCriteria: ['OK'], assigneeKey: 'dev', developerKey: 'dev', reviewerKey: 'rev', dependencyKeys: [] }]
 })
 
 describe('decisão de plano com alvo e motivo explícitos', () => {
@@ -37,10 +42,58 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('Plano de teste')
     expect(html).toContain('<textarea')
     expect(html).toContain('Rejeitar plano')
-    expect(html).toContain('Aplicar squad e DAG')
+    expect(html).toContain('Montar time e começar')
     const appSource = readFileSync('src/renderer/src/App.tsx', 'utf8')
     expect(appSource).not.toContain('O plano precisa ser reformulado.')
     expect(appSource).toContain('selectPendingPlan')
     expect(appSource).toContain('request.targetId')
+  })
+
+  it('oferece as duas escolhas, persiste cada valor no projeto e mantém o limite da conversa visível', () => {
+    const html = renderToStaticMarkup(createElement(ReviewPreferenceChoice, { onChoose: () => {} }))
+    expect(html).toContain('Como você quer revisar as entregas?')
+    expect(html).toContain('Sempre incluir revisor')
+    expect(html).toContain('Quando fizer sentido')
+    expect(reviewPreferenceUpdate({ id: 'p-1', name: 'Cerrado', goal: 'Organizar a pesquisa' }, 'always')).toEqual({ name: 'Cerrado', goal: 'Organizar a pesquisa', projectId: 'p-1', reviewPreference: 'always' })
+    expect(reviewPreferenceUpdate({ id: 'p-1', name: 'Cerrado', goal: 'Organizar a pesquisa' }, 'as-needed')).toEqual({ name: 'Cerrado', goal: 'Organizar a pesquisa', projectId: 'p-1', reviewPreference: 'as-needed' })
+    const appSource = readFileSync('src/renderer/src/App.tsx', 'utf8')
+    expect(appSource).toContain('commands.configureProject(reviewPreferenceUpdate(project, reviewPreference))')
+    expect(appSource).toContain('reviewPreferenceRequired={Boolean(project)}')
+  })
+
+  it('deixa escolher qualquer especialista para cada tarefa e permite não usar revisor', () => {
+    const plan = makePlan('plan-1', 'Time livre')
+    plan.specialists = [
+      { key: 'pesquisa', name: 'Pesquisa', role: 'specialist', mission: 'Entender o cenário.' },
+      { key: 'texto', name: 'Texto', role: 'specialist', mission: 'Redigir a entrega.' }
+    ]
+    plan.tasks = [{ ...plan.tasks[0], assigneeKey: 'pesquisa', developerKey: 'pesquisa', reviewerKey: undefined }]
+    const html = renderToStaticMarkup(createElement(PlanEditor, { plan, busy: false, reviewPreference: 'as-needed', onCancel: () => {}, onSave: () => {} }))
+    expect(html).toContain('Seu time (2/3)')
+    expect(html).toContain('Responsável')
+    expect(html).toContain('Sem revisor · eu aprovo')
+    expect(html).toContain('Pesquisa')
+    expect(html).toContain('Texto')
+    expect(html).toContain('Provedor')
+    expect(html).toContain('Modelo (opcional)')
+  })
+
+  it('impede aplicar uma proposta sem revisão quando o projeto exige revisor', () => {
+    const plan = makePlan('plan-1', 'Revisão obrigatória')
+    plan.tasks[0].reviewerKey = undefined
+    const html = renderToStaticMarkup(createElement(PlanProposalPanel, { plan, busy: false, reviewPreference: 'always', onEdit: () => {}, onDecide: () => {} }))
+    expect(html).toContain('Este projeto exige revisor em cada tarefa')
+    expect(html).toContain('disabled=""')
+  })
+
+  it('a proposta mostra provedor e tarefa sem revisor antes da confirmação', () => {
+    const events = createT9ProposalDemoEvents()
+    const plan = events.find((event) => event.type === 'plan.proposed')?.payload.plan as PlanProposal | undefined
+    expect(isDemoSearch('?demo=t9-proposta')).toBe(true)
+    expect(plan?.specialists).toHaveLength(2)
+    expect(plan?.specialists[0].provider).toBe('claude-code')
+    expect(plan?.tasks[1].reviewerKey).toBeUndefined()
+    expect(plan && renderToStaticMarkup(createElement(PlanProposalPanel, { plan, busy: false, reviewPreference: 'as-needed', onEdit: () => {}, onDecide: () => {} }))).toContain('Claude Code')
+    expect(plan && renderToStaticMarkup(createElement(PlanProposalPanel, { plan, busy: false, reviewPreference: 'as-needed', onEdit: () => {}, onDecide: () => {} }))).toContain('Sem revisor · você aprova a entrega')
   })
 })

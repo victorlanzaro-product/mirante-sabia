@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MiranteCommandCenter } from './MiranteCommandCenter'
 import { PlanEditor } from './PlanEditor'
 import { PlanProposalPanel, selectPendingPlan } from './PlanProposalPanel'
+import { reviewPreferenceUpdate } from './review-preference-model'
 import { useAppStore } from './store'
 import { isDemoSearch, useEventStream } from './events'
 import { Inspector } from './Inspector'
@@ -37,7 +38,7 @@ import brandLogo from '../../brand/sabia-64.png'
 import { Icon } from './cerrado/icons'
 import { changedFiles, timelineFor } from './cerrado/session-model'
 import { Drawer, Workspace, type DrawerId, type WorkAgent } from './cerrado/Workspace'
-import { createIdleDemoEvents, createIntegrationDemoEvents, createIpeEvents, createUsageLimitDemoEvents, IPE_NOW } from './demo-ipe'
+import { createIdleDemoEvents, createIntegrationDemoEvents, createIpeEvents, createT9ProposalDemoEvents, createUsageLimitDemoEvents, IPE_NOW } from './demo-ipe'
 import { primaryRequest, projectOperational, type OperationalRequest } from './operational-projection'
 import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrado/office-desk'
 import { projectEvents } from '../../core/projector'
@@ -149,7 +150,7 @@ export function App() {
   const [showMirante, setShowMirante] = useState(false)
   const [planEditorOpen, setPlanEditorOpen] = useState(false)
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
-  const [miranteGoal, setMiranteGoal] = useState('')
+  const [demoReviewPreference, setDemoReviewPreference] = useState<'always' | 'as-needed' | undefined>(undefined)
   const [showPolicy, setShowPolicy] = useState(false)
   const [policyDraft, setPolicyDraft] = useState<Record<PolicyAction, PolicyEffect>>({ planning: 'allow', consultation: 'allow', implementation: 'ask', batch_dispatch: 'ask', integration: 'ask', plan_apply: 'ask' })
   const [autonomyDraft, setAutonomyDraft] = useState<AutonomyMode>('approval')
@@ -176,7 +177,7 @@ export function App() {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (!isDemoSearch(window.location.search)) return
     const firstUsePreview = demoValue === 'primeiro-uso'
-    hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' || demoValue === 't9-escolha' ? createIdleDemoEvents() : demoValue === 't9-proposta' ? createT9ProposalDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
@@ -188,6 +189,11 @@ export function App() {
       setSelectedTaskId('')
       setSelectedAgentId('')
       setReviewTarget(null)
+    } else if (demoValue === 't9-proposta' || demoValue === 't9-escolha') {
+      setActiveView('ade')
+      setSelectedAgentId('maestro')
+      setDemoReviewPreference(demoValue === 't9-proposta' ? 'as-needed' : undefined)
+      if (demoValue === 't9-proposta') setDrawer('mirante')
     } else if (demoValue === 'integracao') {
       setSelectedTaskId('ipe-done-0')
       setSelectedAgentId('ipe-agent-2')
@@ -784,6 +790,14 @@ export function App() {
     if (!window.mirante) throw new Error('A configuração do projeto requer o app Electron.')
     await window.mirante.commands.configureProject(input)
   })
+  const chooseReviewPreference = (reviewPreference: 'always' | 'as-needed') => void execute(async () => {
+    if (isDemo || !window.mirante) {
+      setDemoReviewPreference(reviewPreference)
+      return
+    }
+    if (!project) throw new Error('Abra um projeto antes de escolher como revisar as entregas.')
+    await window.mirante.commands.configureProject(reviewPreferenceUpdate(project, reviewPreference))
+  })
   const startDev = () => task && execute(() => { setResumeRefusal(null); return runWithCodex(task) })
   const retryUsageLimit = async (provider: ProviderId) => {
     if (!window.mirante) return
@@ -826,13 +840,11 @@ export function App() {
     if (!window.mirante) throw new Error('O Mirante requer o app Electron.')
     await window.mirante.codex.proposePlan(goal)
   })
-  const proposePlan = () => proposePlanFor(miranteGoal)
   const decidePlan = (approved: boolean, reason?: string) => pendingPlan && execute(async () => {
     if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
     await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : reason?.trim() })
     // Fecha após decidir: senão o próximo plano pendente apareceria sob o mesmo botão.
     setDrawer(null); setSelectedPlanId(null)
-    if (!approved) setMiranteGoal(pendingPlan.goal)
   })
   const editPlan = (draft: PlanProposal) => execute(async () => {
     if (!window.mirante) throw new Error('A edição do plano requer o app Electron.')
@@ -1044,7 +1056,6 @@ export function App() {
       case 'open_settings': navigate('settings'); return
       case 'create_agent': setAgentCreator(action.suggestion ? { suggestionId: action.suggestion } : {}); return
       case 'propose_plan':
-        setMiranteGoal(action.goal)
         if (isDemo || !window.mirante) { openDrawer('mirante'); return }
         if (!workspacePath) { setLaunchError('Abra a pasta de um projeto para o Mirante propor um plano.'); return }
         void proposePlanFor(action.goal).then(() => openDrawer('mirante'))
@@ -1181,8 +1192,8 @@ export function App() {
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
     <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
-    {!pendingPlan && <div className="mirante-prompt"><label>Objetivo para decompor<textarea rows={3} value={miranteGoal} onChange={(event) => setMiranteGoal(event.target.value)} placeholder="Descreva o resultado que o squad deve entregar" /></label><button disabled={busy || Boolean(planningExecution) || !workspacePath || !miranteGoal.trim()} onClick={() => void proposePlan()}>{planningExecution ? 'Mirante planejando…' : 'Gerar proposta de squad e DAG'}</button></div>}
-    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel plan={pendingPlan} agents={agents} busy={busy} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
+    {!pendingPlan && <div className="mirante-prompt"><p>{planningExecution ? 'O Mirante está lendo o projeto. A proposta vai aparecer aqui para você revisar.' : 'Conte ao Mirante o que quer construir na conversa. Ele vai sugerir um time e explicar a missão de cada pessoa antes de começar.'}</p><button disabled={busy || Boolean(planningExecution)} onClick={() => startMiranteConversation(miranteAgentId)}>{planningExecution ? 'Aguardando proposta…' : 'Conversar com o Mirante'}</button></div>}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
 
   const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do squad</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button className="secondary" onClick={() => setShowProjectForm(false)}>Cancelar</button><button disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
@@ -1220,7 +1231,7 @@ export function App() {
         onStartDev={() => void startCommandCenterDev()}
         onOpenSettings={() => navigate('settings')}
         onSelectMirante={() => setSelectedAgentId('maestro')}
-        onOpenPlanner={() => { setSelectedAgentId('maestro'); setMiranteGoal(projectGoal); setShowMirante(true); setSelectedPlanId(null); setDrawer('mirante') }}
+        onOpenPlanner={() => { setSelectedPlanId(null); setPlanEditorOpen(false); startMiranteConversation(miranteAgentId) }}
         onOpenTask={() => { setSelectedAgentId('maestro'); setShowTaskForm(true) }}
         onDecidePlan={() => { setSelectedPlanId(null); setDrawer('plan') }}
         onDecideApproval={() => setDrawer(null)}
@@ -1397,7 +1408,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
