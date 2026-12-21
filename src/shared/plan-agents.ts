@@ -1,6 +1,6 @@
 import type { Agent, PlanSpecialist } from './domain'
 
-const PREFERRED_ID: Record<PlanSpecialist['role'], string> = { developer: 'dev', reviewer: 'reviewer' }
+const PREFERRED_ID: Partial<Record<PlanSpecialist['role'], string>> = { developer: 'dev', reviewer: 'reviewer' }
 
 /**
  * Casa cada especialista do plano com um agente que já existe no squad e tem o
@@ -22,13 +22,16 @@ export function resolvePlanSpecialistAgents(
       .sort((a, b) => rank(a.agent, role) - rank(b.agent, role) || a.index - b.index)
       .map(({ agent }) => agent))
   }
-  const used = { developer: 0, reviewer: 0 }
   const result = new Map<string, Agent>()
   for (const specialist of specialists) {
+    if (specialist.role === 'specialist') {
+      const matching = agents.find((agent) => agent.role !== 'maestro' && agent.role !== 'human' && agent.runtime !== 'human' && agent.name === specialist.name && agent.mission === specialist.mission)
+      if (matching) result.set(specialist.key, matching)
+      continue
+    }
     const pool = pools.get(specialist.role) ?? []
-    if (!pool.length) continue
-    result.set(specialist.key, pool[used[specialist.role] % pool.length])
-    used[specialist.role] += 1
+    const matching = pool.find((agent) => ![...result.values()].some((used) => used.id === agent.id))
+    if (matching) result.set(specialist.key, matching)
   }
   return result
 }

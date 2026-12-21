@@ -44,25 +44,22 @@ async function seedProject() {
   run('git', ['config', 'user.name', 'Victor Lanzaro'], projectPath)
   run('git', ['config', 'user.email', '233629982+victorlanzaro-product@users.noreply.github.com'], projectPath)
   await writeFile(join(projectPath, 'README.md'), 'Projeto pessoal descartável para o E2E.\n')
-  run('git', ['add', 'README.md'], projectPath)
+  await writeFile(join(projectPath, 'e2e-conflito-conteudo.txt'), 'linha original\n')
+  run('git', ['add', 'README.md', 'e2e-conflito-conteudo.txt'], projectPath)
   run('git', ['commit', '-m', 'inicializar projeto E2E'], projectPath)
 
   const now = new Date().toISOString()
-  const project = { id: projectId, name: 'Projeto pessoal E2E', goal: 'Testar o ciclo local completo', status: 'active', createdAt: now, workspacePath: projectPath, autoCleanupWorktree: false }
+  const project = { id: projectId, name: 'Projeto pessoal E2E', goal: 'Testar o ciclo local completo', status: 'active', createdAt: now, workspacePath: projectPath, autoCleanupWorktree: false, reviewPreference: 'as-needed' }
   const agents = [
     { id: 'maestro', projectId, name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
-    { id: 'dev', projectId, name: 'Dev E2E', role: 'developer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:dev', specialistVersion: '1.0.0' },
-    { id: 'reviewer', projectId, name: 'Reviewer E2E', role: 'reviewer', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:reviewer', specialistVersion: '1.0.0' },
+    { id: 'solo', projectId, name: 'Especialista E2E', role: 'specialist', runtime: 'codex-cli', status: 'idle', specialistId: 'specialist:solo', specialistVersion: '1.0.0' },
     { id: 'human', projectId, name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
   ]
   const specialists = [
-    { id: 'specialist:dev', projectId, version: '1.0.0', name: 'Dev E2E', role: 'developer', mission: 'Implementar uma entrega fictícia.', provider: 'codex-cli', createdAt: now },
-    { id: 'specialist:reviewer', projectId, version: '1.0.0', name: 'Reviewer E2E', role: 'reviewer', mission: 'Revisar uma entrega fictícia.', provider: 'codex-cli', createdAt: now }
+    { id: 'specialist:solo', projectId, version: '1.0.0', name: 'Especialista E2E', role: 'specialist', mission: 'Implementar uma entrega fictícia.', provider: 'codex-cli', createdAt: now }
   ]
   const connections = [
-    { id: 'maestro-dev', projectId, sourceId: 'maestro', targetId: 'dev', kind: 'delegates' },
-    { id: 'dev-reviewer', projectId, sourceId: 'dev', targetId: 'reviewer', kind: 'reviews' },
-    { id: 'reviewer-human', projectId, sourceId: 'reviewer', targetId: 'human', kind: 'approves' }
+    { id: 'maestro-solo', projectId, sourceId: 'maestro', targetId: 'solo', kind: 'delegates' }
   ]
   const events = [
     ['project.created', 'human', { project }],
@@ -101,7 +98,8 @@ if (args[0] === 'exec' && args.includes('--help')) { process.stdout.write('--jso
 if (args[0] !== 'exec') { process.stderr.write('argumento simulado desconhecido\\n'); process.exit(2) }
 const prompt = args.slice(args.indexOf('--') + 1).join(' ')
 const review = prompt.includes('Você é o Reviewer de uma execução')
-const artifactName = prompt.includes('E2E conflito') ? 'e2e-conflito.md'
+const artifactName = prompt.includes('E2E_CONTEUDO_CONFLITO') ? 'e2e-conflito-conteudo.txt'
+  : prompt.includes('E2E conflito') ? 'e2e-conflito.md'
   : prompt.includes('concorrente 1') ? 'e2e-concorrente-1.md'
     : prompt.includes('concorrente 2') ? 'e2e-concorrente-2.md'
       : 'e2e-entrega.md'
@@ -136,7 +134,7 @@ try {
   const thread = 'fake-thread-' + process.pid
   process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: thread }) + '\\n')
   const text = review ? JSON.stringify({ approved: true, notes: 'Revisão simulada aprovada.' }) : 'Entrega simulada criada em e2e-entrega.md.'
-  if (!review) fs.writeFileSync(path.join(process.cwd(), artifactName), 'Entrega fictícia para validar o fluxo E2E: ' + artifactName + '.\\n')
+  if (!review) fs.writeFileSync(path.join(process.cwd(), artifactName), prompt.includes('E2E_CONTEUDO_CONFLITO') ? 'linha da entrega\\n' : 'Entrega fictícia para validar o fluxo E2E: ' + artifactName + '.\\n')
   process.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text } }) + '\\n')
 } catch (error) { process.stderr.write(String(error)); process.exitCode = 1 }
 finally { if (counted) await updateActive(-1) }
@@ -217,7 +215,7 @@ async function waitUntil(label, read, predicate, timeoutMs = 45_000) {
 }
 
 async function events() { return cdp.evaluate(`return await window.mirante.events.list(${JSON.stringify(projectId)})`) }
-async function taskEvents(taskId) { return (await events()).filter((event) => event.payload?.task?.id === taskId || event.payload?.taskId === taskId || event.payload?.approval?.taskId === taskId) }
+async function taskEvents(taskId) { return (await events()).filter((event) => event.payload?.task?.id === taskId || event.payload?.execution?.taskId === taskId || event.payload?.taskId === taskId || event.payload?.approval?.taskId === taskId) }
 async function waitForApproval(taskId) {
   const end = Date.now() + 12_000
   let latest = []
@@ -232,7 +230,7 @@ async function waitForApproval(taskId) {
   const summary = latest.map(({ type, actorId, payload }) => ({ type, actorId, taskId: payload?.taskId, executionId: payload?.executionId, reason: payload?.reason, approved: payload?.approved, notes: payload?.notes }))
   throw new Error(`Timeout aguardando aprovação da tarefa ${taskId}; eventos: ${JSON.stringify(summary)}`)
 }
-async function addTask(title, assigneeId = 'dev') {
+async function addTask(title, assigneeId = 'solo') {
   return cdp.evaluate(`return await window.mirante.commands.createTask({title:${JSON.stringify(title)},objective:'Criar uma entrega fictícia e verificável.',acceptanceCriteria:['Arquivo presente após integrar'],assigneeId:${JSON.stringify(assigneeId)}})`)
 }
 async function startTask(taskId, prompt) {
@@ -321,15 +319,37 @@ async function main() {
   assert.equal(await access(join(projectPath, 'e2e-entrega.md')).then(() => true, () => false), true)
   assert.equal(await access(join(projectPath, 'e2e-conflito.md')).then(() => true, () => false), false, 'a entrega em conflito deve continuar isolada')
 
-  const dev2 = await cdp.evaluate(`return await window.mirante.commands.createAgent({name:'Dev E2E 2',role:'developer',mission:'Implementar teste concorrente.',provider:'codex-cli'})`)
-  const reviewer2 = await cdp.evaluate(`return await window.mirante.commands.createAgent({name:'Reviewer E2E 2',role:'reviewer',mission:'Revisar teste concorrente.',provider:'codex-cli'})`)
-  await cdp.evaluate(`return await window.mirante.commands.createConnection({sourceId:${JSON.stringify(dev2.agentId)},targetId:${JSON.stringify(reviewer2.agentId)},kind:'reviews'})`)
-  const dev3 = await cdp.evaluate(`return await window.mirante.commands.createAgent({name:'Dev E2E 3',role:'developer',mission:'Implementar teste concorrente.',provider:'codex-cli'})`)
-  const reviewer3 = await cdp.evaluate(`return await window.mirante.commands.createAgent({name:'Reviewer E2E 3',role:'reviewer',mission:'Revisar teste concorrente.',provider:'codex-cli'})`)
-  await cdp.evaluate(`return await window.mirante.commands.createConnection({sourceId:${JSON.stringify(dev3.agentId)},targetId:${JSON.stringify(reviewer3.agentId)},kind:'reviews'})`)
+  const contentConflictTask = await addTask('E2E: conflito de conteúdo real')
+  const contentConflictHandle = await startTask(contentConflictTask.taskId, 'E2E_CONTEUDO_CONFLITO: altere a linha existente em e2e-conflito-conteudo.txt para linha da entrega.')
+  assert.ok(['queued', 'starting', 'running'].includes(contentConflictHandle.status))
+  await waitForExecutionCommit(contentConflictTask.taskId)
+  await approve(contentConflictTask.taskId)
+  const contentConflictEvents = await taskEvents(contentConflictTask.taskId)
+  const contentConflictExecution = contentConflictEvents.find((event) => event.type === 'execution.commit.created').payload
+  const contentConflictSourcePath = contentConflictEvents.find((event) => event.type === 'execution.created' && event.payload?.execution?.id === contentConflictExecution.executionId).payload.execution.workspacePath
+  assert.equal(await readFile(join(contentConflictSourcePath, 'e2e-conflito-conteudo.txt'), 'utf8'), 'linha da entrega\n')
+  await writeFile(join(projectPath, 'e2e-conflito-conteudo.txt'), 'linha do operador\n')
+  run('git', ['add', 'e2e-conflito-conteudo.txt'], projectPath)
+  run('git', ['commit', '-m', 'alterar a mesma linha no destino'], projectPath)
+  const contentConflictHead = run('git', ['rev-parse', 'HEAD'], projectPath)
+  const contentConflictPreview = await cdp.evaluate(`return await window.mirante.commands.previewIntegration({executionId:${JSON.stringify(contentConflictExecution.executionId)}})`)
+  assert.equal(contentConflictPreview.canIntegrate, true, `a prévia deve permitir tentar integrar antes de detectar conflito: ${contentConflictPreview.blockReason ?? ''}`)
+  let contentConflictMessage = ''
+  try {
+    await cdp.evaluate(`return await window.mirante.commands.integrateExecution({executionId:${JSON.stringify(contentConflictPreview.executionId)},targetBranch:${JSON.stringify(contentConflictPreview.targetBranch)},sourceCommitSha:${JSON.stringify(contentConflictPreview.sourceCommitSha)},targetHeadSha:${JSON.stringify(contentConflictPreview.targetHeadSha)},humanConfirmed:true})`)
+  } catch (error) { contentConflictMessage = error.message }
+  assert.match(contentConflictMessage, /integração encontrou conflitos/i, `conflito de conteúdo deve ser reconhecido e revertido: ${contentConflictMessage}`)
+  assert.equal(run('git', ['rev-parse', 'HEAD'], projectPath), contentConflictHead, 'conflito real não pode mover o HEAD do destino')
+  assert.equal(await verifyClean(projectPath), '', 'cherry-pick conflituoso deve abortar e deixar o destino limpo')
+  assert.equal(await readFile(join(projectPath, 'e2e-conflito-conteudo.txt'), 'utf8'), 'linha do operador\n', 'texto concorrente do destino deve permanecer intacto')
+  assert.equal(await readFile(join(contentConflictSourcePath, 'e2e-conflito-conteudo.txt'), 'utf8'), 'linha da entrega\n', 'worktree de origem deve continuar com a entrega preservada')
+  assert.equal(run('git', ['rev-parse', 'HEAD'], contentConflictSourcePath), contentConflictExecution.commitSha, 'commit de origem deve permanecer disponível')
+
+  const dev2 = await cdp.evaluate(`return await window.mirante.commands.createAgent({name:'Especialista E2E 2',role:'specialist',mission:'Implementar teste concorrente.',provider:'codex-cli'})`)
+  const dev3 = await cdp.evaluate(`return await window.mirante.commands.createAgent({name:'Especialista E2E 3',role:'specialist',mission:'Implementar teste concorrente.',provider:'codex-cli'})`)
   const concurrentOne = await addTask('E2E concorrente 1', dev2.agentId)
   const concurrentTwo = await addTask('E2E concorrente 2', dev3.agentId)
-  const overLimit = await addTask('E2E acima do limite', 'dev')
+  const overLimit = await addTask('E2E acima do limite', 'solo')
   const oneHandle = await startTask(concurrentOne.taskId, 'E2E_GATE_CONCURRENCY: execução concorrente 1.')
   const twoHandle = await startTask(concurrentTwo.taskId, 'E2E_GATE_CONCURRENCY: execução concorrente 2.')
   assert.ok(['queued', 'starting', 'running'].includes(oneHandle.status))
@@ -352,7 +372,7 @@ async function main() {
   assert.equal(counter.max, 2, 'o teste precisa provar concorrência real de duas execuções')
   assert.equal(await verifyClean(projectPath), '', 'as execuções concorrentes isoladas não devem sujar a branch de destino')
 
-  process.stdout.write(`PASS: projeto aberto, tarefa executada/revisada/integrada em ${integrated.targetBranch}; conflito preservado; duas execuções simultâneas, terceira recusada (máximo observado ${counter.max}).\n`)
+  process.stdout.write(`PASS: time de 1 especialista sem revisor chegou a Integrar em ${integrated.targetBranch}; destino alterado depois da prévia e conflito de conteúdo real preservados; duas execuções simultâneas, terceira recusada (máximo observado ${counter.max}).\n`)
 }
 
 try {

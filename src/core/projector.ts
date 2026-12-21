@@ -146,6 +146,7 @@ function createTask(event: DomainEvent): Task | undefined {
     acceptanceCriteria: stringArray(source.acceptanceCriteria ?? payload.acceptanceCriteria),
     dependencyIds: stringArray(source.dependencyIds ?? payload.dependencyIds),
     assigneeId,
+    reviewerId: stringValue(source.reviewerId) ?? stringValue(payload.reviewerId),
     ...(ciFixExecutionId && ciFixSha && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ciFixSha) ? { ciFix: { executionId: ciFixExecutionId, sha: ciFixSha } } : {}),
     ...(source.mode === 'quick' ? { mode: 'quick' as const } : {}),
     status: statusValue(source.status) ?? statusValue(payload.status) ?? 'draft',
@@ -382,6 +383,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       if ('instructions' in payload) updated.instructions = stringValue(payload.instructions)
       if ('commitPrefix' in payload) updated.commitPrefix = stringValue(payload.commitPrefix)
       if (typeof payload.autoCleanupWorktree === 'boolean') updated.autoCleanupWorktree = payload.autoCleanupWorktree
+      if (payload.reviewPreference === 'always' || payload.reviewPreference === 'as-needed') updated.reviewPreference = payload.reviewPreference
       return { ...next, projects: { ...next.projects, [project.id]: updated } }
     }
     case 'specialist.registered': {
@@ -391,7 +393,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const name = stringValue(source.name)
       const mission = stringValue(source.mission)
       if (!id || !version || !name || !mission) return next
-      const role = source.role === 'developer' || source.role === 'reviewer' ? source.role : undefined
+      const role = source.role === 'developer' || source.role === 'reviewer' || source.role === 'specialist' ? source.role : undefined
       if (!role) return next
       const specialist: SpecialistDefinition = {
         id, projectId: event.projectId, version, name, role, mission,
@@ -404,7 +406,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const id = stringValue(source.id) ?? stringValue(payload.agentId)
       if (!id) return next
       // Papel desconhecido (e o 'maestro' gravado) é o orquestrador. Logs antigos o chamavam de "Maestro".
-      const role = source.role === 'developer' || source.role === 'reviewer' || source.role === 'human' ? source.role : MIRANTE_ROLE
+      const role = source.role === 'developer' || source.role === 'reviewer' || source.role === 'specialist' || source.role === 'human' ? source.role : MIRANTE_ROLE
       const storedName = stringValue(source.name) ?? stringValue(payload.name) ?? id
       const agent: Agent = {
         id, projectId: event.projectId,

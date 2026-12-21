@@ -109,6 +109,7 @@ export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
   maestro: 'Mirante',
   developer: 'Dev',
   reviewer: 'Reviewer',
+  specialist: 'Especialista',
   human: 'Operador'
 }
 
