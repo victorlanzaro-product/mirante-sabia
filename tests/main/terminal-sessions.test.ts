@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerTerminalIpc, TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
 import { sessionMembers } from '../../src/main/terminal/terminal-service'
+import { reportClaudeStatus } from '../../src/main/terminal/terminal-service'
 import { closedMessage, ENV_ALLOWLIST, minimalEnv, terminalHistory, TerminalSessions, type ShellFactory, type ShellProcess, type ShellSpawnOptions, type TerminalEvent } from '../../src/main/terminal/terminal-sessions'
+import { PROGRAM_STATUS_QUERY_REPLY } from '../../src/main/terminal/program-status'
 
 /** node-pty é compilado para o Electron; sob Node comum o módulo nativo não carrega. Rode `npm run test:pty`. */
 const ptyLoads = (() => { try { createRequire(import.meta.url)('node-pty'); return true } catch { return false } })()
@@ -159,6 +161,59 @@ describe('A1b-1 · Event Log sem conteúdo (item 5)', () => {
     sessions.reportActivity({ sessionId, state: 'waiting', kind: 'question', source: 'osc', at: '2026-12-13T12:00:00.000Z' })
     expect(sessions.activityFor(sessionId)).toBeUndefined()
     expect(events.map((event) => event.type)).toEqual(['terminal.opened'])
+  })
+})
+
+describe('atividade de agentes por CLI simulada', () => {
+  const conversationId = '4a2b73f2-cd31-47da-9c0c-f5e33029e196'
+
+  it('responde à sonda uma vez, registra só estado do Codex e entrega o fluxo bruto sem alteração', () => {
+    const { sessions, fake, events } = setup()
+    const opened = sessions.openAgent({ worktreeId: 'wt-a', agent: 'codex-cli', conversationId, command: '/bin/codex', args: [] })
+    const received: string[] = []
+    sessions.subscribe(opened.sessionId, (data) => received.push(data))
+    const raw = `texto antes\u001b]7501;?\u001b\\\u001b]7501;state=working:msg=mensagem privada\u0007texto depois`
+    fake.spawned[0].emit(raw)
+    expect(fake.spawned[0].written).toEqual([PROGRAM_STATUS_QUERY_REPLY])
+    expect(received).toEqual([raw])
+    expect(sessions.activityFor(opened.sessionId)).toMatchObject({ state: 'working' })
+    expect(JSON.stringify(events)).not.toMatch(/mensagem privada|texto antes|texto depois/)
+  })
+
+  it('ignora OSC no Claude quando hooks estão ativos e aceita só sessão/conversa correspondente', () => {
+    const { sessions, fake, events } = setup()
+    const opened = sessions.openAgent({ worktreeId: 'wt-a', agent: 'claude-code', conversationId, command: '/bin/claude', args: [], statusToken: 'mirante_hook_' + 'a'.repeat(64) })
+    fake.spawned[0].emit('\u001b]7501;state=blocked:kind=question\u0007')
+    expect(sessions.activityFor(opened.sessionId)).toBeUndefined()
+    expect(reportClaudeStatus(sessions, 'project-ficticio', opened.sessionId, { hook_event_name: 'PermissionRequest', session_id: 'wrong' })).toBe(false)
+    expect(reportClaudeStatus(sessions, 'project-ficticio', opened.sessionId, { hook_event_name: 'PermissionRequest', session_id: conversationId, tool_input: { prompt: 'segredo fictício' } }, () => '2026-12-21T12:00:00.000Z')).toBe(true)
+    expect(sessions.activityFor(opened.sessionId)).toMatchObject({ state: 'waiting', kind: 'permission' })
+    expect(JSON.stringify(events)).not.toContain('segredo fictício')
+  })
+
+  it('fecha o endpoint de status e para de responder à sonda ao encerrar o agente', () => {
+    const closed: string[] = []
+    const { sessions, fake } = setup({ closeStatus: (sessionId) => closed.push(sessionId) })
+    const opened = sessions.openAgent({ worktreeId: 'wt-a', agent: 'codex-cli', conversationId, command: '/bin/codex', args: [] })
+    sessions.close(opened.sessionId)
+    fake.spawned[0].emit('\u001b]7501;?\u001b\\')
+    expect(closed).toEqual([opened.sessionId])
+    expect(fake.spawned[0].written).toEqual([])
+    fake.spawned[0].exit(143)
+  })
+
+  it('associa hook de continuação ao id da conversa do provedor, sem confundir UUID do app', () => {
+    const { sessions, fake } = setup()
+    const providerConversationId = '4a2b73f2-cd31-47da-9c0c-f5e33029e196'
+    const appConversationId = '5b3c84a3-de42-48eb-8d1d-06f4413af2a7'
+    const opened = sessions.openAgent({ worktreeId: 'wt-a', agent: 'claude-code', conversationId: appConversationId,
+      providerConversationId, command: '/bin/claude', args: [], statusToken: 'mirante_hook_' + 'c'.repeat(64) })
+    expect(reportClaudeStatus(sessions, 'project-ficticio', opened.sessionId,
+      { hook_event_name: 'UserPromptSubmit', session_id: appConversationId })).toBe(false)
+    expect(reportClaudeStatus(sessions, 'project-ficticio', opened.sessionId,
+      { hook_event_name: 'UserPromptSubmit', session_id: providerConversationId })).toBe(true)
+    expect(sessions.projectForSession(opened.sessionId)).toBe('project-ficticio')
+    expect(fake.spawned).toHaveLength(1)
   })
 })
 

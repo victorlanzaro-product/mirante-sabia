@@ -7,6 +7,8 @@ import type { EventBus } from '../../core/event-bus'
 import { terminalHistory, TerminalSessions, type KnownWorktree, type ShellFactory } from './terminal-sessions'
 import { registerTerminalIpc, TERMINAL_CHANNELS, type IpcLike } from './terminal-ipc'
 import { createAgentSessionService, type SessionAgent } from './agent-session'
+import { signalFromClaudeHook } from './claude-status-hooks'
+import type { ActivitySignal } from './session-activity'
 
 export const worktreeId = (path: string) => `wt-${createHash('sha256').update(path).digest('hex').slice(0, 16)}`
 
@@ -40,15 +42,17 @@ export function sessionMembers(sid: number, platform: NodeJS.Platform = process.
 export interface TerminalServiceOptions {
   bus: EventBus; projectId: string | (() => string); workspace: () => Promise<string>; spawn: ShellFactory; ipc: IpcLike
   resolveAgentExecutable?: (agent: SessionAgent) => string | undefined | Promise<string | undefined>
+  statusGateway?: { openStatus(sessionId: string): { token: string; url: string }; closeStatus(sessionId: string): void }
 }
 
-export function registerTerminalService({ bus, projectId, workspace, spawn, ipc, resolveAgentExecutable }: TerminalServiceOptions) {
+export function registerTerminalService({ bus, projectId, workspace, spawn, ipc, resolveAgentExecutable, statusGateway }: TerminalServiceOptions) {
   const activeId = () => typeof projectId === 'function' ? projectId() : projectId
   let owner: string | undefined
   let known: KnownWorktree[] = []
   const sessions = new TerminalSessions({
     projectId, spawn, knownWorktrees: () => owner === activeId() ? known : [], exists: existsSync, sourceEnv: process.env, kill: process.kill.bind(process), sessionMembers,
-    publish: (event) => bus.publish({ id: randomUUID(), type: event.type, projectId: event.projectId, actorId: 'user', correlationId: event.payload.sessionId, occurredAt: new Date().toISOString(), payload: event.payload })
+    publish: (event) => bus.publish({ id: randomUUID(), type: event.type, projectId: event.projectId, actorId: 'user', correlationId: event.payload.sessionId, occurredAt: new Date().toISOString(), payload: event.payload }),
+    closeStatus: statusGateway?.closeStatus
   })
   const refreshWorktrees = async () => {
     const requested = activeId()
@@ -64,6 +68,7 @@ export function registerTerminalService({ bus, projectId, workspace, spawn, ipc,
     worktrees: () => owner === activeId() ? known : [], exists: existsSync,
     resolveExecutable: resolveAgentExecutable ?? (() => undefined),
     listEvents: async (id) => await bus.list(id),
+    statusGateway,
   })
   const agentApi = {
     open: async (input: import('../../shared/domain').TerminalOpenRequest) => {
@@ -76,6 +81,15 @@ export function registerTerminalService({ bus, projectId, workspace, spawn, ipc,
   }
   registerTerminalIpc(ipc, sessions, agentApi)
   return { sessions, agents, ready: closeInterrupted(bus, activeId()) }
+}
+
+/** Aceita apenas sinal da conversa Claude associada à sessão do terminal indicada pela rota. */
+export function reportClaudeStatus(sessions: Pick<TerminalSessions, 'liveAgentSessions' | 'hookConversationId' | 'reportActivity'>, projectId: string, terminalSessionId: string, body: Record<string, unknown>, now: () => string = () => new Date().toISOString()): boolean {
+  const session = sessions.liveAgentSessions(projectId).find((item) => item.sessionId === terminalSessionId && item.agent === 'claude-code')
+  const signal = signalFromClaudeHook(body, now)
+  if (!session || !signal || signal.sessionId !== sessions.hookConversationId(terminalSessionId)) return false
+  sessions.reportActivity({ ...signal, sessionId: session.sessionId, source: 'hook' } satisfies ActivitySignal)
+  return true
 }
 
 /**

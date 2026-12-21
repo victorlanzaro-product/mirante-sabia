@@ -11,7 +11,7 @@ import { registerEventService } from './event-service'
 import { createProjectOrchestrators, registerOrchestrationIpc, type ProjectOrchestrators } from './orchestration-service'
 import { bootstrapProject, registerCommandService } from './command-service'
 import { registerPrepareProjectIpc } from './prepare-project'
-import { closeInterrupted, registerTerminalService } from './terminal/terminal-service'
+import { closeInterrupted, registerTerminalService, reportClaudeStatus } from './terminal/terminal-service'
 import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
@@ -137,7 +137,10 @@ app.whenReady().then(async () => {
   await bootstrapProject(eventBus)
   await ensureDefaultSquad(eventBus, getActiveProjectId())
   const permissions = createPermissionRequests(eventBus)
-  gateway = createPermissionGateway(permissions)
+  gateway = createPermissionGateway({ ...permissions, onStatus: (sessionId, body) => {
+    const projectId = terminalSessions?.projectForSession(sessionId)
+    if (terminalSessions && projectId) reportClaudeStatus(terminalSessions, projectId, sessionId, body)
+  } })
   await gateway.ready
   registerCommandService(eventBus, permissions, workspaceCleanup)
   const folders = createOpenFolderService({
@@ -214,7 +217,7 @@ app.whenReady().then(async () => {
     terminalToolPaths ??= detectTools().then((items) => new Map(items.flatMap((item) => item.executablePath ? [[item.provider, item.executablePath] as const] : []))).catch(() => new Map())
     return (await terminalToolPaths).get(agent)
   }
-  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: resolveTerminalAgent })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: resolveTerminalAgent, statusGateway: gateway })
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
