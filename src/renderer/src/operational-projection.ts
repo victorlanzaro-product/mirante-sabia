@@ -3,6 +3,7 @@ import type { Agent, Approval, DomainEvent, Execution, ProviderId, SessionAgent,
 import { formatFailureReason } from './failure-message'
 import type { AttentionReason, NeedsYou } from './project-attention'
 import type { OperationalState } from './operational-state-meta'
+import { STAGE_NAMES, stageInSentence } from './stage-names'
 import { pausedTaskUsageLimit } from './usage-limit-model'
 
 /**
@@ -89,18 +90,18 @@ export interface OperationalOptions {
 export const NO_SIGNAL_MS = 120_000
 
 /**
- * Quadro. `awaiting_human` tem coluna própria ("Entrega pronta"): a revisão do agente
- * terminou e falta só você; "Revisão" fica só com `in_review`.
+ * Quadro. `awaiting_human` tem coluna própria ("Esperando você"): a revisão do agente
+ * terminou e falta só você; "Revisando" fica só com `in_review`.
  */
 export const operationalColumns: ReadonlyArray<Omit<OperationalColumn, 'tasks'>> = [
-  { id: 'ideas', title: 'Ideias', statuses: ['draft', 'queued'] },
-  { id: 'doing', title: 'Em curso', statuses: ['in_progress', 'failed'] },
-  { id: 'review', title: 'Revisão', statuses: ['in_review'] },
-  { id: 'awaiting', title: 'Entrega pronta', statuses: ['awaiting_human'] },
-  { id: 'done', title: 'Entregue', statuses: ['completed'] }
+  { id: 'ideas', title: STAGE_NAMES.queue, statuses: ['draft', 'queued'] },
+  { id: 'doing', title: STAGE_NAMES.doing, statuses: ['in_progress', 'failed'] },
+  { id: 'review', title: STAGE_NAMES.review, statuses: ['in_review'] },
+  { id: 'awaiting', title: STAGE_NAMES.needsYou, statuses: ['awaiting_human'] },
+  { id: 'done', title: STAGE_NAMES.done, statuses: ['completed'] }
 ]
 
-/** `awaitingIntegration`: tarefas aprovadas e ainda não integradas contam em "Entrega pronta", não em "Entregue". */
+/** `awaitingIntegration`: tarefas aprovadas e ainda não integradas contam em "Esperando você", não em "Entregue". */
 export function operationalBoard(tasks: Task[], awaitingIntegration: ReadonlySet<string> = new Set()): OperationalColumn[] {
   const columnOf = (task: Task): OperationalColumnId | undefined =>
     task.status === 'completed' && awaitingIntegration.has(task.id) ? 'awaiting' : operationalColumns.find((column) => column.statuses.includes(task.status))?.id
@@ -408,7 +409,7 @@ export function projectOperational(state: Projection, options: OperationalOption
   }
 }
 
-/** Texto do rodapé: "N agentes · X em execução · Y em revisão · Z aguardando". */
+/** Texto do rodapé: "N agentes · X trabalhando · Y revisando · Z esperando você". */
 export function countersText(counters: OperationalCounters): string {
-  return `${counters.agents} ${counters.agents === 1 ? 'agente' : 'agentes'} · ${counters.running} em execução · ${counters.reviewing} em revisão · ${counters.awaitingYou} aguardando`
+  return `${counters.agents} ${counters.agents === 1 ? 'agente' : 'agentes'} · ${counters.running} ${stageInSentence('doing')} · ${counters.reviewing} ${stageInSentence('review')} · ${counters.awaitingYou} ${stageInSentence('needsYou')}`
 }

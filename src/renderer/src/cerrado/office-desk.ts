@@ -42,7 +42,7 @@ export function requestBubbleText(state: UiState, kind: RequestKind | undefined)
 
 /**
  * Frase do balão. Sem sinal é fixo. Falha e bloqueio preferem o motivo.
- * Pendência usa o detalhe, a última instrução ou o rótulo. Em execução, só a instrução.
+ * Pendência usa o detalhe, a última instrução ou o rótulo. Trabalhando, só a instrução.
  */
 export function deskLine(input: { state: UiState; reason?: string; detail?: string; instruction?: string; requestKind?: RequestKind }): string | undefined {
   if (input.state === 'no_signal') return 'Sem sinal'

@@ -1,5 +1,6 @@
 import type { Agent, Approval, Execution, Task, UsageLimitPause } from '../../shared/domain'
 import { taskStatusLabel } from './ade-model'
+import { STAGE_NAMES } from './stage-names'
 import { pausedTaskUsageLimit } from './usage-limit-model'
 
 export type KanbanColumnId = 'backlog' | 'developing' | 'reviewing' | 'needs_you' | 'done'
@@ -12,11 +13,11 @@ export interface KanbanColumnMeta {
 }
 
 export const KANBAN_COLUMNS: readonly KanbanColumnMeta[] = [
-  { id: 'backlog', title: 'Fila', tone: 'idle' },
-  { id: 'developing', title: 'Em desenvolvimento', tone: 'running' },
-  { id: 'reviewing', title: 'Em revisão', tone: 'review' },
-  { id: 'needs_you', title: 'Precisa de você', tone: 'needs-you' },
-  { id: 'done', title: 'Concluídas', tone: 'done' }
+  { id: 'backlog', title: STAGE_NAMES.queue, tone: 'idle' },
+  { id: 'developing', title: STAGE_NAMES.doing, tone: 'running' },
+  { id: 'reviewing', title: STAGE_NAMES.review, tone: 'review' },
+  { id: 'needs_you', title: STAGE_NAMES.needsYou, tone: 'needs-you' },
+  { id: 'done', title: STAGE_NAMES.done, tone: 'done' }
 ]
 
 export type KanbanCardActionKind = 'start' | 'open_session' | 'review' | 'retry'
@@ -153,7 +154,7 @@ export function buildKanbanCards(input: {
   })
 }
 
-/** Tarefas que `Despachar fila` envia: na fila e sem dependência pendente. Falhas são retomadas card a card. */
+/** Tarefas que `Começar todas` envia: na fila e sem dependência pendente. Falhas são retomadas card a card. */
 export function dispatchableTasks(cards: readonly KanbanCard[]): Task[] {
   return cards.filter((card) => card.task.status === 'queued' && !card.isBlockedByDeps && !card.paused).map((card) => card.task)
 }

@@ -1,4 +1,5 @@
 import type { SemanticColorToken } from '../palette'
+import { STAGE_NAMES } from '../stage-names'
 
 /**
  * Estados de apresentação do plano Cerrado (D3). A projeção de hoje (`adeStates`) só produz parte deles;
@@ -31,9 +32,9 @@ const meta = (label: string, tone: StateTone, icon: StateIcon, glyph: string): S
 
 /** Um estado, um rótulo, uma cor e um ícone: o mesmo no selo, na etiqueta da cena e no rodapé. */
 export const stateMeta: Record<UiState, StateMeta> = {
-  running: meta('Em execução', 'running', 'play', '▶'),
-  reviewing: meta('Em revisão', 'review', 'diamond', '◆'),
-  needs_you: meta('Aguardando você', 'needs-you', 'clock', '◷'),
+  running: meta(STAGE_NAMES.doing, 'running', 'play', '▶'),
+  reviewing: meta(STAGE_NAMES.review, 'review', 'diamond', '◆'),
+  needs_you: meta(STAGE_NAMES.needsYou, 'needs-you', 'clock', '◷'),
   delivery_ready: meta('Entrega pronta', 'needs-you', 'clock', '◷'),
   plan_pending: meta('Plano pendente', 'needs-you', 'clock', '◷'),
   blocked: meta('Bloqueado', 'blocked', 'blocked', '⊘'),
