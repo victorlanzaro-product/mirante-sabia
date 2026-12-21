@@ -60,12 +60,12 @@
 .cz-work-area { flex: 1; min-height: 0; display: grid; grid-template: auto minmax(0, 1fr) 52px / 292px minmax(0, 1fr) clamp(340px, 29.6vw, 560px); }
 .cz-work-area.is-office { grid-template-columns: minmax(0, 1fr); }
 .cz-office-stage { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.cz-desk-session { position: absolute; right: 20px; bottom: 16px; z-index: 40; display: grid; gap: 10px; width: min(380px, calc(100% - 32px)); max-height: min(440px, 72%); overflow: auto; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 16px; background: color-mix(in srgb, var(--color-bg) 92%, transparent); box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38); }
+.cz-desk-session { position: absolute; right: 20px; bottom: 16px; z-index: 40; display: grid; gap: 10px; width: min(380px, calc(100% - 32px)); max-height: min(440px, 72%); overflow: auto; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-bg); box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38); }
 .cz-desk-session h2 { margin: 0; font: 600 var(--text-md)/1.3 var(--font-ui); }
 .cz-desk-session p { margin: 0; color: var(--color-text-muted); }
 .cz-distance { display: flex; gap: 6px; }
 .cz-distance button { min-height: 32px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 999px; background: transparent; color: var(--color-text); }
-.cz-distance button[aria-pressed='true'] { border-color: var(--color-state-needs-you); background: var(--color-state-needs-you-bg, transparent); }
+.cz-distance button[aria-pressed='true'] { border-color: var(--color-text); background: var(--color-surface-raised); }
 .cz-scroll { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--color-border) transparent; }
 .cz-work-area ul { list-style: none; margin: 0; padding: 0; }
 .cz-empty { margin: 12px; color: var(--color-text-muted); font-size: 14px; }
@@ -186,13 +186,13 @@
 .cz-queue ul { max-height: clamp(78px, 14vh, 262px); padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .cz-queue li { display: flex; align-items: center; gap: 14px; min-height: 78px; } .cz-queue li + li { border-top: 1px solid var(--color-border); }
 .cz-queue li > span:not(.cz-avatar) { flex: 1; min-width: 0; } .cz-queue strong, .cz-queue small { display: block; } .cz-queue strong { font-size: 15px; font-weight: 500; } .cz-queue small { color: var(--color-text-muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.cz-queue li.is-focus { box-shadow: inset 3px 0 var(--color-state-running); }
+.cz-queue li.is-focus { box-shadow: inset 3px 0 var(--color-state-needs-you); }
 .cz.cz .cz-queue.is-unfocused .cz-outline { border-color: var(--color-state-needs-you); color: var(--color-state-needs-you); }
 .cz.cz button.cz-f8 { min-height: 0; height: 32px; padding: 0 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: none; color: var(--color-text); font-size: 16px; font-weight: 400; box-shadow: none; }
 .cz-board ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); column-gap: 12px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); } .cz-board li:nth-child(n+2) { border-top: 1px solid var(--color-border); }
 .cz.cz .cz-board li button { display: flex; align-items: center; gap: 18px; width: 100%; height: 38px; min-height: 0; padding: 0 6px; border: 0; background: none; color: var(--color-text); font-size: 15px; font-weight: 400; text-align: left; box-shadow: none; }
 .cz-board li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cz-board li b { font-weight: 400; }
-.cz-board [data-column="ideas"] svg, .cz-board [data-column="awaiting"] svg { color: var(--color-state-needs-you); } .cz-board [data-column="doing"] svg, .cz-board [data-column="done"] svg { color: var(--color-state-running); } .cz-board [data-column="review"] svg { color: var(--color-state-review); }
+.cz-board [data-column="ideas"] svg { color: var(--color-text-muted); } .cz-board [data-column="awaiting"] svg { color: var(--color-state-needs-you); } .cz-board [data-column="doing"] svg, .cz-board [data-column="done"] svg { color: var(--color-state-running); } .cz-board [data-column="review"] svg { color: var(--color-state-review); }
 .cz-mirante { border-bottom: 0; min-height: 0; overflow: hidden; } .cz-mirante-log { min-height: 96px; }
 .cz-mirante-head { flex: none; display: flex; align-items: center; gap: 14px; padding: 6px 0; border-block: 1px solid var(--color-border); } .cz-mirante-head strong { display: block; font-size: 18px; font-weight: 500; }
 .cz-mirante-log { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 10px 0; font-size: 15px; } .cz-mirante-log strong { font-weight: 500; } .cz-mirante-log time { margin-left: 6px; color: var(--color-text-muted); font-size: 14px; }
@@ -234,6 +234,7 @@
 .cz-drawer-backdrop { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; background: color-mix(in srgb, var(--color-bg) 70%, transparent); }
 .cz-drawer { display: flex; flex-direction: column; width: min(680px, 100%); height: 100%; border-left: 1px solid var(--color-border-strong); background: var(--color-surface); }
 .cz.cz .cz-drawer > header { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--color-border); } .cz.cz .cz-drawer > header h2 { font: 600 18px var(--font-ui); }
+.cz-drawer > header h2:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .cz-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 18px; } .cz-drawer-body > * + * { margin-top: 16px; }
 .task-review-decision { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-border); } .task-review-decision textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 400 14px var(--font-ui); } .task-review-decision > div { display: flex; gap: 10px; } .cz.cz .task-review-decision button { border: 1px solid var(--color-state-running); background: var(--color-state-running); color: var(--color-bg); } .cz.cz .task-review-decision button + button { border-color: var(--color-border-strong); background: transparent; color: var(--color-text); }
 

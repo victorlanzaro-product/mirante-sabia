@@ -629,6 +629,7 @@ button.settings-autonomy-card span {
   --color-action-primary: #00735e;
   --color-on-action-primary: #ffffff;
   --color-action-text: #006b57;
+  --color-positive: #006b57;
   --color-state-running: #006b57;
   --color-state-running-bg: #dff4ee;
   --color-state-running-border: #00735e;
@@ -655,9 +656,10 @@ button.settings-autonomy-card span {
   --color-text: #ffffff;
   --color-text-muted: #dbe5f5;
   --color-focus: #ffe08a;
-  --color-action-primary: #00997d;
+  --color-action-primary: #00856c;
   --color-on-action-primary: #ffffff;
   --color-action-text: #9df0d8;
+  --color-positive: #9df0d8;
 }
 
 :root[data-font-scale='compact'] {
@@ -908,6 +910,10 @@ button.settings-choice-card small {
   color: var(--color-text);
 }
 
+:root[data-theme='cerrado-morning'] .cz-project-badge {
+  color: #ffffff;
+}
+
 :root[data-theme='cerrado-morning'] .cz-project-chip.is-active {
   background: var(--color-surface);
   border-color: var(--color-border-strong);
@@ -964,12 +970,12 @@ button.settings-choice-card small {
 }
 
 .task-review-diff .is-commentable:hover {
-  background: rgba(134, 229, 204, 0.14);
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 .task-review-diff .is-selected {
   outline: 1px solid var(--color-focus);
-  background: rgba(255, 209, 129, 0.18);
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
 }
 
 .task-review-diff .has-comment {

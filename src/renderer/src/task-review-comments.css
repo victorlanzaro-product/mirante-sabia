@@ -5,12 +5,12 @@
 }
 
 .task-review-diff .is-commentable:hover {
-  background: rgba(134, 229, 204, 0.14);
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
 }
 
 .task-review-diff .is-selected {
   outline: 1px solid var(--color-focus);
-  background: rgba(255, 209, 129, 0.18);
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
 }
 
 .task-review-diff .has-comment {

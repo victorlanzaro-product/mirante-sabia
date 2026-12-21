@@ -106,7 +106,7 @@
 .task-review-note, .task-review-meta, .task-review-legend { color: var(--ade-text-muted); margin: 8px 0; }
 .task-review-warning { margin: 8px 0; padding: 8px 10px; border-left: 4px solid var(--ade-focus); background: var(--ade-bg); color: var(--ade-text); font-weight: 600; }
 .task-review-diff { margin: 8px 0 0; max-height: 46vh; overflow: auto; padding: 10px; background: var(--ade-bg); color: var(--ade-text); border-radius: var(--radius-sm); font-size: 12.5px; line-height: 1.45; white-space: pre; }
-.task-review-diff .diff-added { color: var(--ade-state-working); }
+.task-review-diff .diff-added { color: var(--color-positive); }
 .task-review-diff .diff-removed { color: var(--ade-state-blocked); }
 .task-review-diff .diff-meta { color: var(--ade-text-muted); }
 

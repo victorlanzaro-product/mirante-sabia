@@ -149,7 +149,7 @@
 
 .cz.cz button.cz-mirante-pod:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 209, 129, 0.45);
+  border-color: color-mix(in srgb, var(--color-text) 45%, transparent);
   background: rgba(16, 24, 43, 0.45);
 }
 
@@ -259,7 +259,7 @@
 .cz.cz button.cz-pod.is-selected {
   border-color: var(--color-state-running);
   background: rgba(40, 62, 78, 0.76);
-  box-shadow: 0 0 0 2px rgba(134, 229, 204, 0.25);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-state-running) 25%, transparent);
 }
 
 .cz.cz button.cz-pod.is-dimmed,
