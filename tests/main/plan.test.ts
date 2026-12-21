@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePlanProposal, topologicalTasks } from '../../src/main/plan'
+import { assertDistinctResolvedPlanAgents, parsePlanProposal, topologicalTasks } from '../../src/main/plan'
 
 const input = { id: 'plan-a', projectId: 'project-calculator', goal: 'Criar portal', createdAt: '2026-08-23T00:00:00.000Z' }
 
@@ -50,6 +50,19 @@ describe('Mirante plan contract', () => {
     expect(plan.specialists).toMatchObject([{ key: 'implementadora', name: 'Arara', role: 'specialist', mission: 'Implementar com testes.' }])
     expect(plan.tasks[0]).toMatchObject({ assigneeKey: 'implementadora', developerKey: 'implementadora' })
     expect(plan.tasks[0].reviewerKey).toBeUndefined()
+  })
+
+  it('rejects a resolved task when reviewer and assignee point to one agent', () => {
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Plano fictício.',
+      specialists: [
+        { key: 'assignee', name: 'Mesmo nome', mission: 'Mesmo trabalho.' },
+        { key: 'reviewer', name: 'Mesmo nome', mission: 'Mesmo trabalho.' }
+      ],
+      tasks: [{ key: 'entrega', title: 'Entrega fictícia', objective: 'Concluir', acceptanceCriteria: ['Pronta'], assigneeKey: 'assignee', reviewerKey: 'reviewer', dependencyKeys: [] }]
+    }), input)
+    expect(() => assertDistinctResolvedPlanAgents(plan.tasks, new Map([['assignee', 'agent-1'], ['reviewer', 'agent-1']]))).toThrow('mesmo agente como responsável e revisor')
+    expect(() => assertDistinctResolvedPlanAgents(plan.tasks.map((task) => ({ ...task, reviewerKey: undefined })), new Map([['assignee', 'agent-1']]))).not.toThrow()
   })
 
   it.each([1, 2, 3])('accepts a team of %i specialist(s)', (count) => {

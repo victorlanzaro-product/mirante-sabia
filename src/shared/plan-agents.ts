@@ -23,15 +23,16 @@ export function resolvePlanSpecialistAgents(
       .map(({ agent }) => agent))
   }
   const result = new Map<string, Agent>()
+  const usedAgentIds = new Set<string>()
   for (const specialist of specialists) {
     if (specialist.role === 'specialist') {
-      const matching = agents.find((agent) => agent.role !== 'maestro' && agent.role !== 'human' && agent.runtime !== 'human' && agent.name === specialist.name && agent.mission === specialist.mission)
-      if (matching) result.set(specialist.key, matching)
+      const matching = agents.find((agent) => !usedAgentIds.has(agent.id) && agent.role !== 'maestro' && agent.role !== 'human' && agent.runtime !== 'human' && agent.name === specialist.name && agent.mission === specialist.mission)
+      if (matching) { result.set(specialist.key, matching); usedAgentIds.add(matching.id) }
       continue
     }
     const pool = pools.get(specialist.role) ?? []
-    const matching = pool.find((agent) => ![...result.values()].some((used) => used.id === agent.id))
-    if (matching) result.set(specialist.key, matching)
+    const matching = pool.find((agent) => !usedAgentIds.has(agent.id))
+    if (matching) { result.set(specialist.key, matching); usedAgentIds.add(matching.id) }
   }
   return result
 }

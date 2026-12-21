@@ -15,7 +15,7 @@ import type { AgentInstructionInput, CreateAgentInput, IntegrateExecutionInput, 
 import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
 import type { createWorkspaceCleanup } from './workspace-cleanup'
 import { getNotificationPreferences, saveNotificationPreferences } from './preferences-store'
-import { topologicalTasks, validatePlanDraft } from './plan'
+import { assertDistinctResolvedPlanAgents, topologicalTasks, validatePlanDraft } from './plan'
 import { compactTaskMemory } from './memory-service'
 import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
@@ -759,14 +759,14 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   if (project.reviewPreference === 'always' && plan.tasks.some((task) => !task.reviewerKey)) {
     throw new Error('Este projeto exige revisor em cada tarefa. Ajuste a proposta antes de montar o time.')
   }
-  await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
-  const agentIdsByKey = new Map<string, string>()
   const existingAgents = resolvePlanSpecialistAgents(plan.specialists, Object.values(state.agents).filter((agent) => agent.projectId === projectId))
+  const agentIdsByKey = new Map(plan.specialists.map((specialist) => [specialist.key, existingAgents.get(specialist.key)?.id ?? `plan-agent:${plan.id}:${specialist.key}`]))
+  assertDistinctResolvedPlanAgents(plan.tasks, agentIdsByKey)
+  await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
   for (const specialist of plan.specialists) {
     const existing = existingAgents.get(specialist.key)
-    if (existing) { agentIdsByKey.set(specialist.key, existing.id); continue }
-    const agentId = `plan-agent:${plan.id}:${specialist.key}`
-    agentIdsByKey.set(specialist.key, agentId)
+    if (existing) continue
+    const agentId = agentIdsByKey.get(specialist.key)!
     const specialistId = `plan-specialist:${plan.id}:${specialist.key}`
     const { provider, model } = resolvePlanSpecialistRuntime(specialist, state)
     const definition: SpecialistDefinition = { id: specialistId, projectId, version: '1.0.0', name: specialist.name, role: specialist.role, mission: specialist.mission, provider, ...(model ? { model } : {}), createdAt: now() }
