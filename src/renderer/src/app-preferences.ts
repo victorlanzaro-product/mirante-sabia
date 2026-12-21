@@ -2,7 +2,7 @@ import { DEFAULT_OFFICE_CITY, isOfficeCityId, type OfficeCityId } from './cerrad
 
 export type AppThemeId = 'cerrado-night' | 'cerrado-morning' | 'high-contrast'
 export type AppFontScale = 'compact' | 'default' | 'comfortable'
-export type DefaultWorkView = 'ade' | 'office' | 'split'
+export type DefaultWorkView = 'ade' | 'office'
 export type AgentConversationMode = 'chat' | 'terminal'
 export type TerminalCursorStyle = 'block' | 'bar' | 'underline'
 export type NextRequestShortcut = 'F8' | 'Alt+N' | 'Alt+J'
@@ -87,15 +87,15 @@ export const FONT_SCALE_OPTIONS: ReadonlyArray<{ id: AppFontScale; label: string
 
 export const DEFAULT_VIEW_OPTIONS: ReadonlyArray<{ id: DefaultWorkView; label: string; hint: string }> = [
   { id: 'ade', label: 'Trabalho', hint: 'Arquivos, agentes, conversa e terminal' },
-  { id: 'office', label: 'Escritório', hint: 'Squad em pixel art do Cerrado' },
-  { id: 'split', label: 'Dividido', hint: 'Sessão do agente com o Escritório ao lado' }
+  { id: 'office', label: 'Escritório', hint: 'Squad em pixel art do Cerrado' }
 ]
 
 export function normalizeAppPreferences(raw: unknown): AppPreferences {
   const source = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
   const theme = source.theme === 'cerrado-morning' || source.theme === 'high-contrast' ? source.theme : 'cerrado-night'
   const fontScale = source.fontScale === 'compact' || source.fontScale === 'comfortable' ? source.fontScale : 'default'
-  const defaultView = source.defaultView === 'office' || source.defaultView === 'split' ? source.defaultView : 'ade'
+  // Vista salva que não existe mais (como a `split`, removida na fase 5) abre na ADE.
+  const defaultView = source.defaultView === 'office' ? 'office' : 'ade'
   const conversationMode: AgentConversationMode = source.conversationMode === 'terminal' ? 'terminal' : 'chat'
   const reducedMotion = source.reducedMotion === true
   const rawFont = typeof source.terminalFontSize === 'number' ? Math.round(source.terminalFontSize) : 13

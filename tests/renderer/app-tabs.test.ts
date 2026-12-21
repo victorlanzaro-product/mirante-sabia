@@ -19,17 +19,16 @@ const noop = () => {}
 const tabs = (activeView: AppView) => renderToStaticMarkup(createElement(AppTabs, { activeView, onSelectTab: noop }))
 const roleTabs = (html: string) => [...html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)</g)].map((match) => ({ label: match[1], selected: /aria-selected="true"/.test(match[0]) }))
 
-describe('T2: abas Trabalho, Escritório e Dividido no topo', () => {
-  it('mostra exatamente três abas, Trabalho, Escritório e Dividido, numa tablist', () => {
+describe('T16: abas Trabalho e Escritório no topo', () => {
+  it('mostra exatamente duas abas, Trabalho e Escritório, numa tablist', () => {
     const html = tabs('ade')
     expect(html).toContain('role="tablist"')
-    expect(roleTabs(html).map((tab) => tab.label)).toEqual(['Trabalho', 'Escritório', 'Dividido'])
+    expect(roleTabs(html).map((tab) => tab.label)).toEqual(['Trabalho', 'Escritório'])
   })
 
   it('marca a aba da visão atual e nenhuma em Atividade ou Configurações', () => {
-    expect(roleTabs(tabs('ade')).map((tab) => tab.selected)).toEqual([true, false, false])
-    expect(roleTabs(tabs('office')).map((tab) => tab.selected)).toEqual([false, true, false])
-    expect(roleTabs(tabs('split')).map((tab) => tab.selected)).toEqual([false, false, true])
+    expect(roleTabs(tabs('ade')).map((tab) => tab.selected)).toEqual([true, false])
+    expect(roleTabs(tabs('office')).map((tab) => tab.selected)).toEqual([false, true])
     expect(roleTabs(tabs('activity')).some((tab) => tab.selected)).toBe(false)
     expect(roleTabs(tabs('settings')).some((tab) => tab.selected)).toBe(false)
     expect(selectedTab('settings')).toBeUndefined()
@@ -44,11 +43,11 @@ describe('T2: abas Trabalho, Escritório e Dividido no topo', () => {
     expect(tabs('settings')).not.toMatch(/Atividade|Configurações/)
   })
 
-  it('setas, Home e End alternam as abas em ciclo', () => {
+  it('setas, Home e End alternam as abas e o foco pode acompanhar a seleção', () => {
     expect(tabForKey('ade', 'ArrowRight')).toBe('office')
-    expect(tabForKey('office', 'ArrowRight')).toBe('split')
-    expect(tabForKey('split', 'ArrowRight')).toBe('ade')
-    expect(tabForKey('ade', 'ArrowLeft')).toBe('split')
+    expect(tabForKey('office', 'ArrowRight')).toBe('ade')
+    expect(tabForKey('ade', 'ArrowLeft')).toBe('office')
+    expect(tabForKey('office', 'ArrowLeft')).toBe('ade')
     expect(tabForKey('office', 'Home')).toBe('ade')
     expect(tabForKey('ade', 'End')).toBe(APP_TABS[APP_TABS.length - 1].view)
     expect(tabForKey('ade', 'Enter')).toBeUndefined()
@@ -76,8 +75,8 @@ describe('T2: abas Trabalho, Escritório e Dividido no topo', () => {
     expect(parseViewHash('#/office/')).toBe('office')
     expect(parseViewHash('#/Office')).toBe('office')
     expect(parseViewHash('#/escritorio')).toBe('office')
-    expect(parseViewHash('#/dividido')).toBe('split')
-    expect(parseViewHash(hashFor('split'))).toBe('split')
+    expect(parseViewHash('#/dividido')).toBe('ade')
+    expect(hashFor('ade')).toBe('#/ade')
     expect(hashFor('office')).toBe('#/office')
     expect(parseViewHash('#/activity')).toBe('activity')
     expect(parseViewHash('#/settings')).toBe('settings')
@@ -116,7 +115,7 @@ describe('T2: trocar do agente A para o B no Workspace não deixa resto de A no 
   const renderCenter = (agentId: string) => {
     const html = renderToStaticMarkup(createElement(Workspace, {
       mode: 'ade', demo: true, agents: workAgents, selectedAgentId: agentId,
-      onSelectAgent: noop, onOpenSession: noop, onOpenOffice: noop,
+      onSelectAgent: noop, onOpenSession: noop,
       requests: operational.requests, onOpenRequest: noop, nextRequestControl: null,
       timeline: timelineFor(agentId, {
         messages: Object.values(state.messages), executions: Object.values(state.executions),

@@ -157,11 +157,9 @@ describe('prepareEntry: onde o Preparar projeto aparece', () => {
   const base = { unprepared: true, demo: false, mode: 'ade' as const, miranteSelected: true }
   it('cartão só no centro com o Mirante selecionado', () => {
     expect(prepareEntry(base)).toEqual({ card: true, button: null })
-    expect(prepareEntry({ ...base, mode: 'split' })).toEqual({ card: true, button: null })
   })
   it('outro agente: só o botão na coluna direita', () => {
     expect(prepareEntry({ ...base, miranteSelected: false })).toEqual({ card: false, button: 'right' })
-    expect(prepareEntry({ ...base, mode: 'split', miranteSelected: false })).toEqual({ card: false, button: 'right' })
   })
   it('Escritório: botão na cena, nunca o cartão', () => {
     expect(prepareEntry({ ...base, mode: 'office' })).toEqual({ card: false, button: 'office' })

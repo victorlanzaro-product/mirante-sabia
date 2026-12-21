@@ -142,7 +142,7 @@ describe('Notice e EmptyState', () => {
 })
 
 describe('Tabs', () => {
-  const items = [{ id: 'trabalho', label: 'Trabalho' }, { id: 'escritorio', label: 'Escritório' }, { id: 'dividido', label: 'Dividido' }] as const
+  const items = [{ id: 'trabalho', label: 'Trabalho' }, { id: 'escritorio', label: 'Escritório' }, { id: 'atividade', label: 'Atividade' }] as const
   const tabs = (selected?: (typeof items)[number]['id']) => html(createElement(Tabs<(typeof items)[number]['id']>, {
     items, selected, onSelect: noop, label: 'Modos', tabId: (id) => `tab-${id}`, panelId: 'painel'
   }))
@@ -160,10 +160,10 @@ describe('Tabs', () => {
   })
 
   it('setas, Home e End em ciclo', () => {
-    expect(nextTabForKey(items, 'dividido', 'ArrowRight')).toBe('trabalho')
-    expect(nextTabForKey(items, 'trabalho', 'ArrowLeft')).toBe('dividido')
+    expect(nextTabForKey(items, 'atividade', 'ArrowRight')).toBe('trabalho')
+    expect(nextTabForKey(items, 'trabalho', 'ArrowLeft')).toBe('atividade')
     expect(nextTabForKey(items, 'escritorio', 'Home')).toBe('trabalho')
-    expect(nextTabForKey(items, 'trabalho', 'End')).toBe('dividido')
+    expect(nextTabForKey(items, 'trabalho', 'End')).toBe('atividade')
     expect(nextTabForKey(items, 'trabalho', 'Enter')).toBeUndefined()
   })
 

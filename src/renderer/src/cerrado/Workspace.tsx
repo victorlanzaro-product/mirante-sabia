@@ -17,7 +17,7 @@ import { chatScroll, mentionsPrepareCard, prepareEntry } from '../prepare-projec
 import { conversationTabForSelection, warnsBeforeSending } from '../conversation-mode'
 import type { AgentConversationMode } from '../app-preferences'
 
-export type WorkMode = 'ade' | 'office' | 'split'
+export type WorkMode = 'ade' | 'office'
 export type DrawerId = 'plan' | 'tasks' | 'agent' | 'mirante' | 'project'
 export interface WorkAgent {
   id: string
@@ -64,7 +64,6 @@ export interface WorkspaceProps {
   onChangeOfficeCity?: (city: OfficeCityId) => void
   /** Última instrução do Mirante a um agente: quando muda, o sabiá voa até a mesa dele. */
   delegation?: SceneDelegation
-  onOpenOffice: () => void
   requests: OperationalRequest[]
   requestPosition?: string
   /** Só navega: abre a revisão, o plano ou a tela que explica o pedido. Nunca decide. */
@@ -447,7 +446,7 @@ export function Workspace(props: WorkspaceProps) {
   }
   const prepareButton = <button type="button" className="cz-prepare-open" onClick={openPrepare}>Preparar projeto</button>
   const { counters } = projection
-  const distance = mode === 'office' ? 'far' : mode === 'split' ? 'mid' : 'near'
+  const distance = isOffice ? 'far' : 'near'
   const approached = isOffice && agent && needsApproach(agent.state)
   const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
     <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
@@ -455,7 +454,6 @@ export function Workspace(props: WorkspaceProps) {
     {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request) => <button key={request.id} type="button" className="cz-primary" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
     <div className="cz-distance" role="group" aria-label="Distância da sala">
       <button type="button" aria-pressed="true" onClick={() => props.onDistance?.('office')}>Longe</button>
-      <button type="button" onClick={() => props.onDistance?.('split')}>Meio</button>
       <button type="button" onClick={() => props.onOpenSession(agent.id)}>Perto</button>
     </div>
   </aside> : null
@@ -465,8 +463,6 @@ export function Workspace(props: WorkspaceProps) {
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
-      {mode === 'split' && <section className="cz-panel cz-live" aria-labelledby="cz-live-title"><header><Icon name="office" size={22} /><h2 id="cz-live-title">Escritório</h2><span className="cz-live-dot">{props.demo ? 'Demonstração' : 'Ao vivo'}</span><IconButton icon="expand" label="Abrir Escritório" onClick={props.onOpenOffice} /></header>
-        <OfficeScene compact city={props.officeCity} seats={seats} selectedAgentId={props.selectedAgentId} onSelect={selectAgent} /></section>}
       {entry.button === 'right' && <div className="cz-prepare-cta">{prepareButton}</div>}{queue}{board}{mode === 'ade' && !props.firstRunWelcome && !agent?.member.mirante && miranteSession}
     </aside>}
     <footer className="cz-footer" aria-label="Resumo do squad">

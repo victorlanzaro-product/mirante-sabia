@@ -344,7 +344,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(normalizeAppPreferences({
       theme: 'cerrado-morning',
       fontScale: 'comfortable',
-      defaultView: 'split',
+      defaultView: 'office',
       conversationMode: 'terminal',
       reducedMotion: true,
       terminalFontSize: 15,
@@ -356,7 +356,7 @@ describe('Configurações · layout estilo Orca', () => {
     })).toEqual({
       theme: 'cerrado-morning',
       fontScale: 'comfortable',
-      defaultView: 'split',
+      defaultView: 'office',
       conversationMode: 'terminal',
       reducedMotion: true,
       terminalFontSize: 15,

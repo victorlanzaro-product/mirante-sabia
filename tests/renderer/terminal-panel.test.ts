@@ -272,7 +272,6 @@ describe('Escopo C · trocar de modo não perde o terminal nem expõe terminal o
       selectedAgentId: workAgents[0].id,
       onSelectAgent: () => {},
       onOpenSession: () => {},
-      onOpenOffice: () => {},
       requests: [],
       onOpenRequest: () => {},
       nextRequestControl: null,

@@ -71,7 +71,6 @@ São duas decisões separadas, e as duas são suas, mesmo quando o Mirante execu
 | --- | --- |
 | **Trabalho** | Arquivos alterados e agentes à esquerda; conversa, terminal e código do agente no centro; pedidos, quadro e Mirante à direita |
 | **Escritório** | O mesmo squad em pixel art. A pose de cada bicho mostra o estado do agente; clicar abre a sessão dele |
-| **Dividido** | A sessão do agente com o Escritório ao lado |
 | **Atividade** | Histórico dos eventos registrados |
 | **Configurações** | Ferramentas, perfis, papéis do squad, verificação, regras de autonomia e auditoria |
 

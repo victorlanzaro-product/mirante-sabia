@@ -12,7 +12,7 @@ import { Workspace, type WorkAgent } from '../../src/renderer/src/cerrado/Worksp
 import { projectOperational } from '../../src/renderer/src/operational-projection'
 import type { UiState } from '../../src/renderer/src/ui'
 import { contrastRatio, palette } from '../../src/renderer/src/palette'
-import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, LOADING_TEXT, nextRequest, requestQueue, revalidatePending, type RequestItem } from '../../src/renderer/src/next-request'
+import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, LOADING_TEXT, nextRequest, requestQueue, revalidatePending, shortcutViews, type RequestItem } from '../../src/renderer/src/next-request'
 
 const P = 'p1'
 const agent = (id: string, name = id, runtime: Agent['runtime'] = 'codex-cli'): Agent => ({ id, projectId: P, name, role: 'developer', runtime, status: 'working' })
@@ -159,6 +159,9 @@ describe('G5 · percurso: volta ao início, sem duplicar nem pular', () => {
 
 describe('G5 · teclado: só F8 puro, fora de campos, terminal e modal', () => {
   const base = { type: 'keydown', key: 'F8', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, repeat: false }
+  it('F8 continua habilitado nas duas áreas de trabalho', () => {
+    expect(shortcutViews).toEqual(['ade', 'office'])
+  })
   it('F8 sem modificadores conta; modificador, repetição, composição, keyup ou evento já tratado não', () => {
     expect(isNextRequestKey(base)).toBe(true)
     for (const extra of [{ ctrlKey: true }, { altKey: true }, { shiftKey: true }, { metaKey: true }, { repeat: true }, { isComposing: true }, { keyCode: 229 }, { type: 'keyup' }, { defaultPrevented: true }, { key: 'F7' }]) {
@@ -208,7 +211,7 @@ describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
   const agentWithRequest = workAgents.find((item) => item.requests.length > 0)!
   const renderWorkspace = (requestPosition?: string) => renderToStaticMarkup(createElement(Workspace, {
     mode: 'ade', demo: true, agents: workAgents, selectedAgentId: agentWithRequest.id,
-    onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
+    onSelectAgent: () => {}, onOpenSession: () => {},
     requests: operational.requests, requestPosition, onOpenRequest: () => {},
     nextRequestControl: null, timeline: [], files: [], terminal: null, projection: operational,
     miranteMessages: [], draft: '', onDraft: () => {}, onSend: () => {}, canSend: false, busy: false,

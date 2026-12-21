@@ -74,7 +74,7 @@ describe('G4b · projeção operacional e tela de integração', () => {
     })
     const html = renderToStaticMarkup(createElement(Workspace, {
       mode: 'ade', demo: true, agents: workAgents, selectedAgentId: 'dev',
-      onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
+      onSelectAgent: () => {}, onOpenSession: () => {},
       requests: projection.requests, onOpenRequest: () => {},
       timeline: [], files: [], projection, miranteMessages: [],
       terminal: null, draft: '', onDraft: () => {}, busy: false, canSend: false,
@@ -248,7 +248,7 @@ describe('G4b · projeção operacional e tela de integração', () => {
     const message = { id: 'm1', projectId: P, taskId: 't1', threadId: 'x', from: 'maestro', to: 'human', act: 'inform' as const, occurredAt: at(6), body: '**Verificação:**\n- `npm test` passa\n<img src=x onerror=alert(1)>' }
     const html = renderToStaticMarkup(createElement(Workspace, {
       mode: 'ade', demo: true, agents: workAgents, selectedAgentId: 'dev',
-      onSelectAgent: () => {}, onOpenSession: () => {}, onOpenOffice: () => {},
+      onSelectAgent: () => {}, onOpenSession: () => {},
       requests: [], onOpenRequest: () => {}, timeline: [], files: [], projection, miranteMessages: [message],
       terminal: null, draft: '', onDraft: () => {}, busy: false, canSend: false,
       onSend: () => {}, onMiranteSend: () => {}, onDrawer: () => {}, usage: []

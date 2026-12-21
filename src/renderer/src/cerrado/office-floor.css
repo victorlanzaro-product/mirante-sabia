@@ -12,10 +12,6 @@
   color: var(--color-text);
 }
 
-.cz-office-canvas.is-compact {
-  border-radius: var(--radius-md);
-}
-
 /* Fundo arquitetônico SVG (janela panorâmica de Brasília ao pôr do sol + piso amadeirado + tapete) */
 .cz-office-backdrop {
   position: absolute;
@@ -122,49 +118,6 @@
   align-items: center;
   gap: 10px;
   padding: clamp(136px, 21vh, 196px) 24px 64px;
-}
-
-.is-compact .cz-office-floor {
-  gap: 2px;
-  padding: 46px 12px 8px;
-  overflow: hidden;
-}
-
-.is-compact .cz-row-switch {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-  background: rgba(16, 18, 32, 0.72);
-}
-
-.cz.cz .cz-row-switch button {
-  min-height: 22px;
-  min-width: 22px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text);
-  font: 600 14px/1 var(--font-ui);
-  box-shadow: none;
-}
-
-.cz.cz .cz-row-switch button:disabled {
-  opacity: 0.35;
-}
-
-.cz-row-switch span {
-  min-width: 3.2em;
-  color: var(--color-text-muted);
-  font: 600 11px/1 var(--font-ui);
-  text-align: center;
 }
 
 /* Pódio do Mirante no início do tapete central, abaixo da janela */
@@ -279,37 +232,6 @@
   margin-right: clamp(24px, 6vw, 96px);
 }
 
-.is-compact .cz-office-wings {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px 4px;
-}
-
-.is-compact .cz-mirante-stage {
-  width: 58px;
-  height: 62px;
-}
-
-.is-compact .cz-mirante-perch {
-  width: 54px;
-}
-
-.is-compact .cz-mirante-bird,
-.is-compact .cz-mirante-perched {
-  width: 46px;
-  height: 46px;
-}
-
-.is-compact .cz-pod-plate {
-  gap: 4px;
-  padding: 3px 6px;
-}
-
-.is-compact .cz-office-wings .is-right-wing:nth-child(4n + 3),
-.is-compact .cz-office-wings > :nth-child(4n + 2) {
-  margin-left: 0;
-  margin-right: 0;
-}
-
 /* Estação lado a lado sem caixa pesada: mostra o piso e o tapete atrás */
 .cz.cz button.cz-pod {
   position: relative;
@@ -374,11 +296,6 @@
   flex: none;
 }
 
-.is-compact .cz-workstation {
-  width: 120px;
-  height: 90px;
-}
-
 .cz-workstation-svg {
   position: absolute;
   inset: 0;
@@ -398,12 +315,6 @@
   image-rendering: crisp-edges;
   pointer-events: none;
   z-index: 2;
-}
-
-.is-compact .cz-workstation-actor {
-  top: 8px;
-  width: 50px;
-  height: 50px;
 }
 
 .cz-workstation-desk-front {

@@ -61,7 +61,6 @@ function buildProps(overrides: Partial<WorkspaceProps> = {}): WorkspaceProps {
     onSelectAgent: noop,
     onOpenSession: noop,
     onStartMiranteConversation: noop,
-    onOpenOffice: noop,
     requests: [],
     onOpenRequest: noop,
     nextRequestControl: null,
@@ -296,13 +295,11 @@ describe('Preparar projeto na tela Trabalho (projeto novo)', () => {
     void message
   })
 
-  it('Trabalho e Dividido com outro agente selecionado: só o botão na coluna direita, sem o cartão', () => {
-    for (const mode of ['ade', 'split'] as const) {
-      const html = render(unprepared({ mode, selectedAgentId: 'capivara' }))
-      expect(cards(html)).toBe(0)
-      expect(buttons(html)).toBe(1)
-      expect(html.indexOf('cz-prepare-open')).toBeGreaterThan(html.indexOf('<aside class="cz-right"'))
-    }
+  it('Trabalho com outro agente selecionado: só o botão na coluna direita, sem o cartão', () => {
+    const html = render(unprepared({ mode: 'ade', selectedAgentId: 'capivara' }))
+    expect(cards(html)).toBe(0)
+    expect(buttons(html)).toBe(1)
+    expect(html.indexOf('cz-prepare-open')).toBeGreaterThan(html.indexOf('<aside class="cz-right"'))
   })
 
   it('o botão seleciona o Mirante e abre a conversa', () => {

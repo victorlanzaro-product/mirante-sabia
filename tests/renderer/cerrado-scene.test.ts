@@ -251,12 +251,11 @@ describe('cenário estendido sem faixa lisa', () => {
 })
 
 describe('etiquetas sem sobreposição', () => {
-  it('ativa modo compacto automaticamente quando a escala é menor que 1x ou compact=true', () => {
+  it('ativa modo compacto automaticamente quando a escala é menor que 1x', () => {
     expect(TWO_LINE_MIN_SCALE).toBe(1)
-    expect(isCompactPlate(0.5, false)).toBe(true)
-    expect(isCompactPlate(1, false)).toBe(false)
-    expect(isCompactPlate(2, false)).toBe(false)
-    expect(isCompactPlate(2, true)).toBe(true)
+    expect(isCompactPlate(0.5)).toBe(true)
+    expect(isCompactPlate(1)).toBe(false)
+    expect(isCompactPlate(2)).toBe(false)
   })
 
   it('espaçamento vertical entre fileiras impede que a placa de cima cubra a cabeça do animal abaixo', () => {
@@ -295,9 +294,8 @@ describe('etiquetas sem sobreposição', () => {
   it('preserva nome completo no aria-label e mantém fonte mínima de 12px', () => {
     const longName = 'Mico-leão-dourado do Cerrado'
     const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), mirante: false, seat: 7 }
-    const html = renderToStaticMarkup(createElement(OfficeScene, { compact: true, seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
     expect(html).toContain(`aria-label="${longName}, Aguardando você, Aguarda revisão, em primeiro plano"`)
-    expect(html).not.toContain('<small>')
     const fontMatch = html.match(/font-size:([\d.]+)px/)
     expect(fontMatch).not.toBeNull()
     expect(Number(fontMatch![1])).toBeGreaterThanOrEqual(12)
@@ -389,29 +387,6 @@ describe('HUD e filtros do Escritório', () => {
   it('não destaca a contagem de atenção quando ninguém precisa de você', () => {
     const html = renderScene({ seats: [miranteSeat('running'), workerSeat('idle', 1)] })
     expect(html).toContain('<span class="cz-office-stat"><strong>0</strong> precisando de você')
-  })
-
-  it('não mostra HUD nem filtros no modo compacto', () => {
-    const html = renderScene({ seats: squad, compact: true })
-    expect(html).not.toContain('cz-office-hud')
-    expect(html).not.toContain('cz-office-filter')
-  })
-
-  it('no Dividido mostra uma fileira de quatro mesas e deixa o resto para a próxima', () => {
-    const seats = [miranteSeat('idle'), ...Array.from({ length: 6 }, (_, index) => {
-      const seat = workerSeat('running', index + 1)
-      return { ...seat, name: `Agente ${index + 1}`, member: { ...seat.member, agentId: `agent-${index + 1}` } }
-    })]
-    const html = renderScene({ seats, compact: true })
-    expect(html.match(/class="cz-pod /g)).toHaveLength(4)
-    expect(html).toContain('aria-label="Fileiras do Escritório"')
-    expect(html).toContain('1 de 2')
-    expect(html).toContain('>Agente 1<')
-    expect(html).not.toContain('>Agente 5<')
-    const later = renderScene({ seats, compact: true, selectedAgentId: 'agent-5' })
-    expect(later).toContain('2 de 2')
-    expect(later).toContain('>Agente 5<')
-    expect(later).not.toContain('>Agente 1<')
   })
 
   it('começa em Todos e cada filtro esmaece somente quem está fora dele', () => {
@@ -548,9 +523,8 @@ describe('voo do Mirante', () => {
     }
   })
 
-  it('fica parado sem workers na sala e no modo compacto', () => {
+  it('fica parado sem workers na sala', () => {
     expect(renderScene({ seats: [miranteSeat('running')] })).toContain('class="cz-mirante-zone"')
-    expect(renderScene({ seats: [miranteSeat('running'), ...workers], compact: true })).toContain('class="cz-mirante-zone"')
   })
 })
 
@@ -575,11 +549,10 @@ describe('poleiro e voo do sabiá', () => {
     expect(perched).toEqual({ dx: 180 + 30 - (400 + 34), dy: 420 + 70 - (200 + 68) })
   })
 
-  it('a regra do voo curto segue a pose, os workers, o balão ocioso e o modo compacto', () => {
+  it('a regra do voo curto segue a pose, os workers e o balão ocioso', () => {
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(true)
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 0, pose: 'trabalhando' })).toBe(false)
     expect(shouldMiranteSortie({ showIdleCta: true, workers: 2, pose: 'ocioso' })).toBe(false)
-    expect(shouldMiranteSortie({ compact: true, showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(false)
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'esperando' })).toBe(true)
     expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'bloqueado' })).toBe(false)
     expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
