@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
 import { spriteForPose } from '../../src/renderer/src/cerrado/cast'
-import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, miranteWatch, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
+import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, cardPlacement, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, miranteWatch, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
 import type { Agent, Execution, Task } from '../../src/shared/domain'
 
@@ -132,5 +132,91 @@ describe('sessão sobre a mesa', () => {
     expect(html).toContain('>Longe<')
     expect(html).toContain('>Perto<')
     expect(html).toContain('is-forward')
+  })
+})
+
+describe('posição do cartão do agente', () => {
+  const regularGrid = (columns: number, rows: number, stepX: number, stepY: number) =>
+    Array.from({ length: columns * rows }, (_, index) => ({
+      x: 80 + (index % columns) * stepX,
+      y: 100 + Math.floor(index / columns) * stepY,
+      width: 120,
+      height: 80
+    }))
+
+  const expectSafePlacements = (desks: { x: number; y: number; width: number; height: number }[], room: { width: number; height: number }, card: { width: number; height: number }) => {
+    let floating = 0
+    for (const desk of desks) {
+      const others = desks.filter((other) => other !== desk)
+      const placement = cardPlacement({ desk, otherDesks: others, card, room })
+      if (placement.side === 'panel') continue
+      floating += 1
+      expect(placement.x).toBeGreaterThanOrEqual(0)
+      expect(placement.y).toBeGreaterThanOrEqual(0)
+      expect(placement.x + card.width).toBeLessThanOrEqual(room.width)
+      expect(placement.y + card.height).toBeLessThanOrEqual(room.height)
+      for (const other of [desk, ...others]) {
+        const intersects = placement.x < other.x + other.width && placement.x + card.width > other.x &&
+          placement.y < other.y + other.height && placement.y + card.height > other.y
+        expect(intersects).toBe(false)
+      }
+    }
+    return desks.length - floating
+  }
+
+  it('mantém o cartão dentro da sala e fora das seis mesas', () => {
+    expect(expectSafePlacements(regularGrid(3, 2, 450, 470), { width: 1500, height: 1100 }, { width: 300, height: 210 })).toBe(0)
+  })
+
+  it('usa as medidas reais da demonstração em 1024×700 e manda as mesas sem espaço ao painel', () => {
+    // Medido em ?demo=12: caixas das mesas (incluem placa/nome), sala rolável
+    // de 1009×1825 e cartão ativo de 380×265,94.
+    const desks = [
+      { name: 'Mirante', x: 372.66, y: 147, width: 263.69, height: 142.25 },
+      { name: 'Specialist 1', x: 24, y: 303.25, width: 474.5, height: 178.25 },
+      { name: 'Reviewer 2', x: 510.5, y: 303.25, width: 474.5, height: 178.25 },
+      { name: 'Specialist 3', x: 24, y: 495.5, width: 474.5, height: 178.25 },
+      { name: 'Reviewer 4', x: 510.5, y: 495.5, width: 474.5, height: 178.25 },
+      { name: 'Specialist 5', x: 24, y: 687.75, width: 474.5, height: 178.25 },
+      { name: 'Specialist 6', x: 510.5, y: 687.75, width: 474.5, height: 178.25 },
+      { name: 'Reviewer 7', x: 24, y: 880, width: 474.5, height: 178.25 },
+      { name: 'Specialist 8', x: 510.5, y: 880, width: 474.5, height: 178.25 },
+      { name: 'Reviewer 9', x: 24, y: 1072.25, width: 474.5, height: 178.25 },
+      { name: 'Specialist 10', x: 510.5, y: 1072.25, width: 474.5, height: 178.25 },
+      { name: 'Reviewer 11', x: 24, y: 1264.5, width: 474.5, height: 178.25 }
+    ]
+    expect(expectSafePlacements(desks, { width: 1009, height: 1825 }, { width: 380, height: 265.94 })).toBe(10)
+  })
+
+  it('usa as medidas reais da demonstração em 1440×900 e manda as mesas sem espaço ao painel', () => {
+    // Medido em ?demo=12: caixas das mesas (incluem placa/nome), sala rolável
+    // de 1425×1131; o cartão ativo também mede 380×265,94.
+    const desks = [
+      { name: 'Mirante', x: 580.66, y: 189, width: 263.69, height: 142.25 },
+      { name: 'Specialist 1', x: 122.5, y: 345.25, width: 286, height: 178.25 },
+      { name: 'Reviewer 2', x: 420.5, y: 345.25, width: 199.61, height: 178.25 },
+      { name: 'Specialist 3', x: 804.89, y: 345.25, width: 199.61, height: 178.25 },
+      { name: 'Reviewer 4', x: 1016.5, y: 345.25, width: 286, height: 178.25 },
+      { name: 'Specialist 5', x: 122.5, y: 537.5, width: 286, height: 178.25 },
+      { name: 'Specialist 6', x: 420.5, y: 537.5, width: 199.61, height: 178.25 },
+      { name: 'Reviewer 7', x: 804.89, y: 537.5, width: 199.61, height: 178.25 },
+      { name: 'Specialist 8', x: 1016.5, y: 537.5, width: 286, height: 178.25 },
+      { name: 'Reviewer 9', x: 122.5, y: 729.75, width: 286, height: 178.25 },
+      { name: 'Specialist 10', x: 420.5, y: 729.75, width: 199.61, height: 178.25 },
+      { name: 'Reviewer 11', x: 804.89, y: 729.75, width: 199.61, height: 178.25 }
+    ]
+    expect(expectSafePlacements(desks, { width: 1425, height: 1131 }, { width: 380, height: 265.94 })).toBe(10)
+  })
+
+  it('trata os dezessete agentes por sala, com dezesseis mesas na primeira', () => {
+    const firstRoom = regularGrid(4, 4, 450, 360)
+    const secondRoom = [{ x: 120, y: 140, width: 120, height: 80 }]
+    expect(expectSafePlacements(firstRoom, { width: 1900, height: 1700 }, { width: 300, height: 210 })).toBe(0)
+    expect(expectSafePlacements(secondRoom, { width: 500, height: 500 }, { width: 300, height: 210 })).toBe(0)
+  })
+
+  it('usa painel fixo quando o cartão não cabe em nenhum lado', () => {
+    const desk = { x: 120, y: 110, width: 120, height: 80 }
+    expect(cardPlacement({ desk, otherDesks: [], card: { width: 700, height: 700 }, room: { width: 400, height: 300 } })).toEqual({ side: 'panel' })
   })
 })

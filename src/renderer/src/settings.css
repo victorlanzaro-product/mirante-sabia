@@ -54,7 +54,6 @@
 }
 
 .settings-search:focus-visible {
-  outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
@@ -112,7 +111,6 @@ button.settings-nav-item.is-active {
 }
 
 button.settings-nav-item:focus-visible {
-  outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
 
@@ -898,7 +896,7 @@ button.settings-choice-card small {
 :root[data-theme='cerrado-morning'] .cz-right,
 :root[data-theme='cerrado-morning'] .cz-center,
 :root[data-theme='cerrado-morning'] .cz-drawer,
-:root[data-theme='cerrado-morning'] .panel {
+:root[data-theme='cerrado-morning'] .panel:not(.recovery-center) {
   background: var(--color-surface);
   border-color: var(--color-border);
   color: var(--color-text);
@@ -913,14 +911,6 @@ button.settings-choice-card small {
 :root[data-theme='cerrado-morning'] .cz-project-chip.is-active {
   background: var(--color-surface);
   border-color: var(--color-border-strong);
-}
-
-:root[data-theme='cerrado-morning'] input,
-:root[data-theme='cerrado-morning'] select,
-:root[data-theme='cerrado-morning'] textarea {
-  background: var(--color-surface);
-  border-color: var(--color-border-strong);
-  color: var(--color-text);
 }
 
 :root[data-theme='high-contrast'] .cz-top,

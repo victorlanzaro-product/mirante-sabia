@@ -22,9 +22,9 @@ describe('stateMeta e StateBadge', () => {
   })
 
   it.each([
-    ['running', 'Em execução', 'play', 'running', '▶'],
-    ['reviewing', 'Em revisão', 'diamond', 'review', '◆'],
-    ['needs_you', 'Aguardando você', 'clock', 'needs-you', '◷'],
+    ['running', 'Trabalhando', 'play', 'running', '▶'],
+    ['reviewing', 'Revisando', 'diamond', 'review', '◆'],
+    ['needs_you', 'Esperando você', 'clock', 'needs-you', '◷'],
     ['delivery_ready', 'Entrega pronta', 'clock', 'needs-you', '◷'],
     ['plan_pending', 'Plano pendente', 'clock', 'needs-you', '◷'],
     ['blocked', 'Bloqueado', 'blocked', 'blocked', '⊘'],

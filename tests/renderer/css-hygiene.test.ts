@@ -73,4 +73,13 @@ describe('higiene das folhas de estilo', () => {
     const spaced = declarations.filter((d) => parseFloat(d.text.match(/^letter-spacing\s*:\s*([\d.]+)em/)?.[1] ?? '0') > 0.02).map((d) => `${d.sheet} | ${d.selector}`)
     expect(spaced).toEqual([])
   })
+
+  it('mantém os estados comuns de botão com o peso do elemento', () => {
+    // Dentro de :where() a regra vale zero e perde para o fundo base de `button`, e o botão deixa de reagir.
+    const sources = files(rendererRoot, /\.css$/).map((path) => readFileSync(path, 'utf8')).join('\n')
+    expect(sources).not.toMatch(/:where\([^)]*\bbutton\b[^)]*:(hover|active|disabled|focus-visible)/)
+    for (const state of ['button:hover {', 'button:active:not(:disabled) {', 'button:disabled {']) {
+      expect(sources.split('\n').filter((line) => line.startsWith(state)), state).not.toEqual([])
+    }
+  })
 })

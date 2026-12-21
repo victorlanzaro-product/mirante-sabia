@@ -217,11 +217,11 @@ describe('P2 · quadro e contadores', () => {
   const statuses: TaskStatus[] = ['draft', 'queued', 'in_progress', 'failed', 'in_review', 'awaiting_human', 'completed']
   const tasks = statuses.map((status) => task(`t-${status}`, 'lia', status))
 
-  it('Revisão fica só com in_review; awaiting_human tem coluna própria "Entrega pronta"', () => {
+  it('Revisando fica só com in_review; awaiting_human tem coluna própria "Esperando você"', () => {
     const board = run([agent('lia'), ...tasks]).board
     expect(board.map((column) => [column.id, column.title, column.tasks.map((item) => item.status)])).toEqual([
-      ['ideas', 'Ideias', ['draft', 'queued']], ['doing', 'Em curso', ['in_progress', 'failed']], ['review', 'Revisão', ['in_review']],
-      ['awaiting', 'Entrega pronta', ['awaiting_human']], ['done', 'Entregue', ['completed']]
+      ['ideas', 'Na fila', ['draft', 'queued']], ['doing', 'Trabalhando', ['in_progress', 'failed']], ['review', 'Revisando', ['in_review']],
+      ['awaiting', 'Esperando você', ['awaiting_human']], ['done', 'Entregue', ['completed']]
     ])
   })
 
@@ -257,7 +257,7 @@ describe('P2 · quadro e contadores', () => {
     expect(new Set(queue.map((item) => item.key)).size).toBe(queue.length)
     expect(queue.map((item) => item.request?.id)).toEqual(projection.requests.map((item) => item.id))
     // rodapé
-    expect(countersText(projection.counters)).toBe('5 agentes · 1 em execução · 1 em revisão · 5 aguardando')
+    expect(countersText(projection.counters)).toBe('5 agentes · 1 trabalhando · 1 revisando · 5 esperando você')
   })
 
   it('o humano e agentes de outro projeto ficam fora de tudo', () => {

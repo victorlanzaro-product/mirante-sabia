@@ -52,9 +52,9 @@ Use `npm run setup` em vez de `npm install`: ele baixa o Electron e compila o `n
 1. Escolha como o Mirante deve agir: sempre pedir sua aprovação ou executar sozinho. Dá para mudar depois.
 2. Clique no nome do projeto, no topo, e abra a raiz de um repositório Git. O app não executa `git init`.
 3. Em **Configurações**, confira se a ferramenta aparece como "Pronto" e declare o perfil pessoal dela.
-4. Se quiser, salve um comando de verificação, como `npm test`. O Dev poderá rodá-lo sem perguntar, e o próprio app roda o comando na cópia do Dev antes do Reviewer. Se o teste falhar, o Dev recebe a saída e tenta uma vez de novo; se falhar outra vez, a tarefa para e aparece em **Precisa de você**. O app roda esse comando com as suas permissões, fora do isolamento do agente, e ele executa código escrito pelo agente.
+4. Se quiser, salve um comando de verificação, como `npm test`. O Dev poderá rodá-lo sem perguntar, e o próprio app roda o comando na cópia do Dev antes do Reviewer. Se o teste falhar, o Dev recebe a saída e tenta uma vez de novo; se falhar outra vez, a tarefa para e aparece em **Esperando você**. O app roda esse comando com as suas permissões, fora do isolamento do agente, e ele executa código escrito pelo agente.
 5. Descreva o resultado que você quer na **Sessão do Mirante** e revise o plano proposto.
-6. Quando a entrega passar pelo Reviewer, ela aparece em **Precisa de você**.
+6. Quando a entrega passar pelo Reviewer, ela aparece em **Esperando você**.
 
 O Dev trabalha em uma cópia separada (Git worktree) que parte do último commit. Alterações sem commit não entram nessa cópia.
 
