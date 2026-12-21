@@ -120,6 +120,53 @@ export function needsApproach(state: UiState): boolean {
   return ATTENTION_STATES.has(state)
 }
 
+export interface DeskBounds { x: number; y: number; width: number; height: number }
+export interface CardSize { width: number; height: number }
+export interface RoomBounds { width: number; height: number }
+export type CardPlacement = { x: number; y: number; side: 'above' | 'below' | 'left' | 'right' } | { side: 'panel' }
+
+function validRect(rect: DeskBounds): boolean {
+  return [rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) && rect.x >= 0 && rect.y >= 0 && rect.width > 0 && rect.height > 0
+}
+
+function overlaps(left: DeskBounds, right: DeskBounds): boolean {
+  return left.x < right.x + right.width && left.x + left.width > right.x &&
+    left.y < right.y + right.height && left.y + left.height > right.y
+}
+
+/** Escolhe um dos quatro lados livres da mesa; se nenhum couber sem colisão, usa painel fixo. */
+export function cardPlacement(input: {
+  desk: DeskBounds
+  otherDesks: readonly DeskBounds[]
+  card: CardSize
+  room: RoomBounds
+  gap?: number
+}): CardPlacement {
+  const { desk, otherDesks, card, room } = input
+  const gap = input.gap ?? 12
+  if (!validRect(desk) || ![card.width, card.height, room.width, room.height, gap].every(Number.isFinite) ||
+      card.width <= 0 || card.height <= 0 || room.width <= 0 || room.height <= 0 || gap < 0 ||
+      desk.x + desk.width > room.width || desk.y + desk.height > room.height || otherDesks.some((other) => !validRect(other))) {
+    return { side: 'panel' }
+  }
+
+  const centeredX = desk.x + (desk.width - card.width) / 2
+  const centeredY = desk.y + (desk.height - card.height) / 2
+  const candidates: readonly CardPlacement[] = [
+    { x: centeredX, y: desk.y - card.height - gap, side: 'above' },
+    { x: centeredX, y: desk.y + desk.height + gap, side: 'below' },
+    { x: desk.x + desk.width + gap, y: centeredY, side: 'right' },
+    { x: desk.x - card.width - gap, y: centeredY, side: 'left' }
+  ]
+
+  return candidates.find((candidate) => {
+    if (candidate.side === 'panel') return false
+    const rect: DeskBounds = { x: candidate.x, y: candidate.y, width: card.width, height: card.height }
+    return rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= room.width && rect.y + rect.height <= room.height &&
+      !overlaps(rect, desk) && otherDesks.every((other) => !overlaps(rect, other))
+  }) ?? { side: 'panel' }
+}
+
 export type VisitPhase = 'waiting' | 'joined'
 
 export interface DeskVisit {
