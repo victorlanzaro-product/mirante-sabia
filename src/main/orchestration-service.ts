@@ -28,6 +28,7 @@ import { runVerification as defaultRunVerification, type VerificationResult } fr
 import { failureReason, firstFailure, retryNotStartedReason, deliveryPreparationEvidenceId, retryPrompt, stoppedByFailedDeliveryPreparation, stoppedByFailedVerification, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
 import { createUsageLimitPause } from './usage-limit-pause'
 import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
+import { STAGE_NAMES } from '../renderer/src/stage-names'
 
 export interface RunHandle {
   id: string
@@ -872,7 +873,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const busyReason = (state: ReturnType<typeof projectEvents>, request: AdmissionRequest): string | undefined => {
     const { taskId, agentId } = request
     if (taskId && (reservedTasks.has(taskId) || [...activeRuns.values()].some((run) => run.taskId === taskId && run.kind === 'implementation') || Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'implementation' && isLive(execution.status)))) {
-      return `A tarefa ${state.tasks[taskId]?.title ?? taskId} já está sendo iniciada ou em execução.`
+      return `A tarefa ${state.tasks[taskId]?.title ?? taskId} já está sendo iniciada ou na etapa ${STAGE_NAMES.doing}.`
     }
     if (reservedAgents.has(agentId) || [...activeRuns.values()].some((run) => run.agentId === agentId) || Object.values(state.executions).some((execution) => execution.agentId === agentId && isLive(execution.status))) {
       return `${state.agents[agentId]?.name ?? agentId} já possui uma execução ativa.`

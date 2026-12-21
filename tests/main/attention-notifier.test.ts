@@ -42,7 +42,7 @@ describe('Aviso fora do app quando um projeto precisa de você', () => {
     t.requests.b = [{ id: 'plan:9', label: 'plano proposto aguardando decisão' }]
     t.emit('b'); t.emit('b'); t.emit('b')
     await vi.advanceTimersByTimeAsync(60)
-    expect(t.notices).toEqual([{ projectId: 'b', title: 'Projeto b precisa de você', body: 'plano proposto aguardando decisão' }])
+    expect(t.notices).toEqual([{ projectId: 'b', title: 'Projeto b está esperando você', body: 'plano proposto aguardando decisão' }])
     t.emit('b')
     await vi.advanceTimersByTimeAsync(60)
     expect(t.notices).toHaveLength(1)
@@ -56,7 +56,7 @@ describe('Aviso fora do app quando um projeto precisa de você', () => {
     t.requests.a = [{ id: 'session:sessao-ficticia:since', label: 'Claude Code fez uma pergunta' }]
     t.emit('a')
     await vi.advanceTimersByTimeAsync(60)
-    expect(t.notices).toEqual([{ projectId: 'a', title: 'Projeto a precisa de você', body: 'Claude Code fez uma pergunta' }])
+    expect(t.notices).toEqual([{ projectId: 'a', title: 'Projeto a está esperando você', body: 'Claude Code fez uma pergunta' }])
     t.notifier.stop()
   })
 
