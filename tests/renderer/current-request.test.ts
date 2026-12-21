@@ -36,23 +36,30 @@ describe('currentRequestView', () => {
       const view = requestView([request(`id-${kind}`, kind)], { focusAgentId: `agent-id-${kind}` })
       expect(view).toMatchObject({
         kind: 'request',
+        agentId: `agent-id-${kind}`,
         title: `Pedido ${kind}`,
         primary: { label: requestAction[kind], requestId: `id-${kind}` }
       })
     }
   })
 
-  it('puts the focused request first and exposes the other requests as secondary actions', () => {
+  it('keeps other requests out of this model and offers the neutral adjustment action for the selected approval', () => {
     const first = request('first', 'permission', 'agent-a')
     const focused = request('focused', 'delivery_approval', 'agent-b')
     const later = request('later', 'session', 'agent-c')
     expect(requestView([first, focused, later], { focusAgentId: 'agent-b' })).toMatchObject({
       kind: 'request',
+      agentId: 'agent-b',
       primary: { label: 'Revisar entrega', requestId: 'focused' },
       secondary: [
-        { label: 'Ver pedido', id: 'first' },
-        { label: 'Abrir sessão', id: 'later' }
+        { action: 'request_adjustments', label: 'Pedir ajustes', requestId: 'focused' }
       ]
+    })
+  })
+
+  it('does not add a secondary action for a request without an existing neutral action', () => {
+    expect(requestView([request('plan', 'plan', 'agent-a')])).toMatchObject({
+      kind: 'request', agentId: 'agent-a', secondary: []
     })
   })
 
@@ -80,18 +87,35 @@ describe('currentRequestView', () => {
     })
   })
 
-  it('limits the diff to 12 lines and records when more lines can be opened in review', () => {
+  it('ignores review evidence for a different request', () => {
     const diff = Array.from({ length: 14 }, (_, index) => ({ kind: 'ctx' as const, text: `linha ${index + 1}` }))
     const view = requestView([request('review', 'delivery_approval')], {
-      review: { testSummary: 'Testes passaram', diff }
+      review: { requestId: 'id-do-pedido-errado', testSummary: 'Testes passaram', diff }
     })
-    expect(view).toMatchObject({ kind: 'request', diff: diff.slice(0, 12), diffHasMore: true })
+    expect(view).toMatchObject({ kind: 'request', agentId: 'agent-review', facts: [], diff: [], diffHasMore: false })
+  })
+
+  it('uses only review evidence that belongs to the selected request', () => {
+    const diff = [{ kind: 'add' as const, text: 'linha da entrega selecionada' }]
+    const selected = request('selected', 'delivery_approval', 'agent-selected')
+    expect(requestView([selected, request('other', 'delivery_approval', 'agent-other')], {
+      review: { requestId: selected.id, testSummary: 'Testes da entrega selecionada', diff }
+    })).toMatchObject({
+      kind: 'request', agentId: 'agent-selected', facts: [{ text: 'Testes da entrega selecionada', tone: 'neutral' }], diff
+    })
+  })
+
+  it('limits a matching diff to 12 lines and marks the rest as available in review', () => {
+    const diff = Array.from({ length: 14 }, (_, index) => ({ kind: 'ctx' as const, text: `linha ${index + 1}` }))
+    const selected = request('review', 'delivery_approval')
+    const view = requestView([selected], { review: { requestId: selected.id, testSummary: 'Testes passaram', diff } })
+    expect(view).toMatchObject({ kind: 'request', agentId: selected.agentId, facts: [{ text: 'Testes passaram', tone: 'neutral' }], diff: diff.slice(0, 12), diffHasMore: true })
     if (view.kind === 'request') expect(view.diff).toHaveLength(12)
   })
 
   it('does not claim a truncated diff when it has at most 12 lines', () => {
     const diff = Array.from({ length: 12 }, (_, index) => ({ kind: 'add' as const, text: `linha ${index + 1}` }))
-    expect(requestView([request('review', 'delivery_approval')], { review: { diff } })).toMatchObject({
+    expect(requestView([request('review', 'delivery_approval')], { review: { requestId: 'review', diff } })).toMatchObject({
       kind: 'request', diff, diffHasMore: false
     })
   })

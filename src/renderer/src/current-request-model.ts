@@ -11,7 +11,8 @@ export interface CurrentRequestInput {
   activeAgent?: { id: string; name: string; state: 'running' | 'reviewing'; liveActivity: string }
   /** Quantos agentes estão trabalhando ou revisando, para a mensagem de espera. */
   workingAgentCount?: number
-  review?: { testSummary?: string; diff?: CurrentRequestDiffLine[] }
+  /** Evidência de revisão identificada pelo pedido ao qual pertence. */
+  review?: { requestId: string; testSummary?: string; diff?: CurrentRequestDiffLine[] }
   /** Rótulos já usados em `Workspace.tsx`; o modelo recebe esse mapa, sem duplicá-lo. */
   requestAction: CurrentRequestActionLabels
 }
@@ -19,13 +20,14 @@ export interface CurrentRequestInput {
 export type CurrentRequestView =
   | {
       kind: 'request'
+      agentId: string
       title: string
       subtitle?: string
       facts: Array<{ text: string; tone: 'positive' | 'neutral' }>
       diff: CurrentRequestDiffLine[]
       diffHasMore: boolean
       primary: { label: string; requestId: string }
-      secondary: Array<{ label: string; id: string }>
+      secondary: Array<{ action: 'request_adjustments'; label: 'Pedir ajustes'; requestId: string }>
     }
   | { kind: 'active'; title: string; detail: string; stop: { label: 'Parar'; agentId: string } }
   | { kind: 'idle'; title: 'Nada espera por você'; detail: string }
@@ -40,18 +42,20 @@ export function currentRequestView(input: CurrentRequestInput): CurrentRequestVi
   const selected = focusedRequest ?? input.requests[0]
 
   if (selected) {
-    const diff = input.review?.diff ?? []
+    const review = input.review?.requestId === selected.id ? input.review : undefined
+    const diff = review?.diff ?? []
     return {
       kind: 'request',
+      agentId: selected.agentId,
       title: selected.label,
       ...(selected.detail ? { subtitle: selected.detail } : {}),
-      facts: input.review?.testSummary ? [{ text: input.review.testSummary, tone: 'neutral' }] : [],
+      facts: review?.testSummary ? [{ text: review.testSummary, tone: 'neutral' }] : [],
       diff: diff.slice(0, MAX_DIFF_LINES),
       diffHasMore: diff.length > MAX_DIFF_LINES,
       primary: { label: input.requestAction[selected.kind], requestId: selected.id },
-      secondary: input.requests
-        .filter((request) => request.id !== selected.id)
-        .map((request) => ({ label: input.requestAction[request.kind], id: request.id }))
+      secondary: selected.kind === 'delivery_approval'
+        ? [{ action: 'request_adjustments', label: 'Pedir ajustes', requestId: selected.id }]
+        : []
     }
   }
 
