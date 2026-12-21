@@ -119,6 +119,7 @@ body { min-width:920px; }
 .focused-task > div:first-child strong { color:var(--gate-amber); }
 .focused-task h3 { margin:0; color:var(--color-text); font-size:var(--text-xs); }
 .focused-task > p { color:var(--color-text-muted); line-height:1.5; }
+.focused-task > p.task-runtime-warning { color:var(--color-state-needs-you); font-weight:600; }
 .task-runtime-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .full-action { width:100%; }
 .office-message { padding:14px; margin:0; border-bottom:1px solid var(--color-border); }

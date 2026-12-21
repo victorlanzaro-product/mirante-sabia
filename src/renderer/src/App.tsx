@@ -45,7 +45,7 @@ import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
 import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
-import { readPrepareEdits, savePrepareEdits, buildPrepareInput, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
+import { readPrepareEdits, savePrepareEdits, buildPrepareInput, declaredToolProfilesForProject, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -61,7 +61,8 @@ import { latestImplementationId, taskReview } from './task-review-model'
 import { adeAgentRows, taskStatusLabel, taskStatusText, usageRows } from './ade-model'
 import { EMPTY_TEXT, focusAllowsShortcut, focusTargetFor, isNextRequestKey, nextRequest, requestNoticeSurvives, requestQueue, revalidatePending, shortcutViews, type NextRequestStep } from './next-request'
 import { Panel, PanelHeader, type UiState } from './ui'
-import type { PlanProposal, PolicyAction, PolicyEffect, ProviderId, ResourceLimits } from '../../shared/domain'
+import type { PlanProposal, PolicyAction, PolicyEffect, ProviderId, ResourceLimits, Task } from '../../shared/domain'
+import { CURSOR_WRITE_BLOCK_MESSAGE } from '../../shared/provider-capabilities'
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
@@ -327,7 +328,7 @@ export function App() {
     }
     if (request.kind === 'start_task') {
       const target = tasks.find((item) => item.id === request.taskId)
-      if (target) void execute(() => runWithCodex(target))
+      if (target) void execute(() => startAssignedTask(target))
       return
     }
     if (request.kind === 'plan') {
@@ -800,7 +801,9 @@ export function App() {
     if (!project) throw new Error('Abra um projeto antes de escolher como revisar as entregas.')
     await window.mirante.commands.configureProject(reviewPreferenceUpdate(project, reviewPreference))
   })
-  const startDev = () => task && execute(() => { setResumeRefusal(null); return runWithCodex(task) })
+  const assignedProviderForTask = (target: Task) => agents.find((agent) => agent.id === target.assigneeId)?.runtime
+  const startAssignedTask = (target: Task) => runWithCodex(target, assignedProviderForTask(target))
+  const startDev = () => task && execute(() => { setResumeRefusal(null); return startAssignedTask(task) })
   const retryUsageLimit = async (provider: ProviderId) => {
     if (!window.mirante) return
     setUsageLimitBusy(provider)
@@ -818,7 +821,7 @@ export function App() {
     const target = (task?.status === 'queued' || task?.status === 'failed' ? task : undefined) ?? readyTasks[0]
     if (!target) return
     if (target.id !== selectedTaskId) setSelectedTaskId(target.id)
-    void execute(() => runWithCodex(target))
+    void execute(() => startAssignedTask(target))
   }
   const resumeTask = () => task && execute(async () => {
     if (!window.mirante) throw new Error('A retomada requer o app Electron.')
@@ -832,6 +835,7 @@ export function App() {
     }
   })
   const startReadyBatch = (batch = readyTasks) => execute(async () => {
+    if (batch.some((item) => assignedProviderForTask(item) === 'cursor-agent')) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
     if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
     const results = await window.mirante.codex.startBatch(batch.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
     // Falha parcial continua visível como erro; as execuções que iniciaram seguem rodando.
@@ -1133,11 +1137,7 @@ export function App() {
     return () => window.clearTimeout(timer)
   }, [lastMiranteReply?.id, pendingAnnouncement])
   const miranteControls = { onAction: runMiranteAction, onRetry: retryMirante, onStop: stopMirante, retryableId: retryableMessageId(miranteLog) }
-  const declaredToolProfiles: Partial<Record<ToolProvider, string>> = {
-    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
-    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
-    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {})
-  }
+  const declaredToolProfiles = declaredToolProfilesForProject(project)
   const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
   const hasDeveloper = workers.some((agent) => agent.role === 'developer')
   const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
@@ -1245,6 +1245,7 @@ export function App() {
       {!task && <p className="task-review-empty">Escolha uma tarefa para revisar</p>}
       {task && <section className="focused-task">
         <div><span>Tarefa em foco</span><strong>{taskStatus}</strong></div><h3>{task.title}</h3><p>{statusText}</p>
+        {assignedProviderForTask(task) === 'cursor-agent' && <p role="status" className="task-runtime-warning">{CURSOR_WRITE_BLOCK_MESSAGE}</p>}
         <button type="button" ref={reviewButtonRef} className="secondary full-action" aria-haspopup="dialog" onClick={openReview}>Revisar tarefa</button>
         {(task.status === 'queued' || task.status === 'failed') && <>
           <TaskStartPreview
@@ -1257,7 +1258,7 @@ export function App() {
             onApplyPreset={applyRolePreset}
             onOpenSettings={() => { setDrawer(null); session.openSettings() }}
           />
-          <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length)} onClick={() => void startDev()}>Executar Dev</button></div>
+          <div className="task-runtime-actions"><button className="secondary" disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button disabled={busy || !workspacePath || Boolean(activeConsultations.length) || assignedProviderForTask(task) === 'cursor-agent'} onClick={() => void startDev()}>Executar Dev</button></div>
         </>}
         {activeExecution && <button className="secondary full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
         {task.status === 'completed' && <div className="complete">{operational.awaitingIntegrationTaskIds.includes(task.id) ? 'Entrega aprovada · falta integrar' : 'Entrega concluída e aprovada'}</div>}
@@ -1487,7 +1488,7 @@ export function App() {
           }}
           onStartTask={(targetTask) => {
             setSelectedTaskId(targetTask.id)
-            void execute(() => { setResumeRefusal(null); return runWithCodex(targetTask) })
+            void execute(() => { setResumeRefusal(null); return startAssignedTask(targetTask) })
           }}
           onReviewTask={(targetTask, agentId) => {
             if (!project) return

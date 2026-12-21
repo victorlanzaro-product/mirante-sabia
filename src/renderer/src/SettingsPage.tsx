@@ -214,7 +214,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
           return <fieldset key={key} className="settings-form-grid">
             <legend>{label}</legend>
             <label>Ferramenta<select value={choice.provider} onChange={e => setModels({ ...models, [key]: { ...choice, provider: e.target.value } })}>
-              <option value="claude-code">Claude Code</option><option value="codex-cli">Codex</option><option value="cursor-agent">Cursor CLI</option>
+              <option value="claude-code">Claude Code</option><option value="codex-cli">Codex</option>{key === 'review' && <option value="cursor-agent">Cursor CLI (somente leitura)</option>}
             </select></label>
             <label>Modelo<input value={choice.model} placeholder="Usa o modelo de cada agente" onChange={e => setModels({ ...models, [key]: { ...choice, model: e.target.value } })} /></label>
           </fieldset>
@@ -956,7 +956,7 @@ function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
               onClick={() => data.onUpdateAppPreferences({ conversationMode: 'terminal' })}
             >
               <strong>Terminal</strong>
-              <small>Abre a sessão do Claude Code ou Codex. Trocar a preferência não fecha sessões abertas nem interrompe o trabalho.</small>
+              <small>Abre a sessão do Claude Code ou Codex. O Cursor fica no Chat para conversar e ler. Trocar a preferência não fecha sessões abertas nem interrompe o trabalho.</small>
             </button>
           </div>
           <small>Vale para os agentes. A conversa com o Mirante continua no Chat.</small>

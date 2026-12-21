@@ -21,6 +21,7 @@ import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
 import { ipcProjectId, ipcScoped } from './active-project'
 import { isVerificationCommand } from '../shared/verification-command'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
 
 const taskId = 'task-calculator'
 const correlationId = 'run-calculator'
@@ -762,6 +763,14 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   const existingAgents = resolvePlanSpecialistAgents(plan.specialists, Object.values(state.agents).filter((agent) => agent.projectId === projectId))
   const agentIdsByKey = new Map(plan.specialists.map((specialist) => [specialist.key, existingAgents.get(specialist.key)?.id ?? `plan-agent:${plan.id}:${specialist.key}`]))
   assertDistinctResolvedPlanAgents(plan.tasks, agentIdsByKey)
+  const specialistsByKey = new Map(plan.specialists.map((specialist) => [specialist.key, specialist]))
+  for (const task of plan.tasks) {
+    const assigneeKey = task.assigneeKey ?? task.developerKey
+    const existing = existingAgents.get(assigneeKey)
+    const specialist = specialistsByKey.get(assigneeKey)
+    const assignedProvider = existing?.runtime ?? (specialist ? resolvePlanSpecialistRuntime(specialist, state).provider : undefined)
+    if (assignedProvider && !providerCanImplement(assignedProvider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
+  }
   await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
   for (const specialist of plan.specialists) {
     const existing = existingAgents.get(specialist.key)

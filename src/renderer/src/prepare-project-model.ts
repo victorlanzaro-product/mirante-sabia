@@ -1,6 +1,6 @@
 import type { PrepareProjectInput } from '../../shared/bridge'
 import { autonomyModeForPolicy, type AutonomyMode } from '../../shared/mirante-intent'
-import type { PolicyConfig } from '../../shared/domain'
+import type { PolicyConfig, Project } from '../../shared/domain'
 import { preferredReadyTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
 
 export interface PrepareProjectDraft {
@@ -10,7 +10,7 @@ export interface PrepareProjectDraft {
   autonomy: AutonomyMode
 }
 
-/** O projeto precisa do cartão enquanto faltar Dev, Reviewer ou o perfil da ferramenta que o Mirante usa. */
+/** O projeto precisa do cartão enquanto faltar Dev ou o perfil da ferramenta que o Mirante usa. */
 export function needsPreparation(input: {
   hasFolder: boolean
   hasDeveloper: boolean
@@ -19,9 +19,18 @@ export function needsPreparation(input: {
   profiles: Partial<Record<ToolProvider, string>>
 }): boolean {
   if (!input.hasFolder) return false
-  if (!input.hasDeveloper || !input.hasReviewer) return true
+  if (!input.hasDeveloper) return true
   const provider = input.miranteProvider as ToolProvider | undefined
   return provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? !input.profiles[provider] : true
+}
+
+export function declaredToolProfilesForProject(project?: Pick<Project, 'runtimeProfile' | 'runtimeProfiles'>): Partial<Record<ToolProvider, string>> {
+  return {
+    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
+    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
+    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {}),
+    ...(project?.runtimeProfiles?.['cursor-agent'] ? { 'cursor-agent': project.runtimeProfiles['cursor-agent'] } : {})
+  }
 }
 
 export function initialPrepareDraft(input: {

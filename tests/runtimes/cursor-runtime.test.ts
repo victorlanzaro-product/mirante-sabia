@@ -10,22 +10,34 @@ describe('CursorAgentAdapter', () => {
   it('usa o modo Ask para leitura, o sandbox e preserva modelo/sessão como argumentos', async () => {
     const child = new FakeChild(); const spawnImpl = vi.fn(() => child as never)
     const adapter = new CursorAgentAdapter({ cwd: '/workspace-ficticio', spawnImpl })
-    await adapter.start(spec({ model: 'modelo-ficticio', resumeSessionId: 'sessao-ficticia' }))
+    await adapter.start(spec({ prompt: '-inspecione o fixture fictício', model: 'modelo-ficticio', resumeSessionId: 'sessao-ficticia' }))
     const args = (spawnImpl.mock.calls[0] as unknown as [string, string[]])[1]
-    expect(args).toEqual(['-p', '--output-format', 'stream-json', '--sandbox', 'enabled', '--trust', '--mode', 'ask', '--model', 'modelo-ficticio', '--resume', 'sessao-ficticia', 'inspecione o fixture fictício'])
+    expect(args).toEqual(['-p', '--output-format', 'stream-json', '--sandbox', 'enabled', '--trust', '--mode', 'ask', '--model', 'modelo-ficticio', '--resume', 'sessao-ficticia', 'Pedido do Mirante:\n-inspecione o fixture fictício'])
     expect(args).not.toContain('--force')
-    expect(CURSOR_REQUIRED_FLAGS).toEqual(expect.arrayContaining(['--print', '--output-format', '--mode', '--model', '--resume', '--sandbox', '--force', '--trust']))
+    expect(CURSOR_REQUIRED_FLAGS).toEqual(expect.arrayContaining(['--print', '--output-format', '--mode', '--model', '--resume', '--sandbox', '--trust']))
+    expect(CURSOR_REQUIRED_FLAGS).not.toContain('--force')
     child.emit('close', 0, null)
     await adapter.shutdown()
   })
 
-  it('usa agent em modo de escrita e normaliza eventos fictícios de resposta, chamada de ferramenta e usage', async () => {
+  it('recusa modo de escrita antes de iniciar o processo', async () => {
+    const exits: any[] = []
+    const spawnImpl = vi.fn(() => new FakeChild() as never)
+    const adapter = new CursorAgentAdapter({ cwd: '/workspace-ficticio', spawnImpl, onExit: (event) => exits.push(event) })
+    const run = await adapter.start(spec({ mode: 'workspace-write' }))
+    expect(run.status).toBe('failed')
+    expect(exits[0]).toMatchObject({ status: 'failed', error: 'Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.' })
+    expect(spawnImpl).not.toHaveBeenCalled()
+    await adapter.shutdown()
+  })
+
+  it('normaliza eventos fictícios de resposta, chamada de ferramenta e usage em modo somente leitura', async () => {
     const child = new FakeChild(); const exits: any[] = []; const texts: any[] = []; const activity: any[] = []
     const spawnImpl = vi.fn(() => child as never)
     const adapter = new CursorAgentAdapter({ cwd: '/workspace-ficticio', idFactory: () => 'cursor-run', spawnImpl, onExit: (event) => exits.push(event), onText: (event) => texts.push(event), onActivity: (event) => activity.push(event) })
-    await adapter.start(spec({ mode: 'workspace-write', model: 'modelo-ficticio', streamText: true }))
+    await adapter.start(spec({ model: 'modelo-ficticio', streamText: true }))
     const args = (spawnImpl.mock.calls[0] as unknown as [string, string[]])[1]
-    expect(args).toEqual(['-p', '--output-format', 'stream-json', '--sandbox', 'enabled', '--trust', '--force', '--model', 'modelo-ficticio', 'inspecione o fixture fictício'])
+    expect(args).toEqual(['-p', '--output-format', 'stream-json', '--sandbox', 'enabled', '--trust', '--mode', 'ask', '--model', 'modelo-ficticio', 'Pedido do Mirante:\ninspecione o fixture fictício'])
 
     const lines = [
       { type: 'system', session_id: 'sessao-cursor-ficticia' },

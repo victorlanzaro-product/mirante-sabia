@@ -345,6 +345,24 @@ describe('command service', () => {
     expect(Object.values(state.tasks).find((task) => task.title === 'Entregar')).toMatchObject({ assigneeId: specialist?.id })
   })
 
+  it('rejects a Cursor specialist assigned to editing before creating plan artifacts', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'starter' })
+    await configureProject(bus, { name: 'Projeto de teste', goal: 'Editar com segurança', reviewPreference: 'as-needed' })
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Cursor não deve editar.',
+      specialists: [{ key: 'cursor', name: 'Cursor', role: 'specialist', mission: 'Implementar.', provider: 'cursor-agent' }],
+      tasks: [{ key: 'entrega', title: 'Entregar', objective: 'Editar', acceptanceCriteria: ['Pronto'], assigneeKey: 'cursor', dependencyKeys: [] }]
+    }), { id: 'plan-cursor-writer', projectId, goal: 'Editar com segurança', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'plan-cursor-writer-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+
+    await expect(decidePlanProposal(bus, { planId: plan.id, approved: true })).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    const state = projectEvents(await bus.list(projectId))
+    expect(Object.values(state.agents).some((agent) => agent.name === 'Cursor')).toBe(false)
+    expect(Object.values(state.tasks).some((task) => task.title === 'Entregar')).toBe(false)
+    expect(state.plans[plan.id].status).toBe('proposed')
+  })
+
   it('does not create agents when an always-review project receives a proposal without reviewers', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { squad: 'starter' })

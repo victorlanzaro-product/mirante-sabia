@@ -64,6 +64,12 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     expect(preview.verificationStatus.message).toContain('npm test')
   })
 
+  it('marca Cursor como somente leitura quando ele está atribuído ao Dev', () => {
+    const cursorAgents = agents.map((agent) => agent.id === 'dev-1' ? { ...agent, runtime: 'cursor-agent' as const } : agent)
+    const preview = buildTaskStartPreview({ agents: cursorAgents, taskAssigneeId: 'dev-1', detections: [{ provider: 'cursor-agent', state: 'ready', checkedAt: '2026-01-02T03:04:05.000Z', nextAction: 'Pronto.' }] })
+    expect(preview.roles.find((role) => role.role === 'developer')?.permissions).toBe('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+  })
+
   it('calcula prévia dos presets de Claude Code e Codex CLI sem alterar escolhas até confirmar', () => {
     const claudePreset = buildRolePresetPreview({ agents, targetProvider: 'claude-code', detections: codexSignedOutClaudeReady })
     expect(claudePreset.actionLabel).toBe('Usar Claude Code nos três papéis')

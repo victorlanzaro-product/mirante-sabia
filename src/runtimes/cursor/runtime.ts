@@ -2,6 +2,7 @@ import type { ExecutionUsage, Id } from '../../shared/domain'
 import { CommonCliRuntime, extractErrorMessage, nonNegativeNumber, shellTarget, usageFromRecord, type CommonCliRuntimeOptions, type RunState } from '../cli-runtime'
 import type { ParsedJsonlLine } from '../jsonl-parser'
 import type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RunSpec } from '../domain'
+import { CURSOR_WRITE_BLOCK_MESSAGE } from '../../shared/provider-capabilities'
 
 export type { RuntimeAvailability, RuntimeExit, RuntimeLifecycleEvent, RuntimeOutput, RuntimeRun, RuntimeStatus, RuntimeUsage } from '../domain'
 export type { RuntimeAdapter, RunSpec } from '../domain'
@@ -14,7 +15,7 @@ type ToolKind = 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'
 export const CURSOR_COMMAND = 'agent'
 export const CURSOR_AUTH_ARGS: readonly string[] = ['status']
 export const CURSOR_HELP_ARGS: readonly string[] = ['--help']
-export const CURSOR_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--model', '--resume', '--mode', '--sandbox', '--force', '--trust']
+export const CURSOR_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--model', '--resume', '--mode', '--sandbox', '--trust']
 
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const textBlocks = (value: unknown): string => Array.isArray(value)
@@ -65,12 +66,12 @@ export class CursorAgentAdapter extends CommonCliRuntime {
   }
 
   protected argsFor(spec: RunSpec): string[] {
+    if (spec.mode !== 'read-only') throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
     const args = ['-p', '--output-format', 'stream-json', '--sandbox', 'enabled', '--trust']
-    if (spec.mode === 'read-only') args.push('--mode', 'ask')
-    else args.push('--force')
+    args.push('--mode', 'ask')
     if (spec.model?.trim()) args.push('--model', spec.model.trim())
     if (spec.resumeSessionId?.trim()) args.push('--resume', spec.resumeSessionId.trim())
-    args.push(spec.prompt)
+    args.push(`Pedido do Mirante:\n${spec.prompt}`)
     return args
   }
 

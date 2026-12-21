@@ -1,4 +1,5 @@
 import type { Task } from '../../shared/domain'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../../shared/provider-capabilities'
 
 export function buildTaskPrompt(task: Task): string {
   const criteria = task.acceptanceCriteria.map((item) => `- ${item}`).join('\n')
@@ -11,7 +12,8 @@ export function buildTaskPrompt(task: Task): string {
   ].filter(Boolean).join('\n\n')
 }
 
-export async function runWithCodex(task: Task) {
+export async function runWithCodex(task: Task, assignedProvider?: string) {
+  if (assignedProvider && !providerCanImplement(assignedProvider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
   if (!window.mirante) throw new Error('A execução com Codex requer o app Electron.')
   return window.mirante.codex.start(task.id, buildTaskPrompt(task))
 }

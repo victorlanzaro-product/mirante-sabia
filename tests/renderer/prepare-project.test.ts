@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
-import { buildPrepareInput, initialPrepareDraft, chatScroll, needsPreparation, prepareEntry, mentionsPrepareCard, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
+import { buildPrepareInput, declaredToolProfilesForProject, initialPrepareDraft, chatScroll, needsPreparation, prepareEntry, mentionsPrepareCard, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
 const detection = (provider: ToolDetection['provider'], state: ToolDetection['state']): ToolDetection =>
@@ -11,11 +11,17 @@ const detection = (provider: ToolDetection['provider'], state: ToolDetection['st
 const ready = { hasFolder: true, hasDeveloper: true, hasReviewer: true, miranteProvider: 'claude-code', profiles: { 'claude-code': 'claude-personal' } as const }
 
 describe('needsPreparation', () => {
-  it('é verdadeiro com pasta e sem Dev, sem Reviewer ou sem perfil da ferramenta do Mirante', () => {
+  it('é verdadeiro com pasta e sem Dev ou sem perfil da ferramenta do Mirante', () => {
     expect(needsPreparation({ ...ready, hasDeveloper: false })).toBe(true)
-    expect(needsPreparation({ ...ready, hasReviewer: false })).toBe(true)
     expect(needsPreparation({ ...ready, miranteProvider: 'codex-cli' })).toBe(true)
     expect(needsPreparation({ ...ready, profiles: {} })).toBe(true)
+  })
+  it('não exige Reviewer para considerar Cursor preparado quando há perfil', () => {
+    expect(needsPreparation({ hasFolder: true, hasDeveloper: true, hasReviewer: false, miranteProvider: 'cursor-agent', profiles: { 'cursor-agent': 'cursor-personal' } })).toBe(false)
+    expect(needsPreparation({ hasFolder: true, hasDeveloper: true, hasReviewer: false, miranteProvider: 'cursor-agent', profiles: {} })).toBe(true)
+  })
+  it('declara o perfil Cursor do projeto para o cartão de preparo', () => {
+    expect(declaredToolProfilesForProject({ runtimeProfiles: { 'cursor-agent': 'cursor-personal' } })).toEqual({ 'cursor-agent': 'cursor-personal' })
   })
   it('é falso sem pasta ou com tudo pronto', () => {
     expect(needsPreparation({ ...ready, hasFolder: false, hasDeveloper: false })).toBe(false)
