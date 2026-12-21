@@ -249,7 +249,7 @@ button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--col
 .inspector { border-color: var(--natural-line); background: var(--natural-surface-muted); }
 .inspector-agent { border-color: var(--natural-line); background: var(--natural-surface); }
 .inspector-agent h3, .inspector-empty strong, .task-brief > strong, .execution-list strong, .evidence-list strong { color: var(--natural-ink); }
-.inspector-role, .execution-list span, .evidence-list span { color: var(--natural-blue); }
+.inspector-role, .execution-list span, .evidence-list span { color: var(--natural-muted); }
 .inspector-status { border-color: var(--natural-line); color: var(--natural-muted); }
 .inspector-status.working, .inspector-status.reviewing { border-color: var(--natural-sage-deep); color: var(--natural-sage-deep); }
 .inspector-section, .execution-list article, .evidence-list article, .message-list article { border-color: var(--natural-line); }
@@ -261,7 +261,7 @@ button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--col
 .context-card.operator_instruction { border-left-color: var(--natural-amber); }
 .context-card.implementation_summary { border-left-color: var(--natural-sage-deep); }
 .context-card.review_feedback { border-left-color: var(--natural-brick); }
-.context-card header span, .message-list header span { color: var(--natural-blue); }
+.context-card header span, .message-list header span { color: var(--natural-muted); }
 .message-list article { background: var(--natural-surface); }
 .message-list article.incoming { border-left-color: var(--natural-sage-deep); }
 .message-list article.outgoing { border-right-color: var(--natural-blue); }

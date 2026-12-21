@@ -65,6 +65,15 @@ describe('higiene das folhas de estilo', () => {
     expect(markup).toEqual([])
   })
 
+  // Só rótulo em pixel art do Escritório poderia entrar aqui, por seletor. Hoje nenhum precisa.
+  const uppercaseAllowed: string[] = []
+  it('nenhum rótulo é forçado em caixa alta nem espaçado acima de .02em', () => {
+    const forced = declarations.filter((d) => /^text-transform\s*:\s*uppercase/i.test(d.text)).map((d) => `${d.sheet} | ${d.selector}`)
+    expect(forced).toEqual(uppercaseAllowed)
+    const spaced = declarations.filter((d) => parseFloat(d.text.match(/^letter-spacing\s*:\s*([\d.]+)em/)?.[1] ?? '0') > 0.02).map((d) => `${d.sheet} | ${d.selector}`)
+    expect(spaced).toEqual([])
+  })
+
   it('mantém os estados comuns de botão com o peso do elemento', () => {
     // Dentro de :where() a regra vale zero e perde para o fundo base de `button`, e o botão deixa de reagir.
     const sources = files(rendererRoot, /\.css$/).map((path) => readFileSync(path, 'utf8')).join('\n')

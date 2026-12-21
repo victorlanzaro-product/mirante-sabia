@@ -7,7 +7,7 @@
 .ade-left { grid-area: left; } .ade-center { grid-area: center; } .ade-right { grid-area: right; } .ade-bar { grid-area: bar; }
 .ade-left, .ade-center, .ade-right, .ade-bar { background: var(--ade-bg); padding: 14px 16px; min-width: 0; overflow: auto; }
 .ade-center { background: var(--ade-surface); }
-.ade h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--ade-text-muted); margin: 16px 0 8px; }
+.ade h2 { font-size: 13px; color: var(--ade-text-muted); margin: 16px 0 8px; }
 .ade-center .ade-session-head h2 { font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--ade-text); margin: 0; }
 .ade h3 { font-size: 15px; color: var(--ade-text); margin: 16px 0 6px; }
 .ade h3 small { color: var(--ade-text-muted); font-weight: 400; }
