@@ -415,7 +415,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(base).toMatch(/text-transform:none; letter-spacing:0;/)
     expect(rule(controls, '.text-action:disabled')).toBe(' opacity:1; color:var(--color-text-muted); cursor:not-allowed; ')
     const theme = readFileSync('src/renderer/src/natural-theme.css', 'utf8')
-    expect(rule(theme, '.text-action:enabled')).toContain('color: var(--natural-blue) !important;')
+    expect(rule(theme, '.text-action:enabled')).toContain('color: var(--natural-blue);')
     expect(rule(theme, '.text-action')).not.toMatch(/color:/)
   })
 })

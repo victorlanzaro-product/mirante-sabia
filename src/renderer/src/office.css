@@ -45,7 +45,6 @@ body { min-width:920px; }
 .office-hud { display:grid; grid-template-columns:repeat(3, minmax(88px,auto)); }
 .office-hud > div,.office-hud > button { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:center; }
 .office-hud > button { border:0; border-radius:var(--radius-md); padding:4px 7px; background:transparent; text-align:left; cursor:pointer; }
-.office-hud > button:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
 .office-hud span { color:var(--color-text-muted); font-size:var(--text-xs); }
 .office-hud strong { grid-row:1 / span 2; grid-column:2; color:var(--work-teal); font:600 20px/1 var(--font-ui); }
 .office-hud .has-alert strong { color:var(--blocked-red); }
@@ -150,12 +149,10 @@ body { min-width:920px; }
 .connection-config { margin-top:16px; }
 .connection-form { display:grid; grid-template-columns:repeat(3, 1fr) auto; gap:12px; align-items:end; padding:16px; }
 .connection-form label { display:grid; gap:6px; color:var(--color-text); font-size:var(--text-xs); text-transform:uppercase; }
-.connection-form select { min-width:0; border:1px solid var(--color-border-strong); background:var(--color-bg); color:var(--color-text); padding:9px; font:var(--text-xs) var(--font-mono); }
+.connection-form select { min-width:0; border:1px solid var(--color-border-strong); background:var(--color-bg); color:var(--color-text); padding:9px; font:var(--text-xs) var(--font-ui); }
 .connection-form button { padding:11px; font-size:var(--text-xs); }
 .field-hint { color:var(--color-text-muted); font-weight:400; text-transform:none; }
 .recovery-center { background:var(--color-surface); }
-
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible { outline:2px solid var(--color-focus); outline-offset:3px; }
 
 @media (max-width:1280px) {
   .app-shell-header { grid-template-columns:minmax(250px,1fr) auto; }
@@ -182,3 +179,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; }
 }
+
+/* Estados comuns a todo botão. Ficam aqui, antes das folhas de cada tela, para a classe do botão poder mudar um deles. */
+button:hover { background: var(--color-surface-raised); filter: none; box-shadow: none; transform: none; }
+button:active:not(:disabled) { transform: scale(.97); }
+button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline-offset: 2px; }

@@ -16,7 +16,6 @@
 .ade-projects li { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--ade-surface); display: grid; }
 .ade-projects li[aria-current="true"] { box-shadow: inset 4px 0 var(--ade-primary); }
 .ade button, .eixo button { font: 600 14px var(--font-ui); color: var(--ade-text); background: var(--ade-surface-raised); border: 2px solid transparent; border-radius: var(--radius-sm); padding: 8px 12px; box-shadow: none; cursor: pointer; text-align: left; }
-.ade button:focus-visible, .eixo button:focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 .ade .ade-primary, .eixo .ade-primary { background: var(--ade-primary); color: var(--ade-on-primary); }
 .ade-agent, .ade-task { width: 100%; display: grid; gap: 2px; }
 /* Selecionado visível sem mouse: borda clara, faixa verde e peso do texto. */
@@ -95,7 +94,6 @@
 .ade button:is(.ade-task, .ade-agent, .ade-collapse, .ade-primary):hover { border-color: var(--ade-focus); }
 .ade .ade-collapse { color: var(--ade-text-muted); text-align: center; }
 .app-shell-header select { border-color: var(--natural-muted) !important; }
-.ade :is(summary, input, textarea, select):focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .app-shell *, .app-shell *::before, .app-shell *::after { animation: none !important; transition: none !important; }
 }
@@ -116,7 +114,7 @@
 .task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text) !important; }
 .task-review button { min-height: 32px; padding: 4px 14px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
 .task-review button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
-.task-review :focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
+.task-review :focus-visible:not(button, select, input, textarea, summary) { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 .task-review-body { overflow-y: auto; padding: 14px 18px 18px; }
 .task-review-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin: 0 0 12px; }
 .task-review-facts dt { color: var(--ade-text-muted); font-size: 12px; }

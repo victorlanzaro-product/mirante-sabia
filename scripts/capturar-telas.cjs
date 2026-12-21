@@ -109,6 +109,14 @@ async function loadDemo(window, demo, hash) {
 async function saveCapture(window, outputDir, screen, demo, size) {
   const actualDemo = await window.webContents.executeJavaScript("new URL(window.location.href).searchParams.get('demo')")
   if (actualDemo !== demo) throw new Error(`A demo ${demo} não está carregada em ${screen}; URL indica ${actualDemo ?? 'nenhuma'}.`)
+  const clearControlHover = async () => {
+    window.webContents.sendInputEvent({ type: 'mouseMove', x: -1, y: -1 })
+    window.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 })
+    const hovered = await window.webContents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(
+      Array.from(document.querySelectorAll('button:hover, input:hover, select:hover, textarea:hover, summary:hover, a:hover')).map(element => element.outerHTML.slice(0, 120))
+    ))))`)
+    if (hovered.length) throw new Error(`O ponteiro ainda está sobre controles em ${screen}: ${hovered.join(', ')}`)
+  }
   window.webContents.invalidate()
   await pause(900)
   await window.webContents.executeJavaScript(`(() => {
@@ -117,12 +125,14 @@ async function saveCapture(window, outputDir, screen, demo, size) {
   })()`)
   await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
   await captureDemoMarker(window, demo, screen)
+  await clearControlHover()
   window.webContents.invalidate()
   await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
   const painted = await window.webContents.capturePage()
   if (painted.isEmpty()) throw new Error(`A captura de validação ficou vazia em ${screen}-${demo}.`)
   if (!hasMagentaPaint(painted)) throw new Error(`A imagem não confirmou a pintura da demo ${demo} em ${screen}.`)
   await window.webContents.executeJavaScript("document.querySelector('[data-qa-capture-marker]')?.remove()")
+  await clearControlHover()
   window.webContents.invalidate()
   await window.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
   const image = await window.webContents.capturePage()

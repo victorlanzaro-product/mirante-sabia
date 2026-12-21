@@ -68,7 +68,6 @@
 
 .cz.cz button.cz-mirante-cta:focus-visible,
 .cz-stage .cz-mirante-cta:focus-visible {
-  outline: 2px solid var(--color-state-needs-you);
   outline-offset: 2px;
 }
 

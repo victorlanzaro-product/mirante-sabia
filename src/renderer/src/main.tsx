@@ -13,11 +13,11 @@ import { watchWindowVisibility } from './window-visibility'
 import './styles.css'
 import './controls.css'
 import './office.css'
-import './natural-theme.css'
 import './ade.css'
 import './ui/ui.css'
 import './settings.css'
 import './cerrado/cerrado.css'
+import './natural-theme.css'
 
 watchWindowVisibility()
 createRoot(document.getElementById('root')!).render(<App />)
