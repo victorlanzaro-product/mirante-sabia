@@ -13,7 +13,7 @@ export const MIRANTE_AGENT_ID = 'maestro' as const
 /** Nome visível do orquestrador. Logs antigos gravaram 'Maestro'; o projetor troca na leitura. */
 export const MIRANTE_NAME = 'Mirante'
 export const LEGACY_MIRANTE_NAME = 'Maestro'
-export type AgentRole = typeof MIRANTE_ROLE | 'developer' | 'reviewer' | 'human'
+export type AgentRole = typeof MIRANTE_ROLE | 'developer' | 'reviewer' | 'specialist' | 'human'
 export type AgentStatus = 'idle' | 'working' | 'reviewing' | 'waiting' | 'blocked'
 export type TaskStatus = 'draft' | 'queued' | 'in_progress' | 'in_review' | 'awaiting_human' | 'completed' | 'failed'
 /** `conversation`: uma resposta do Mirante na conversa (somente leitura, fora do quadro de tarefas). */
@@ -54,6 +54,8 @@ export interface Project {
   commitPrefix?: string
   /** Remove automaticamente o worktree após integrar a entrega (padrão: `true`). */
   autoCleanupWorktree?: boolean
+  /** Preferência de revisão definida pela pessoa para este projeto. Ausente em projetos antigos. */
+  reviewPreference?: 'always' | 'as-needed'
 }
 /**
  * Harness que executa um agente. Persistido em evento: adicionar membro e
@@ -71,7 +73,7 @@ export interface SpecialistDefinition {
   projectId: Id
   version: string
   name: string
-  role: 'developer' | 'reviewer'
+  role: 'developer' | 'reviewer' | 'specialist'
   mission: string
   provider: ProviderId
   model?: string
@@ -106,6 +108,8 @@ export interface Task {
   acceptanceCriteria: string[]
   dependencyIds: Id[]
   assigneeId: Id
+  /** Agente escolhido para revisar esta tarefa; ausente envia direto à aprovação humana. */
+  reviewerId?: Id
   /** Correção de CI presa à execução de PR e ao SHA exato que será corrigido. */
   ciFix?: { executionId: Id; sha: string }
   /** `quick`: criada pelo Modo Rápido, vai do teste direto para a aprovação da pessoa, sem Reviewer. */
@@ -260,8 +264,9 @@ export interface Message {
 }
 export interface Artifact { id: Id; projectId: Id; taskId: Id; name: string; uri: string; kind: 'file' | 'text' | 'link' }
 export interface Connection { id: Id; projectId: Id; sourceId: Id; targetId: Id; kind: ConnectionKind }
-export interface PlanSpecialist { key: string; name: string; role: 'developer' | 'reviewer'; mission: string; provider?: ProviderId; model?: string }
-export interface PlanTask { key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; developerKey: string; reviewerKey: string; dependencyKeys: string[] }
+export interface PlanSpecialist { key: string; name: string; role: 'developer' | 'reviewer' | 'specialist'; mission: string; provider?: ProviderId; model?: string }
+/** developerKey/reviewerKey permanecem para propostas e sessões antigas; assigneeKey é o nome atual. */
+export interface PlanTask { key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeKey: string; developerKey: string; reviewerKey?: string; dependencyKeys: string[] }
 export interface PlanProposal {
   id: Id
   projectId: Id

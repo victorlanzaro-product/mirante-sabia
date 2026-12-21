@@ -161,16 +161,16 @@ export interface PlanEditInput {
   projectId?: string
   goal: string
   summary: string
-  specialists: Array<{ key: string; name: string; role: 'developer' | 'reviewer'; mission: string }>
-  tasks: Array<{ key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; developerKey: string; reviewerKey: string; dependencyKeys: string[] }>
+  specialists: Array<{ key: string; name: string; role: 'developer' | 'reviewer' | 'specialist'; mission: string; provider?: ProviderId; model?: string }>
+  tasks: Array<{ key: string; title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeKey: string; developerKey?: string; reviewerKey?: string; dependencyKeys: string[] }>
 }
 export interface PlanEditResult { plan: import('./domain').PlanProposal; impacts: string[] }
 export interface AgentInstructionInput { taskId: string; agentId: string; body: string; projectId?: string }
 export interface ShareContextInput { taskId: string; content: string; audienceIds?: string[]; projectId?: string }
-export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; dependencyIds?: string[]; projectId?: string }
+export interface CreateTaskInput { title: string; objective: string; scope?: string; acceptanceCriteria: string[]; assigneeId?: string; reviewerId?: string; dependencyIds?: string[]; projectId?: string }
 export interface StartCiFixInput { executionId: string; projectId?: string }
 export interface StartCiFixResult { taskId: string; started: boolean; reason?: string }
-export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; projectId?: string }
+export interface ConfigureProjectInput { name: string; goal: string; badgeColor?: ProjectBadgeColor | ''; shortCode?: string; instructions?: string; commitPrefix?: string; autoCleanupWorktree?: boolean; reviewPreference?: 'always' | 'as-needed'; projectId?: string }
 export interface ConfigureAgentInput { agentId: string; name?: string; mission?: string; provider?: ProviderId; model?: string; animal?: string; projectId?: string }
 export interface WorktreeSettingsInfo { worktreeRoot: string; hasGit: boolean; includeEntries: string[]; removableCount: number }
 export interface WorkFolder { executionId: string; taskTitle: string; bytes?: number; safe: boolean; blocked?: string; reasons: string[]; unsavedCount?: number; confirmationToken: string }
@@ -199,7 +199,7 @@ export interface StartQuickTaskInput { body: string; projectId?: string }
 export interface StartQuickTaskResult { taskId: string; started: boolean; reason?: string }
 
 export interface CreateAgentInput {
-  name: string; role: 'developer' | 'reviewer'; mission: string; model?: string; provider?: ProviderId; projectId?: string
+  name: string; role: 'developer' | 'reviewer' | 'specialist'; mission: string; model?: string; provider?: ProviderId; projectId?: string
   /** Bicho do Escritório (ver shared/animals). */
   animal?: string
   /** Mesa livre escolhida no Escritório. */

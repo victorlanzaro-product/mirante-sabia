@@ -79,9 +79,9 @@ describe('command service', () => {
     expect(state.connections[delegation.connectionId]).toMatchObject({ sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })
     expect(state.connections[approval.connectionId]).toMatchObject({ sourceId: uxReviewer.agentId, targetId: 'human', kind: 'approves' })
     expect(state.tasks[created.taskId].assigneeId).toBe(frontend.agentId)
-    await expect(createConnection(bus, { sourceId: uxReviewer.agentId, targetId: frontend.agentId, kind: 'reviews' })).rejects.toThrow('Review route must connect')
+    await expect(createConnection(bus, { sourceId: uxReviewer.agentId, targetId: frontend.agentId, kind: 'reviews' })).resolves.toMatchObject({ connectionId: `reviews:${uxReviewer.agentId}:${frontend.agentId}` })
     await expect(createConnection(bus, { sourceId: 'dev', targetId: 'human', kind: 'delegates' })).rejects.toThrow('Delegation must connect')
-    await expect(createConnection(bus, { sourceId: frontend.agentId, targetId: 'human', kind: 'approves' })).rejects.toThrow('Approval route must connect')
+    await expect(createConnection(bus, { sourceId: frontend.agentId, targetId: 'human', kind: 'approves' })).resolves.toMatchObject({ connectionId: `approves:${frontend.agentId}:human` })
     await expect(createConnection(bus, { sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })).resolves.toEqual({ connectionId: delegation.connectionId })
   })
 
@@ -324,6 +324,44 @@ describe('command service', () => {
     ]))
   })
 
+  it('creates a one-agent team without review and keeps the project review preference', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'starter' })
+    await configureProject(bus, { name: 'Projeto de teste', goal: 'Entregar com um especialista', reviewPreference: 'as-needed' })
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Uma especialista executa e a pessoa aprova a entrega.',
+      specialists: [{ key: 'implementadora', name: 'Arara', mission: 'Implementar com testes.', provider: 'codex-cli' }],
+      tasks: [{ key: 'entrega', title: 'Entregar', objective: 'Concluir a mudança', acceptanceCriteria: ['Entrega pronta'], assigneeKey: 'implementadora', dependencyKeys: [] }]
+    }), { id: 'plan-one-agent', projectId, goal: 'Entregar com um especialista', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'plan-one-agent-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+
+    await decidePlanProposal(bus, { planId: plan.id, approved: true })
+    const state = projectEvents(await bus.list(projectId))
+    const specialist = Object.values(state.agents).find((agent) => agent.name === 'Arara')
+    expect(state.projects[projectId].reviewPreference).toBe('as-needed')
+    expect(specialist).toMatchObject({ role: 'specialist', mission: 'Implementar com testes.' })
+    expect(Object.values(state.connections)).toContainEqual(expect.objectContaining({ sourceId: 'maestro', targetId: specialist?.id, kind: 'delegates' }))
+    expect(Object.values(state.connections).some((connection) => connection.kind === 'reviews' && connection.sourceId === specialist?.id)).toBe(false)
+    expect(Object.values(state.tasks).find((task) => task.title === 'Entregar')).toMatchObject({ assigneeId: specialist?.id })
+  })
+
+  it('does not create agents when an always-review project receives a proposal without reviewers', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'starter' })
+    await configureProject(bus, { name: 'Projeto de teste', goal: 'Revisar sempre', reviewPreference: 'always' })
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Proposta sem revisor.',
+      specialists: [{ key: 'solo', name: 'Solo', mission: 'Executar.' }],
+      tasks: [{ key: 'entrega', title: 'Entregar', objective: 'Concluir', acceptanceCriteria: ['Pronto'], assigneeKey: 'solo', dependencyKeys: [] }]
+    }), { id: 'plan-always-review', projectId, goal: 'Revisar sempre', createdAt: new Date().toISOString() })
+    await emit(bus, { id: 'plan-always-review-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+
+    await expect(decidePlanProposal(bus, { planId: plan.id, approved: true })).rejects.toThrow('exige revisor')
+    const state = projectEvents(await bus.list(projectId))
+    expect(Object.values(state.agents).some((agent) => agent.name === 'Solo')).toBe(false)
+    expect(Object.values(state.tasks).some((task) => task.title === 'Entregar')).toBe(false)
+  })
+
   const twoRolePlan = (id: string, names: [string, string]) => parsePlanProposal(JSON.stringify({
     summary: 'Plano fictício de documentação.',
     specialists: [
@@ -367,6 +405,19 @@ describe('command service', () => {
     const resolved = resolvePlanSpecialistAgents(plan.specialists, agents)
     expect(resolved.get('doc')?.id).toBe('dev')
     expect(resolved.has('review')).toBe(false)
+  })
+
+  it('never reuses one matching agent for two distinct plan keys', () => {
+    const existing: Agent = { id: 'existing-specialist', projectId, name: 'Especialista duplicado', role: 'developer', runtime: 'codex-cli', status: 'idle', mission: 'Mesmo trabalho.' }
+    const specialists = [
+      { key: 'assignee', name: existing.name, role: 'specialist' as const, mission: existing.mission },
+      { key: 'reviewer', name: existing.name, role: 'specialist' as const, mission: existing.mission }
+    ]
+
+    const resolved = resolvePlanSpecialistAgents(specialists, [existing])
+
+    expect(resolved.get('assignee')?.id).toBe(existing.id)
+    expect(resolved.has('reviewer')).toBe(false)
   })
 
   it('edits a proposed plan and records dependency impacts before application', async () => {
