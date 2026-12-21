@@ -17,6 +17,7 @@ import './ade.css'
 import './ui/ui.css'
 import './settings.css'
 import './cerrado/cerrado.css'
+import './agent-motion.css'
 import './natural-theme.css'
 
 watchWindowVisibility()

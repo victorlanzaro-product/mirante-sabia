@@ -345,8 +345,6 @@
   color: var(--cerrado-night-900);
   font: 700 11px/1.2 var(--font-ui);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-  animation: cz-pod-bob 1.2s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
 }
 
 /* Visita: o sprite sai da própria mesa e fica ao lado da do anfitrião. */
@@ -438,76 +436,13 @@
   white-space: nowrap;
 }
 
-/* Animações vivas por estado */
-.cz-pod[data-pose='trabalhando'] .cz-workstation-actor {
-  animation: cz-pod-typing 0.72s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
-}
-
-.cz-pod[data-pose='revisando'] .cz-workstation-actor {
-  animation: cz-pod-review 1.9s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
-}
-
-.cz-pod[data-pose='esperando'] .cz-workstation-actor,
-.cz-mirante-pod[data-pose='esperando'] .cz-mirante-perched {
-  animation: cz-pod-wait 1.15s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
-}
-
-.cz-pod[data-pose='ocioso'] .cz-workstation-actor,
-.cz-mirante-pod .cz-mirante-perched {
-  animation: cz-pod-breathe 3s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
-}
-
-@keyframes cz-pod-typing {
-  0%, 100% { transform: translate(-50%, 0) rotate(0deg); }
-  25% { transform: translate(-50%, -2.5px) rotate(-1.2deg); }
-  75% { transform: translate(-50%, -1.5px) rotate(1.2deg); }
-}
-
-@keyframes cz-pod-review {
-  0%, 100% { transform: translate(-50%, 0); }
-  50% { transform: translate(-50%, -2px) scale(1.02); }
-}
-
-@keyframes cz-pod-wait {
-  0%, 100% { transform: translate(-50%, 0); }
-  35% { transform: translate(-50%, -5px); }
-}
-
-.cz-mirante-pod[data-pose='esperando'] .cz-mirante-perched {
-  animation: cz-mirante-wait 1.15s ease-in-out infinite;
-}
-
-@keyframes cz-mirante-wait {
-  0%, 100% { transform: translateY(0); }
-  35% { transform: translateY(-5px); }
-}
-
-@keyframes cz-pod-breathe {
-  0%, 100% { transform: translate(-50%, 0) scaleY(1); }
-  50% { transform: translate(-50%, -1px) scaleY(1.02); }
-}
-
-.cz-mirante-pod .cz-mirante-perched {
-  animation: cz-mirante-breathe 2.6s ease-in-out infinite;
-}
-
-/* Sem sinal: o balanço para e o monitor fica apagado. O sprite é o mesmo de ocioso. */
+/* Sem sinal: o monitor fica apagado. O sprite é o mesmo de ocioso. */
 .cz-pod[data-signal='off'] .cz-workstation-actor,
 .cz-mirante-pod[data-signal='off'] .cz-mirante-perched {
-  animation: none;
   opacity: 0.55;
 }
 
-.cz-pod[data-fatigue='tiring'] .cz-workstation-actor {
-  animation-duration: 1.5s;
-}
-
 .cz-pod[data-fatigue='slumped'] .cz-workstation-actor {
-  animation-duration: 2.6s;
   opacity: 0.78;
 }
 
@@ -518,30 +453,6 @@
 
 .cz-screen-name {
   font-weight: 700;
-}
-
-@keyframes cz-mirante-breathe {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
-}
-
-@keyframes cz-pod-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-/* O pedido selecionado já tem a atenção: o balão fica parado. */
-.cz-pod.is-selected .cz-pod-bubble,
-.cz-mirante-pod.is-selected .cz-pod-bubble {
-  animation: none;
-}
-
-/* !important: com movimento reduzido, estas animações param mesmo onde um estado as redefine. */
-@media (prefers-reduced-motion: reduce) {
-  .cz-pod .cz-workstation-actor,
-  .cz-pod-bubble {
-    animation: none !important;
-  }
 }
 
 @media (max-width: 1080px) {
@@ -609,15 +520,8 @@
 /*
  * Voo do Mirante. Só o sabiá se move; o pódio (botão, poleiro e placa) fica no lugar, então
  * ele continua clicável em voo, e passar o mouse pausa tudo para facilitar o clique.
- * is-sortie: cruza a sala em arco, com as asas abertas na maior parte do tempo.
  */
-.cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-sortie-flier 8s step-end infinite; }
-.cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 8s ease-in-out infinite; }
-
-/* Em voo o pássaro sai da sala: na frente das mesas e do cartão, sem roubar o clique. */
-.cz-mirante-zone.is-sortie .cz-mirante-bird,
+/* Na delegação o pássaro sai da sala: na frente das mesas e do cartão, sem roubar o clique. */
 .cz-mirante-zone.is-delegating .cz-mirante-bird {
   position: fixed;
   left: var(--cz-bird-left, 0px);
@@ -642,44 +546,6 @@
 @keyframes cz-mirante-flap {
   0% { background-position: 0 0; }
   50% { background-position: 100% 0; }
-}
-
-@keyframes cz-mirante-sortie {
-  0%, 6% { transform: translate(0, 0); }
-  16% { transform: translate(-6vw, -36px); }
-  32% { transform: translate(-20vw, 16vh); }
-  48% { transform: translate(-6vw, 30vh); }
-  64% { transform: translate(16vw, 28vh); }
-  78% { transform: translate(22vw, 12vh); }
-  90% { transform: translate(4vw, -28px); }
-  100% { transform: translate(0, 0); }
-}
-
-@keyframes cz-mirante-sortie-perched {
-  0%, 6% { opacity: 1; }
-  12%, 90% { opacity: 0; }
-  96%, 100% { opacity: 1; }
-}
-
-@keyframes cz-mirante-sortie-flier {
-  0%, 6% { opacity: 0; transform: scaleX(1); }
-  14% { opacity: 1; transform: scaleX(-1); }
-  44% { opacity: 1; transform: scaleX(-1); }
-  52% { opacity: 1; transform: scaleX(1); }
-  80% { opacity: 1; transform: scaleX(1); }
-  90% { opacity: 1; transform: scaleX(-1); }
-  96%, 100% { opacity: 0; transform: scaleX(1); }
-}
-
-@keyframes cz-mirante-sortie-shadow {
-  0%, 8% { opacity: 0; transform: translate(0, 0) scale(0.6); }
-  18% { opacity: 0.35; transform: translate(-6vw, 8px) scale(0.55); }
-  32% { opacity: 0.45; transform: translate(-20vw, calc(16vh + 36px)) scale(0.75); }
-  48% { opacity: 0.55; transform: translate(-6vw, calc(30vh + 28px)) scale(0.9); }
-  64% { opacity: 0.5; transform: translate(16vw, calc(28vh + 28px)) scale(0.85); }
-  78% { opacity: 0.4; transform: translate(22vw, calc(12vh + 20px)) scale(0.7); }
-  90% { opacity: 0.3; transform: translate(4vw, 6px) scale(0.55); }
-  96%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
 }
 
 @keyframes cz-mirante-delegate {
@@ -731,13 +597,9 @@
   }
 }
 
-/* O sabiá voa mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição
+/* O voo de delegação acontece mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição
    com !important, por isso só outro !important a vence aqui. */
 @media (prefers-reduced-motion: reduce) {
-  .cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite !important; }
-  .cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite !important; }
-  .cz-mirante-zone.is-sortie .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-sortie-flier 8s step-end infinite !important; }
-  .cz-mirante-zone.is-sortie .cz-mirante-shadow { animation: cz-mirante-sortie-shadow 8s ease-in-out infinite !important; }
   .cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both !important; }
   .cz-mirante-bird.is-delegate-flight .cz-mirante-perched { animation: cz-mirante-delegate-perched 5.2s step-end 1 both !important; }
   .cz-mirante-bird.is-delegate-flight .cz-mirante-flier { animation: cz-mirante-flap 0.28s step-end infinite, cz-mirante-delegate-flier 5.2s step-end 1 both !important; }
@@ -863,16 +725,6 @@
   background: var(--color-state-needs-you-bg);
   color: var(--color-state-needs-you);
   font: 700 11px/1.2 var(--font-mono);
-}
-
-/* Abaixo de 1080px a grade perde o corredor central: sem voo sobre as mesas, o sabiá fica no poleiro. Fica no fim para vencer as regras de animação. */
-@media (max-width: 1080px) {
-  .cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-flier, .cz-mirante-shadow) {
-    animation: none;
-  }
-  .cz-mirante-zone.is-sortie .cz-mirante-perched {
-    animation: cz-mirante-breathe 2.6s ease-in-out infinite;
-  }
 }
 
 /* Mesa livre que cria agente (onboarding): mostra "+ Criar agente" no hover e no foco */

@@ -95,3 +95,42 @@ it('nenhum timer de JavaScript move o bicho', () => {
     expect(readFileSync(`src/renderer/src/${file}`, 'utf8'), file).not.toMatch(/setInterval|setTimeout|requestAnimationFrame/)
   }
 })
+
+describe('estilo do movimento', () => {
+  const motion = readFileSync('src/renderer/src/agent-motion.css', 'utf8')
+  const floor = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
+  const keyframes = (css: string) => Object.fromEntries([...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)].map((m) => [m[1], m[2]]))
+
+  it('o app carrega a folha do movimento', () => {
+    expect(readFileSync('src/renderer/src/main.tsx', 'utf8')).toContain("import './agent-motion.css'")
+  })
+
+  it('work e read animam pelo data-motion, com o mesmo período do código, em degraus e só com transform', () => {
+    expect(motion).toMatch(/\[data-motion='work'\] \{ animation-name: cz-motion-work; animation-duration: 0\.72s; \}/)
+    expect(motion).toMatch(/\[data-motion='read'\] \{ animation-name: cz-motion-read; animation-duration: 2\.8s; \}/)
+    expect(motion).toContain(`animation-duration: ${MOTION_PERIOD_S.work}s`)
+    expect(motion).toContain(`animation-duration: ${MOTION_PERIOD_S.read}s`)
+    expect(motion).toMatch(/\[data-motion\] \{[^}]*animation-timing-function: step-end;[^}]*animation-delay: var\(--cz-delay/)
+    const frames = keyframes(motion)
+    expect(Object.keys(frames).sort()).toEqual(['cz-motion-read', 'cz-motion-work'])
+    for (const body of Object.values(frames)) {
+      expect(body).not.toMatch(/\b(top|left|margin|opacity|filter)\s*:/)
+      expect(body).not.toMatch(/\d\.\d+px/)
+    }
+    expect(frames['cz-motion-read']).not.toMatch(/translate\([^;]*,\s*calc\(-/)
+  })
+
+  it('pausa com a janela escondida e para com movimento reduzido', () => {
+    expect(motion).toMatch(/html\[data-window-hidden\] \[data-motion\] \{ animation-play-state: paused; \}/)
+    expect(motion).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\[data-motion\] \{ animation: none; \}/)
+  })
+
+  it('as animações antigas de pose e o voo de passeio saíram; o cenário e a delegação ficam', () => {
+    for (const gone of ['cz-pod-typing', 'cz-pod-review', 'cz-pod-wait', 'cz-pod-breathe', 'cz-pod-bob', 'cz-mirante-wait', 'cz-mirante-breathe', 'is-sortie', 'cz-mirante-sortie', "data-pose='"]) {
+      expect(floor, gone).not.toContain(gone)
+    }
+    for (const kept of ['cz-cloud-drift', 'cz-sun-pulse', 'cz-petal-fall', 'cz-steam-rise', 'cz-waves-slide', 'cz-farol-blink', 'cz-mirante-delegate', 'cz-mirante-flap']) {
+      expect(floor, kept).toContain(`@keyframes ${kept}`)
+    }
+  })
+})
