@@ -9,6 +9,7 @@ import '@fontsource/ibm-plex-mono/600.css'
 import '@fontsource/press-start-2p/400.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { watchWindowVisibility } from './window-visibility'
 import './styles.css'
 import './controls.css'
 import './office.css'
@@ -18,4 +19,5 @@ import './ui/ui.css'
 import './settings.css'
 import './cerrado/cerrado.css'
 
+watchWindowVisibility()
 createRoot(document.getElementById('root')!).render(<App />)

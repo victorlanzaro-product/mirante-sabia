@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { inflateSync } from 'node:zlib'
 import React, { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANIMALS, POSES, miranteSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { flightOffset, isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, shouldMiranteSortie, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { flightOffset, isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { deskFatigue } from '../../src/renderer/src/cerrado/office-desk'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -305,19 +306,22 @@ describe('etiquetas sem sobreposição', () => {
 type SceneElement = ReactElement<Record<string, unknown>>
 
 /** Monta a OfficeScene sem DOM, guardando o estado entre renderizações para que o onClick real mude o filtro. */
-function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
+function mountScene(initial: Omit<OfficeSceneProps, 'onSelect'>) {
+  let props = initial
+  let effects: Array<() => unknown> = []
   const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
   const slots: unknown[] = []
   const elements = (): SceneElement[] => {
     const previous = internals.H
     let cursor = 0
+    effects = []
     internals.H = {
       useState: (init: unknown) => {
         const slot = cursor++
         if (!(slot in slots)) slots[slot] = typeof init === 'function' ? (init as () => unknown)() : init
         return [slots[slot], (next: unknown) => { slots[slot] = next }]
       },
-      useEffect: () => {},
+      useEffect: (effect: () => unknown) => { effects.push(effect) },
       useLayoutEffect: () => {},
       useMemo: (fn: () => unknown) => fn(),
       useRef: (init: unknown) => {
@@ -342,6 +346,17 @@ function mountScene(props: Omit<OfficeSceneProps, 'onSelect'>) {
   const classes = (element: SceneElement) => String(element.props.className ?? '').split(' ')
   const filters = () => elements().filter((element) => classes(element).includes('cz-office-filter'))
   return {
+    /** Troca as propriedades, liga as refs a elementos de mentira e roda os efeitos, como o React faria. */
+    update: (next: Omit<OfficeSceneProps, 'onSelect'>, refs: Record<string, unknown>) => {
+      props = next
+      for (const element of elements()) {
+        const ref = element.props.ref as { current: unknown } | undefined
+        const name = classes(element).find((item) => item in refs)
+        if (ref && name) ref.current = refs[name]
+      }
+      for (const effect of effects) effect()
+    },
+    birdClass: () => String(elements().find((element) => classes(element).includes('cz-mirante-bird'))?.props.className),
     click: (label: string) => {
       const button = filters().find((element) => element.props.children === label)
       expect(button, `filtro ${label}`).toBeDefined()
@@ -504,27 +519,124 @@ describe('escritório que reage ao trabalho', () => {
   })
 })
 
-describe('voo do Mirante', () => {
+describe('movimento no Escritório', () => {
   const workers = [workerSeat('running', 1), workerSeat('reviewing', 2)]
+  const actorTag = (html: string, className: string) => html.match(new RegExp(`<img class="${className}"[^>]*>`))?.[0] ?? ''
 
-  it('faz voos curtos quando há workers ativos e ele não está esperando nem bloqueado', () => {
-    for (const state of uiStates.filter((item) => !['esperando', 'bloqueado'].includes(poseForState[item]))) {
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-sortie"')
-    }
-  })
-
-  it('voa também quando espera alguém, e fica parado quando está bloqueado', () => {
-    for (const state of ['needs_you', 'delivery_ready', 'plan_pending'] as const) {
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone is-sortie"')
-    }
-    for (const state of ['blocked', 'failed'] as const) {
+  it('o Mirante não passeia mais pela sala, em nenhum estado', () => {
+    for (const state of uiStates) {
       expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).toContain('class="cz-mirante-zone"')
-      expect(renderScene({ seats: [miranteSeat(state), ...workers] }), state).not.toContain('is-sortie')
     }
   })
 
-  it('fica parado sem workers na sala', () => {
-    expect(renderScene({ seats: [miranteSeat('running')] })).toContain('class="cz-mirante-zone"')
+  it('o Mirante e os agentes só se mexem quando trabalham ou revisam', () => {
+    const expected: Partial<Record<UiState, string>> = { running: 'data-motion="work"', reviewing: 'data-motion="read"' }
+    for (const state of uiStates) {
+      const tags = [
+        actorTag(renderScene({ seats: [miranteSeat(state)] }), 'cz-mirante-perched'),
+        actorTag(renderScene({ seats: [workerSeat(state, 1)] }), 'cz-workstation-actor')
+      ]
+      for (const tag of tags) {
+        expect(tag, state).not.toBe('')
+        if (expected[state]) expect(tag, state).toContain(expected[state])
+        else expect(tag, state).not.toMatch(/data-motion|--cz-delay/)
+      }
+    }
+  })
+
+  it('quem espera ao lado da mesa fica parado, e quem entrou na revisão se mexe', () => {
+    const visitor = (visitPhase: 'waiting' | 'joined'): SceneSeat => ({ ...workerSeat('reviewing', 2), visitHostId: workerSeat('idle', 1).member.agentId, visitKind: 'review', visitPhase })
+    expect(renderScene({ seats: [workerSeat('idle', 1), visitor('waiting')] })).not.toContain('data-motion')
+    expect(renderScene({ seats: [workerSeat('idle', 1), visitor('joined')] }).match(/data-motion="read"/g)).toHaveLength(1)
+  })
+})
+
+describe('voo do Mirante até a mesa', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const setup = () => {
+    class FakeElement {
+      offsetLeft = 4; offsetTop = 4; offsetWidth = 68; offsetHeight = 68
+      constructor(readonly parentElement: FakeElement | null = null) {}
+      getBoundingClientRect() { return { left: 100, top: 100 } }
+      closest() { return null }
+    }
+    const targets: string[] = []
+    const root = { querySelector: (selector: string) => { targets.push(selector); return new FakeElement() } }
+    vi.stubGlobal('HTMLElement', FakeElement)
+    vi.stubGlobal('CSS', { escape: (value: string) => value })
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: true }),
+      requestAnimationFrame: (callback: () => void) => { callback(); return 1 },
+      cancelAnimationFrame: () => {}
+    })
+    const refs = { 'cz-office-canvas': root, 'cz-mirante-bird': new FakeElement(new FakeElement()) }
+    const calm = [miranteSeat('idle'), workerSeat('running', 1), workerSeat('running', 2)]
+    const scene = mountScene({ seats: calm })
+    scene.update({ seats: calm }, refs)
+    return { scene, refs, targets, calm }
+  }
+
+  it('não voa quando alguém passa a precisar da pessoa', () => {
+    for (const state of ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'] as const) {
+      const { scene, refs, targets } = setup()
+      scene.update({ seats: [miranteSeat('idle'), { ...workerSeat(state, 1), since: '2026-12-18T09:00:00.000Z' }, workerSeat('running', 2)] }, refs)
+      expect(targets, state).toEqual([])
+      expect(scene.birdClass(), state).toBe('cz-mirante-bird')
+    }
+  })
+
+  it('não voa quando alguém fica calado', () => {
+    for (const fatigue of ['tiring', 'slumped'] as const) {
+      const { scene, refs, targets } = setup()
+      scene.update({ seats: [miranteSeat('idle'), { ...workerSeat('running', 1), fatigue }, workerSeat('running', 2)] }, refs)
+      expect(targets, fatigue).toEqual([])
+      expect(scene.birdClass(), fatigue).toBe('cz-mirante-bird')
+    }
+  })
+
+  it('voa até a mesa de quem recebeu a delegação, mesmo com outra mesa esperando a pessoa', () => {
+    const { scene, refs, targets } = setup()
+    const next = { seats: [miranteSeat('running'), workerSeat('needs_you', 1), workerSeat('running', 2)], delegation: { id: 'd1', agentId: 'worker-2' } }
+    scene.update(next, refs)
+    expect(targets).toEqual(['[data-agent-id="worker-2"] .cz-workstation'])
+    expect(scene.birdClass()).toContain('is-delegate-flight')
+    // A mesma delegação não repete o voo.
+    scene.update(next, refs)
+    expect(targets).toHaveLength(1)
+  })
+})
+
+describe('tempo sem novidade na placa', () => {
+  const start = Date.parse('2026-12-18T10:00:00.000Z')
+  const render = (state: UiState, seconds: number) => renderScene({
+    seats: [{ ...workerSeat(state, 1), reason: 'motivo', fatigue: deskFatigue({ state, lastSignalAt: new Date(start).toISOString(), now: start + seconds * 1000 }) }]
+  })
+  const plate = (html: string) => html.slice(html.indexOf('class="cz-pod-plate"'))
+  const label = (html: string) => html.match(/<button[^>]*data-agent-id="worker-1"[^>]*aria-label="([^"]*)"/)?.[1] ?? ''
+
+  it('aparece na placa e no nome acessível aos 40 s e muda para 1 min, sem trocar o motivo nem o ícone', () => {
+    const icon = (html: string) => plate(html).match(/<svg[\s\S]*?<\/svg>/)?.[0]
+    for (const state of ['running', 'reviewing'] as const) {
+      const before = render(state, 39)
+      expect(before).not.toContain('sem novidade')
+      for (const [seconds, text] of [[40, 'sem novidade há 40 s'], [80, 'sem novidade há 1 min']] as const) {
+        const html = render(state, seconds)
+        expect(plate(html)).toContain(`<small>motivo</small><small>${text}</small>`)
+        expect(label(html)).toContain(`motivo, ${text}`)
+        expect(icon(html)).toBeTruthy()
+        expect(icon(html)).toBe(icon(before))
+      }
+    }
+  })
+
+  it('some quando chega novidade e quando a mesa passa a sem sinal', () => {
+    expect(render('running', 0)).not.toContain('sem novidade')
+    expect(render('no_signal', 130)).not.toContain('sem novidade')
+  })
+
+  it('não vira anúncio automático do leitor de tela', () => {
+    expect(render('running', 80)).not.toMatch(/aria-live|role="(status|alert|log)"/)
   })
 })
 
@@ -549,12 +661,7 @@ describe('poleiro e voo do sabiá', () => {
     expect(perched).toEqual({ dx: 180 + 30 - (400 + 34), dy: 420 + 70 - (200 + 68) })
   })
 
-  it('a regra do voo curto segue a pose, os workers e o balão ocioso', () => {
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'trabalhando' })).toBe(true)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 0, pose: 'trabalhando' })).toBe(false)
-    expect(shouldMiranteSortie({ showIdleCta: true, workers: 2, pose: 'ocioso' })).toBe(false)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'esperando' })).toBe(true)
-    expect(shouldMiranteSortie({ showIdleCta: false, workers: 2, pose: 'bloqueado' })).toBe(false)
+  it('o voo de delegação só acontece em janela larga', () => {
     expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
   })
 

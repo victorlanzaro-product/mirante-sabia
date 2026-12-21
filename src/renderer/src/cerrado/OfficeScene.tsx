@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { motionProps } from '../agent-motion'
 import { STAGE_NAMES, stageInSentence } from '../stage-names'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
-import { forwardDesk, miranteWatch, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
+import { forwardDesk, quietText, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
 import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
@@ -49,7 +50,7 @@ export interface SceneSeat {
   visitPhase?: 'waiting' | 'joined'
   /** Cansaço antes do corte de sem sinal. Ausente = digitação firme. */
   fatigue?: DeskFatigue
-  /** Quando o último sinal chegou, para o sabiá escolher quem está calado há mais tempo. */
+  /** Quando o último sinal chegou, para trazer à frente a mesa que espera há mais tempo. */
   since?: string
 }
 /** Última instrução do Mirante a um agente (pulso do Event Log). Mudança de `id` dispara o voo até a mesa. */
@@ -75,11 +76,6 @@ export const MIRANTE_FLIGHT_MIN_WIDTH = 1081
 /** Quanto tempo o sabiá fica na mesa do agente quando o movimento está reduzido. */
 export const MIRANTE_PERCH_SWAP_MS = 3200
 const FLIGHT_QUERY = `(min-width: ${MIRANTE_FLIGHT_MIN_WIDTH}px)`
-
-/** O Mirante voa pela sala quando há alguém nela. Parado só no convite ocioso ou bloqueado. */
-export function shouldMiranteSortie(input: { showIdleCta: boolean; workers: number; pose: AgentPose }): boolean {
-  return !input.showIdleCta && input.workers > 0 && input.pose !== 'bloqueado'
-}
 
 interface MiranteFlight { key: string; dx: number; dy: number; reduced: boolean }
 
@@ -278,7 +274,7 @@ function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
         return (
           <span key={visitor.member.agentId} className="cz-visitor" data-visit={visitor.visitKind} data-phase={waiting ? 'waiting' : 'joined'} data-agent-id={visitor.member.agentId}>
             {visitor.line && <span className="cz-pod-bubble">{visitor.line}</span>}
-            <img src={sprite} alt="" draggable={false} />
+            <img src={sprite} alt="" draggable={false} {...(waiting ? {} : motionProps(visitor.member.agentId, visitor.state))} />
           </span>
         )
       })}
@@ -293,11 +289,9 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
   const birdAnchor = useRef({ left: 4, top: 4 })
   const [flight, setFlight] = useState<MiranteFlight | null>(null)
   const seenDelegation = useRef<string | undefined>(replayDelegation ? undefined : delegation?.id)
-  const seenWatch = useRef<string | undefined>(undefined)
   const cues = useMemo<DeskCue[]>(() => seats.map((seat) => ({
-    agentId: seat.member.agentId, state: seat.state, since: seat.since, fatigue: seat.fatigue, mirante: seat.member.mirante
+    agentId: seat.member.agentId, state: seat.state, since: seat.since, mirante: seat.member.mirante
   })), [seats])
-  const watch = useMemo(() => miranteWatch(cues), [cues])
   const forwardId = forwardDesk(cues)
   // O pássaro em voo sai do empilhamento da sala (position: fixed) para passar na frente
   // das mesas e do cartão. A âncora é o poleiro, não o quadro atual do arco.
@@ -326,24 +320,16 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
     }
   })
   useEffect(() => {
-    const delegationFresh = Boolean(delegation && delegation.id !== seenDelegation.current)
-    const watchFresh = Boolean(watch && watch.id !== seenWatch.current)
-    const next = delegationFresh && delegation
-      ? { key: delegation.id, agentId: delegation.agentId, kind: 'delegation' as const }
-      : watchFresh && watch
-        ? { key: watch.id, agentId: watch.agentId, kind: 'watch' as const }
-        : undefined
-    if (!next) return
-    if (next.kind === 'delegation' && delegation) seenDelegation.current = delegation.id
-    else if (watch) seenWatch.current = watch.id
+    if (!delegation || delegation.id === seenDelegation.current) return
+    seenDelegation.current = delegation.id
     if (!matches(FLIGHT_QUERY)) return
     // O voo até a mesa também acontece com "reduzir movimento": sem ele o sabiá só troca de lugar.
     const frame = window.requestAnimationFrame(() => {
-      const offset = measureFlight(rootRef.current, birdRef.current, next.agentId)
-      if (offset) setFlight({ key: next.key, ...offset, reduced: false })
+      const offset = measureFlight(rootRef.current, birdRef.current, delegation.agentId)
+      if (offset) setFlight({ key: delegation.id, ...offset, reduced: false })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [delegation, watch])
+  }, [delegation])
   // Movimento reduzido: não há animação (o CSS global zera todas); o sabiá só aparece pousado na
   // mesa do agente por alguns segundos e volta ao poleiro.
   useEffect(() => {
@@ -455,11 +441,10 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
           const selected = member.agentId === selectedAgentId
           const silent = state === 'no_signal'
           const bubble = visibleBubble(line, false, false)
-          const sortie = !flight && shouldMiranteSortie({ showIdleCta, workers: workerSeats.length, pose })
           const flightVars = flight ? ({ '--cz-fly-x': `${flight.dx}px`, '--cz-fly-y': `${flight.dy}px`, '--cz-fly-face': flight.dx < 0 ? -1 : 1 } as CSSProperties) : undefined
           const birdStyle = flight?.reduced ? { ...flightVars, transform: `translate(${flight.dx}px, ${flight.dy}px)` } : flightVars
           return (
-            <div className={'cz-mirante-zone' + (sortie ? ' is-sortie' : '') + (flight ? ' is-delegating' : '')}>
+            <div className={'cz-mirante-zone' + (flight ? ' is-delegating' : '')}>
               <button
                 key={member.agentId}
                 type="button"
@@ -484,7 +469,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
                     style={birdStyle}
                     onAnimationEnd={(event) => { if (event.animationName === 'cz-mirante-delegate') setFlight(null) }}
                   >
-                    <img className="cz-mirante-perched" src={sprite} alt="" draggable={false} />
+                    <img className="cz-mirante-perched" src={sprite} alt="" draggable={false} {...motionProps(member.agentId, state)} />
                     <span className="cz-mirante-flier" aria-hidden="true" style={{ backgroundImage: `url("${sceneArt.miranteFlight}")` }} />
                   </span>
                 </div>
@@ -545,6 +530,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
             const monitor = away || silent ? undefined : screen ?? borrowed?.screen
             const monitorPose = borrowed ? poseForState[borrowed.state] : pose
             const forward = member.agentId === forwardId
+            const quiet = quietText(fatigue)
 
             return (
               <button
@@ -556,7 +542,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
                 data-signal={silent ? 'off' : undefined}
                 data-fatigue={fatigue}
                 aria-current={selected ? 'true' : undefined}
-                aria-label={`${seatLabel(cell.seat, seats)}${forward ? ', em primeiro plano' : ''}`}
+                aria-label={`${seatLabel(cell.seat, seats)}${quiet ? `, ${quiet}` : ''}${forward ? ', em primeiro plano' : ''}`}
                 title={reason || line}
                 style={{ zIndex: forward ? 800 : pos.y, ['--cz-delay' as string]: staggerDelay }}
                 onClick={() => onSelect(member.agentId)}
@@ -564,7 +550,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
                 {bubble && <span className="cz-pod-bubble" aria-hidden="true">{bubble}</span>}
                 <div className="cz-workstation">
                   <WorkstationChair />
-                  {!away && <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} />}
+                  {!away && <img className="cz-workstation-actor" src={sprite} alt="" draggable={false} {...motionProps(member.agentId, state)} />}
                   <WorkstationDesk pose={monitorPose} screen={monitor} dark={silent} fatigue={fatigue} />
                   <DeskVisitors visitors={visitors} />
                 </div>
@@ -573,6 +559,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
                   <span className="cz-pod-plate-text">
                     <strong>{name}</strong>
                     <small>{reason || meta.label}</small>
+                    {quiet && <small>{quiet}</small>}
                   </span>
                 </span>
               </button>
