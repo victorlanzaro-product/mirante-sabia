@@ -19,16 +19,12 @@
 .ade button:focus-visible, .eixo button:focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 .ade .ade-primary, .eixo .ade-primary { background: var(--ade-primary); color: var(--ade-on-primary); }
 .ade-agent, .ade-task { width: 100%; display: grid; gap: 2px; }
-/* Selecionado visível sem mouse: borda clara, faixa verde e peso do texto. */
-.ade-agent.is-selected, .ade-task.is-selected { border-color: var(--ade-text) !important; box-shadow: inset 6px 0 var(--ade-primary) !important; padding-left: 16px !important; }
 .ade-reason { font-size: 12px; }
-.ade-collapse { width: 100%; font-size: 12px !important; }
 .is-collapsed .ade-collapse { writing-mode: vertical-rl; width: auto; }
 .ade-session-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .ade-session-head .ade-primary { margin-left: auto; }
 .ade-needs-you { margin: 14px 0; padding: 12px 14px; border-left: 4px solid var(--ade-state-needs-you); background: var(--ade-surface-raised); border-radius: var(--radius-sm); }
 .ade-needs-you strong { color: var(--ade-state-needs-you); }
-.ade-needs-you h3 { margin: 0; font-size: 15px; color: var(--ade-state-needs-you) !important; }
 .ade-needs-you.is-visited { outline: 2px solid var(--ade-focus); outline-offset: 2px; }
 .ade-needs-you div { display: flex; gap: 8px; flex-wrap: wrap; }
 .ade-feed li { padding: 6px 8px; background: var(--ade-bg); border-radius: 4px; overflow-wrap: anywhere; }
@@ -45,11 +41,6 @@
 .ade-composer { display: grid; gap: 6px; margin-top: 14px; }
 .ade-composer textarea { background: var(--ade-bg); color: var(--ade-text); border: 1px solid var(--ade-line); border-radius: var(--radius-sm); padding: 8px; font: inherit; }
 .ade-composer label { color: var(--ade-text-muted); }
-/* natural-theme.css ainda pinta h1-h4 com !important (agora com --natural-ink = texto claro). Nas regiões da ADE,
-   títulos e textos próprios usam os tokens medidos em palette-contrast.test.ts. Some na migração por área (5c/5d). */
-.ade > * > h2, .ade-column > h3 small, .ade > * > p, .ade-feed, .ade-needs-you > p { color: var(--ade-text-muted) !important; }
-.ade-session-head h2, .ade > * > h3, .ade-column > h3, .eixo-toolbar { color: var(--ade-text) !important; }
-@media (max-width: 900px) { .ade { grid-template-columns: 1fr !important; grid-template-areas: "left" "center" "right" "bar"; } }
 
 .eixo { padding: 12px; }
 .eixo-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; color: var(--ade-text-muted); }
@@ -68,14 +59,7 @@
 .eixo-wave { animation: eixo-lift .85s steps(3) infinite alternate; }
 .eixo-halt { animation: eixo-stop 1.6s steps(2) infinite alternate; }
 .eixo-steam { animation: eixo-mist 2s steps(4) infinite alternate; }
-.eixo.is-still g { animation: none !important; }
-@media (prefers-reduced-motion: reduce) { .eixo g { animation: none !important; } .eixo-motion { display: none; } }
 
-/* C13: painéis herdados do natural-theme (chat e posto do Mirante) dentro da ADE. */
-.ade .mirante-chat-heading h3, .ade .mirante-command-header h2 { color: var(--ade-text) !important; }
-.ade .mirante-command-label, .ade .mirante-command-kicker, .ade .mirante-command-header p, .ade .mirante-command-hint, .ade .mirante-chat-heading small, .ade .mirante-chat label, .ade summary { color: var(--ade-text-muted) !important; }
-.ade .focused-task h3, .ade .focused-task > div:first-child strong { color: var(--ade-text) !important; }
-.ade .focused-task > div:first-child, .ade .focused-task > p, .ade .message-composer-heading label { color: var(--ade-text-muted) !important; }
 
 /* Sessão diária: separar a decisão do agente das ações do projeto. */
 .ade, .ade button, .eixo, .eixo button { font-family: var(--font-ui); }
@@ -88,14 +72,13 @@
 .ade .ade-needs-you div { margin-top: 10px; }
 .ade .ade-needs-you .ade-primary { border-color: var(--ade-state-working); }
 .ade .ade-plan { border-top: 1px solid var(--ade-line); margin-top: 20px; }
-.ade .ade-plan > h3, .ade .ade-terminal > h3 { color: var(--ade-text) !important; }
 .ade .ade-feed li { padding: 10px 12px; line-height: 1.55; }
 .ade .ade-feed time { margin-right: 8px; font-variant-numeric: tabular-nums; }
 .ade button:is(.ade-task, .ade-agent):not(.is-selected) { background: transparent; }
 .ade button:is(.ade-task, .ade-agent, .ade-collapse, .ade-primary):hover { border-color: var(--ade-focus); }
 .ade .ade-collapse { color: var(--ade-text-muted); text-align: center; }
-.app-shell-header select { border-color: var(--natural-muted) !important; }
 .ade :is(summary, input, textarea, select):focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
+/* !important: com movimento reduzido, nenhuma animação de componente pode vencer esta regra. */
 @media (prefers-reduced-motion: reduce) {
   .app-shell *, .app-shell *::before, .app-shell *::after { animation: none !important; transition: none !important; }
 }
@@ -113,7 +96,7 @@
 .task-review-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--ade-bg) 85%, transparent); }
 .task-review { display: flex; flex-direction: column; width: min(880px, 100%); max-height: calc(100vh - 32px); background: var(--ade-surface); color: var(--ade-text); border: 1px solid var(--ade-text-muted); border-radius: var(--radius-lg); font-family: var(--font-ui); }
 .task-review header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--ade-line); }
-.task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text) !important; }
+.task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text); }
 .task-review button { min-height: 32px; padding: 4px 14px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
 .task-review button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
 .task-review :focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
@@ -131,9 +114,6 @@
 
 /* G5 · Próximo pedido: botão no cabeçalho (ADE e Escritório) e aviso discreto. Sem animação. */
 .next-request-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; justify-self: start; padding: 4px 6px; border-radius: var(--radius-lg); background: var(--ade-surface); }
-.next-request { min-height: 32px; padding: 4px 14px; border: 0; border-radius: var(--radius-sm); background: var(--ade-primary) !important; color: var(--ade-on-primary) !important; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.next-request-status { margin: 0 4px 0 0; max-width: 32ch; color: var(--ade-text) !important; font-size: 12.5px; overflow-wrap: anywhere; }
-.next-request-status:empty { display: none; }
-:is(.next-request, .ade-request-title, .ade-session-title):focus-visible, .ade-request-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
+:is(.ade-request-title, .ade-session-title):focus-visible, .ade-request-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 /* A proposta do plano fica num painel escuro (5b): o mesmo anel âmbar do resto da ADE. */
 .plan-proposal-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }

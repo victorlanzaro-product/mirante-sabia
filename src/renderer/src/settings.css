@@ -681,6 +681,7 @@ button.settings-autonomy-card span {
   --text-lg: 17px;
 }
 
+/* !important: a preferência "reduzir movimento" do app vale sobre a animação de qualquer componente. */
 :root[data-reduced-motion='true'] *,
 :root[data-reduced-motion='true'] *::before,
 :root[data-reduced-motion='true'] *::after {

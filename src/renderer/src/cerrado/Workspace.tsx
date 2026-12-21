@@ -121,7 +121,7 @@ export function ReviewPreferenceChoice({ onChoose }: { onChoose?: (preference: '
     <h3 id="cz-review-preference-title">Como você quer revisar as entregas?</h3>
     <p>Você continua aprovando cada entrega. Esta escolha só define se outro agente revisa antes.</p>
     <div>
-      <button type="button" className="secondary" onClick={() => onChoose?.('always')}>Sempre incluir revisor</button>
+      <button type="button" onClick={() => onChoose?.('always')}>Sempre incluir revisor</button>
       <button type="button" onClick={() => onChoose?.('as-needed')}>Quando fizer sentido <small>Recomendado</small></button>
     </div>
     <small>Você pode mudar isso depois em Configurações do projeto.</small>

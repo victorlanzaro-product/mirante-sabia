@@ -88,8 +88,8 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, o
       {missing && <p role="alert">Informe o motivo para rejeitar o plano.</p>}
     </div>
     <div className="plan-actions">
-      <button type="button" className="secondary" disabled={busy} onClick={onEdit}>Editar proposta</button>
-      <button type="button" className="secondary" disabled={busy} onClick={reject}>Rejeitar plano</button>
+      <button type="button" disabled={busy} onClick={onEdit}>Editar proposta</button>
+      <button type="button" disabled={busy} onClick={reject}>Rejeitar plano</button>
       <button type="button" className="is-primary" disabled={busy || (reviewPreference === 'always' && plan.tasks.some((task) => !task.reviewerKey))} onClick={() => onDecide(true)}>Montar time e começar</button>
     </div>
     {reviewPreference === 'always' && plan.tasks.some((task) => !task.reviewerKey) && <p role="alert">Este projeto exige revisor em cada tarefa. Edite a proposta para escolher quem revisa.</p>}

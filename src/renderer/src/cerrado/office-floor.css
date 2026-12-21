@@ -536,6 +536,7 @@
   animation: none;
 }
 
+/* !important: com movimento reduzido, estas animações param mesmo onde um estado as redefine. */
 @media (prefers-reduced-motion: reduce) {
   .cz-pod .cz-workstation-actor,
   .cz-pod-bubble {
@@ -714,6 +715,7 @@
   99%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
 }
 
+/* !important: com movimento reduzido, estas animações param mesmo onde um estado as redefine. */
 @media (prefers-reduced-motion: reduce) {
   .cz-clouds,
   .cz-sun-glow,
@@ -729,7 +731,8 @@
   }
 }
 
-/* O sabiá voa mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição. */
+/* O sabiá voa mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição
+   com !important, por isso só outro !important a vence aqui. */
 @media (prefers-reduced-motion: reduce) {
   .cz-mirante-zone.is-sortie .cz-mirante-bird { animation: cz-mirante-sortie 8s ease-in-out infinite !important; }
   .cz-mirante-zone.is-sortie .cz-mirante-pod .cz-mirante-perched { animation: cz-mirante-sortie-perched 8s step-end infinite !important; }

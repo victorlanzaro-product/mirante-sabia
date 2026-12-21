@@ -128,9 +128,9 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
       <label>Resumo<textarea rows={2} value={draft.summary} onChange={(event) => setDraft((current) => ({ ...current, summary: event.target.value }))} /></label>
     </div>
     {checkingTools && <div className="plan-impact-warning" role="status"><strong>Verificando…</strong><span>Vamos conferir quais ferramentas estão prontas para editar antes de salvar.</span></div>}
-    {!checkingTools && noReadyEditor && <div className="plan-impact-warning" role="status"><strong>{cursorOnlyReady ? 'O Cursor só conversa e lê por enquanto.' : 'Nenhuma ferramenta pronta para editar.'}</strong><span>Para editar arquivos com este plano, conecte Claude ou Codex em Ferramentas locais.</span>{onOpenTools && <button type="button" className="secondary" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
+    {!checkingTools && noReadyEditor && <div className="plan-impact-warning" role="status"><strong>{cursorOnlyReady ? 'O Cursor só conversa e lê por enquanto.' : 'Nenhuma ferramenta pronta para editar.'}</strong><span>Para editar arquivos com este plano, conecte Claude ou Codex em Ferramentas locais.</span>{onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
     <section className="plan-editor-team" aria-labelledby="plan-editor-team-title">
-      <div className="plan-editor-section-title"><h4 id="plan-editor-team-title">Seu time ({draft.specialists.length}/3)</h4><button type="button" className="secondary" disabled={busy || draft.specialists.length >= 3} onClick={addSpecialist}>Adicionar especialista</button></div>
+      <div className="plan-editor-section-title"><h4 id="plan-editor-team-title">Seu time ({draft.specialists.length}/3)</h4><button type="button" disabled={busy || draft.specialists.length >= 3} onClick={addSpecialist}>Adicionar especialista</button></div>
       {draft.specialists.map((specialist) => <article key={specialist.key}>
         <div className="plan-editor-specialist-fields">
           <label>Nome<input value={specialist.name} onChange={(event) => updateSpecialist(specialist.key, { name: event.target.value })} /></label>
@@ -152,7 +152,7 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
     {missingRequiredReview && <div className="plan-impact-warning" role="alert"><strong>Este projeto pede revisão em todas as tarefas.</strong><span>Escolha outro especialista como revisor de cada tarefa para continuar.</span></div>}
     <div className="plan-editor-tasks"><div className="plan-editor-section-title"><h4>Tarefas e responsáveis</h4><small>{draft.tasks.length} tarefas · use ↑ ↓ para ajustar a ordem proposta</small></div>
       {draft.tasks.map((task, index) => <article className="plan-editor-task" key={task.key}>
-        <div className="plan-editor-task-top"><span className="plan-task-order">{String(index + 1).padStart(2, '0')}</span><div><strong>{task.key}</strong><small>{task.dependencyKeys.length ? `depende de ${task.dependencyKeys.join(', ')}` : 'pode iniciar primeiro'}</small></div><div className="plan-order-actions"><button type="button" className="secondary" aria-label={`Mover ${task.title} para cima`} disabled={busy || index === 0} onClick={() => moveTask(index, -1)}>↑</button><button type="button" className="secondary" aria-label={`Mover ${task.title} para baixo`} disabled={busy || index === draft.tasks.length - 1} onClick={() => moveTask(index, 1)}>↓</button></div></div>
+        <div className="plan-editor-task-top"><span className="plan-task-order">{String(index + 1).padStart(2, '0')}</span><div><strong>{task.key}</strong><small>{task.dependencyKeys.length ? `depende de ${task.dependencyKeys.join(', ')}` : 'pode iniciar primeiro'}</small></div><div className="plan-order-actions"><button type="button" aria-label={`Mover ${task.title} para cima`} disabled={busy || index === 0} onClick={() => moveTask(index, -1)}>↑</button><button type="button" aria-label={`Mover ${task.title} para baixo`} disabled={busy || index === draft.tasks.length - 1} onClick={() => moveTask(index, 1)}>↓</button></div></div>
         <label>Título<input value={task.title} onChange={(event) => updateTask(task.key, { title: event.target.value })} /></label>
         <label>Objetivo<textarea rows={2} value={task.objective} onChange={(event) => updateTask(task.key, { objective: event.target.value })} /></label>
         <div className="plan-editor-selects">
@@ -162,6 +162,6 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
         <fieldset className="plan-dependency-picker"><legend>Pré-requisitos</legend><div>{draft.tasks.filter((candidate) => candidate.key !== task.key).map((candidate) => <label key={candidate.key} className={task.dependencyKeys.includes(candidate.key) ? 'selected' : ''}><input type="checkbox" checked={task.dependencyKeys.includes(candidate.key)} onChange={() => toggleDependency(task, candidate.key)} /><span>{candidate.title}</span></label>)}</div></fieldset>
       </article>)}
     </div>
-    <div className="plan-actions plan-editor-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancelar</button><button type="button" className="is-primary" disabled={!canSave} onClick={() => onSave(draft)}>Salvar ajustes e revisar impactos</button></div>
+    <div className="plan-actions plan-editor-actions"><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button><button type="button" className="is-primary" disabled={!canSave} onClick={() => onSave(draft)}>Salvar ajustes e revisar impactos</button></div>
   </section>
 }

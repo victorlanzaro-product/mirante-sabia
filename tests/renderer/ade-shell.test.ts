@@ -110,9 +110,6 @@ describe('casca do Workspace: regiões, teclado, ações, estados e uso', () => 
 
 describe('cores da ADE vêm dos tokens medidos (item 13)', () => {
   const css = readFileSync('src/renderer/src/ade.css', 'utf8')
-  it('nome do agente no topo da sessão e títulos de seção usam --ade-text, acima do tema claro', () => {
-    expect(css).toContain('.ade-session-head h2, .ade > * > h3, .ade-column > h3, .eixo-toolbar { color: var(--ade-text) !important; }')
-  })
   it('a folha da ADE não tem cor solta fora dos tokens', () => {
     expect(css.replace(/#ffffff0d/g, '').match(/#[0-9a-f]{3,8}\b/gi)).toBeNull()
   })

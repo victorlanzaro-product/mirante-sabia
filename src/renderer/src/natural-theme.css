@@ -54,8 +54,6 @@ button.is-primary { border-color: var(--color-action-primary); background: var(-
 button.is-primary:hover:not(:disabled) { background: var(--color-action-primary); filter: brightness(1.06); }
 button.is-quiet { border-color: transparent; background: transparent; color: var(--color-action-text); }
 button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--color-text); }
-button.secondary { border: 1px solid var(--color-border-strong); background: var(--color-surface-raised); color: var(--color-text); box-shadow: none; }
-button.secondary:hover { background: var(--color-surface-raised); border-color: var(--color-text); box-shadow: none; }
 :where(button:disabled) { opacity: .45; box-shadow: none; cursor: not-allowed; }
 
 .panel {
@@ -219,9 +217,6 @@ button.secondary:hover { background: var(--color-surface-raised); border-color: 
 .mirante-readout span { color: var(--natural-muted); font-size: var(--text-xs); text-transform: none; }
 .mirante-command-next { border-left: 3px solid var(--natural-blue); background: var(--natural-surface-muted); border-radius: var(--radius-md); }
 .mirante-command-center.has-decision .mirante-command-next { border-left-color: var(--natural-amber); background: var(--color-state-needs-you-bg); }
-.mirante-command-actions button:not(.secondary), .mirante-decision-actions button:not(.secondary) { border: 0; background: var(--color-action-primary); color: var(--color-on-action-primary); }
-.mirante-command-actions button.secondary, .mirante-decision-actions button.secondary { border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--natural-ink); }
-.focused-task button:not(.secondary), .recovery-actions button:not(.secondary) { border: 0; background: var(--color-action-primary); color: var(--color-on-action-primary); }
 .office-selection-empty h2, .office-selected-agent h2 { color: var(--natural-ink); }
 .office-selection-empty p, .office-selection-empty ul, .office-selected-agent small { color: var(--natural-muted); }
 .office-selection-kicker, .office-selected-agent > span { color: var(--natural-muted); text-transform: none; }
@@ -274,7 +269,7 @@ button.secondary:hover { background: var(--color-surface-raised); border-color: 
 .message-list article { background: var(--natural-surface); }
 .message-list article.incoming { border-left-color: var(--natural-sage-deep); }
 .message-list article.outgoing { border-right-color: var(--natural-blue); }
-.agent-mission { border-color: var(--natural-line); color: var(--natural-muted); }
+.agent-mission { border-color: var(--natural-line); }
 .text-action:enabled { color: var(--natural-blue); }
 .text-action { box-shadow: none; background: transparent; padding: 0; font: 590 13px var(--ui-font); text-transform: none; }
 .text-action:hover { color: var(--color-text); }
