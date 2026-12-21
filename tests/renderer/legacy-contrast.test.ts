@@ -25,7 +25,7 @@ const aliases: Record<string, string> = { ...rootAliases('natural-theme.css'), .
 
 const kebab = (token: string) => token.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase())
 const semanticByVariable = Object.fromEntries(Object.keys(semanticColors).map((key) => [`--color-${kebab(key)}`, key as SemanticColorToken]))
-// --ade-* guardam valores, não nomes: #ffd181 é tanto needs-you quanto foco. Preferimos o estado/texto ao foco.
+// --ade-* guardam valores, não nomes: #f5f7fc é tanto texto quanto foco. Preferimos o estado/texto ao foco.
 const semanticByValue = (value: string) => (Object.keys(semanticColors) as SemanticColorToken[])
   .filter((key) => semanticColors[key] === value).sort((a, b) => Number(a === 'focus') - Number(b === 'focus'))[0]
 
@@ -101,7 +101,7 @@ describe('5b · contraste por pares usados', () => {
 })
 
 describe('5b · foco acessível consistente', () => {
-  it('todo contorno de :focus/:focus-visible usa o anel âmbar (--color-focus ou --ade-focus)', () => {
+  it('todo contorno de :focus/:focus-visible usa o anel de foco (--color-focus ou --ade-focus)', () => {
     const outlines = declarations.filter((d) => /:focus/.test(d.selector) && /^outline(-color)?$/.test(d.property))
     expect(outlines.length).toBeGreaterThan(5)
     const offenders = outlines.filter((d) => !/var\(--(color|ade)-focus\)/.test(d.value)).map((d) => `${d.sheet} ${d.selector} { ${d.property}: ${d.value} }`)

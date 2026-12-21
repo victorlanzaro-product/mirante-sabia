@@ -23,18 +23,19 @@ describe('contraste AA sobre os tokens da paleta (item 13/14)', () => {
     }
   }
 
-  it('texto do botão primário sobre #00846C passa 4,5:1 (4,65)', () => {
-    expect(round(contrastRatio(palette.onPrimary, palette.primary))).toBe(4.65)
+  it('texto do botão primário sobre #1F7A4D passa 4,5:1 (5,32)', () => {
+    expect(round(contrastRatio(palette.onPrimary, palette.primary))).toBe(5.32)
   })
 
-  // 5b: com o elevado Cerrado (#293750) o teal fica em 2,57:1 sobre ele. Onde o botão primário aparece no elevado
-  // (cartão "Precisa de você"), ele leva borda verde-menta (ade.css), e é essa borda que precisa de 3:1.
-  it('botão primário #00846C passa 3:1 sobre bg e surface; no elevado, a borda menta passa 3:1', () => {
-    expect(palette.primary).toBe('#00846c')
-    expect(round(contrastRatio(palette.primary, palette.bg))).toBe(3.8)
+  // O verde fica em 2,47:1 sobre o elevado. Onde o botão primário aparece nele (cartão "Precisa de você"),
+  // leva contorno de 1 px na cor do texto (ade.css), e é esse contorno que precisa de 3:1.
+  it('botão primário #1F7A4D passa 3:1 sobre bg e surface; no elevado, o contorno na cor do texto passa 3:1', () => {
+    expect(palette.primary).toBe('#1f7a4d')
+    expect(round(contrastRatio(palette.primary, palette.bg))).toBe(3.33)
     for (const surface of [palette.bg, palette.surface]) expect(contrastRatio(palette.primary, surface)).toBeGreaterThanOrEqual(3)
-    expect(contrastRatio(palette.stateWorking, palette.surfaceRaised)).toBeGreaterThanOrEqual(3)
-    expect(ade).toMatch(/\.ade \.ade-needs-you \.ade-primary \{ border-color: var\(--ade-state-working\); \}/)
+    expect(contrastRatio(palette.primary, palette.surfaceRaised)).toBeLessThan(3)
+    expect(contrastRatio(palette.text, palette.surfaceRaised)).toBeGreaterThanOrEqual(3)
+    expect(ade).toMatch(/\.ade \.ade-needs-you \.ade-primary \{ border-color: var\(--ade-text\); \}/)
   })
 
   it('anel de foco passa 3:1 contra todos os fundos e contra o botão primário', () => {
@@ -78,9 +79,9 @@ describe('contraste AA dos tokens semânticos Cerrado (5a)', () => {
     })
   }
 
-  it('violeta de "em revisão" #B89CFF passa 4,5:1 como texto sobre #19233A (6,88) e #10182B (7,78)', () => {
+  it('violeta de "em revisão" #B89CFF passa 4,5:1 como texto sobre #141D31 (7,39) e #10182B (7,78)', () => {
     expect(primitives.violet300).toBe('#b89cff')
-    expect(round(contrastRatio(c.stateReview, primitives.night800))).toBe(6.88)
+    expect(round(contrastRatio(c.stateReview, primitives.night800))).toBe(7.39)
     expect(round(contrastRatio(c.stateReview, primitives.night900))).toBe(7.78)
   })
 
@@ -107,8 +108,44 @@ describe('contraste AA dos pares usados pelas folhas (5b · usedPairs)', () => {
         expect(usedPairs.some((pair) => pair.fg === fg && pair.bg === bg && pair.kind === kind), `${fg}/${bg}`).toBe(true)
   })
 
+  it('cobre o anel de foco, o texto positivo e o bloco de código', () => {
+    const has = (fg: string, bg: string, kind: string) => usedPairs.some((pair) => pair.fg === fg && pair.bg === bg && pair.kind === kind)
+    for (const bg of ['bg', 'surface', 'surfaceRaised']) expect(has('focusRing', bg, 'ui'), bg).toBe(true)
+    for (const bg of ['codeBg', 'surface']) expect(has('positive', bg, 'text'), bg).toBe(true)
+    expect(has('textMuted', 'codeBg', 'text')).toBe(true)
+  })
+
   it('a divisória decorativa não é borda de controle (fica fora dos pares de 3:1)', () => {
     expect(contrastRatio(semanticColors.border, semanticColors.surfaceRaised)).toBeLessThan(3)
     expect(usedPairs.some((pair) => pair.fg === 'border')).toBe(false)
+  })
+})
+
+describe('cada cor tem um papel só', () => {
+  const hue = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16))
+    const max = Math.max(r, g, b)
+    const delta = max - Math.min(r, g, b)
+    if (delta === 0) return 0
+    const sector = max === r ? (g - b) / delta : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4
+    return (sector * 60 + 360) % 360
+  }
+  const hueDistance = (a: string, b: string) => Math.min(Math.abs(hue(a) - hue(b)), 360 - Math.abs(hue(a) - hue(b)))
+  const isAmber = (hex: string) => hueDistance(hex, semanticColors.stateNeedsYou) < 25
+
+  it('âmbar só em "esperando você"', () => {
+    const amber = Object.entries(semanticColors).filter(([, value]) => isAmber(value)).map(([token]) => token)
+    expect(amber.filter((token) => !token.startsWith('stateNeedsYou'))).toEqual([])
+    expect(amber).toContain('stateNeedsYou')
+  })
+
+  it('anel de foco e aviso de demonstração não são âmbar', () => {
+    for (const color of [semanticColors.focusRing, semanticColors.focus, palette.focus, palette.demo]) expect(isAmber(color), color).toBe(false)
+    expect(semanticColors.focus).toBe(semanticColors.focusRing)
+    expect(palette.focus).toBe(semanticColors.focusRing)
+  })
+
+  it('"trabalhando" fica a mais de 40° do verde da ação', () => {
+    expect(hueDistance(semanticColors.stateRunning, semanticColors.actionPrimary)).toBeGreaterThan(40)
   })
 })

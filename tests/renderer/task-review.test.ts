@@ -270,8 +270,8 @@ describe('G2 · fronteira e acessibilidade', () => {
   })
   it('cores do painel passam AA', () => {
     const pairs: Array<[string, string, number]> = [
-      ['#f5f7fc', '#19233a', 4.5], ['#c1d0e6', '#19233a', 4.5], ['#f5f7fc', '#10182b', 4.5], ['#c1d0e6', '#10182b', 4.5],
-      ['#86e5cc', '#10182b', 4.5], ['#ff9db4', '#10182b', 4.5], ['#ffffff', '#00846c', 4.5], ['#ffd181', '#19233a', 3]
+      ['#f5f7fc', '#141d31', 4.5], ['#b4c2d9', '#141d31', 4.5], ['#f5f7fc', '#10182b', 4.5], ['#b4c2d9', '#10182b', 4.5],
+      ['#8ec5ff', '#10182b', 4.5], ['#ff9db4', '#10182b', 4.5], ['#ffffff', '#1f7a4d', 4.5], ['#f5f7fc', '#141d31', 3]
     ]
     for (const [fg, bg, min] of pairs) expect(contrastRatio(fg, bg), `${fg} sobre ${bg}`).toBeGreaterThanOrEqual(min)
   })
