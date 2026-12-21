@@ -210,8 +210,8 @@ describe('Pastas de trabalho · segurança da remoção', () => {
     const waiting = await candidate('waiting', { integrated: true, taskStatus: 'awaiting_human' })
 
     const rows = await cleanup().list({ projectId })
-    expect(rows.find((item) => item.executionId === active.executionId)).toMatchObject({ safe: false, blocked: 'Execução em andamento' })
-    expect(rows.find((item) => item.executionId === waiting.executionId)).toMatchObject({ safe: false, blocked: 'Entrega aguardando a pessoa' })
+    expect(rows.find((item) => item.executionId === active.executionId)).toMatchObject({ safe: false, blocked: 'Agente trabalhando' })
+    expect(rows.find((item) => item.executionId === waiting.executionId)).toMatchObject({ safe: false, blocked: 'Entrega esperando você' })
   })
 
   it('grava refs/mirante/guardado antes de remover uma pasta confirmada', async () => {

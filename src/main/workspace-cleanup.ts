@@ -11,6 +11,7 @@ import type { Execution } from '../shared/domain'
 import type { WorkFolder } from '../shared/bridge'
 import { projectScope } from './project-context'
 import { guardWorktreeHead, parseWorktreeInclude, pruneWorktreeRegistrations, removeWriterWorkspace, repositoryFolder, worktreeRootPath } from './git-workspace'
+import { stageInSentence } from '../renderer/src/stage-names'
 
 const runFile = promisify(execFile)
 const ACTIVE = new Set<Execution['status']>(['queued', 'starting', 'running'])
@@ -186,8 +187,8 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     try {
       if (options.hasRunningTerminalSessionInFolder?.(managed.path, projectId) || options.hasRunningTerminalSessionInFolder?.(execution.workspacePath!, projectId)) blockers.push('Terminal aberto')
     } catch { blockers.push('Não foi possível verificar o terminal') }
-    if (Object.values(state.executions).some((item) => item.taskId === task.id && ACTIVE.has(item.status))) blockers.push('Execução em andamento')
-    if (task.status === 'awaiting_human' || Object.values(state.approvals).some((item) => item.taskId === task.id && item.status === 'pending')) blockers.push('Entrega aguardando a pessoa')
+    if (Object.values(state.executions).some((item) => item.taskId === task.id && ACTIVE.has(item.status))) blockers.push(`Agente ${stageInSentence('doing')}`)
+    if (task.status === 'awaiting_human' || Object.values(state.approvals).some((item) => item.taskId === task.id && item.status === 'pending')) blockers.push(`Entrega ${stageInSentence('needsYou')}`)
 
     const item: WorkFolder = {
       executionId, taskTitle: task.title, safe: reasons.length === 0 && blockers.length === 0,

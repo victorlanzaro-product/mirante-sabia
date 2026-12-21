@@ -1,4 +1,5 @@
 import type { DomainEvent } from '../shared/domain'
+import { stageInSentence } from '../renderer/src/stage-names'
 
 export interface AttentionNotice { projectId: string; title: string; body: string }
 
@@ -45,7 +46,7 @@ export function createAttentionNotifier(deps: AttentionNotifierDeps) {
     if (!announce || stopped || !fresh.length || deps.isWatching(projectId)) return
     const name = await deps.projectName(projectId) ?? 'Projeto'
     const body = fresh.length === 1 ? fresh[0].label : `${fresh[0].label} e mais ${fresh.length - 1}`
-    deps.notify({ projectId, title: `${name} precisa de você`, body })
+    deps.notify({ projectId, title: `${name} está ${stageInSentence('needsYou')}`, body })
   }
 
   const schedule = (projectId: string) => {
