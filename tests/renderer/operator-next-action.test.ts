@@ -5,7 +5,7 @@ const base = {
   hasBridge: true,
   demoMode: false,
   codexAvailable: true as boolean | undefined,
-  usedProviders: ['codex-cli'] as Array<'codex-cli' | 'claude-code'>,
+  usedProviders: ['codex-cli'] as Array<'codex-cli' | 'claude-code' | 'cursor-agent'>,
   workspaceReady: true,
   taskCount: 1,
   focusedTaskStatus: 'queued' as string | undefined
@@ -31,6 +31,11 @@ describe('nextOperatorAction', () => {
   it('shows Claude setup when the only configured provider is unavailable', () => {
     const action = nextOperatorAction({ ...base, usedProviders: ['claude-code'], claudeAvailable: false, codexAvailable: true, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined })
     expect(action).toMatchObject({ kind: 'install_codex', label: 'Claude Code não encontrado' })
+  })
+
+  it('shows Cursor setup when the only configured provider is unavailable', () => {
+    const action = nextOperatorAction({ ...base, usedProviders: ['cursor-agent'], cursorAvailable: false, workspaceReady: false, taskCount: 0, focusedTaskStatus: undefined })
+    expect(action).toMatchObject({ kind: 'install_codex', label: 'Cursor CLI não encontrado', detail: expect.stringContaining('Cursor') })
   })
 
   it('skips the Codex probe while it is still loading', () => {

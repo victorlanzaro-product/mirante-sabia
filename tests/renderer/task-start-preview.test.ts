@@ -64,9 +64,15 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     expect(preview.verificationStatus.message).toContain('npm test')
   })
 
-  it('calcula prévia de "Usar Claude nos três papéis" e "Usar Codex nos três papéis" sem alterar escolhas até confirmar', () => {
+  it('marca Cursor como somente leitura quando ele está atribuído ao Dev', () => {
+    const cursorAgents = agents.map((agent) => agent.id === 'dev-1' ? { ...agent, runtime: 'cursor-agent' as const } : agent)
+    const preview = buildTaskStartPreview({ agents: cursorAgents, taskAssigneeId: 'dev-1', detections: [{ provider: 'cursor-agent', state: 'ready', checkedAt: '2026-01-02T03:04:05.000Z', nextAction: 'Pronto.' }] })
+    expect(preview.roles.find((role) => role.role === 'developer')?.permissions).toBe('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+  })
+
+  it('calcula prévia dos presets de Claude Code e Codex CLI sem alterar escolhas até confirmar', () => {
     const claudePreset = buildRolePresetPreview({ agents, targetProvider: 'claude-code', detections: codexSignedOutClaudeReady })
-    expect(claudePreset.actionLabel).toBe('Usar Claude nos três papéis')
+    expect(claudePreset.actionLabel).toBe('Usar Claude Code nos três papéis')
     expect(claudePreset.targetReady).toBe(true)
     expect(claudePreset.changedCount).toBe(2)
     expect(applyRolePresetInputs(claudePreset)).toEqual([
@@ -75,7 +81,7 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     ])
 
     const codexPreset = buildRolePresetPreview({ agents, targetProvider: 'codex-cli', detections: bothReady })
-    expect(codexPreset.actionLabel).toBe('Usar Codex nos três papéis')
+    expect(codexPreset.actionLabel).toBe('Usar Codex CLI nos três papéis')
     expect(codexPreset.changedCount).toBe(1)
     expect(applyRolePresetInputs(codexPreset)).toEqual([
       { agentId: 'dev-1', provider: 'codex-cli', model: undefined }
@@ -104,8 +110,8 @@ describe('TaskStartPreview e RolePresetActions (markup)', () => {
     expect(html).toContain('Padrão da ferramenta')
     expect(html).toContain('Trocar para Claude Code')
     expect(html).toContain('Dev no Claude não consegue rodar os testes')
-    expect(html).toContain('Usar Claude nos três papéis')
-    expect(html).toContain('Usar Codex nos três papéis')
+    expect(html).toContain('Usar Claude Code nos três papéis')
+    expect(html).toContain('Usar Codex CLI nos três papéis')
   })
 
   it('renderiza prévia de confirmação do preset antes de alterar escolhas existentes', () => {

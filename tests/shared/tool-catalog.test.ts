@@ -7,7 +7,7 @@ import { TOOL_SPECS } from '../../src/main/tool-detection'
 
 describe('catálogo de ferramentas conectáveis', () => {
   it('lista Claude Code antes do Codex, que é a ordem de preferência do Mirante', () => {
-    expect(TOOL_CATALOG.map((tool) => tool.provider)).toEqual(['claude-code', 'codex-cli'])
+    expect(TOOL_CATALOG.map((tool) => tool.provider)).toEqual(['claude-code', 'codex-cli', 'cursor-agent'])
   })
 
   it('toda ferramenta do catálogo tem adapter registrado e o mesmo executável do runtime', () => {
@@ -15,6 +15,7 @@ describe('catálogo de ferramentas conectáveis', () => {
     for (const tool of TOOL_CATALOG) expect(registry.has(tool.provider)).toBe(true)
     expect(toolDescriptor('claude-code').command).toBe(CLAUDE_COMMAND)
     expect(toolDescriptor('codex-cli').command).toBe(CODEX_COMMAND)
+    expect(toolDescriptor('cursor-agent').command).toBe('agent')
   })
 
   it('toda ferramenta do catálogo é detectada, com o comando de login dela', () => {
@@ -25,6 +26,7 @@ describe('catálogo de ferramentas conectáveis', () => {
   it('mantém as frases de login que a tela já mostrava', () => {
     expect(signInHint('codex-cli')).toBe('Entre pelo Codex no terminal (codex login) e verifique de novo.')
     expect(signInHint('claude-code')).toBe('Entre pelo Claude Code no terminal (claude auth login) e verifique de novo.')
+    expect(signInHint('cursor-agent')).toBe('Entre pelo Cursor no terminal (agent login) e verifique de novo.')
   })
 
   it('escolhe a primeira ferramenta pronta na ordem do catálogo', () => {

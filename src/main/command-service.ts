@@ -21,6 +21,7 @@ import { configurePolicy, evaluatePolicy } from './policy-service'
 import { exportAuditBundle } from './audit-service'
 import { ipcProjectId, ipcScoped } from './active-project'
 import { isVerificationCommand } from '../shared/verification-command'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
 
 const taskId = 'task-calculator'
 const correlationId = 'run-calculator'
@@ -193,7 +194,7 @@ export async function configureProject(bus: EventBus, raw: ConfigureProjectInput
 
 export async function selectRuntimePersonalProfile(bus: EventBus, provider: ProviderId, requestedProjectId?: string): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, requestedProjectId)
-  const profile = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : undefined
+  const profile = provider === 'codex-cli' ? 'codex-personal' : provider === 'claude-code' ? 'claude-personal' : provider === 'cursor-agent' ? 'cursor-personal' : undefined
   if (!profile) throw new Error(`Não há perfil pessoal suportado para ${provider}.`)
   const state = await projection(bus)
   const workspacePath = state.projects[projectId]?.workspacePath
@@ -210,7 +211,7 @@ export async function setProjectModels(bus: EventBus, input: { projectId?: strin
   for (const key of ['quick', 'standard', 'review'] as const) {
     const choice = input.models[key]
     if (choice === undefined) continue
-    if (!choice || !['claude-code', 'codex-cli'].includes(choice.provider) || typeof choice.model !== 'string' ||
+    if (!choice || !['claude-code', 'codex-cli', 'cursor-agent'].includes(choice.provider) || typeof choice.model !== 'string' ||
         /\s/.test(choice.model) || choice.model.length > 120 || redactBounded(choice.model) !== choice.model) throw new Error('Informe um modelo válido, sem espaços.')
     const model = optionalModel(choice.model)
     if (model) models[key] = { provider: choice.provider, model }
@@ -239,6 +240,7 @@ export async function setAgentRuntime(bus: EventBus, raw: { agentId: string; pro
   const agent = state.agents[agentId]
   if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
   if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar runtime para o agente humano.')
+  if (agent.role === 'developer' && !providerCanImplement(raw.provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
   if (Object.values(state.executions).some((execution) => execution.agentId === agentId && ['queued', 'starting', 'running'].includes(execution.status))) throw new Error(`O agente ${agent.name} tem uma execução ativa; aguarde o término para trocar o runtime.`)
   // ProviderId is a compile-time union; runtime registration is verified by the app registry before dispatch.
   await emit(bus, 'agent.runtime.changed', 'human', { agentId, provider: raw.provider, ...(model ? { model } : {}) }, `agent:${agentId}`)
@@ -251,6 +253,7 @@ export async function configureAgent(bus: EventBus, raw: ConfigureAgentInput): P
   const agent = state.agents[agentId]
   if (!agent) throw new Error(`Agente não encontrado: ${agentId}.`)
   if (agent.runtime === 'human' || agent.role === 'human') throw new Error('Não é possível configurar o agente humano.')
+  if (agent.role === 'developer' && raw.provider !== undefined && !providerCanImplement(raw.provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
 
   const payload: { agentId: string; name?: string; mission?: string | null; provider?: ProviderId; model?: string | null; animal?: string } = { agentId }
   const hasRuntimeChange = raw.provider !== undefined || 'model' in raw
@@ -294,6 +297,7 @@ export async function createAgent(bus: EventBus, raw: CreateAgentInput): Promise
   if (raw?.provider !== undefined && !isProviderId(raw.provider)) throw new Error(`Provider desconhecido: ${String(raw.provider)}.`)
   const provider: ProviderId = raw?.provider ?? 'codex-cli'
   if (raw?.role !== 'developer' && raw?.role !== 'reviewer' && raw?.role !== 'specialist') throw new Error('Agent role must be developer, reviewer or specialist.')
+  if (raw.role === 'developer' && !providerCanImplement(provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
   if (raw.animal !== undefined && !isOfficeAnimal(raw.animal)) throw new Error(`Bicho desconhecido: ${String(raw.animal)}.`)
   if (raw.seat !== undefined && !isOfficeSeat(raw.seat)) throw new Error('Mesa inválida.')
   const state = await projection(bus)
@@ -762,6 +766,14 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
   const existingAgents = resolvePlanSpecialistAgents(plan.specialists, Object.values(state.agents).filter((agent) => agent.projectId === projectId))
   const agentIdsByKey = new Map(plan.specialists.map((specialist) => [specialist.key, existingAgents.get(specialist.key)?.id ?? `plan-agent:${plan.id}:${specialist.key}`]))
   assertDistinctResolvedPlanAgents(plan.tasks, agentIdsByKey)
+  const specialistsByKey = new Map(plan.specialists.map((specialist) => [specialist.key, specialist]))
+  for (const task of plan.tasks) {
+    const assigneeKey = task.assigneeKey ?? task.developerKey
+    const existing = existingAgents.get(assigneeKey)
+    const specialist = specialistsByKey.get(assigneeKey)
+    const assignedProvider = existing?.runtime ?? (specialist ? resolvePlanSpecialistRuntime(specialist, state).provider : undefined)
+    if (assignedProvider && !providerCanImplement(assignedProvider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
+  }
   await evaluatePolicy(bus, { action: 'plan_apply', actorId: 'human', resourceId: plan.id, humanConfirmed: true }, projectId)
   for (const specialist of plan.specialists) {
     const existing = existingAgents.get(specialist.key)

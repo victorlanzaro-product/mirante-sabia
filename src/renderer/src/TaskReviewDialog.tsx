@@ -11,7 +11,7 @@ const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'impleme
 const STATUS_LABEL: Record<Execution['status'], string> = {
   queued: 'Na fila', starting: 'Iniciando', running: 'Em execução', succeeded: 'Concluída', failed: 'Falhou', cancelled: 'Cancelada', timed_out: 'Tempo esgotado'
 }
-const PROVIDER_LABEL: Record<string, string> = { 'codex-cli': 'Codex', 'claude-code': 'Claude Code', 'openai-compatible': 'Compatível com OpenAI' }
+const PROVIDER_LABEL: Record<string, string> = { 'codex-cli': 'Codex', 'claude-code': 'Claude Code', 'cursor-agent': 'Cursor CLI', 'openai-compatible': 'Compatível com OpenAI' }
 
 /** Frase curta anunciada ao leitor de tela; nunca lê o diff. */
 export function reviewAnnouncement(review: TaskReview): string {

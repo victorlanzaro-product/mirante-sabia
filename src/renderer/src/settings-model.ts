@@ -72,7 +72,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: 'tools',
     group: 'environment',
     title: 'Ferramentas locais',
-    subtitle: 'Detecção de Codex CLI e Claude Code e declaração de perfil pessoal.',
+    subtitle: 'Detecção de Codex CLI, Claude Code e Cursor CLI e declaração de perfil pessoal.',
     keywords: ['ferramentas', 'cli', 'codex', 'claude', 'perfil', 'login', 'deteccao']
   },
   {

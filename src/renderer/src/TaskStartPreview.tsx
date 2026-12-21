@@ -131,7 +131,7 @@ export function TaskStartPreview({
             </Button>}
         </div>}
         {pendingSwapAgentId === role.agentId && role.swapTo && role.explicitModel && <div className="role-preset-confirm" role="region" aria-label={`Confirmar troca de ${role.agentName}`}>
-          <small>{role.agentName} usa o modelo {role.explicitModel}. Ao trocar para {role.swapTo.provider === 'claude-code' ? 'Claude Code' : 'Codex CLI'}, esse modelo será removido e o agente voltará ao modelo padrão da ferramenta.</small>
+          <small>{role.agentName} usa o modelo {role.explicitModel}. Ao trocar para {role.swapTo.label.replace('Trocar para ', '')}, esse modelo será removido e o agente voltará ao modelo padrão da ferramenta.</small>
           <div className="role-preset-confirm-buttons">
             <Button variant="primary" size="sm" disabled={busy} onClick={() => { onSwapAgentProvider({ agentId: role.agentId, provider: role.swapTo!.provider, model: undefined }); setPendingSwapAgentId(null) }}>Confirmar troca</Button>
             <Button variant="secondary" size="sm" disabled={busy} onClick={() => setPendingSwapAgentId(null)}>Cancelar</Button>

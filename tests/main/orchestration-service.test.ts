@@ -142,6 +142,22 @@ describe('Dev -> Reviewer orchestration', () => {
     await service.shutdown()
   })
 
+  it('blocks Cursor from an implementation before creating an execution', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { includeExampleTask: true, squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'cursor-agent' })).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    await bus.publish({ id: 'legacy-cursor-runtime', type: 'agent.runtime.changed', projectId, actorId: 'human', correlationId: 'legacy-cursor-runtime', occurredAt: new Date().toISOString(), payload: { agentId: 'dev', provider: 'cursor-agent' } })
+    const service = registerOrchestrationService(bus, '/workspace')
+
+    await expect(service.start(taskId, 'implementar fixture')).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    const events = await bus.list(projectId)
+    expect(events.some((event) => event.type === 'execution.created')).toBe(false)
+    expect(runtimeInstances.flatMap((runtime) => runtime.starts)).toHaveLength(0)
+    await service.shutdown()
+  })
+
   it('creates a linked reviewer execution, evidence and the approval gate', async () => {
     runtimeInstances.length = 0
     const bus = new EventBus(new MemoryEventRepository())
@@ -412,6 +428,23 @@ describe('Dev -> Reviewer orchestration', () => {
     await service.shutdown()
   })
 
+  it('rejects Cursor in an implementation batch before creating an execution', async () => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    const cursor = await createAgent(bus, { name: 'Cursor Dev', role: 'developer', mission: 'Ler e conversar.' })
+    await bus.publish({ id: 'legacy-cursor-runtime-batch', type: 'agent.runtime.changed', projectId, actorId: 'human', correlationId: 'legacy-cursor-runtime-batch', occurredAt: new Date().toISOString(), payload: { agentId: cursor.agentId, provider: 'cursor-agent' } })
+    const task = await createTask(bus, { title: 'Leitura', objective: 'Ler o código', acceptanceCriteria: ['Leitura feita'], assigneeId: cursor.agentId })
+    const service = registerOrchestrationService(bus, '/fallback')
+    await expect(service.startBatch([{ taskId: task.taskId, prompt: '- iniciar implementação' }])).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    expect(runtimeInstances[0].starts).toHaveLength(0)
+    expect(Object.values(projectEvents(await bus.list(projectId)).executions)).toHaveLength(0)
+    expect(projectEvents(await bus.list(projectId)).tasks[task.taskId].status).toBe('queued')
+    await service.shutdown()
+  })
+
   it('runs implementation and review in one isolated worktree, then integrates only after human approval', async () => {
     runtimeInstances.length = 0
     const repository = mkdtempSync(join(tmpdir(), 'mirante-service-git-'))
@@ -489,6 +522,8 @@ describe('Dev -> Reviewer orchestration', () => {
     const runtime = runtimeInstances[0]
     expect(runtime.starts[0].mode).toBe('read-only')
     expect(runtime.starts[0].prompt).toContain('Objetivo desta operação: Criar um portal acessível')
+    expect(runtime.starts[0].prompt).toContain('codex-cli, claude-code ou cursor-agent')
+    expect(runtime.starts[0].prompt).toContain('Cursor só conversa e lê: nunca o atribua como responsável por tarefa de edição')
     runtime.options.onExit?.({ runId: handle.id, taskId: handle.taskId, code: 0, status: 'succeeded', finalMessage: JSON.stringify({
       summary: 'Portal dividido em uma tarefa.',
       specialists: [

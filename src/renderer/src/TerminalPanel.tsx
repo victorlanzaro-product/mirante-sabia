@@ -154,7 +154,7 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
   }
 
   let body
-  if (selectedSession) body = <TerminalView key={selectedSession.sessionId} bridge={props.bridge} worktree={{ id: selectedSession.worktreeId, path: selectedSession.folder, sessionId: selectedSession.state === 'running' ? selectedSession.sessionId : null }} agentName={selectedSession.agent === 'claude-code' ? 'Claude Code' : 'Codex'} sessionId={selectedSession.sessionId} agentSession={selectedSession} preferences={props.preferences} onResume={() => void resumeSession(selectedSession.sessionId)} onNewSession={showNewSession} onSessionClosed={() => void refreshSessions()} />
+  if (selectedSession) body = <TerminalView key={selectedSession.sessionId} bridge={props.bridge} worktree={{ id: selectedSession.worktreeId, path: selectedSession.folder, sessionId: selectedSession.state === 'running' ? selectedSession.sessionId : null }} agentName={selectedSession.agent === 'claude-code' ? 'Claude Code' : selectedSession.agent === 'cursor-agent' ? 'Cursor CLI' : 'Codex'} sessionId={selectedSession.sessionId} agentSession={selectedSession} preferences={props.preferences} onResume={() => void resumeSession(selectedSession.sessionId)} onNewSession={showNewSession} onSessionClosed={() => void refreshSessions()} />
   else if (listError) body = <p className="ade-empty" role="alert">{listError}</p>
   else if (!target) body = <p className="ade-empty">Carregando pastas de trabalho…</p>
   else if (target.kind === 'none') body = <p className="ade-empty">Escolha uma pasta para abrir o terminal.</p>

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PrepareProjectCard } from '../../src/renderer/src/cerrado/PrepareProjectCard'
-import { buildPrepareInput, initialPrepareDraft, chatScroll, needsPreparation, prepareEntry, mentionsPrepareCard, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
+import { buildPrepareInput, declaredToolProfilesForProject, initialPrepareDraft, chatScroll, needsPreparation, prepareEntry, mentionsPrepareCard, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry } from '../../src/renderer/src/prepare-project-model'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
 const detection = (provider: ToolDetection['provider'], state: ToolDetection['state']): ToolDetection =>
@@ -11,11 +11,17 @@ const detection = (provider: ToolDetection['provider'], state: ToolDetection['st
 const ready = { hasFolder: true, hasDeveloper: true, hasReviewer: true, miranteProvider: 'claude-code', profiles: { 'claude-code': 'claude-personal' } as const }
 
 describe('needsPreparation', () => {
-  it('é verdadeiro com pasta e sem Dev, sem Reviewer ou sem perfil da ferramenta do Mirante', () => {
+  it('é verdadeiro com pasta e sem Dev ou sem perfil da ferramenta do Mirante', () => {
     expect(needsPreparation({ ...ready, hasDeveloper: false })).toBe(true)
-    expect(needsPreparation({ ...ready, hasReviewer: false })).toBe(true)
     expect(needsPreparation({ ...ready, miranteProvider: 'codex-cli' })).toBe(true)
     expect(needsPreparation({ ...ready, profiles: {} })).toBe(true)
+  })
+  it('não exige Reviewer para considerar Cursor preparado quando há perfil', () => {
+    expect(needsPreparation({ hasFolder: true, hasDeveloper: true, hasReviewer: false, miranteProvider: 'cursor-agent', profiles: { 'cursor-agent': 'cursor-personal' } })).toBe(false)
+    expect(needsPreparation({ hasFolder: true, hasDeveloper: true, hasReviewer: false, miranteProvider: 'cursor-agent', profiles: {} })).toBe(true)
+  })
+  it('declara o perfil Cursor do projeto para o cartão de preparo', () => {
+    expect(declaredToolProfilesForProject({ runtimeProfiles: { 'cursor-agent': 'cursor-personal' } })).toEqual({ 'cursor-agent': 'cursor-personal' })
   })
   it('é falso sem pasta ou com tudo pronto', () => {
     expect(needsPreparation({ ...ready, hasFolder: false, hasDeveloper: false })).toBe(false)
@@ -27,8 +33,17 @@ describe('initialPrepareDraft', () => {
   it('usa a primeira ferramenta pronta', () => {
     const draft = initialPrepareDraft({ detections: [detection('codex-cli', 'ready'), detection('claude-code', 'missing')], autonomy: 'approval' })
     expect(draft).toMatchObject({ provider: 'codex-cli', model: '', autonomy: 'approval' })
+    expect(initialPrepareDraft({ detections: [detection('cursor-agent', 'ready')], autonomy: 'approval' }).provider).toBeUndefined()
+    expect(initialPrepareDraft({ detections: [detection('cursor-agent', 'ready'), detection('claude-code', 'ready')], autonomy: 'approval' }).provider).toBe('claude-code')
     expect(initialPrepareDraft({ detections: [detection('codex-cli', 'missing')], autonomy: 'approval' }).provider).toBeUndefined()
     expect(initialPrepareDraft({ detections: null, autonomy: 'approval' }).provider).toBeUndefined()
+  })
+  it('ignora uma escolha Cursor antiga salva quando resolve o preparo', () => {
+    const draft = resolvePrepareDraft({ provider: 'cursor-agent' }, {
+      detections: [detection('claude-code', 'ready'), detection('cursor-agent', 'ready')],
+      autonomy: 'approval'
+    })
+    expect(draft.provider).toBe('claude-code')
   })
   it('prefere o teste salvo ao sugerido e devolve vazio sem nenhum', () => {
     const base = { detections: null, autonomy: 'autonomous' as const }
@@ -69,6 +84,16 @@ describe('PrepareProjectCard', () => {
     const html = render({ draft: { ...draft, provider: undefined }, readyTools: [] })
     expect(html).toContain('Conecte uma ferramenta para começar.')
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+  })
+  it('não oferece Cursor no campo de preparo e explica que é preciso Claude ou Codex', () => {
+    const onlyCursor = render({ draft: { ...draft, provider: undefined }, readyTools: ['cursor-agent'] })
+    expect(onlyCursor).not.toContain('value="cursor-agent"')
+    expect(onlyCursor).toContain('Cursor só conversa e lê')
+    expect(onlyCursor).toContain('conecte Claude ou Codex')
+    expect(onlyCursor).toMatch(/<button[^>]*disabled[^>]*>Começar/)
+    const mixed = render({ readyTools: ['cursor-agent', 'codex-cli'] })
+    expect(mixed).not.toContain('value="cursor-agent"')
+    expect(mixed).toContain('value="codex-cli"')
   })
   it('mostra o erro e desabilita ao ocupar; ids são únicos entre cópias', () => {
     expect(render({ error: 'Falta algo.' })).toContain('Falta algo.')
@@ -176,10 +201,12 @@ it('restaura por projeto fictício e apaga somente após começar',()=>{
   const storage={getItem:(k:string)=>entries.get(k)??null,setItem:(k:string,v:string)=>entries.set(k,v),removeItem:(k:string)=>entries.delete(k)}
   savePrepareEdits('a',{model:'ficticio',verificationCommand:'npm test'},storage)
   savePrepareEdits('b',{autonomy:'approval'},storage)
+  savePrepareEdits('cursor',{provider:'cursor-agent'},storage)
   expect(readPrepareEdits('a',storage)).toEqual({model:'ficticio',verificationCommand:'npm test'})
   savePrepareEdits('a',undefined,storage)
   expect(readPrepareEdits('a',storage)).toBeUndefined()
   expect(readPrepareEdits('b',storage)).toEqual({autonomy:'approval'})
+  expect(readPrepareEdits('cursor',storage)).toEqual({provider:'cursor-agent'})
   for(const invalid of ['{','null','[]','{"model":3}','{"provider":"x"}','{"autonomy":"x"}','{"outra":1}']){
     entries.set([...entries.keys()][0],invalid)
     expect(readPrepareEdits('b',storage)).toBeUndefined()

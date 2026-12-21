@@ -27,6 +27,7 @@ import { commandMatchesVerification, parseVerificationCommands } from '../shared
 import { runVerification as defaultRunVerification, type VerificationResult } from './verification-runner'
 import { failureReason, firstFailure, retryNotStartedReason, deliveryPreparationEvidenceId, retryPrompt, stoppedByFailedDeliveryPreparation, stoppedByFailedVerification, verificationEvidence, verificationEvidencePrefix } from './verify-delivery'
 import { createUsageLimitPause } from './usage-limit-pause'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
 
 export interface RunHandle {
   id: string
@@ -259,6 +260,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const state = projectEvents(await bus.list(projectId))
     const task = state.tasks[taskId]
     if (!task) throw new Error('Task does not exist.')
+    const provider = providerOf(agentId, state)
+    if (kind === 'implementation' && !providerCanImplement(provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
     if (kind === 'implementation') assertNoTerminalSession(state, taskId)
     if (kind === 'implementation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Task cannot start from status ${task.status}.`)
     if (kind === 'consultation' && task.status !== 'queued' && task.status !== 'failed') throw new Error(`Squad cannot be consulted from status ${task.status}.`)
@@ -266,7 +269,6 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     if (!resourcesPreflighted) await enforceResourceLimits(bus, { action: kind === 'consultation' ? 'consultation' : 'implementation', actorId: agentId, resourceId: taskId }, projectId)
     const persistedWorkspace = state.projects[projectId]?.workspacePath
     if (!persistedWorkspace) throw new Error('Escolha um workspace antes de iniciar a execução.')
-    const provider = providerOf(agentId, state)
     if (kind === 'implementation' || kind === 'review' || kind === 'consultation') {
       const pause = state.usageLimits[provider]
       if (pause) {
@@ -1005,6 +1007,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       }
       const agent = state.agents[task.assigneeId]
       if (!agent || agent.runtime === 'human' || agent.role === 'maestro') throw new Error(`A tarefa ${task.title} precisa de um agente de implementação atribuído.`)
+      if (!providerCanImplement(agent.runtime)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
       if (agentIds.includes(task.assigneeId)) throw new Error(`${agent.name} está atribuído a mais de uma tarefa do lote. Atribua cada tarefa a um agente distinto.`)
       const previous = lastImplementation(state, task.id, task.assigneeId)
       if (reusableWorktree(previous) && previous?.isolationBaseSha !== baseSha) {
@@ -1252,7 +1255,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         `Objetivo desta operação: ${goal}`,
         'Responda APENAS JSON válido neste formato:',
         '{"summary":"...","specialists":[{"key":"especialista","name":"Nome escolhido","mission":"...","provider":"codex-cli","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}',
-        'Regras: proponha de 1 a 3 especialistas com nome e missão que façam sentido, sem papéis fixos. Provedor é opcional e só pode ser codex-cli ou claude-code; modelo é opcional. Cada tarefa escolhe um especialista e pode escolher outro para revisar. Siga a preferência de revisão salva no projeto; se ela for always, todas as tarefas precisam de revisor. Chaves em minúsculas, 1-20 tarefas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
+        'Regras: proponha de 1 a 3 especialistas com nome e missão que façam sentido, sem papéis fixos. Provedor é opcional e pode ser codex-cli, claude-code ou cursor-agent; modelo é opcional. Cursor só conversa e lê: nunca o atribua como responsável por tarefa de edição; pode ser consultor ou revisor. Cada tarefa escolhe um especialista e pode escolher outro para revisar. Siga a preferência de revisão salva no projeto; se ela for always, todas as tarefas precisam de revisor. Chaves em minúsculas, 1-20 tarefas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
         'Modelo do Mirante: o Dev trabalha em worktree Git isolada (detached HEAD), o próprio Mirante cria o commit isolado e o diff, e o humano integra na branch local após revisão — não inclua "criar branch", "fazer commit" ou "atualizar branch" nos acceptanceCriteria.'
       ].join('\n\n')
       const limits = await getResourceLimits(bus, projectId)
@@ -1311,7 +1314,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const state = projectEvents(await bus.list(targetProjectId))
     if (targetProjectId === projectId) {
       usageLimitPause.sync(state)
-      for (const provider of ['claude-code', 'codex-cli'] as const) {
+      for (const provider of ['claude-code', 'codex-cli', 'cursor-agent'] as const) {
         const reset = state.usageLimits[provider]?.resetsAt
         if (reset && Number.isFinite(Date.parse(reset)) && Date.parse(reset) <= Date.now()) await clearUsageLimit(provider, 'time')
       }

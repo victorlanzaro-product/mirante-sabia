@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path'
 import { signInHint, toolDescriptor, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
 import { CLAUDE_AUTH_ARGS, CLAUDE_COMMAND, CLAUDE_HELP_ARGS, CLAUDE_REQUIRED_FLAGS } from '../runtimes/claude/runtime'
 import { CODEX_AUTH_ARGS, CODEX_COMMAND, CODEX_HELP_ARGS, CODEX_REQUIRED_FLAGS } from '../runtimes/codex/runtime'
+import { CURSOR_AUTH_ARGS, CURSOR_COMMAND, CURSOR_HELP_ARGS, CURSOR_REQUIRED_FLAGS } from '../runtimes/cursor/runtime'
 
 /**
  * Detecção de ferramentas (Main). Só consulta: `--version`, ajuda e status de login.
@@ -37,7 +38,8 @@ interface ToolSpec {
 
 export const TOOL_SPECS: readonly ToolSpec[] = [
   { provider: 'codex-cli', label: toolDescriptor('codex-cli').label, command: CODEX_COMMAND, authArgs: CODEX_AUTH_ARGS, helpArgs: CODEX_HELP_ARGS, requiredFlags: CODEX_REQUIRED_FLAGS, signInHint: signInHint('codex-cli') },
-  { provider: 'claude-code', label: toolDescriptor('claude-code').label, command: CLAUDE_COMMAND, authArgs: CLAUDE_AUTH_ARGS, helpArgs: CLAUDE_HELP_ARGS, requiredFlags: CLAUDE_REQUIRED_FLAGS, signInHint: signInHint('claude-code') }
+  { provider: 'claude-code', label: toolDescriptor('claude-code').label, command: CLAUDE_COMMAND, authArgs: CLAUDE_AUTH_ARGS, helpArgs: CLAUDE_HELP_ARGS, requiredFlags: CLAUDE_REQUIRED_FLAGS, signInHint: signInHint('claude-code') },
+  { provider: 'cursor-agent', label: toolDescriptor('cursor-agent').label, command: CURSOR_COMMAND, authArgs: CURSOR_AUTH_ARGS, helpArgs: CURSOR_HELP_ARGS, requiredFlags: CURSOR_REQUIRED_FLAGS, signInHint: signInHint('cursor-agent') }
 ]
 
 export const defaultExec: ToolExec = (file, args, { timeoutMs }) => new Promise((resolve) => {
@@ -260,6 +262,18 @@ export async function detectTool(spec: ToolSpec, options: DetectOptions = {}): P
   if (auth.kind === 'timeout') return done('error', { executablePath, version: versionText, detail: 'A consulta de login excedeu o tempo limite.' })
   if (auth.kind === 'error') return done('error', { executablePath, version: versionText, detail: auth.message })
   if (auth.kind === 'not_found') return done('missing', { detail: `${spec.command} não foi encontrado no PATH.` })
+  if (spec.provider === 'cursor-agent' && auth.kind === 'exit') {
+    // `agent status` may exit 0 while printing "Not logged in". Inspect only
+    // fixed status phrases; never retain or return the account-bearing output.
+    const status = `${auth.stdout}\n${auth.stderr}`.replace(/\u001b\[[0-9;]*m/g, '').toLocaleLowerCase('en-US')
+    if (/\bnot\s+(?:logged|signed)\s+in\b|\bunauthenticated\b|\bnot authenticated\b|\bno login\b|\blogin required\b|\bauthentication required\b/.test(status)) {
+      return done('signed_out', { executablePath, version: versionText, detail: 'A CLI informa que não há login ativo.' })
+    }
+    if (auth.code === 0 && /\blogin successful\b|\blogged in\b|\bsigned in\b|\bauthenticated\b/.test(status)) {
+      return done('ready', { executablePath, version: versionText })
+    }
+    return done('error', { executablePath, version: versionText, detail: 'Não foi possível confirmar o login ativo do Cursor CLI.' })
+  }
   if (auth.code !== 0) return done('signed_out', { executablePath, version: versionText, detail: 'A CLI informa que não há login ativo.' })
   return done('ready', { executablePath, version: versionText })
 }

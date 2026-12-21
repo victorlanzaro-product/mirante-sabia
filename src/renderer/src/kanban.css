@@ -278,6 +278,12 @@ button.kanban-card-title:hover {
   overflow-wrap: anywhere;
 }
 
+.kanban-card-warning {
+  color: var(--color-state-needs-you);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
 .kanban-card-foot {
   display: flex;
   align-items: center;

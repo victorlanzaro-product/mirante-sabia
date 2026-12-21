@@ -58,6 +58,8 @@ export function ProjectPreparationPanel({
           Codex: <strong>{profiles['codex-cli'] ?? 'não declarado'}</strong>
           {' · '}
           Claude: <strong>{profiles['claude-code'] ?? 'não declarado'}</strong>
+          {' · '}
+          Cursor: <strong>{profiles['cursor-agent'] ?? 'não declarado'}</strong>
         </dd>
       </div>
     </dl>

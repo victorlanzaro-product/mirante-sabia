@@ -1,4 +1,5 @@
 import type { ProviderId } from '../../shared/domain'
+import { toolDescriptor, type ToolProvider } from '../../shared/tool-detection'
 
 export type NextOperatorKind =
   | 'web_preview'
@@ -14,6 +15,7 @@ export interface NextOperatorInput {
   /** `undefined` means the probe has not returned yet. */
   codexAvailable?: boolean
   claudeAvailable?: boolean
+  cursorAvailable?: boolean
   usedProviders?: ProviderId[]
   workspaceReady: boolean
   taskCount: number
@@ -68,8 +70,12 @@ const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail'
 export function nextOperatorAction(input: NextOperatorInput): NextOperatorAction {
   const kind = resolveKind(input)
   if (kind === 'install_codex') {
-    const provider = (input.usedProviders?.length ? input.usedProviders : ['codex-cli']).find((item) => item === 'claude-code' ? input.claudeAvailable === false : input.codexAvailable === false)
-    if (provider === 'claude-code') return { kind, label: 'Claude Code não encontrado', detail: 'Instale e autentique o Claude Code no PATH. O app não inicia missões até o provider estar disponível.', primaryCta: 'open_settings' }
+    const providers: ProviderId[] = input.usedProviders?.length ? input.usedProviders : ['codex-cli']
+    const provider = providers.find((item) => isToolProvider(item) && unavailable(input, item))
+    if (provider && isToolProvider(provider)) {
+      const tool = toolDescriptor(provider)
+      return { kind, label: `${tool.label} não encontrado`, detail: `Instale e autentique ${tool.name} no PATH. O app não inicia missões até o provider estar disponível.`, primaryCta: 'open_settings' }
+    }
   }
   return { kind, ...copy[kind] }
 }
@@ -104,10 +110,20 @@ export function resolveOperatorActionRow(
 function resolveKind(input: NextOperatorInput): NextOperatorKind {
   if (input.demoMode) return 'watch_squad'
   if (!input.hasBridge) return 'web_preview'
-  const providers = input.usedProviders?.length ? input.usedProviders : ['codex-cli']
-  if (providers.some((provider) => provider === 'claude-code' ? input.claudeAvailable === false : provider === 'codex-cli' && input.codexAvailable === false)) return 'install_codex'
+  const providers: ProviderId[] = input.usedProviders?.length ? input.usedProviders : ['codex-cli']
+  if (providers.some((provider) => isToolProvider(provider) && unavailable(input, provider))) return 'install_codex'
   if (!input.workspaceReady) return 'choose_workspace'
   if (input.taskCount === 0) return 'create_mission'
   if (input.focusedTaskStatus === 'queued' || input.focusedTaskStatus === 'failed' || (input.awaitingStartCount ?? 0) > 0) return 'start_dev'
   return 'watch_squad'
+}
+
+function isToolProvider(provider: ProviderId): provider is ToolProvider {
+  return provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent'
+}
+
+function unavailable(input: NextOperatorInput, provider: ToolProvider): boolean {
+  return provider === 'claude-code' ? input.claudeAvailable === false
+    : provider === 'codex-cli' ? input.codexAvailable === false
+      : input.cursorAvailable === false
 }

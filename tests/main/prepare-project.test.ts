@@ -51,6 +51,14 @@ describe('prepareProject', () => {
     expect(result.createdAgentIds.sort()).toEqual([developers[0].id, reviewers[0].id].sort())
   })
 
+  it('recusa Cursor no preparo inicial antes de criar o Desenvolvedor que não pode escrever', async () => {
+    const bus = await projectWithFolder()
+    const before = (await bus.list(projectId)).length
+    await expect(prepareProject(bus, { ...input, provider: 'cursor-agent' })).rejects.toThrow('Por enquanto, o Cursor só conversa e lê. Para editar, use Claude ou Codex.')
+    expect((await bus.list(projectId)).length).toBe(before)
+    expect(Object.values((await state(bus)).agents).some((agent) => agent.role === 'developer')).toBe(false)
+  })
+
   it('não duplica agentes', async () => {
     const sequential = await projectWithFolder()
     await prepareProject(sequential, input)

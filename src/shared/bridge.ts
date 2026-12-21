@@ -208,7 +208,7 @@ export interface CreateAgentInput {
   autoReviewRoute?: boolean
 }
 export interface PrepareProjectInput {
-  provider: 'claude-code' | 'codex-cli'
+  provider: 'claude-code' | 'codex-cli' | 'cursor-agent'
   /** Vazio ou ausente: modelo padrão da ferramenta. Vale para Mirante, Dev e Reviewer. */
   model?: string
   /** Vazio: sem teste automático. */

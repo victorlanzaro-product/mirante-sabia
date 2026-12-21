@@ -1,7 +1,7 @@
 import type { ProviderId, RuntimeProfileId } from '../../shared/domain'
 
 export interface RuntimeProviderAvailability { provider: ProviderId; available: boolean; version?: string; error?: string }
-export const providerLabel = (provider: ProviderId): string => provider === 'codex-cli' ? 'Codex' : provider === 'claude-code' ? 'Claude Code' : provider
+export const providerLabel = (provider: ProviderId): string => provider === 'codex-cli' ? 'Codex' : provider === 'claude-code' ? 'Claude Code' : provider === 'cursor-agent' ? 'Cursor CLI' : 'OpenAI compatível'
 export function runtimeProviderRows(items: RuntimeProviderAvailability[], profiles: Partial<Record<ProviderId, RuntimeProfileId>> = {}) {
   return items.map((item) => ({
     ...item,

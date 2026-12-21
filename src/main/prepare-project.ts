@@ -10,8 +10,9 @@ import { ipcScoped } from './active-project'
 import { projectScope } from './project-context'
 import { configurePolicy } from './policy-service'
 import { configureAgent, createAgent, optionalModel, selectRuntimePersonalProfile, setVerificationCommand } from './command-service'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
 
-const PROVIDERS = ['claude-code', 'codex-cli'] as const
+const PROVIDERS = ['claude-code', 'codex-cli', 'cursor-agent'] as const
 const ACTIVE_STATUSES = ['queued', 'starting', 'running']
 
 /** Um preparo por vez em cada projeto: dois cliques seguidos não criam agentes repetidos. */
@@ -33,7 +34,8 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
   const { projectId } = projectScope(bus, raw?.projectId)
   return serialized(projectId, async () => {
     const { projection } = projectScope(bus, projectId)
-    if (!PROVIDERS.includes(raw?.provider)) throw new Error('Escolha Claude Code ou Codex para continuar.')
+    if (!PROVIDERS.includes(raw?.provider)) throw new Error('Escolha Claude Code, Codex ou Cursor para continuar.')
+    if (!providerCanImplement(raw.provider)) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
     const provider = raw.provider
     const model = optionalModel(raw.model)
     if (typeof raw.verificationCommand !== 'string') throw new Error('O comando de teste deve ser um texto. Deixe vazio para não testar automaticamente.')
@@ -53,7 +55,8 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
       throw new Error('O Mirante está trabalhando agora; espere terminar para trocar a ferramenta ou o modelo.')
     }
 
-    if (project.runtimeProfiles?.[provider] !== (provider === 'claude-code' ? 'claude-personal' : 'codex-personal')) await selectRuntimePersonalProfile(bus, provider, projectId)
+    const profile = provider === 'claude-code' ? 'claude-personal' : provider === 'codex-cli' ? 'codex-personal' : 'cursor-personal'
+    if (project.runtimeProfiles?.[provider] !== profile) await selectRuntimePersonalProfile(bus, provider, projectId)
     if ((project.verificationCommand ?? '') !== command) await setVerificationCommand(bus, command, projectId)
     if (mirante && mirantePending) await configureAgent(bus, { projectId, agentId: mirante.id, provider, model: model ?? '' })
     // Política que a pessoa já ajustou (por exemplo, integração pedindo confirmação) só muda se ela escolher outro modo.

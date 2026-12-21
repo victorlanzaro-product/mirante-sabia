@@ -57,9 +57,11 @@ describe('RuntimeRegistry', () => {
     const registry = new RuntimeRegistry<FakeAdapter>()
       .register(factoryFor('codex-cli'))
       .register(factoryFor('claude-code'))
+      .register(factoryFor('cursor-agent'))
 
-    expect(registry.providers()).toEqual(['codex-cli', 'claude-code'])
+    expect(registry.providers()).toEqual(['codex-cli', 'claude-code', 'cursor-agent'])
     expect(registry.create('claude-code', options).provider).toBe('claude-code')
+    expect(registry.create('cursor-agent', options).provider).toBe('cursor-agent')
     expect(registry.has('openai-compatible')).toBe(false)
   })
 

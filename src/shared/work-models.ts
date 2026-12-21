@@ -1,7 +1,7 @@
 import type { ExecutionKind } from './domain'
 
 export type WorkKind = 'quick' | 'standard' | 'review'
-export interface WorkModel { provider: 'claude-code' | 'codex-cli'; model: string }
+export interface WorkModel { provider: 'claude-code' | 'codex-cli' | 'cursor-agent'; model: string }
 export type ProjectModels = Partial<Record<WorkKind, WorkModel>>
 
 export function workKindFor(kind: ExecutionKind, taskMode?: 'quick'): WorkKind | undefined {

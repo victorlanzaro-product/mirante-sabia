@@ -31,10 +31,11 @@ describe('quando mostrar as boas-vindas', () => {
 
 describe('estado real das ferramentas e do projeto', () => {
   it('mostra o comando certo para cada situação', () => {
-    const model = buildWelcome({ detections: [detection('claude-code', 'signed_out'), detection('codex-cli', 'missing')], checking: false, hasProject: false, desktop: true })
+    const model = buildWelcome({ detections: [detection('claude-code', 'signed_out'), detection('codex-cli', 'missing'), detection('cursor-agent', 'signed_out')], checking: false, hasProject: false, desktop: true })
     expect(model.tools.map((tool) => [tool.provider, tool.status, tool.command])).toEqual([
       ['claude-code', 'signed_out', 'claude auth login'],
-      ['codex-cli', 'missing', 'npm install -g @openai/codex']
+      ['codex-cli', 'missing', 'npm install -g @openai/codex'],
+      ['cursor-agent', 'signed_out', 'agent login']
     ])
     expect(model.hasReadyTool).toBe(false)
     expect(model.miranteTool).toBeUndefined()

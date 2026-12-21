@@ -1,4 +1,4 @@
-import type { AgentSessionItem, DomainEvent, SessionActivity, WaitingKind } from '../../shared/domain'
+import type { AgentSessionItem, DomainEvent, SessionActivity, SessionAgent, WaitingKind } from '../../shared/domain'
 import type { KnownWorktree } from './terminal-controller'
 
 export interface SessionRow { id: string; title: string; detail: string; action: 'Abrir' | 'Retomar'; disabled?: string }
@@ -35,7 +35,7 @@ function stateAge(value: string, now: number): string {
 export function sessionRows(items: AgentSessionItem[], now = Date.now()): SessionRow[] {
   return items.map((item) => ({
     id: item.sessionId,
-    title: `${sessionStateLabel(item)} · ${item.agent === 'claude-code' ? 'Claude Code' : 'Codex'} · ${folderName(item.folder)}`,
+    title: `${sessionStateLabel(item)} · ${item.agent === 'claude-code' ? 'Claude Code' : item.agent === 'cursor-agent' ? 'Cursor CLI' : 'Codex'} · ${folderName(item.folder)}`,
     detail: item.activitySince ? stateAge(item.activitySince, now) : item.agent === 'codex-cli' ? 'Escolha a conversa na lista do Codex' : openedAtLabel(item.openedAt),
     action: item.state === 'running' ? 'Abrir' : 'Retomar',
     ...(!item.canResume && item.state === 'closed' && item.blockReason ? { disabled: item.blockReason } : {})
@@ -67,15 +67,15 @@ export function defaultSessionWorktreeId(worktrees: KnownWorktree[], projectPath
     ?? ''
 }
 
-export function lastSessionAgent(storage?: Pick<Storage, 'getItem'>): 'claude-code' | 'codex-cli' {
+export function lastSessionAgent(storage?: Pick<Storage, 'getItem'>): SessionAgent {
   try {
     const store = storage ?? (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
     const value = store?.getItem('mirante:terminal:last-agent')
-    return value === 'codex-cli' ? 'codex-cli' : 'claude-code'
+    return value === 'codex-cli' || value === 'cursor-agent' || value === 'claude-code' ? value : 'claude-code'
   } catch { return 'claude-code' }
 }
 
-export function rememberSessionAgent(agent: 'claude-code' | 'codex-cli', storage?: Pick<Storage, 'setItem'>): void {
+export function rememberSessionAgent(agent: SessionAgent, storage?: Pick<Storage, 'setItem'>): void {
   try { (storage ?? (typeof sessionStorage === 'undefined' ? undefined : sessionStorage))?.setItem('mirante:terminal:last-agent', agent) } catch { /* armazenamento da aba indisponível */ }
 }
 

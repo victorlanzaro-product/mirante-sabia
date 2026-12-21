@@ -1,7 +1,8 @@
 import type { PrepareProjectInput } from '../../shared/bridge'
 import { autonomyModeForPolicy, type AutonomyMode } from '../../shared/mirante-intent'
-import type { PolicyConfig } from '../../shared/domain'
+import type { PolicyConfig, Project } from '../../shared/domain'
 import { preferredReadyTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export interface PrepareProjectDraft {
   provider?: ToolProvider
@@ -10,7 +11,7 @@ export interface PrepareProjectDraft {
   autonomy: AutonomyMode
 }
 
-/** O projeto precisa do cartão enquanto faltar Dev, Reviewer ou o perfil da ferramenta que o Mirante usa. */
+/** O projeto precisa do cartão enquanto faltar Dev ou o perfil da ferramenta que o Mirante usa. */
 export function needsPreparation(input: {
   hasFolder: boolean
   hasDeveloper: boolean
@@ -19,9 +20,18 @@ export function needsPreparation(input: {
   profiles: Partial<Record<ToolProvider, string>>
 }): boolean {
   if (!input.hasFolder) return false
-  if (!input.hasDeveloper || !input.hasReviewer) return true
+  if (!input.hasDeveloper) return true
   const provider = input.miranteProvider as ToolProvider | undefined
-  return provider === 'claude-code' || provider === 'codex-cli' ? !input.profiles[provider] : true
+  return provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? !input.profiles[provider] : true
+}
+
+export function declaredToolProfilesForProject(project?: Pick<Project, 'runtimeProfile' | 'runtimeProfiles'>): Partial<Record<ToolProvider, string>> {
+  return {
+    ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
+    ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
+    ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {}),
+    ...(project?.runtimeProfiles?.['cursor-agent'] ? { 'cursor-agent': project.runtimeProfiles['cursor-agent'] } : {})
+  }
 }
 
 export function initialPrepareDraft(input: {
@@ -30,7 +40,7 @@ export function initialPrepareDraft(input: {
   savedCommand?: string
   autonomy: AutonomyMode
 }): PrepareProjectDraft {
-  const provider = input.detections ? preferredReadyTool(input.detections) : undefined
+  const provider = input.detections ? preferredReadyTool(input.detections.filter((item) => providerCanImplement(item.provider))) : undefined
   return {
     ...(provider ? { provider } : {}),
     model: '',
@@ -49,7 +59,7 @@ export function resolvePrepareDraft(edits: PrepareProjectEdits | undefined, defa
   if (!edits) return base
   return {
     ...base,
-    ...(edits.provider !== undefined ? { provider: edits.provider } : {}),
+    ...(edits.provider !== undefined && providerCanImplement(edits.provider) ? { provider: edits.provider } : {}),
     ...(edits.model !== undefined ? { model: edits.model } : {}),
     ...(edits.verificationCommand !== undefined ? { verificationCommand: edits.verificationCommand } : {}),
     ...(edits.autonomy !== undefined ? { autonomy: edits.autonomy } : {})
@@ -67,7 +77,7 @@ export function recordPrepareEdit(edits: PrepareProjectEdits | undefined, previo
 }
 
 export function buildPrepareInput(draft: PrepareProjectDraft, projectId: string): PrepareProjectInput | undefined {
-  if (!draft.provider) return undefined
+  if (!draft.provider || !providerCanImplement(draft.provider)) return undefined
   return { projectId, provider: draft.provider, model: draft.model.trim(), verificationCommand: draft.verificationCommand.trim(), autonomy: draft.autonomy }
 }
 
@@ -124,7 +134,7 @@ export function readPrepareEdits(projectId: string, storage?: DraftStorage): Pre
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
     for (const [key, field] of Object.entries(value)) {
       if (typeof field !== 'string' || !['model', 'provider', 'verificationCommand', 'autonomy'].includes(key)) return
-      if (key === 'provider' && field !== 'claude-code' && field !== 'codex-cli') return
+      if (key === 'provider' && field !== 'claude-code' && field !== 'codex-cli' && field !== 'cursor-agent') return
       if (key === 'autonomy' && field !== 'autonomous' && field !== 'approval') return
     }
     return value

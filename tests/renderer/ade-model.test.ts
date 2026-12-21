@@ -80,18 +80,21 @@ describe('barra "Uso" (item 7)', () => {
   it('mostra "sem dado" quando não há execução', () => {
     expect(usageRows([])).toEqual([
       { provider: 'codex-cli', label: 'Codex', inputTokens: 'sem dado', outputTokens: 'sem dado', cost: 'sem dado' },
-      { provider: 'claude-code', label: 'Claude', inputTokens: 'sem dado', outputTokens: 'sem dado', cost: 'sem dado' }
+      { provider: 'claude-code', label: 'Claude', inputTokens: 'sem dado', outputTokens: 'sem dado', cost: 'sem dado' },
+      { provider: 'cursor-agent', label: 'Cursor', inputTokens: 'sem dado', outputTokens: 'sem dado', cost: 'sem dado' }
     ])
   })
   it('soma só o que o provider informa e nunca mostra custo do Codex, que não o envia', () => {
     const rows = usageRows([
       execution('codex-cli', { outputBytes: 1, outputLines: 1, inputTokens: 1200, outputTokens: 300, estimatedCostUsd: 9 }),
       execution('codex-cli', { outputBytes: 1, outputLines: 1, inputTokens: 800 }),
-      execution('claude-code', { outputBytes: 1, outputLines: 1, outputTokens: 50, estimatedCostUsd: 0.125 })
+      execution('claude-code', { outputBytes: 1, outputLines: 1, outputTokens: 50, estimatedCostUsd: 0.125 }),
+      execution('cursor-agent', { outputBytes: 1, outputLines: 1, inputTokens: 10, outputTokens: 4, estimatedCostUsd: 99 })
     ])
     expect(rows).toEqual([
       { provider: 'codex-cli', label: 'Codex', inputTokens: '2.000 tokens', outputTokens: '300 tokens', cost: 'sem dado' },
-      { provider: 'claude-code', label: 'Claude', inputTokens: 'sem dado', outputTokens: '50 tokens', cost: 'US$ 0.13' }
+      { provider: 'claude-code', label: 'Claude', inputTokens: 'sem dado', outputTokens: '50 tokens', cost: 'US$ 0.13' },
+      { provider: 'cursor-agent', label: 'Cursor', inputTokens: '10 tokens', outputTokens: '4 tokens', cost: 'sem dado' }
     ])
   })
   it('zero reportado continua 0; métrica ausente continua "sem dado"', () => {

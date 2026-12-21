@@ -121,7 +121,7 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
       && execution.provider === provider && execution.status === 'succeeded' && Boolean(execution.providerThreadId))
     .at(-1)?.providerThreadId
 
-  const toolLabel = (provider?: ProviderId) => provider === 'claude-code' || provider === 'codex-cli' ? toolDescriptor(provider).name : 'ferramenta do Mirante'
+  const toolLabel = (provider?: ProviderId) => provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? toolDescriptor(provider).name : 'ferramenta do Mirante'
 
   /** Motivo em linguagem simples; o detalhe técnico fica só no registro da execução. */
   const plainReason = (exit: RuntimeExit | undefined, provider?: ProviderId): string => {

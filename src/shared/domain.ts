@@ -27,7 +27,7 @@ export type PolicyAction = 'planning' | 'consultation' | 'implementation' | 'bat
 export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
-export type RuntimeProfileId = 'codex-personal' | 'claude-personal'
+export type RuntimeProfileId = 'codex-personal' | 'claude-personal' | 'cursor-personal'
 export type ProjectBadgeColor = 'mint' | 'amber' | 'violet' | 'rose' | 'slate' | 'teal'
 export const PROJECT_BADGE_COLORS: readonly ProjectBadgeColor[] = ['mint', 'amber', 'violet', 'rose', 'slate', 'teal']
 export const isProjectBadgeColor = (value: unknown): value is ProjectBadgeColor => typeof value === 'string' && (PROJECT_BADGE_COLORS as readonly string[]).includes(value)
@@ -62,9 +62,9 @@ export interface Project {
  * compativel com replay, renomear ou remover nao e. Eventos gravados antes do
  * harness multi-provider nao trazem o campo e sao lidos como 'codex-cli'.
  */
-export type ProviderId = 'codex-cli' | 'claude-code' | 'openai-compatible'
+export type ProviderId = 'codex-cli' | 'claude-code' | 'cursor-agent' | 'openai-compatible'
 
-export const PROVIDER_IDS: readonly ProviderId[] = ['codex-cli', 'claude-code', 'openai-compatible']
+export const PROVIDER_IDS: readonly ProviderId[] = ['codex-cli', 'claude-code', 'cursor-agent', 'openai-compatible']
 
 export const isProviderId = (value: unknown): value is ProviderId => typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value)
 
@@ -382,7 +382,7 @@ export interface EventPayloadMap {
   'provider.usage_limit.paused': { provider: ProviderId; pausedAt: string; resetsAt?: string; message: string; executionId?: Id; taskId?: Id }
   'provider.usage_limit.cleared': { provider: ProviderId; clearedAt: string; by: 'time' | 'human' | 'success' }
   /** Só metadados: o conteúdo do terminal nunca entra no Event Log. */
-  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: 'claude-code' | 'codex-cli'; conversationId?: Id; path?: string; executionId?: Id; providerThreadId?: string }
+  'terminal.opened': { sessionId: Id; worktreeId: string; openedAt: string; agent?: SessionAgent; conversationId?: Id; path?: string; executionId?: Id; providerThreadId?: string }
   'terminal.closed': { sessionId: Id; worktreeId: string; closedAt: string; exitCode: number | null; reason: 'exited' | 'closed_by_user' | 'app_quit' | 'app_crashed' }
   'terminal.activity.changed': { sessionId: Id; worktreeId: string; state: SessionActivity; kind?: WaitingKind; at: string }
 }
@@ -399,7 +399,7 @@ export type TypedDomainEvent<K extends EventType> = Omit<DomainEvent<EventPayloa
 export type AnyDomainEvent = { [K in EventType]: TypedDomainEvent<K> }[EventType]
 
 export type PermissionDecision = 'allow_once' | 'allow_always' | 'deny'
-export type SessionAgent = 'claude-code' | 'codex-cli'
+export type SessionAgent = 'claude-code' | 'codex-cli' | 'cursor-agent'
 export type TerminalOpenRequest =
   | { worktreeId: string }
   | { worktreeId: string; agent: SessionAgent }

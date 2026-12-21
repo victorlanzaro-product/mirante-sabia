@@ -107,6 +107,12 @@ const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const rule = (css: string, selector: string) => strip(css).match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
 
 describe('Configurações · layout estilo Orca', () => {
+  it('oferece Cursor apenas no modelo de revisão', () => {
+    const html = render(session(), 'project')
+    expect(html).toContain('Cursor CLI (somente leitura)')
+    expect(html).not.toContain('Cursor CLI</option>')
+  })
+
   it('renderiza a navegação lateral agrupada com todas as categorias e busca', () => {
     const html = render(session())
     expect(html).toContain('Projeto atual')
@@ -334,6 +340,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Terminal embutido')
     expect(html).toContain('Tamanho da fonte mono')
     expect(html).toContain('Cursor piscante no terminal')
+    expect(html).toContain('O Cursor fica no Chat para conversar e ler.')
     expect(normalizeAppPreferences({
       theme: 'cerrado-morning',
       fontScale: 'comfortable',
