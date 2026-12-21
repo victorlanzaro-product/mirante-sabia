@@ -407,6 +407,19 @@ describe('command service', () => {
     expect(resolved.has('review')).toBe(false)
   })
 
+  it('never reuses one matching agent for two distinct plan keys', () => {
+    const existing: Agent = { id: 'existing-specialist', projectId, name: 'Especialista duplicado', role: 'developer', runtime: 'codex-cli', status: 'idle', mission: 'Mesmo trabalho.' }
+    const specialists = [
+      { key: 'assignee', name: existing.name, role: 'specialist' as const, mission: existing.mission },
+      { key: 'reviewer', name: existing.name, role: 'specialist' as const, mission: existing.mission }
+    ]
+
+    const resolved = resolvePlanSpecialistAgents(specialists, [existing])
+
+    expect(resolved.get('assignee')?.id).toBe(existing.id)
+    expect(resolved.has('reviewer')).toBe(false)
+  })
+
   it('edits a proposed plan and records dependency impacts before application', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { squad: 'example' })

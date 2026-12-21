@@ -130,3 +130,15 @@ export function topologicalTasks(tasks: PlanTask[]): PlanTask[] {
   }
   return ordered
 }
+
+/** Confere os agentes resolvidos antes da aplicação gravar especialistas, rotas ou tarefas. */
+export function assertDistinctResolvedPlanAgents(tasks: readonly PlanTask[], agentIdsByKey: ReadonlyMap<string, string>): void {
+  for (const task of tasks) {
+    if (!task.reviewerKey) continue
+    const assigneeId = agentIdsByKey.get(task.assigneeKey ?? task.developerKey)
+    const reviewerId = agentIdsByKey.get(task.reviewerKey)
+    if (assigneeId && reviewerId && assigneeId === reviewerId) {
+      throw new Error(`A tarefa “${task.title}” não pode ter o mesmo agente como responsável e revisor.`)
+    }
+  }
+}
