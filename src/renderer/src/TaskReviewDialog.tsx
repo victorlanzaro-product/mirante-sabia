@@ -4,12 +4,13 @@ import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { integrationFeedback } from './integration-feedback'
 import { paletteCssVariables } from './palette'
+import { STAGE_NAMES } from './stage-names'
 import { compileAdjustmentReason, diffFileForLine, pullRequestCiLabel, shortSha, type PublishActions, type DiffComment, type ReviewVerification, type TaskReview } from './task-review-model'
 import './task-review-comments.css'
 
 const KIND_LABEL: Record<Execution['kind'], string> = { implementation: 'implementação', consultation: 'consulta', review: 'revisão', planning: 'planejamento', conversation: 'conversa' }
 const STATUS_LABEL: Record<Execution['status'], string> = {
-  queued: 'Na fila', starting: 'Iniciando', running: 'Em execução', succeeded: 'Concluída', failed: 'Falhou', cancelled: 'Cancelada', timed_out: 'Tempo esgotado'
+  queued: STAGE_NAMES.queue, starting: 'Iniciando', running: STAGE_NAMES.doing, succeeded: 'Concluída', failed: 'Falhou', cancelled: 'Cancelada', timed_out: 'Tempo esgotado'
 }
 const PROVIDER_LABEL: Record<string, string> = { 'codex-cli': 'Codex', 'claude-code': 'Claude Code', 'cursor-agent': 'Cursor CLI', 'openai-compatible': 'Compatível com OpenAI' }
 

@@ -162,7 +162,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Configuração de Dev')
     expect(html).toContain('Configuração de Reviewer')
     expect(html).not.toContain('Configuração de Você')
-    expect(html).toContain('Em execução (ferramenta travada)')
+    expect(html).toContain('Trabalhando (ferramenta travada)')
     expect(html).toContain('Rotas de revisão')
     expect(html).toContain('Reviewer de Dev')
   })

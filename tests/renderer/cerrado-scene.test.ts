@@ -295,7 +295,7 @@ describe('etiquetas sem sobreposição', () => {
     const longName = 'Mico-leão-dourado do Cerrado'
     const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), mirante: false, seat: 7 }
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
-    expect(html).toContain(`aria-label="${longName}, Aguardando você, Aguarda revisão, em primeiro plano"`)
+    expect(html).toContain(`aria-label="${longName}, Esperando você, Aguarda revisão, em primeiro plano"`)
     const fontMatch = html.match(/font-size:([\d.]+)px/)
     expect(fontMatch).not.toBeNull()
     expect(Number(fontMatch![1])).toBeGreaterThanOrEqual(12)
@@ -373,7 +373,7 @@ describe('HUD e filtros do Escritório', () => {
     const html = renderScene({ seats: squad })
     expect(html).toContain(`<strong>${uiStates.length + 1}</strong> agentes`)
     expect(html).toContain('<strong>3</strong> ativos')
-    expect(html).toContain('<span class="cz-office-stat is-attention"><strong>5</strong> precisando de você')
+    expect(html).toContain('<span class="cz-office-stat is-attention"><strong>5</strong> esperando você')
   })
 
   it('soma as outras salas e o Mirante nas contagens', () => {
@@ -381,12 +381,12 @@ describe('HUD e filtros do Escritório', () => {
     const html = renderScene({ seats: [miranteSeat('needs_you'), workerSeat('reviewing', 1), ...otherRoom] })
     expect(html).toContain('<strong>4</strong> agentes')
     expect(html).toContain('<strong>2</strong> ativos')
-    expect(html).toContain('<strong>2</strong> precisando de você')
+    expect(html).toContain('<strong>2</strong> esperando você')
   })
 
   it('não destaca a contagem de atenção quando ninguém precisa de você', () => {
     const html = renderScene({ seats: [miranteSeat('running'), workerSeat('idle', 1)] })
-    expect(html).toContain('<span class="cz-office-stat"><strong>0</strong> precisando de você')
+    expect(html).toContain('<span class="cz-office-stat"><strong>0</strong> esperando você')
   })
 
   it('começa em Todos e cada filtro esmaece somente quem está fora dele', () => {
@@ -400,9 +400,9 @@ describe('HUD e filtros do Escritório', () => {
     expect(scene.active()).toEqual(['Trabalhando'])
     expect(scene.dimmed()).toEqual(uiStates.filter((state) => !working.includes(state)))
 
-    scene.click('Precisa de você')
-    expect(scene.pressed()).toEqual(['Precisa de você'])
-    expect(scene.active()).toEqual(['Precisa de você'])
+    scene.click('Esperando você')
+    expect(scene.pressed()).toEqual(['Esperando você'])
+    expect(scene.active()).toEqual(['Esperando você'])
     expect(scene.dimmed()).toEqual(['Mirante', ...uiStates.filter((state) => !attention.includes(state))])
 
     scene.click('Todos')

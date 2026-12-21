@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { Agent, Approval, Execution, PolicyConfig, Task, UsageLimitPause } from '../../shared/domain'
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { projectOperations } from './operations-model'
+import { STAGE_NAMES, stageInSentence } from './stage-names'
 import { taskCost, taskCostLabel } from './task-cost'
 import { pullRequestCiLabel } from './task-review-model'
 import { Button } from './ui'
@@ -35,7 +36,7 @@ export interface KanbanBoardProps {
 
 const QUICK_FILTERS: ReadonlyArray<{ id: KanbanQuickFilter; label: string }> = [
   { id: 'all', label: 'Todas' },
-  { id: 'needs_you', label: 'Precisa de você' },
+  { id: 'needs_you', label: STAGE_NAMES.needsYou },
   { id: 'active', label: 'Em andamento' },
   { id: 'blocked', label: 'Bloqueadas / falhas' }
 ]
@@ -88,14 +89,14 @@ export function KanbanBoard(props: KanbanBoardProps) {
         </span>
         <span aria-hidden="true" className="kanban-summary-sep">|</span>
         <span>
-          Tarefas: <strong>{cards.length}</strong> no total · <strong>{reviewingCount}</strong> em revisão ·{' '}
-          <strong className={needsYouCount > 0 ? 'is-attention' : undefined}>{needsYouCount}</strong> {needsYouCount === 1 ? 'precisa' : 'precisam'} de você
+          Tarefas: <strong>{cards.length}</strong> no total · <strong>{reviewingCount}</strong> {stageInSentence('review')} ·{' '}
+          <strong className={needsYouCount > 0 ? 'is-attention' : undefined}>{needsYouCount}</strong> {stageInSentence('needsYou')}
         </span>
       </p>
       <div className="kanban-toolbar-actions">
         {props.onDispatchBatch && readyTasks.length > 1 && (
           <Button variant="secondary" size="sm" disabled={props.busy || !props.workspaceReady} onClick={() => props.onDispatchBatch?.(readyTasks)}>
-            Despachar fila ({readyTasks.length})
+            Começar todas ({readyTasks.length})
           </Button>
         )}
         {props.onToggleNewTask && (
@@ -170,7 +171,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                           {card.agentSprite && <img src={card.agentSprite} alt="" aria-hidden="true" />}
                           <span>{card.agentName}</span>
                         </div>
-                        {card.isRunning && <span className="kanban-card-live-dot" title="Agente trabalhando agora" aria-label="Em execução" />}
+                        {card.isRunning && <span className="kanban-card-live-dot" title="Agente trabalhando agora" aria-label={STAGE_NAMES.doing} />}
                       </div>
 
                       <button
