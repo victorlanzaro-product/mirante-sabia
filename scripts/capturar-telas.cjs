@@ -101,7 +101,7 @@ async function loadDemo(window, demo, hash) {
   await window.webContents.executeJavaScript(`(() => {
     const style = document.createElement('style')
     style.dataset.qaCapture = 'true'
-    style.textContent = '*{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important;pointer-events:none!important}*::before,*::after{animation:none!important;transition:none!important}'
+    style.textContent = '*{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}*::before,*::after{animation:none!important;transition:none!important}'
     document.head.append(style)
   })()`)
 }
@@ -110,7 +110,8 @@ async function saveCapture(window, outputDir, screen, demo, size) {
   const actualDemo = await window.webContents.executeJavaScript("new URL(window.location.href).searchParams.get('demo')")
   if (actualDemo !== demo) throw new Error(`A demo ${demo} não está carregada em ${screen}; URL indica ${actualDemo ?? 'nenhuma'}.`)
   const clearControlHover = async () => {
-    window.webContents.sendInputEvent({ type: 'mouseLeave', x: 0, y: 0 })
+    window.webContents.sendInputEvent({ type: 'mouseMove', x: -1, y: -1 })
+    window.webContents.sendInputEvent({ type: 'mouseLeave', x: -1, y: -1 })
     const hovered = await window.webContents.executeJavaScript(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(
       Array.from(document.querySelectorAll('button:hover, input:hover, select:hover, textarea:hover, summary:hover, a:hover')).map(element => element.outerHTML.slice(0, 120))
     ))))`)
