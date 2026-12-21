@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { PlanProposal } from '../../src/shared/domain'
+import type { ToolDetection } from '../../src/shared/tool-detection'
 import { PlanProposalPanel, selectPendingPlan } from '../../src/renderer/src/PlanProposalPanel'
 import { PlanEditor } from '../../src/renderer/src/PlanEditor'
 import { reviewPreferenceUpdate } from '../../src/renderer/src/review-preference-model'
@@ -76,6 +77,73 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('Texto')
     expect(html).toContain('Provedor')
     expect(html).toContain('Modelo (opcional)')
+  })
+
+  it('não oferece Cursor para editar um plano e pede Claude/Codex se só Cursor estiver pronto', () => {
+    const plan = makePlan('plan-1', 'Plano só com Cursor')
+    plan.specialists[0].provider = 'cursor-agent'
+    const html = renderToStaticMarkup(createElement(PlanEditor, {
+      plan, busy: false, reviewPreference: 'as-needed',
+      detections: [{ provider: 'cursor-agent', state: 'ready', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Pronto.' }],
+      onCancel: () => {}, onSave: () => {}, onOpenTools: () => {}
+    }))
+    expect(html).toContain('O Cursor só conversa e lê por enquanto.')
+    expect(html).toContain('conecte Claude ou Codex em Ferramentas locais')
+    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('Cursor CLI — Só conversa e leitura por enquanto.')
+    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('O Cursor só conversa e lê por enquanto. Escolha Claude ou Codex prontos antes de salvar.')
+    expect(html).not.toContain('<option value="cursor-agent">')
+  })
+
+  it('preserva Claude indisponível no plano, mas só oferece Codex pronto e bloqueia salvar até trocar', () => {
+    const plan = makePlan('plan-1', 'Ferramenta indisponível')
+    plan.specialists[0].provider = 'claude-code'
+    const detections: ToolDetection[] = [
+      { provider: 'codex-cli', state: 'ready', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Pronto.' },
+      { provider: 'claude-code', state: 'signed_out', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Entre pelo Claude Code no terminal (claude auth login) e verifique de novo.' }
+    ]
+    const html = renderToStaticMarkup(createElement(PlanEditor, { plan, busy: false, detections, onCancel: () => {}, onSave: () => {} }))
+    expect(html).toContain('Claude Code — Entre pelo Claude Code no terminal')
+    expect(html).toContain('<option value="codex-cli">Codex</option>')
+    expect(html).toContain('Claude Code não está pronta. Escolha uma ferramenta pronta para editar antes de salvar.')
+    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+  })
+
+  it('bloqueia salvar sem nenhuma ferramenta pronta e oferece Ferramentas locais', () => {
+    const plan = makePlan('plan-1', 'Sem ferramentas')
+    const detections: ToolDetection[] = [
+      { provider: 'codex-cli', state: 'missing', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Instale o Codex para continuar.' },
+      { provider: 'claude-code', state: 'signed_out', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Entre pelo Claude Code e verifique de novo.' }
+    ]
+    const html = renderToStaticMarkup(createElement(PlanEditor, { plan, busy: false, detections, onCancel: () => {}, onSave: () => {}, onOpenTools: () => {} }))
+    expect(html).toContain('Nenhuma ferramenta pronta para editar.')
+    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+  })
+
+  it('valida o provedor efetivo de “Conforme o projeto” e não salva se o agente usa ferramenta indisponível', () => {
+    const plan = makePlan('plan-1', 'Padrão do projeto')
+    plan.specialists[0].provider = undefined
+    const html = renderToStaticMarkup(createElement(PlanEditor, {
+      plan, busy: false,
+      projectAgents: [{ id: 'dev', projectId: 'p-1', name: 'Dev', role: 'developer', runtime: 'claude-code', status: 'idle' }],
+      detections: [{ provider: 'codex-cli', state: 'ready', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Pronto.' }],
+      onCancel: () => {}, onSave: () => {}
+    }))
+    expect(html).toContain('Conforme o projeto · Claude Code')
+    expect(html).toContain('Claude Code não está pronta. Escolha uma ferramenta pronta para editar antes de salvar.')
+    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+  })
+
+  it('enquanto a verificação roda, mostra “Verificando…” sem pedir para conectar ferramenta', () => {
+    const html = renderToStaticMarkup(createElement(PlanEditor, {
+      plan: makePlan('plan-1', 'Verificando'), busy: false, detections: null, checkingTools: true,
+      onCancel: () => {}, onSave: () => {}, onOpenTools: () => {}
+    }))
+    expect(html).toContain('Verificando…')
+    expect(html).not.toContain('conecte Claude ou Codex')
+    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 
   it('impede aplicar uma proposta sem revisão quando o projeto exige revisor', () => {

@@ -5,7 +5,7 @@ import { projectOperations } from './operations-model'
 import { taskCost, taskCostLabel } from './task-cost'
 import { pullRequestCiLabel } from './task-review-model'
 import { Button } from './ui'
-import { CURSOR_WRITE_BLOCK_MESSAGE } from '../../shared/provider-capabilities'
+import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../../shared/provider-capabilities'
 import './kanban.css'
 
 export interface KanbanBoardProps {
@@ -161,7 +161,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                   const pr = props.executions.filter(e => e.taskId === card.task.id && e.kind === 'implementation').at(-1)?.pullRequest
                   const prLabel = pullRequestCiLabel(pr)
                   const costLabel = taskCostLabel(taskCost(card.task.id, props.executions))
-                  const cursorWriteBlocked = (card.actionKind === 'start' || card.actionKind === 'retry') && props.agents.find((agent) => agent.id === card.task.assigneeId)?.runtime === 'cursor-agent'
+                  const cursorWriteBlocked = (card.actionKind === 'start' || card.actionKind === 'retry') && !providerCanImplement(props.agents.find((agent) => agent.id === card.task.assigneeId)?.runtime ?? '')
                   const actionDisabled = Boolean(props.busy) || cursorWriteBlocked || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
                   return (
                     <article key={card.task.id} className={'kanban-card' + (selected ? ' is-selected' : '')}>

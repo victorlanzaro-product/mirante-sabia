@@ -1,4 +1,5 @@
 import { preferredReadyTool, TOOL_CATALOG, toolDescriptor, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export type WelcomeToolStatus = 'ready' | 'missing' | 'signed_out' | 'incompatible' | 'error' | 'checking' | 'desktop_only'
 
@@ -10,6 +11,7 @@ export interface WelcomeToolRow {
   detail: string
   /** Comando para resolver (instalar, entrar ou atualizar), quando houver. */
   command?: string
+  capabilityNote?: string
 }
 
 export interface WelcomeModel {
@@ -33,7 +35,7 @@ export interface WelcomeInput {
 
 function rowFor(provider: ToolProvider, input: WelcomeInput): WelcomeToolRow {
   const tool = toolDescriptor(provider)
-  const base = { provider, label: tool.name }
+  const base = { provider, label: tool.name, ...(!providerCanImplement(provider) ? { capabilityNote: 'Só conversa e leitura por enquanto.' } : {}) }
   if (!input.desktop) return { ...base, status: 'desktop_only', detail: 'dá para verificar no app desktop' }
   const detection = input.detections?.find((item) => item.provider === provider)
   if (!detection) return { ...base, status: 'checking', detail: input.checking ? 'verificando…' : 'ainda não verificado' }
@@ -63,7 +65,7 @@ export function buildWelcome(input: WelcomeInput): WelcomeModel {
 /** Versão fictícia da demonstração: tudo resolvido, para mostrar a experiência completa. */
 export function demoWelcome(): WelcomeModel {
   return {
-    tools: TOOL_CATALOG.map((tool) => ({ provider: tool.provider, label: tool.name, status: 'ready' as const, detail: 'pronto (simulado)' })),
+    tools: TOOL_CATALOG.map((tool) => ({ provider: tool.provider, label: tool.name, status: 'ready' as const, detail: 'pronto (simulado)', ...(!providerCanImplement(tool.provider) ? { capabilityNote: 'Só conversa e leitura por enquanto.' } : {}) })),
     miranteTool: TOOL_CATALOG[0].name,
     hasReadyTool: true,
     hasProject: true,
