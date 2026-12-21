@@ -56,7 +56,7 @@ export interface WorkspaceProps {
   selectedAgentId: string
   onSelectAgent: (id: string) => void
   onOpenSession: (id: string) => void
-  /** Longe, meio e perto: a mesma sala em distâncias diferentes. */
+  /** Alterna entre a sala vista de longe e a sessão de um agente. */
   onDistance?: (mode: WorkMode) => void
   onStartMiranteConversation?: (agentId: string) => void
   /** Cidade vista pela janela do Escritório e como trocá-la ali mesmo. */
