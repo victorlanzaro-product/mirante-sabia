@@ -895,3 +895,24 @@
 :root[data-theme='cerrado-morning'] .cz-office-stat.is-attention {
   background: var(--color-state-needs-you-bg);
 }
+
+/*
+ * Cartão da mesa selecionada. A posição vem do espaço livre medido (cardPlacement), não de z-index:
+ * flutua dentro da planta, ao lado da mesa, e rola junto com ela. Sem espaço, vira painel lateral
+ * fixo e a planta abre espaço para ele, então nenhuma mesa fica por baixo.
+ */
+.cz-desk-card {
+  position: absolute;
+  width: min(380px, calc(100% - 32px));
+}
+.cz-desk-card[data-placement='measure'] { left: 0; top: 0; visibility: hidden; }
+.cz-desk-card > .cz-desk-session { position: static; width: auto; max-height: none; }
+.cz-desk-card.is-panel {
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: min(380px, 40%);
+  overflow: auto;
+}
+.cz-office-stage:has(> .cz-prepare-cta) .cz-desk-card.is-panel { bottom: 76px; }
+.cz-office-stage.has-desk-panel > .cz-office-floor { margin-right: calc(min(380px, 40%) + 24px); }

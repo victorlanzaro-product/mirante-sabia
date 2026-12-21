@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
+import { OfficeScene, boxInFloor } from '../../src/renderer/src/cerrado/OfficeScene'
 import { spriteForPose } from '../../src/renderer/src/cerrado/cast'
 import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, cardPlacement, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
@@ -215,5 +217,27 @@ describe('posição do cartão do agente', () => {
   it('usa painel fixo quando o cartão não cabe em nenhum lado', () => {
     const desk = { x: 120, y: 110, width: 120, height: 80 }
     expect(cardPlacement({ desk, otherDesks: [], card: { width: 700, height: 700 }, room: { width: 400, height: 300 } })).toEqual({ side: 'panel' })
+  })
+})
+
+describe('ligação do cartão à mesa', () => {
+  it('converte a caixa da tela para a planta, somando o que já rolou', () => {
+    expect(boxInFloor({ left: 150, top: 300, width: 120, height: 90 }, { left: 100, top: 200, scrollLeft: 10, scrollTop: 40 }))
+      .toEqual({ x: 60, y: 140, width: 120, height: 90 })
+  })
+
+  it('o Escritório põe o cartão dentro da planta e o mede antes de mostrar', () => {
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [], onSelect: () => {}, card: createElement('aside', { className: 'cz-desk-session' }, 'Cartão') }))
+    const floor = html.slice(html.indexOf('class="cz-office-floor"'))
+    expect(floor).toMatch(/<div class="cz-desk-card" data-placement="measure"><aside class="cz-desk-session">Cartão<\/aside><\/div>/)
+    expect(renderToStaticMarkup(createElement(OfficeScene, { seats: [], onSelect: () => {} }))).not.toContain('cz-desk-card')
+  })
+
+  it('o cartão não usa z-index; o painel abre espaço na planta', () => {
+    const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
+    const rules = css.slice(css.indexOf('.cz-desk-card {'))
+    expect(rules).not.toMatch(/z-index|pointer-events/)
+    expect(rules).toMatch(/\.cz-office-stage\.has-desk-panel > \.cz-office-floor \{ margin-right: calc\(min\(380px, 40%\) \+ 24px\); \}/)
+    expect(rules).toMatch(/\.cz-desk-card\.is-panel \{[^}]*width: min\(380px, 40%\)/)
   })
 })
