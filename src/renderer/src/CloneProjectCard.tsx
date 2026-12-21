@@ -99,7 +99,7 @@ export function CloneProjectCard({ disabled = false, onDone, onClose, onBusyChan
           {choosingParent ? 'Escolhendo pasta…' : draft.parentName ? `Pasta de destino: ${draft.parentName}` : 'Escolher pasta de destino'}
         </button>
         {draft.parentName && !running && <button type="button" disabled={disabled} onClick={() => dispatch({ type: 'parent_cleared' })}>Escolher outra pasta</button>}
-        <button type="submit" className="clone-project-submit" disabled={!canDownload}>Baixar</button>
+        <button type="submit" className="clone-project-submit is-primary" disabled={!canDownload}>Baixar</button>
       </div>
 
       {draft.phase === 'starting' && <p className="clone-project-status" role="status">Preparando o download…</p>}

@@ -114,7 +114,8 @@
 .task-review { display: flex; flex-direction: column; width: min(880px, 100%); max-height: calc(100vh - 32px); background: var(--ade-surface); color: var(--ade-text); border: 1px solid var(--ade-text-muted); border-radius: var(--radius-lg); font-family: var(--font-ui); }
 .task-review header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--ade-line); }
 .task-review h2 { margin: 0; font-size: 17px; color: var(--ade-text) !important; }
-.task-review button { min-height: 32px; padding: 4px 14px; border: 0; border-radius: var(--radius-sm); background: var(--ade-primary); color: var(--ade-on-primary); font-weight: 600; cursor: pointer; }
+.task-review button { min-height: 32px; padding: 4px 14px; border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; }
+.task-review button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
 .task-review :focus-visible { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 .task-review-body { overflow-y: auto; padding: 14px 18px 18px; }
 .task-review-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin: 0 0 12px; }

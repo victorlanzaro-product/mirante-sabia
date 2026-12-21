@@ -79,7 +79,7 @@ function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject
                   ? 'Esta pasta não tem Git. Escolha a raiz de um projeto Git existente; o Mirante não inicia o Git automaticamente.'
                   : 'Nenhum projeto está aberto. Escolha uma pasta que já use Git; você também pode baixar um projeto do GitHub.'}</p>
                 <div className="cz-welcome-project-actions">
-                <button type="button" className="cz-welcome-primary" disabled={downloadBusy} onClick={onChooseProject}>{projectIssue ? 'Conferir de novo' : 'Escolher pasta do projeto'}</button>
+                <button type="button" className="cz-welcome-primary is-primary" disabled={downloadBusy} onClick={onChooseProject}>{projectIssue ? 'Conferir de novo' : 'Escolher pasta do projeto'}</button>
                 {!projectIssue && onRecheckProject && <button type="button" disabled={downloadBusy} onClick={onRecheckProject}>Conferir de novo</button>}
                 {allowProjectDownload && <button type="button" disabled={downloadBusy} aria-expanded={downloadOpen} onClick={onToggleDownload}>Baixar do GitHub</button>}
                 </div>
@@ -133,7 +133,7 @@ export function MiranteAgentPrompt({ onCreate }: { onCreate: (suggestionId?: 'de
   return <div className="cz-welcome">
     <p>Para trabalhar, preciso de pelo menos um agente no squad. Quer criar um agora? Dá para começar de uma sugestão e ajustar do seu jeito.</p>
     <div className="cz-welcome-suggestions" role="group" aria-label="Criar agente">
-      <button type="button" className="cz-welcome-primary" onClick={() => onCreate('desenvolvedor')}>Criar um Desenvolvedor</button>
+      <button type="button" className="cz-welcome-primary is-primary" onClick={() => onCreate('desenvolvedor')}>Criar um Desenvolvedor</button>
       <button type="button" onClick={() => onCreate()}>Ver todas as sugestões</button>
     </div>
   </div>

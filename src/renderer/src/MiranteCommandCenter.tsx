@@ -83,7 +83,7 @@ export function MiranteCommandCenter({
         <p>{pendingPlan.specialists.length} especialistas · {pendingPlan.tasks.length} tarefas na proposta do Mirante.</p>
         <div className="mirante-decision-actions">
           <button type="button" className="secondary" disabled={busy} onClick={() => onDecidePlan(false)}>Rejeitar plano</button>
-          <button type="button" disabled={busy} onClick={() => onDecidePlan(true)}>Aplicar plano</button>
+          <button type="button" className="is-primary" disabled={busy} onClick={() => onDecidePlan(true)}>Aplicar plano</button>
         </div>
       </>}
       {!pendingPlan && pendingApproval && <>
@@ -92,7 +92,7 @@ export function MiranteCommandCenter({
         <p>{pendingApproval.count > 1 ? `${pendingApproval.count} entregas aguardam sua decisão.` : 'Uma entrega aguarda sua decisão.'}</p>
         <div className="mirante-decision-actions">
           <button type="button" className="secondary" disabled={busy} onClick={() => onDecideApproval(false)}>Solicitar ajustes</button>
-          <button type="button" disabled={busy} onClick={() => onDecideApproval(true)}>Aprovar entrega</button>
+          <button type="button" className="is-primary" disabled={busy} onClick={() => onDecideApproval(true)}>Aprovar entrega</button>
         </div>
       </>}
       {!pendingPlan && !pendingApproval && planning && <>
@@ -108,7 +108,7 @@ export function MiranteCommandCenter({
     </div>
 
     <div className="mirante-command-actions">
-      <button type="button" disabled={idle ? actionRow.primary.disabled : plannerDisabled} onClick={idle ? primaryOnClick : onOpenPlanner}>{idle ? actionRow.primary.label : planning ? 'Planejando…' : 'Planejar missão'}</button>
+      <button type="button" className={idle ? 'is-primary' : undefined} disabled={idle ? actionRow.primary.disabled : plannerDisabled} onClick={idle ? primaryOnClick : onOpenPlanner}>{idle ? actionRow.primary.label : planning ? 'Planejando…' : 'Planejar missão'}</button>
       <button type="button" className="secondary" disabled={idle ? actionRow.secondary.disabled : busy} onClick={idle ? secondaryOnClick : onOpenTask}>{idle ? actionRow.secondary.label : 'Nova tarefa'}</button>
     </div>
     <small className="mirante-command-hint">O Mirante permanece na sala; planos e entregas são decididos dentro da revisão.</small>

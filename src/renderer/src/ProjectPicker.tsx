@@ -61,7 +61,7 @@ export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: {
 
   return <div className="project-picker">
     <div className="project-picker-actions">
-      <button type="button" disabled={busy || opening || downloading} onClick={() => void open()}>{nonGitRejected ? 'Conferir de novo' : chooseLabel}</button>
+      <button type="button" className="is-primary" disabled={busy || opening || downloading} onClick={() => void open()}>{nonGitRejected ? 'Conferir de novo' : chooseLabel}</button>
       <button type="button" className="project-picker-secondary" disabled={busy || opening || downloading} aria-expanded={downloadOpen} aria-controls={downloadCardId} onClick={() => setDownloadOpen((value) => !value)}>Baixar do GitHub</button>
     </div>
     {downloadOpen && <div id={downloadCardId}><CloneProjectCard disabled={busy} onClose={() => setDownloadOpen(false)} onBusyChange={setDownloading} /></div>}

@@ -25,7 +25,7 @@ export function PermissionCard({ request, name, decide }: Props) {
     {request.warning && <p>{request.warning}</p>}
     {error && <p role="alert">{error}</p>}
     <div className="cz-actions">
-      <button type="button" disabled={sending} onClick={() => void send('allow_once')}>Permitir uma vez</button>
+      <button type="button" className="is-primary" disabled={sending} onClick={() => void send('allow_once')}>Permitir uma vez</button>
       {request.canAlwaysAllow && <button type="button" disabled={sending} onClick={() => void send('allow_always')}>Sempre neste projeto</button>}
       <button type="button" disabled={sending} onClick={() => void send('deny')}>Recusar</button>
     </div>

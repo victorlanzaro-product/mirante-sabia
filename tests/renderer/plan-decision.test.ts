@@ -91,7 +91,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('conecte Claude ou Codex em Ferramentas locais')
     expect(html).toContain('Abrir ferramentas locais')
     expect(html).toContain('Cursor CLI — Só conversa e leitura por enquanto.')
-    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
     expect(html).toContain('O Cursor só conversa e lê por enquanto. Escolha Claude ou Codex prontos antes de salvar.')
     expect(html).not.toContain('<option value="cursor-agent">')
   })
@@ -107,7 +107,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('Claude Code — Entre pelo Claude Code no terminal')
     expect(html).toContain('<option value="codex-cli">Codex</option>')
     expect(html).toContain('Claude Code não está pronta. Escolha uma ferramenta pronta para editar antes de salvar.')
-    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 
   it('bloqueia salvar sem nenhuma ferramenta pronta e oferece Ferramentas locais', () => {
@@ -119,7 +119,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     const html = renderToStaticMarkup(createElement(PlanEditor, { plan, busy: false, detections, onCancel: () => {}, onSave: () => {}, onOpenTools: () => {} }))
     expect(html).toContain('Nenhuma ferramenta pronta para editar.')
     expect(html).toContain('Abrir ferramentas locais')
-    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 
   it('valida o provedor efetivo de “Conforme o projeto” e não salva se o agente usa ferramenta indisponível', () => {
@@ -133,7 +133,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     }))
     expect(html).toContain('Conforme o projeto · Claude Code')
     expect(html).toContain('Claude Code não está pronta. Escolha uma ferramenta pronta para editar antes de salvar.')
-    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 
   it('enquanto a verificação roda, mostra “Verificando…” sem pedir para conectar ferramenta', () => {
@@ -143,7 +143,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     }))
     expect(html).toContain('Verificando…')
     expect(html).not.toContain('conecte Claude ou Codex')
-    expect(html).toContain('<button type="button" disabled="">Salvar ajustes e revisar impactos</button>')
+    expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 
   it('impede aplicar uma proposta sem revisão quando o projeto exige revisor', () => {

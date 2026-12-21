@@ -39,17 +39,21 @@ h1, h2, h3, h4 { color: var(--natural-ink) !important; font-family: var(--ui-fon
 p { color: var(--natural-muted); }
 
 button {
-  border: 0;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  background: var(--color-action-primary);
-  color: var(--color-on-action-primary);
+  background: transparent;
+  color: var(--color-text);
   font: 590 13px/1.2 var(--ui-font);
   padding: 8px 16px;
   box-shadow: none;
   transition: transform 100ms ease-out, filter 120ms ease, background 120ms ease;
 }
-button:hover { filter: brightness(1.06); box-shadow: none; transform: none; }
+button:hover { background: var(--color-surface-raised); filter: none; box-shadow: none; transform: none; }
 button:active:not(:disabled) { transform: scale(.97); }
+button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
+button.is-primary:hover:not(:disabled) { background: var(--color-action-primary); filter: brightness(1.06); }
+button.is-quiet { border-color: transparent; background: transparent; color: var(--color-action-text); }
+button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--color-text); }
 button.secondary { border: 1px solid var(--color-border-strong); background: var(--color-surface-raised); color: var(--color-text); box-shadow: none; }
 button.secondary:hover { background: var(--color-surface-raised); border-color: var(--color-text); box-shadow: none; }
 button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }

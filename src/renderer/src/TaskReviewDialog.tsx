@@ -116,7 +116,7 @@ function PublishButton({ publish, pending, blocked }: { publish: PublishActions;
       <p className="task-review-warning">O diff parece conter uma senha ou chave.</p>
       <label><input type="checkbox" checked={confirmed} disabled={publish.busy} onChange={e => setConfirmed(e.target.checked)} />Conferi e quero publicar mesmo assim</label>
     </>}
-    <button type="button" className="cz-primary" disabled={opening || publish.busy || blocked || !preview?.available || (preview.possibleSecret && !confirmed)}
+    <button type="button" className="cz-primary is-primary" disabled={opening || publish.busy || blocked || !preview?.available || (preview.possibleSecret && !confirmed)}
       onClick={() => publish.open(confirmed)}>{opening ? preview?.updates ? `Atualizando PR #${preview.updates.number}…` : 'Abrindo PR…'
         : preview?.updates ? `Aprovar e atualizar PR #${preview.updates.number}` : pending ? 'Aprovar e abrir PR' : 'Abrir PR'}</button>
   </>
@@ -175,7 +175,7 @@ function DecisionForm({
     {decision.error && <p role="alert">{decision.error}</p>}
     <div style={{ flexWrap: 'wrap' }}>
       {publish && <PublishButton publish={publish} pending blocked={!gate.allowed} />}
-      <button type="button" disabled={decision.busy || publish?.opening || !gate.allowed} onClick={approve}>{publish?.preview?.hasGitHub ? 'Só aprovar' : 'Aprovar entrega'}</button>
+      <button type="button" className={publish?.preview?.hasGitHub ? undefined : 'is-primary'} disabled={decision.busy || publish?.opening || !gate.allowed} onClick={approve}>{publish?.preview?.hasGitHub ? 'Só aprovar' : 'Aprovar entrega'}</button>
       <button type="button" disabled={decision.busy || publish?.opening} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
     <small>{publish?.preview?.hasGitHub ? 'Só aprovar registra sua decisão sem enviar a branch.' : review.execution?.isolation === 'shared'
       ? 'Projeto sem Git: aprovar conclui a tarefa sem alteração no Git.'
@@ -229,7 +229,7 @@ function FolderActions({ folder }: { folder: ReviewFolderActions }) {
   </section>
 }
 
-function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
+function IntegrationForm({ integration, primary = true }: { integration: ReviewIntegration; primary?: boolean }) {
   const preview = integration.preview
   const feedback = integrationFeedback(integration.error)
   const [confirmed, setConfirmed] = useState(false)
@@ -262,7 +262,7 @@ function IntegrationForm({ integration }: { integration: ReviewIntegration }) {
         Confirmo aplicar a entrega no projeto <strong>{integration.projectName || 'atual'}</strong>, branch <code>{preview.targetBranch || 'escolhida'}</code> (sem envio ao GitHub).
       </label>
       <div>
-        <button type="button" disabled={integration.busy || !preview.canIntegrate || !confirmed} onClick={submit}>Integrar na branch local</button>
+        <button type="button" className={primary ? 'is-primary' : undefined} disabled={integration.busy || !preview.canIntegrate || !confirmed} onClick={submit}>Integrar na branch local</button>
         {integration.onRefresh && <button type="button" disabled={integration.busy || integration.loading} onClick={integration.onRefresh}>Atualizar estado Git</button>}
       </div>
       <details className="task-review-summary">
@@ -362,7 +362,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
     <div ref={dialogRef} className="task-review" role="dialog" aria-modal="true" aria-labelledby="task-review-title" onKeyDown={onKeyDown}>
       <header>
         <h2 id="task-review-title" ref={titleRef} tabIndex={-1}>Revisar tarefa · {review.taskTitle}</h2>
-        <button type="button" disabled={publish?.opening} onClick={onClose}>Fechar</button>
+        <button type="button" className="is-quiet" disabled={publish?.opening} onClick={onClose}>Fechar</button>
       </header>
       <div className="task-review-body">
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
@@ -383,7 +383,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
         </dl>
         {folder && execution && <FolderActions key={execution.id} folder={folder} />}
         {continuation?.allowed && execution && <section className="task-review-decision" aria-label="Continuar tarefa no terminal">
-          <button type="button" disabled={continuation.busy} onClick={continuation.onContinue}>{continuation.busy ? 'Abrindo terminal…' : 'Continuar no terminal'}</button>
+          <button type="button" className="is-primary" disabled={continuation.busy} onClick={continuation.onContinue}>{continuation.busy ? 'Abrindo terminal…' : 'Continuar no terminal'}</button>
           {continuation.error && <p role="alert">{continuation.error}</p>}
         </section>}
         {publish?.message && <p role="status">{publish.message}</p>}
@@ -406,8 +406,8 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           {execution?.lastPullRequestError && <p role="alert">{execution.lastPullRequestError.reason}</p>}
           {publish && <PublishButton publish={publish} pending={false} />}
           {publish?.preview?.hasGitHub || publish?.opening
-            ? <details><summary>Outras opções</summary><IntegrationForm integration={{ ...integration, busy: integration.busy || Boolean(publish?.opening) }} /></details>
-            : <IntegrationForm integration={integration} />}
+            ? <details><summary>Outras opções</summary><IntegrationForm primary={false} integration={{ ...integration, busy: integration.busy || Boolean(publish?.opening) }} /></details>
+            : <IntegrationForm primary={!publish} integration={integration} />}
         </>}
         {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
         {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}

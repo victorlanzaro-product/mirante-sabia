@@ -74,7 +74,7 @@ describe('Panel e PanelHeader', () => {
     expect(markup).toMatch(/^<section class="ui-panel" aria-labelledby="p-title">/)
     expect(markup).toContain('<h2 id="p-title" class="ui-panel-title">Quadro</h2>')
     expect(markup).toContain('<span class="ui-panel-meta">4</span>')
-    expect(markup).toContain('<div class="ui-panel-actions"><button type="button" class="ui-button ui-button--text ui-button--sm">Ver tudo</button></div>')
+    expect(markup).toContain('<div class="ui-panel-actions"><button type="button" class="ui-button ui-button--text ui-button--sm is-quiet">Ver tudo</button></div>')
   })
 
   it('aceita rótulo direto, elevado e nível de título', () => {
@@ -86,7 +86,8 @@ describe('Panel e PanelHeader', () => {
 
 describe('Button', () => {
   it.each(['primary', 'secondary', 'text'] as const)('variante %s vira classe e type="button" por padrão', (variant) => {
-    expect(html(createElement(Button, { variant }, 'Ok'))).toBe(`<button type="button" class="ui-button ui-button--${variant} ui-button--md">Ok</button>`)
+    const role = variant === 'primary' ? ' is-primary' : variant === 'text' ? ' is-quiet' : ''
+    expect(html(createElement(Button, { variant }, 'Ok'))).toBe(`<button type="button" class="ui-button ui-button--${variant} ui-button--md${role}">Ok</button>`)
   })
 
   it('ícone decorativo fica aria-hidden e desabilitado é nativo', () => {

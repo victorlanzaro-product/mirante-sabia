@@ -16,7 +16,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
  * secundário, que mantêm 4,5:1, e a borda forte mantém 3:1 (ver `usedPairs`).
  */
 export function Button({ variant = 'secondary', size = 'md', icon, className, type = 'button', children, ...rest }: ButtonProps) {
-  const classes = ['ui-button', `ui-button--${variant}`, `ui-button--${size}`, className].filter(Boolean).join(' ')
+  const roleClass = variant === 'primary' ? 'is-primary' : variant === 'text' ? 'is-quiet' : ''
+  const classes = ['ui-button', `ui-button--${variant}`, `ui-button--${size}`, roleClass, className].filter(Boolean).join(' ')
   return <button type={type} className={classes} {...rest}>
     {icon !== undefined && <span className="ui-button-icon" aria-hidden="true">{icon}</span>}
     {children}
