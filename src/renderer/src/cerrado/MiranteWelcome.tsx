@@ -7,9 +7,11 @@ export type WelcomeDisplay = 'open' | 'done' | 'demo'
 export interface MiranteWelcomeProps {
   model: WelcomeModel
   display: WelcomeDisplay
+  projectIssue?: 'not_git'
   checking?: boolean
   onRecheck?: () => void
   onChooseProject?: () => void
+  onRecheckProject?: () => void
   /** Presente só quando há terminal embutido (app desktop com projeto aberto). Cola o comando sem executar. */
   onRunInTerminal?: (command: string) => void
   /** Link da demonstração, oferecido quando nenhuma ferramenta está pronta. */
@@ -41,7 +43,7 @@ function CommandLine({ command, onRunInTerminal }: { command: string; onRunInTer
   </span>
 }
 
-function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTerminal, demoHref, allowProjectDownload, downloadOpen, downloadBusy, onToggleDownload, onDownloadBusyChange }: Omit<MiranteWelcomeProps, 'display'> & {
+function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject, onRecheckProject, onRunInTerminal, demoHref, allowProjectDownload, downloadOpen, downloadBusy, onToggleDownload, onDownloadBusyChange }: Omit<MiranteWelcomeProps, 'display'> & {
   allowProjectDownload: boolean
   downloadOpen: boolean
   downloadBusy: boolean
@@ -71,9 +73,15 @@ function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTermi
         {model.hasProject
           ? <span className="cz-welcome-done"><span aria-hidden="true">✓ </span>pasta escolhida</span>
           : model.desktop
-            ? <div className="cz-welcome-project-actions">
-                <button type="button" className="cz-welcome-primary" disabled={downloadBusy} onClick={onChooseProject}>Escolher pasta do projeto</button>
+            ? <div className="cz-welcome-project-setup">
+                <p role={projectIssue ? 'alert' : 'status'}>{projectIssue === 'not_git'
+                  ? 'Esta pasta não tem Git. Escolha a raiz de um projeto Git existente; o Mirante não inicia o Git automaticamente.'
+                  : 'Nenhum projeto está aberto. Escolha uma pasta que já use Git; você também pode baixar um projeto do GitHub.'}</p>
+                <div className="cz-welcome-project-actions">
+                <button type="button" className="cz-welcome-primary" disabled={downloadBusy} onClick={onChooseProject}>{projectIssue ? 'Conferir de novo' : 'Escolher pasta do projeto'}</button>
+                {!projectIssue && onRecheckProject && <button type="button" disabled={downloadBusy} onClick={onRecheckProject}>Conferir de novo</button>}
                 {allowProjectDownload && <button type="button" disabled={downloadBusy} aria-expanded={downloadOpen} onClick={onToggleDownload}>Baixar do GitHub</button>}
+                </div>
               </div>
             : <span className="cz-welcome-note">dá para escolher no app desktop</span>}
         {allowProjectDownload && downloadOpen && <CloneProjectCard onClose={onToggleDownload} onBusyChange={onDownloadBusyChange} />}
@@ -82,7 +90,7 @@ function WelcomeBody({ model, checking, onRecheck, onChooseProject, onRunInTermi
     {model.miranteTool && <p>Vou usar o {model.miranteTool} para pensar.</p>}
     <p>Depois disso, é só me dizer o que você precisa. Se ainda não tiver agentes, eu te ajudo a pensar em quais fazem sentido.</p>
     {(onRecheck || (!model.hasReadyTool && demoHref)) && <div className="cz-welcome-actions">
-      {onRecheck && model.desktop && <button type="button" disabled={checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Verificar de novo'}</button>}
+      {onRecheck && model.desktop && <button type="button" disabled={checking} onClick={onRecheck}>{checking ? 'Conferindo…' : 'Conferir de novo'}</button>}
       {!model.hasReadyTool && demoHref && <a href={demoHref}>Ver demonstração</a>}
     </div>}
   </div>

@@ -294,6 +294,8 @@
 .cz-welcome-note { color: var(--color-text-muted); }
 .cz-welcome-actions, .cz-welcome-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cz-welcome-project-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cz-welcome-project-setup { display: grid; gap: 8px; max-width: 620px; }
+.cz-welcome-project-setup > p { margin: 2px 0; color: var(--color-text-muted); }
 .clone-project-card { display: grid; gap: 10px; width: min(100%, 520px); margin-top: 8px; padding: 12px; border: 1px solid var(--color-border, var(--ade-line)); border-radius: var(--radius-md); background: var(--color-surface, var(--ade-surface)); color: var(--color-text, var(--ade-text)); font: 14px/1.4 var(--font-ui); }
 .clone-project-head, .clone-project-actions, .clone-project-running { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .clone-project-head { justify-content: space-between; }
@@ -397,6 +399,7 @@
 .cz-prepare-autonomy label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
 .cz-prepare-autonomy input { margin: 0; accent-color: var(--color-action-primary); }
 .cz-prepare-warning { color: var(--color-text-muted); }
+.cz-prepare-warning button { min-height: 30px; margin-top: 6px; padding: 4px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-text); font: 500 13px/1.2 var(--font-ui); cursor: pointer; }
 .cz-prepare-error { color: var(--color-state-failed, #ff8a8a); font-weight: 600; }
 .cz-prepare-note { color: var(--color-text-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .cz-prepare .ui-button { max-width: 100%; }

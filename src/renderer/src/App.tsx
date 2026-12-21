@@ -50,6 +50,7 @@ import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
 import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
+import { isNonGitProjectError } from './ProjectPicker'
 import { demoProjectStrip } from './project-strip-model'
 import { TaskReviewDialog } from './TaskReviewDialog'
 import { UsageLimitNotice } from './UsageLimitNotice'
@@ -160,6 +161,7 @@ export function App() {
   const [checkingTools, setCheckingTools] = useState(false)
   /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
+  const [welcomeProjectIssue, setWelcomeProjectIssue] = useState<'not_git' | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   /** Gaveta "Novo agente": aberta pela mesa livre (com a mesa), pelo Mirante (com sugestão) ou por Configurações. */
   const [prepareEdits, setPrepareEdits] = useState<Record<string, PrepareProjectEdits>>({})
@@ -173,7 +175,8 @@ export function App() {
   useEffect(() => {
     const demoValue = new URLSearchParams(window.location.search).get('demo')
     if (!isDemoSearch(window.location.search)) return
-    hydrate(demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
+    const firstUsePreview = demoValue === 'primeiro-uso'
+    hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'ocioso' ? createIdleDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
     setRuntimeProviders([{ provider: 'codex-cli', available: true, version: 'simulada' }, { provider: 'claude-code', available: true, version: 'simulada' }])
     setToolDetections([
       { provider: 'codex-cli', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
@@ -181,8 +184,12 @@ export function App() {
     ])
     setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
     setWorktreeSettings({ worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 1 })
-    if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
+    if (firstUsePreview) {
+      setSelectedTaskId('')
+      setSelectedAgentId('')
+    } else if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
   }, [hydrate])
+  const isFirstUsePreview = isDemo && new URLSearchParams(window.location.search).get('demo') === 'primeiro-uso'
   const task = tasks.find((item) => item.id === selectedTaskId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
   const developers = agents.filter((agent) => agent.role === 'developer')
@@ -1025,7 +1032,17 @@ export function App() {
     }
   }
   const desktop = typeof window !== 'undefined' && Boolean(window.mirante)
-  const welcomeModel = isDemo ? demoWelcome() : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop })
+  const welcomeModel = isFirstUsePreview
+    ? buildWelcome({
+        detections: [
+          { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
+          { provider: 'codex-cli', state: 'signed_out', checkedAt: DEMO_NOW, nextAction: 'Entre na sua conta para continuar.' }
+        ],
+        checking: false,
+        hasProject: false,
+        desktop: true
+      })
+    : isDemo ? demoWelcome() : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop })
   // Sem ponte (versão web) não há log para carregar; no desktop, espera o primeiro carregamento do Event Log.
   const welcomeDataReady = !desktop || events.length > 0 || Boolean(projectError)
   useEffect(() => {
@@ -1042,10 +1059,25 @@ export function App() {
   }, [welcomeStage, welcomeModel.setupComplete])
   const chooseProjectFolder = () => void execute(async () => {
     if (!window.mirante) throw new Error('Escolher a pasta do projeto requer o app desktop.')
-    await window.mirante.projects.choose()
+    setWelcomeProjectIssue(null)
+    try {
+      await window.mirante.projects.choose()
+    } catch (error) {
+      if (isNonGitProjectError(error)) {
+        setWelcomeProjectIssue('not_git')
+        return
+      }
+      throw error
+    }
+  })
+  const recheckProject = () => void execute(async () => {
+    if (!window.mirante) throw new Error('Conferir o projeto requer o app desktop.')
+    const { active } = await window.mirante.projects.list()
+    hydrate(await window.mirante.events.list(active.id))
+    setProjectInspection(await window.mirante.projects.inspect())
   })
   const runInTerminal = desktop && workspacePath ? (command: string) => setTerminalPrefill((current) => ({ id: (current?.id ?? 0) + 1, text: command })) : undefined
-  const welcomeProps = { model: welcomeModel, checking: checkingTools, onRecheck: recheckTools, onChooseProject: chooseProjectFolder, onRunInTerminal: runInTerminal, demoHref: '?demo=ipe' }
+  const welcomeProps = { model: welcomeModel, checking: checkingTools, projectIssue: welcomeProjectIssue ?? undefined, onRecheck: isFirstUsePreview ? () => undefined : recheckTools, onChooseProject: isFirstUsePreview ? () => undefined : chooseProjectFolder, onRecheckProject: isFirstUsePreview ? () => undefined : welcomeProjectIssue ? chooseProjectFolder : recheckProject, onRunInTerminal: isFirstUsePreview ? undefined : runInTerminal, demoHref: '?demo=ipe' }
   const miranteLog = [...messages.filter((message) => (message.from === 'human' && message.to === 'maestro') || (message.from === 'maestro' && message.to === 'human')), ...localTurns].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   const lastMiranteReply = [...miranteLog].reverse().find((message) => message.from === 'maestro')
   // Anuncia uma vez, quando a resposta final chega pelo Event Log (nunca enquanto é escrita).
@@ -1079,6 +1111,7 @@ export function App() {
         checkingTools={availability === 'checking'}
         hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
         notGit={projectInspection?.hasGit === false}
+        onChooseOtherFolder={chooseProjectFolder}
         busy={busy}
         error={prepareErrors[project.id]}
         onChange={(next) => {
@@ -1112,7 +1145,9 @@ export function App() {
       ? <MiranteAgentPrompt onCreate={(suggestionId) => setAgentCreator(suggestionId ? { suggestionId } : {})} />
       : null
     const nextStep = unprepared ? null : agentPrompt
-    if (isDemo) return <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>
+    if (isDemo) return <>{isFirstUsePreview
+      ? <MiranteWelcome display="open" {...welcomeProps} />
+      : <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>}</>
     if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
     if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
     return <>{projectIntro}{nextStep}</>
@@ -1336,7 +1371,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
+      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else if (next === 'ade') openSessionFromOffice(selectedAgentId); else navigate('split') }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })} onOpenOffice={() => openOffice()}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}

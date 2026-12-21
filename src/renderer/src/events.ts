@@ -33,8 +33,8 @@ export function useEventStream() {
   return error
 }
 
-/** `?demo=6`, `?demo=12`, `?demo=ipe` ou `?demo=ocioso`: o renderer mostra a demo fictícia em vez do Event Log local. */
+/** Modos de demonstração: o renderer mostra eventos fictícios em vez do Event Log local. */
 export function isDemoSearch(search: string): boolean {
   const value = new URLSearchParams(search).get('demo')
-  return value === '6' || value === '12' || value === 'ipe' || value === 'ocioso'
+  return value === '6' || value === '12' || value === 'ipe' || value === 'ocioso' || value === 'primeiro-uso'
 }
