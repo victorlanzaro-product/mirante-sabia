@@ -175,7 +175,8 @@ export function KanbanBoard(props: KanbanBoardProps) {
                   const actionDisabled = Boolean(props.busy) || cursorWriteBlocked || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
                   const actionLabel = kanbanCardAction(card, selected || card.task.id === focusedTaskId)
                   const statusLabel = kanbanCardStatus(card)
-                  const queued = card.column === 'backlog'
+                  // Na fila o rodapé já fica reservado: `Começar` surge sem cobrir o nome nem mudar a altura do cartão.
+                  const reservesAction = card.column === 'backlog' && !card.paused
                   const action = actionLabel && <Button
                     className="kanban-card-action"
                     variant={card.task.id === primaryTaskId ? 'primary' : 'secondary'}
@@ -199,7 +200,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
                           {card.agentSprite && <img src={card.agentSprite} alt="" aria-hidden="true" />}
                           <span>{card.agentName}</span>
                         </div>
-                        {card.isRunning && <span className="kanban-card-live-dot" title="Agente trabalhando agora" aria-label={STAGE_NAMES.doing} />}
+                        {card.isRunning && <span className="kanban-card-live-dot" title="Agente trabalhando agora" aria-label={STAGE_NAMES.doing} onClick={() => openCard(card)} />}
                       </div>
 
                       <button
@@ -218,15 +219,13 @@ export function KanbanBoard(props: KanbanBoardProps) {
                         </p>
                       )}
 
-                      {costLabel && <p className="kanban-card-cost" title="Custo da tarefa">{costLabel}</p>}
-                      {cursorWriteBlocked && <small className="kanban-card-warning" role="status">{CURSOR_WRITE_BLOCK_MESSAGE}</small>}
+                      {costLabel && <p className="kanban-card-cost" title="Custo da tarefa" onClick={() => openCard(card)}>{costLabel}</p>}
+                      {cursorWriteBlocked && <small className="kanban-card-warning" role="status"><i aria-hidden="true">!</i><span>{CURSOR_WRITE_BLOCK_MESSAGE}</span></small>}
 
-                      {(statusLabel || (action && !queued)) && <div className="kanban-card-foot">
+                      {(statusLabel || action || reservesAction) && <div className="kanban-card-foot">
                         {statusLabel && <span className="kanban-card-status">{statusLabel}</span>}
-                        {!queued && action}
+                        {action}
                       </div>}
-                      {/* Na fila o botão surge no canto, fora do fluxo: o cartão não muda de altura ao ganhar foco. */}
-                      {queued && action}
                     </article>
                   )
                 })

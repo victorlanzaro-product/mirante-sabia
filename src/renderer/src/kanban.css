@@ -131,6 +131,7 @@ button.kanban-clear-filters {
 
 .kanban-column {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   min-width: 0;
 }
@@ -172,6 +173,7 @@ button.kanban-clear-filters {
 
 .kanban-card-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -187,6 +189,7 @@ button.kanban-clear-filters {
 .kanban-card {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 12px;
   border-radius: var(--radius-md);
@@ -229,9 +232,7 @@ button.kanban-clear-filters {
 .kanban-card-agent span {
   color: var(--color-text-muted);
   font: 600 var(--text-xs)/1.2 var(--font-ui);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .kanban-card-live-dot {
@@ -253,7 +254,7 @@ button.kanban-card-title {
   box-shadow: none;
 }
 
-/* O botão do título cobre o cartão inteiro; a ação do rodapé fica por cima. */
+/* O botão do título cobre o cartão inteiro; a ação do rodapé e o que tem dica ficam por cima. */
 button.kanban-card-title::after {
   content: '';
   position: absolute;
@@ -268,6 +269,20 @@ button.kanban-card-title:focus-visible {
 button.kanban-card-title:focus-visible::after {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
+}
+
+/* Têm dica ao passar o mouse; clicar neles abre o cartão, como no resto dele. */
+.kanban-card-live-dot,
+.kanban-card-cost {
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.kanban-card-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 .kanban-card-activity {
@@ -289,9 +304,22 @@ button.kanban-card-title:focus-visible::after {
 }
 
 .kanban-card-warning {
+  display: flex;
+  gap: 6px;
   color: var(--color-text);
-  font-size: var(--text-xs);
-  line-height: 1.35;
+  font: 600 var(--text-xs)/1.35 var(--font-ui);
+}
+
+.kanban-card-warning i {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  color: var(--color-state-blocked);
+  font: 700 var(--text-xs)/1 var(--font-ui);
 }
 
 .kanban-card-foot {
@@ -299,19 +327,13 @@ button.kanban-card-title:focus-visible::after {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 28px;
 }
 
-.kanban-card-foot > .kanban-card-action {
+.kanban-card-action {
   position: relative;
   z-index: 1;
   margin-left: auto;
-}
-
-.kanban-card > .kanban-card-action {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 1;
 }
 
 .kanban-card-status {
