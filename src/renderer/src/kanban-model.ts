@@ -32,6 +32,8 @@ export interface KanbanCard {
   agentSprite?: string
   /** O que o agente está fazendo agora (ou motivo da parada/espera). */
   liveActivity?: string
+  /** Trecho final de `liveActivity` que é comando ou caminho: só ele vai em fonte de código. */
+  activityCode?: string
   isRunning: boolean
   isBlockedByDeps: boolean
   pendingDependencies: number
@@ -65,6 +67,31 @@ export function formatAgentLiveActivity(agent?: Agent): string | undefined {
   const verb = TOOL_VERB[activity.tool] ?? 'Trabalhando em'
   const target = activity.command || activity.target
   return target ? `${verb} ${target}` : `${verb}…`
+}
+
+function agentActivityCode(agent?: Agent): string | undefined {
+  const activity = agent?.currentActivity
+  if (!activity || activity.kind === 'thinking' || activity.kind === 'message') return undefined
+  return activity.command || activity.target || undefined
+}
+
+/** O que o cartão inteiro faz ao ser clicado. Na fila ele só fica escolhido, e aí mostra `Começar`. */
+export function kanbanCardOpen(card: KanbanCard): { kind: 'select' | 'session' | 'review'; label: string } {
+  if (card.column === 'backlog') return { kind: 'select', label: 'Escolher tarefa' }
+  if (card.actionKind === 'review') return { kind: 'review', label: card.column === 'done' ? 'Ver entrega' : 'Abrir revisão' }
+  return { kind: 'session', label: 'Abrir sessão' }
+}
+
+/** O único botão do cartão: sempre em quem espera a pessoa; na fila, só no cartão escolhido ou em foco. */
+export function kanbanCardAction(card: KanbanCard, active: boolean): string | undefined {
+  if (card.paused) return undefined
+  return card.column === 'needs_you' || (card.column === 'backlog' && active) ? card.actionLabel : undefined
+}
+
+/** O estado só aparece quando diz algo além do nome da coluna. */
+export function kanbanCardStatus(card: KanbanCard): string | undefined {
+  const title = KANBAN_COLUMNS.find((column) => column.id === card.column)!.title
+  return card.statusLabel.toLocaleLowerCase('pt-BR') === title.toLocaleLowerCase('pt-BR') ? undefined : card.statusLabel
 }
 
 export function kanbanColumnForTask(task: Task, awaitingIntegration: boolean): KanbanColumnId {
@@ -108,6 +135,7 @@ export function buildKanbanCards(input: {
     const hasPendingApproval = input.approvals.some((approval) => approval.taskId === task.id && approval.status === 'pending')
 
     let liveActivity = activeExec ? formatAgentLiveActivity(agent) : undefined
+    const activityCode = activeExec ? agentActivityCode(agent) : undefined
     if (!liveActivity) {
       if (task.status === 'failed' && latestExec?.error) liveActivity = latestExec.error
       else if (awaitingIntegration) liveActivity = 'Aprovada · pronta para integrar na branch local'
@@ -119,14 +147,14 @@ export function buildKanbanCards(input: {
     let actionLabel = 'Abrir sessão'
     if (column === 'backlog') {
       actionKind = 'start'
-      actionLabel = 'Executar'
+      actionLabel = 'Começar'
     } else if (column === 'needs_you') {
       if (task.status === 'failed') {
         actionKind = 'retry'
         actionLabel = 'Tentar de novo'
       } else {
         actionKind = 'review'
-        actionLabel = awaitingIntegration ? 'Integrar' : 'Revisar entrega'
+        actionLabel = awaitingIntegration ? 'Integrar' : 'Revisar'
       }
     } else if (column === 'done') {
       actionKind = 'review'
@@ -142,6 +170,7 @@ export function buildKanbanCards(input: {
       agentRole: agent?.role,
       agentSprite: input.spritesByAgentId?.get(ownerId),
       liveActivity,
+      ...(activityCode ? { activityCode } : {}),
       isRunning: Boolean(activeExec),
       isBlockedByDeps,
       pendingDependencies,

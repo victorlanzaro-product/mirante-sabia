@@ -21,10 +21,11 @@
 .task-review-line-composer {
   display: grid;
   gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
+  position: sticky;
+  bottom: -20px;
+  padding: 14px 0 20px;
+  border-top: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
 }
 
 .task-review-line-composer-head {
@@ -47,10 +48,7 @@
 .task-review-comments {
   display: grid;
   gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
+  margin-top: 16px;
 }
 
 .task-review-comments ul {

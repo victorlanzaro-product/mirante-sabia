@@ -84,7 +84,7 @@ describe('custo da tarefa nas telas', () => {
       workspaceReady: true, onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
     }))
     expect(html).toContain('<p class="kanban-card-cost" title="Custo da tarefa">US$ 0,02</p>')
-    expect(html).toContain('kanban-card-foot')
+    expect(html).toContain(`aria-label="${state.tasks.t.title}: Escolher tarefa"`)
   })
   it('dados da revisão trazem Custo da tarefa', () => {
     const state = stateWith([agentEvent, taskEvent])

@@ -2,11 +2,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import type { Agent, Evidence, Execution, Task } from '../../src/shared/domain'
+import type { Agent, Evidence, Execution, PullRequestPreview, Task } from '../../src/shared/domain'
 import { projectEvents } from '../../src/core/projector'
 import { createDemoOfficeEvents } from '../../src/renderer/src/demo-office'
 import { contrastRatio } from '../../src/renderer/src/palette'
-import { diffCompleteness, latestImplementationId, PATCH_TRUNCATION_MARKER, taskReview, type ReviewInput } from '../../src/renderer/src/task-review-model'
+import { diffCompleteness, latestImplementationId, PATCH_TRUNCATION_MARKER, reviewActions, taskReview, type ReviewInput } from '../../src/renderer/src/task-review-model'
 import { reviewAnnouncement, TaskReviewDialog } from '../../src/renderer/src/TaskReviewDialog'
 
 const P = 'project-a'
@@ -82,7 +82,7 @@ describe('G2 · fixa a implementação certa', () => {
 
 describe('G2 · modo da cópia e SHAs só como registrados', () => {
   it.each([
-    [{ isolation: 'git_worktree' as const }, 'Isolada · sem branch'],
+    [{ isolation: 'git_worktree' as const }, 'Separada para esta tarefa'],
     [{ isolation: 'shared' as const }, 'Compartilhada'],
     [{}, 'Não informado']
   ])('%o → %s, sem inventar branch ou main', (extra, label) => {
@@ -359,5 +359,39 @@ describe('continuação no terminal e editores', () => {
     expect(shown).toContain('Cursor')
     expect(shown).toContain('Abrir pasta</button>')
     expect(opened).toEqual([])
+  })
+})
+
+describe('reviewActions · uma ação principal por estado', () => {
+  const run = (extra: Partial<Execution> = {}) => ({ execution: exec('i1', 't1', extra) })
+  const github = { opening: false, preview: { hasGitHub: true } as PullRequestPreview }
+  const pullRequest = { number: 12, url: 'https://github.com/ficticio/app/pull/12', branch: 'mirante/entrega', baseBranch: 'main', state: 'open' as const, openedAt: at(1) }
+
+  it('pendente: aprovar é a principal; com GitHub, abrir o PR toma o lugar e aprovar vira secundária', () => {
+    expect(reviewActions(run(), { pending: true, commentCount: 2 })).toEqual({
+      primary: { id: 'approve', label: 'Aprovar entrega' }, secondary: [{ id: 'adjust', label: 'Pedir ajustes (2)' }], close: { label: 'Fechar' }
+    })
+    const online = reviewActions(run(), { pending: true, publish: github })
+    expect(online.primary).toEqual({ id: 'open_pr', label: 'Aprovar e abrir PR' })
+    expect(online.secondary.map((item) => item.label)).toEqual(['Só aprovar', 'Pedir ajustes'])
+  })
+
+  it('aprovada e não integrada: integrar, ou abrir PR quando há GitHub', () => {
+    expect(reviewActions(run(), { approved: true, integrationReady: true }).primary).toEqual({ id: 'integrate', label: 'Integrar na branch local' })
+    expect(reviewActions(run(), { approved: true, integrationReady: true, publish: github }).primary).toEqual({ id: 'open_pr', label: 'Abrir PR' })
+    expect(reviewActions(run(), { approved: true }).primary).toBeUndefined()
+  })
+
+  it('com PR aberto, devolvida ou só leitura não há principal', () => {
+    const open = reviewActions(run({ pullRequest }), { approved: true, integrationReady: true, publish: github })
+    expect(open.primary).toBeUndefined()
+    expect(open.secondary.map((item) => item.id)).toEqual(['visit_pr', 'refresh_pr'])
+    expect(reviewActions(run(), { canContinue: true })).toEqual({ secondary: [{ id: 'continue', label: 'Continuar no terminal' }], close: { label: 'Fechar' } })
+    expect(reviewActions(run()).primary).toBeUndefined()
+  })
+
+  it('correção de um PR aberto: atualizar o PR é a principal', () => {
+    const publish = { opening: false, preview: { hasGitHub: true, updates: { number: 12, url: pullRequest.url } } as PullRequestPreview }
+    expect(reviewActions(run({ pullRequest }), { pending: true, publish }).primary?.label).toBe('Aprovar e atualizar PR #12')
   })
 })

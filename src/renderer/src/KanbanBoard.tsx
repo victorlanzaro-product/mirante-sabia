@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Agent, Approval, Execution, PolicyConfig, Task, UsageLimitPause } from '../../shared/domain'
-import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
+import { buildKanbanCards, dispatchableTasks, filterKanbanCards, KANBAN_COLUMNS, kanbanCardAction, kanbanCardOpen, kanbanCardStatus, type KanbanCard, type KanbanQuickFilter } from './kanban-model'
 import { projectOperations } from './operations-model'
 import { STAGE_NAMES, stageInSentence } from './stage-names'
 import { taskCost, taskCostLabel } from './task-cost'
@@ -45,6 +45,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
   const [quick, setQuick] = useState<KanbanQuickFilter>('all')
   const [agentId, setAgentId] = useState('')
   const [query, setQuery] = useState('')
+  const [focusedTaskId, setFocusedTaskId] = useState<string>()
 
   const cards = useMemo(() => buildKanbanCards({
     tasks: props.tasks,
@@ -70,14 +71,22 @@ export function KanbanBoard(props: KanbanBoardProps) {
   // O botão some ao limpar; devolve o foco ao filtro "Todas" para o Esc continuar fechando o Quadro.
   const clearFilters = () => { setQuick('all'); setAgentId(''); setQuery(''); allChip.current?.focus() }
 
+  // Uma ação principal por tela: a do primeiro cartão que espera a pessoa ou, sem ele, `Nova tarefa`.
+  const primaryTaskId = filtered.find((card) => kanbanCardAction(card, false))?.task.id
+
+  const openCard = (card: KanbanCard) => {
+    const { kind } = kanbanCardOpen(card)
+    props.onSelectTask(card.task.id)
+    if (kind === 'review') props.onReviewTask(card.task, card.agentId)
+    else if (kind === 'session') props.onOpenAgentSession(card.agentId, card.task.id)
+  }
+
   const triggerCardAction = (card: KanbanCard) => {
     props.onSelectTask(card.task.id)
     if (card.actionKind === 'start' || card.actionKind === 'retry') {
       props.onStartTask(card.task)
     } else if (card.actionKind === 'review') {
       props.onReviewTask(card.task, card.agentId)
-    } else {
-      props.onOpenAgentSession(card.agentId, card.task.id)
     }
   }
 
@@ -100,7 +109,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
           </Button>
         )}
         {props.onToggleNewTask && (
-          <Button variant="primary" size="sm" onClick={props.onToggleNewTask}>
+          <Button variant={primaryTaskId || props.showNewTaskForm ? 'secondary' : 'primary'} size="sm" onClick={props.onToggleNewTask}>
             {props.showNewTaskForm ? 'Fechar nova tarefa' : '+ Nova tarefa'}
           </Button>
         )}
@@ -164,8 +173,27 @@ export function KanbanBoard(props: KanbanBoardProps) {
                   const costLabel = taskCostLabel(taskCost(card.task.id, props.executions))
                   const cursorWriteBlocked = (card.actionKind === 'start' || card.actionKind === 'retry') && !providerCanImplement(props.agents.find((agent) => agent.id === card.task.assigneeId)?.runtime ?? '')
                   const actionDisabled = Boolean(props.busy) || cursorWriteBlocked || ((card.actionKind === 'start' || card.actionKind === 'retry') && (!props.workspaceReady || card.isBlockedByDeps))
+                  const actionLabel = kanbanCardAction(card, selected || card.task.id === focusedTaskId)
+                  const statusLabel = kanbanCardStatus(card)
+                  const queued = card.column === 'backlog'
+                  const action = actionLabel && <Button
+                    className="kanban-card-action"
+                    variant={card.task.id === primaryTaskId ? 'primary' : 'secondary'}
+                    size="sm"
+                    aria-label={`${actionLabel}: ${card.task.title}`}
+                    disabled={actionDisabled}
+                    onClick={() => triggerCardAction(card)}
+                  >
+                    {actionLabel}
+                  </Button>
+                  const name = [prLabel, card.task.title, card.task.mode === 'quick' && 'Rápido'].filter(Boolean).join(' ')
                   return (
-                    <article key={card.task.id} className={'kanban-card' + (selected ? ' is-selected' : '')}>
+                    <article
+                      key={card.task.id}
+                      className={'kanban-card' + (selected ? ' is-selected' : '')}
+                      onFocus={() => setFocusedTaskId(card.task.id)}
+                      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTaskId(undefined) }}
+                    >
                       <div className="kanban-card-head">
                         <div className="kanban-card-agent">
                           {card.agentSprite && <img src={card.agentSprite} alt="" aria-hidden="true" />}
@@ -177,30 +205,28 @@ export function KanbanBoard(props: KanbanBoardProps) {
                       <button
                         type="button"
                         className="kanban-card-title"
+                        aria-label={`${name}: ${kanbanCardOpen(card).label}`}
                         aria-current={selected ? 'true' : undefined}
-                        onClick={() => props.onSelectTask(card.task.id)}
+                        onClick={() => openCard(card)}
                       >
                         {prLabel && <small>{prLabel} </small>}{card.task.title} {card.task.mode === 'quick' && <small>Rápido</small>}
                       </button>
 
                       {card.liveActivity && (
-                        <p className="kanban-card-activity">{card.liveActivity}</p>
+                        <p className="kanban-card-activity">
+                          {card.activityCode ? <>{card.liveActivity.slice(0, -card.activityCode.length)}<code>{card.activityCode}</code></> : card.liveActivity}
+                        </p>
                       )}
 
                       {costLabel && <p className="kanban-card-cost" title="Custo da tarefa">{costLabel}</p>}
                       {cursorWriteBlocked && <small className="kanban-card-warning" role="status">{CURSOR_WRITE_BLOCK_MESSAGE}</small>}
 
-                      <div className="kanban-card-foot">
-                        <span className="kanban-card-status">{card.statusLabel}</span>
-                        {!card.paused && <Button
-                          variant={card.column === 'needs_you' ? 'primary' : 'secondary'}
-                          size="sm"
-                          disabled={actionDisabled}
-                          onClick={() => triggerCardAction(card)}
-                        >
-                          {card.actionLabel}
-                        </Button>}
-                      </div>
+                      {(statusLabel || (action && !queued)) && <div className="kanban-card-foot">
+                        {statusLabel && <span className="kanban-card-status">{statusLabel}</span>}
+                        {!queued && action}
+                      </div>}
+                      {/* Na fila o botão surge no canto, fora do fluxo: o cartão não muda de altura ao ganhar foco. */}
+                      {queued && action}
                     </article>
                   )
                 })
