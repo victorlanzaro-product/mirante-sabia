@@ -7,6 +7,7 @@ import { agentGroups, boardNumbers } from '../agent-groups-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import { renderInlineMarkdown } from '../inline-markdown'
 import { motionProps } from '../agent-motion'
+import { CurrentRequest } from './CurrentRequest'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
@@ -242,16 +243,6 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
       </details>
     })}
     {agent.member.mirante && props.miranteLive && controls && <div className="cz-turn"><Avatar src={agent.member.sprite} size="sm" /><div><span className="sr-only">{agent.name}: </span><MiranteLiveBody text={props.miranteLive.text} onStop={controls.onStop} /></div></div>}
-    {agent.requests.filter(r => r.kind !== 'permission').map((request, index) => <section key={request.id} className="cz-turn" aria-labelledby={index ? undefined : 'ade-request-title'}>
-      <Avatar src={agent.member.sprite} size="sm" />
-      <div>
-        <h3 id={index ? undefined : 'ade-request-title'} tabIndex={-1}>{request.kind === 'delivery_approval' ? 'A entrega está pronta para sua revisão.' : request.kind === 'delivery_integration' ? 'Entrega aprovada. Confira as opções de publicação e integração local.' : request.kind === 'plan' ? 'Há um plano aguardando sua decisão.' : request.kind === 'ci_fix' ? `${request.label}${request.detail ? ` · ${request.detail}` : ''}` : request.detail ?? request.label}{!index && props.requestPosition && <small> Pedido {props.requestPosition}</small>}</h3>
-        <div className="cz-actions">
-          <button type="button" className={index ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => props.onOpenRequest(request)}>{(request.kind === 'delivery_approval' || request.kind === 'delivery_integration') && <Icon name="check" />}{requestAction[request.kind]}</button>
-          {request.kind === 'delivery_approval' && <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request, true)}><Icon name="pencil" />Pedir ajustes</button>}
-        </div>
-      </div>
-    </section>)}
   </div>
 }
 
@@ -390,10 +381,11 @@ export function Workspace(props: WorkspaceProps) {
       {props.firstRunWelcome && !agent
         ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
         : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" agentId={agent.id} state={agent.state} /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
+      {agent && tab === 'chat' && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest requests={requests.filter((request) => request.kind !== 'permission' || request.agentId !== agent.id)} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
       {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
         <div className="cz-actions">
-          {mirante && <button type="button" className="cz-primary is-primary" onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button>}
+          {mirante && <button type="button" className={requests.length ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button>}
           <button type="button" className="cz-outline" onClick={() => setTab('terminal')}>Abrir terminal</button>
         </div>
       </section>}
