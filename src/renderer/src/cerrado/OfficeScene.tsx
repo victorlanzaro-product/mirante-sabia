@@ -633,6 +633,6 @@ function measureCardSpot(floor: HTMLElement | null, cardBox: HTMLElement | null)
     desk: boxInFloor(selected.getBoundingClientRect(), frame),
     otherDesks: desks.filter((desk) => desk !== selected).map((desk) => boxInFloor(desk.getBoundingClientRect(), frame)),
     card: { width: cardBox.offsetWidth, height: cardBox.offsetHeight },
-    room: { width: floor.scrollWidth, height: floor.scrollHeight }
+    room: { width: floor.clientWidth, height: floor.clientHeight }
   })
 }

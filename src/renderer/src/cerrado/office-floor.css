@@ -219,18 +219,15 @@
   width: 100%;
   max-width: 1180px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(170px, 1fr));
+  grid-template-columns: repeat(2, minmax(170px, 1fr)) clamp(36px, 8vw, 120px) repeat(2, minmax(170px, 1fr));
   gap: 14px 12px;
   align-items: end;
 }
 
-.cz-office-wings .is-right-wing:nth-child(4n + 3) {
-  margin-left: clamp(24px, 6vw, 96px);
-}
-
-.cz-office-wings > :nth-child(4n + 2) {
-  margin-right: clamp(24px, 6vw, 96px);
-}
+.cz-office-wings > :nth-child(4n + 1) { grid-column: 1; }
+.cz-office-wings > :nth-child(4n + 2) { grid-column: 2; }
+.cz-office-wings > :nth-child(4n + 3) { grid-column: 4; }
+.cz-office-wings > :nth-child(4n + 4) { grid-column: 5; }
 
 /* Estação lado a lado sem caixa pesada: mostra o piso e o tapete atrás */
 .cz.cz button.cz-pod {
@@ -431,9 +428,12 @@
 .cz-pod-plate-text small {
   color: var(--color-text-muted);
   font: 400 var(--text-xs)/1.25 var(--font-ui);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 /* Sem sinal: o monitor fica apagado. O sprite é o mesmo de ocioso. */
@@ -459,10 +459,8 @@
   .cz-office-wings {
     grid-template-columns: repeat(2, minmax(180px, 1fr));
   }
-  .cz-office-wings .is-right-wing:nth-child(4n + 3),
-  .cz-office-wings > :nth-child(4n + 2) {
-    margin-left: 0;
-    margin-right: 0;
+  .cz-office-wings > :nth-child(n) {
+    grid-column: auto;
   }
 }
 
