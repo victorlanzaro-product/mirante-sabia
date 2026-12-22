@@ -94,7 +94,6 @@ const literalColorPending = [
   "cerrado/office-floor.css | .cz.cz button.cz-office-filter:hover",
   "cerrado/office-floor.css | .cz.cz button.cz-pod.is-selected",
   "cerrado/office-floor.css | .cz.cz button.cz-pod:hover",
-  "cerrado/office-floor.css | :root[data-theme='cerrado-morning'] .cz-office-stat, :root[data-theme='cerrado-morning'] .cz-office-filters, :root[data-theme='cerrado-morning'] .cz-office-city",
   "settings.css | .settings-swatch-dot",
   "settings.css | .settings-theme-swatches i",
   "settings.css | :root[data-theme='cerrado-morning'] .cz-project-badge"
@@ -109,7 +108,7 @@ const amberForNeedsYou = [
   "cerrado/cerrado.css | .cz.cz .cz-terminal-session-tabs [role=\"tab\"][data-session-waiting=\"true\"]",
   "cerrado/cerrado.css | .cz.cz button.cz-bell",
   "cerrado/office-floor.css | .cz-room-attention",
-  "cerrado/office-floor.css | :root[data-theme='cerrado-morning'] .cz-office-stat.is-attention",
+  "cerrado/office-floor.css | :root[data-theme='cerrado-morning'] .cz-office-stat.is-attention, :root[data-theme='cerrado-morning'] .cz-office-stat.is-attention strong",
   "kanban.css | .kanban-column.tone-needs-you .kanban-column-dot",
   "kanban.css | .kanban-summary strong.is-attention",
   "natural-theme.css | .mirante-command-center.has-decision .mirante-command-next",
