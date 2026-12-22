@@ -626,6 +626,8 @@ button.settings-autonomy-card span {
   --color-text: #131c2e;
   --color-text-muted: #4b5a72;
   --color-focus: #b36b00;
+  --color-focus-ring: var(--color-focus);
+  --color-code-bg: var(--color-bg);
   --color-action-primary: #00735e;
   --color-on-action-primary: #ffffff;
   --color-action-text: #006b57;

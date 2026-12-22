@@ -29,14 +29,14 @@ describe('tokens.css espelha palette.ts', () => {
       expect(names).toContain(name)
   })
 
-  it('os tokens --ade-* derivam dos semânticos Cerrado (elevado único #24304a)', () => {
-    expect(paletteCssVariables['--ade-surface-raised']).toBe(tokenCssVariables['--color-surface-raised'])
+  it('os tokens --ade-* apontam para os semânticos Cerrado, sem copiar o valor de um tema', () => {
     expect(paletteCssVariables).toEqual({
-      '--ade-bg': '#10182b', '--ade-surface': '#141d31', '--ade-surface-raised': '#24304a', '--ade-line': '#2d3a55',
-      '--ade-text': '#f5f7fc', '--ade-text-muted': '#b4c2d9', '--ade-focus': '#f5f7fc', '--ade-primary': '#1f7a4d',
-      '--ade-on-primary': '#ffffff', '--ade-demo': '#b4c2d9', '--ade-state-working': '#8ec5ff',
-      '--ade-state-needs-you': '#ffc65c', '--ade-state-blocked': '#ff9db4', '--ade-state-idle': '#b4c2d9'
+      '--ade-bg': 'var(--color-bg)', '--ade-surface': 'var(--color-surface)', '--ade-surface-raised': 'var(--color-surface-raised)', '--ade-line': 'var(--color-border)',
+      '--ade-text': 'var(--color-text)', '--ade-text-muted': 'var(--color-text-muted)', '--ade-focus': 'var(--color-focus-ring)', '--ade-primary': 'var(--color-action-primary)',
+      '--ade-on-primary': 'var(--color-on-action-primary)', '--ade-demo': 'var(--color-text-muted)', '--ade-state-working': 'var(--color-state-running)',
+      '--ade-state-needs-you': 'var(--color-state-needs-you)', '--ade-state-blocked': 'var(--color-state-blocked)', '--ade-state-idle': 'var(--color-state-idle)'
     })
+    for (const value of Object.values(paletteCssVariables)) expect(tokenCssVariables).toHaveProperty([value.slice(4, -1)])
   })
 })
 
