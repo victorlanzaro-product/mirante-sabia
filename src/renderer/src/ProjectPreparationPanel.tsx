@@ -45,7 +45,7 @@ export function ProjectPreparationPanel({
     <PanelHeader
       id="project-prep-title"
       title="Preparação do projeto"
-      meta={!inspection ? 'Ainda não verificado' : !hasFolder ? 'Sem pasta vinculada' : hasGit ? 'Pronto para worktree' : 'Sem Git'}
+      meta={!inspection ? 'Ainda não verificado' : !hasFolder ? 'Sem pasta vinculada' : hasGit ? 'Pronto para pastas de trabalho' : 'Sem Git'}
     />
     <dl className="project-prep-facts">
       <div><dt>Caminho</dt><dd>{pathDisplay ?? 'Nenhuma pasta vinculada'}</dd></div>

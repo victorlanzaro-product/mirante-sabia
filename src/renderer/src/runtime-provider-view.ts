@@ -19,7 +19,7 @@ export function runtimeSelectorOptions(items: RuntimeProviderAvailability[]) {
       provider: item.provider,
       label: providerLabel(item.provider),
       disabled: !item.available || !canImplement,
-      reason: !item.available ? item.error ?? 'Provider indisponível.' : !canImplement ? 'Só conversa e leitura por enquanto.' : undefined
+      reason: !item.available ? item.error ?? 'Ferramenta indisponível.' : !canImplement ? 'Só conversa e leitura por enquanto.' : undefined
     }
   })
 }

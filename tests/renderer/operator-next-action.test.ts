@@ -84,8 +84,8 @@ describe('resolveOperatorActionRow', () => {
 
   it.each([
     ['web_preview', undefined, 'Planejar missão', true, 'Nova tarefa', true],
-    ['install_codex', 'open_settings', 'Ver Configurações', false, 'Escolher workspace', false],
-    ['choose_workspace', 'choose_workspace', 'Escolher workspace', false, 'Nova tarefa', true],
+    ['install_codex', 'open_settings', 'Ver Configurações', false, 'Escolher pasta', false],
+    ['choose_workspace', 'choose_workspace', 'Escolher pasta', false, 'Nova tarefa', true],
     ['create_mission', 'open_planner', 'Planejar missão', false, 'Nova tarefa', false],
     ['start_dev', 'start_dev', 'Executar Dev', false, 'Planejar missão', false],
     ['watch_squad', undefined, 'Planejar missão', false, 'Nova tarefa', false]

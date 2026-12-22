@@ -11,6 +11,7 @@ import { useAppStore } from '../../src/renderer/src/store'
 import { taskReview } from '../../src/renderer/src/task-review-model'
 import { motionFor } from '../../src/renderer/src/agent-motion'
 import type { UiState } from '../../src/renderer/src/ui'
+import { forbiddenWordsIn, visibleText } from './support/visible-text'
 
 // O App lê o store com useSyncExternalStore; no servidor isso devolve o estado inicial (vazio).
 // Aqui o hook lê o estado atual, para a demo hidratada aparecer na marcação.
@@ -217,8 +218,9 @@ describe('regras de design nas telas em demo', () => {
     expect(missing).toEqual([])
   })
 
-  // Depende de FORBIDDEN_UI_WORDS e visibleText, que a Tarefa 11 cria em tests/renderer/support/.
-  it.todo('nenhuma palavra proibida no texto visível de Trabalho, Quadro, Configurações, Revisão e Atividade')
+  it('nenhuma palavra proibida no texto visível de Trabalho, Quadro, Configurações, Revisão e Atividade', () => {
+    expect(screens.flatMap((screen) => forbiddenWordsIn(visibleText(screen.html)).map((found) => `${screen.id}: ${found}`))).toEqual([])
+  })
 
   it('só running e reviewing mexem o bicho, em todas as telas', () => {
     const allowed = (['running', 'reviewing'] as UiState[]).map((state) => motionFor(state))

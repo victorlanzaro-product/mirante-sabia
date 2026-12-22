@@ -53,7 +53,7 @@ export function WorkFoldersCard({ projectId, onList, onRemove }: WorkFoldersCard
       {loading && <p role="status">Calculando espaço usado…</p>}
       {error && <p role="alert">{error}</p>}
       {!loading && items?.length === 0 && <p>Nenhuma pasta de trabalho gerenciada pelo Mirante.</p>}
-      {items && items.length > 0 && <ul className="work-folders-list">{items.map((item) => <li key={item.executionId}>
+      {items && items.length > 0 && <ul className="work-folders-list">{items.map((item) => <li key={item.executionId} className={confirming === item.executionId ? 'settings-danger-row' : undefined}>
         <div className="work-folders-info">
           <strong>{item.taskTitle}</strong>
           <small>{bytesLabel(item.bytes)}</small>
@@ -63,7 +63,7 @@ export function WorkFoldersCard({ projectId, onList, onRemove }: WorkFoldersCard
         <div className="work-folders-actions">
           {confirming === item.executionId ? <>
             <p role="alert">{(item.unsavedCount ?? 0) > 0 ? `${item.unsavedCount} ${item.unsavedCount === 1 ? 'arquivo não salvo será enviado' : 'arquivos não salvos serão enviados'} para a Lixeira do sistema, onde você poderá recuperá-los.` : 'Confirme a remoção desta pasta de trabalho.'}</p>
-            <Button variant="primary" size="sm" disabled={Boolean(item.blocked) || removing === item.executionId} onClick={() => { void remove(item) }}>{removing === item.executionId ? 'Removendo…' : 'Confirmar remoção'}</Button>
+            <Button variant="secondary" size="sm" disabled={Boolean(item.blocked) || removing === item.executionId} onClick={() => { void remove(item) }}>{removing === item.executionId ? 'Removendo…' : 'Confirmar remoção'}</Button>
             <Button variant="text" size="sm" disabled={removing === item.executionId} onClick={() => setConfirming(undefined)}>Cancelar</Button>
           </> : <Button variant="secondary" size="sm" disabled={Boolean(item.blocked) || Boolean(removing)} onClick={() => setConfirming(item.executionId)}>Remover</Button>}
         </div>

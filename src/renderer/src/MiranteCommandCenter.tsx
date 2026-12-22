@@ -98,13 +98,13 @@ export function MiranteCommandCenter({
       </>}
       {!pendingPlan && !pendingApproval && planning && <>
         <span className="mirante-command-label">Mirante em análise</span>
-        <strong>Lendo o workspace</strong>
+        <strong>Lendo a pasta do projeto</strong>
         <p>A proposta de squad e tarefas aparecerá aqui quando estiver pronta.</p>
       </>}
       {!pendingPlan && !pendingApproval && !planning && <>
         <span className="mirante-command-label">Próxima ação</span>
         <strong>{setupAction?.label ?? 'Descrever o resultado desejado'}</strong>
-        <p>{setupAction?.detail ?? (workspaceReady ? projectGoal : 'Escolha um workspace para o Mirante poder planejar.')}</p>
+        <p>{setupAction?.detail ?? (workspaceReady ? projectGoal : 'Escolha uma pasta para o Mirante poder planejar.')}</p>
       </>}
     </div>
 

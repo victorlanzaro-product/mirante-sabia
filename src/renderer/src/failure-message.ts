@@ -16,8 +16,21 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
   [/Project does not exist\.?/gi, 'O projeto não foi encontrado.'],
   [/Developer agent does not exist\.?/gi, 'O agente Dev responsável não foi encontrado.'],
   [/Recipient agent does not exist\.?/gi, 'O agente destinatário não foi encontrado.'],
-  [/Workspace path must be absolute\.?/gi, 'O caminho do workspace precisa ser absoluto.'],
-  [/Project folder must be an existing directory\.?/gi, 'A pasta do projeto precisa existir no computador.']
+  [/Workspace path must be absolute\.?/gi, 'O caminho da pasta precisa ser absoluto.'],
+  [/Project folder must be an existing directory\.?/gi, 'A pasta do projeto precisa existir no computador.'],
+  // Termos internos que ainda chegam nos erros do Main: a tela fala em pasta e ferramenta.
+  [/Escolha um workspace antes de/g, 'Escolha uma pasta antes de'],
+  [/O workspace selecionado não é/g, 'A pasta escolhida não é'],
+  [/O workspace (?:de destino|principal) possui/g, 'A pasta do projeto possui'],
+  [/Este workspace não é Git\./g, 'Esta pasta não é Git.'],
+  [/usar worktrees paralelos/g, 'usar pastas de trabalho em paralelo'],
+  [/(^|[^\p{L}])o worktree de origem foi preservado/gu, '$1a pasta de trabalho de origem foi preservada'],
+  [/O worktree de origem mudou/g, 'A pasta de trabalho de origem mudou'],
+  [/O SHA de origem do worktree mudou/g, 'O SHA de origem da pasta de trabalho mudou'],
+  [/em worktree Git/g, 'em pasta de trabalho Git'],
+  [/Provider não registrado/g, 'Ferramenta não registrada'],
+  [/Provider desconhecido/g, 'Ferramenta desconhecida'],
+  [/Provider (\S+ )?indisponível/g, 'Ferramenta $1indisponível']
 ]
 
 export function formatFailureReason(raw?: string): string | undefined {

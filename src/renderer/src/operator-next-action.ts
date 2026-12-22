@@ -39,7 +39,7 @@ export interface OperatorActionRow {
 const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail' | 'primaryCta'>> = {
   web_preview: {
     label: 'Abra o app Electron',
-    detail: 'Este preview no navegador não executa o squad. Rode npm run dev para escolher workspace e disparar o Codex.'
+    detail: 'Este preview no navegador não executa o squad. Rode npm run dev para escolher a pasta e disparar o Codex.'
   },
   install_codex: {
     label: 'Codex CLI não encontrado',
@@ -47,7 +47,7 @@ const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail'
     primaryCta: 'open_settings'
   },
   choose_workspace: {
-    label: 'Escolha um workspace',
+    label: 'Escolha uma pasta',
     detail: 'O Mirante só planeja e o Dev só escreve depois que uma pasta absoluta estiver selecionada.',
     primaryCta: 'choose_workspace'
   },
@@ -74,7 +74,7 @@ export function nextOperatorAction(input: NextOperatorInput): NextOperatorAction
     const provider = providers.find((item) => isToolProvider(item) && unavailable(input, item))
     if (provider && isToolProvider(provider)) {
       const tool = toolDescriptor(provider)
-      return { kind, label: `${tool.label} não encontrado`, detail: `Instale e autentique ${tool.name} no PATH. O app não inicia missões até o provider estar disponível.`, primaryCta: 'open_settings' }
+      return { kind, label: `${tool.label} não encontrado`, detail: `Instale e autentique ${tool.name} no PATH. O app não inicia missões até a ferramenta estar disponível.`, primaryCta: 'open_settings' }
     }
   }
   return { kind, ...copy[kind] }
@@ -89,7 +89,7 @@ export function resolveOperatorActionRow(
   const primary = action.kind === 'web_preview'
     ? { label: 'Planejar missão', disabled: true }
     : action.primaryCta === 'choose_workspace'
-      ? { label: 'Escolher workspace', disabled: state.busy }
+      ? { label: 'Escolher pasta', disabled: state.busy }
       : action.primaryCta === 'start_dev'
         ? { label: 'Executar Dev', disabled: state.busy || !state.workspaceReady }
         : action.primaryCta === 'open_settings'
@@ -99,7 +99,7 @@ export function resolveOperatorActionRow(
   const secondary = action.kind === 'web_preview' || action.kind === 'choose_workspace'
     ? { label: 'Nova tarefa', disabled: true }
     : action.kind === 'install_codex'
-      ? { label: 'Escolher workspace', disabled: state.busy }
+      ? { label: 'Escolher pasta', disabled: state.busy }
       : action.kind === 'start_dev'
         ? { label: 'Planejar missão', disabled: plannerDisabled }
         : { label: 'Nova tarefa', disabled: state.busy }

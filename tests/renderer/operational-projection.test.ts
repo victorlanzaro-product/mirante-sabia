@@ -70,12 +70,12 @@ describe('P2 · estado operacional por agente, um rótulo por caso', () => {
   })
 })
 
-describe('P2 · sem sinal do provider com now injetado', () => {
+describe('P2 · sem sinal da ferramenta com now injetado', () => {
   const base = [agent('lia', 'working'), task('t', 'lia'), execution(2, 'r1', 'lia', 't', 'running', 'implementation', { startedAt: at(2) })]
   it('o mesmo log é "trabalhando" antes do limite e "sem sinal" depois', () => {
     expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS }).state).toBe('running')
-    expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS + 1 })).toMatchObject({ state: 'no_signal', reason: 'sem sinal do provider há 2 min', executionId: 'r1' })
-    expect(stateOf(base, 'lia', { now: T0 + 2_000 + 10 * 60_000 }).reason).toBe('sem sinal do provider há 10 min')
+    expect(stateOf(base, 'lia', { now: T0 + 2_000 + NO_SIGNAL_MS + 1 })).toMatchObject({ state: 'no_signal', reason: 'sem sinal da ferramenta há 2 min', executionId: 'r1' })
+    expect(stateOf(base, 'lia', { now: T0 + 2_000 + 10 * 60_000 }).reason).toBe('sem sinal da ferramenta há 10 min')
   })
   it('atividade recente do agente mantém "trabalhando"', () => {
     const later = { ...activity(0, 'lia', 'r1'), occurredAt: new Date(T0 + 200_000).toISOString() }
@@ -195,9 +195,9 @@ describe('P2 · bloqueio com evidência: perfil ausente ≠ indisponível ≠ se
     expect(result.requests[0]).toMatchObject({ reason: 'missing_profile', block: 'missing_profile', label: 'sem perfil declarado', target: { type: 'policy_decision', decisionId: 'd1' } })
     expect(result.agents[0]).toMatchObject({ state: 'blocked', reason: 'sem perfil declarado' })
   })
-  it('recusa genérica (texto que o Main grava hoje) é "provider indisponível"', () => {
+  it('recusa genérica (texto que o Main grava hoje) é "ferramenta indisponível"', () => {
     const result = run(withRefusal('Provider codex-cli indisponível neste computador.'))
-    expect(result.requests[0]).toMatchObject({ reason: 'provider_unavailable', block: 'provider_unavailable', label: 'provider indisponível' })
+    expect(result.requests[0]).toMatchObject({ reason: 'provider_unavailable', block: 'provider_unavailable', label: 'ferramenta indisponível' })
   })
   it('"sem login" só com evidência: detecção do J1 signed_out', () => {
     const result = run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'codex-cli': { state: 'signed_out' } } })
@@ -207,9 +207,9 @@ describe('P2 · bloqueio com evidência: perfil ausente ≠ indisponível ≠ se
   it('"sem login" só com evidência: motivo registrado inequívoco', () => {
     expect(run(withRefusal('Codex CLI sem login ativo.')).requests[0]).toMatchObject({ reason: 'provider_unavailable', block: 'not_logged_in', label: 'sem login' })
   })
-  it('detecção de outro provider não contamina; detecção "missing" vira "provider não encontrado"', () => {
-    expect(run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'claude-code': { state: 'signed_out' } } }).requests[0].label).toBe('provider indisponível')
-    expect(run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'codex-cli': { state: 'missing' } } }).requests[0].label).toBe('provider não encontrado')
+  it('detecção de outro provider não contamina; detecção "missing" vira "ferramenta não encontrada"', () => {
+    expect(run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'claude-code': { state: 'signed_out' } } }).requests[0].label).toBe('ferramenta indisponível')
+    expect(run(withRefusal('Provider codex-cli indisponível neste computador.'), { providerDetection: { 'codex-cli': { state: 'missing' } } }).requests[0].label).toBe('ferramenta não encontrada')
   })
 })
 
