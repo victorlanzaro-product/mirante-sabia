@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,7 +6,7 @@ import { projectEvents } from '../../src/core/projector'
 import type { Agent, Execution, PolicyConfig, Task, UsageLimitPause } from '../../src/shared/domain'
 import { createIpeEvents } from '../../src/renderer/src/demo-ipe'
 import { buildKanbanCards, dispatchableTasks, filterKanbanCards, formatAgentLiveActivity, KANBAN_COLUMNS } from '../../src/renderer/src/kanban-model'
-import { KanbanBoard } from '../../src/renderer/src/KanbanBoard'
+import { KanbanBoard, type KanbanBoardProps } from '../../src/renderer/src/KanbanBoard'
 
 const noop = () => {}
 
@@ -50,11 +51,11 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
   })
 
   it.each([
-    { status: 'draft', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
-    { status: 'queued', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Executar' },
+    { status: 'draft', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Começar' },
+    { status: 'queued', awaiting: false, column: 'backlog', actionKind: 'start', actionLabel: 'Começar' },
     { status: 'in_progress', awaiting: false, column: 'developing', actionKind: 'open_session', actionLabel: 'Abrir sessão' },
     { status: 'in_review', awaiting: false, column: 'reviewing', actionKind: 'open_session', actionLabel: 'Abrir sessão' },
-    { status: 'awaiting_human', awaiting: false, column: 'needs_you', actionKind: 'review', actionLabel: 'Revisar entrega' },
+    { status: 'awaiting_human', awaiting: false, column: 'needs_you', actionKind: 'review', actionLabel: 'Revisar' },
     { status: 'failed', awaiting: false, column: 'needs_you', actionKind: 'retry', actionLabel: 'Tentar de novo' },
     { status: 'completed', awaiting: true, column: 'needs_you', actionKind: 'review', actionLabel: 'Integrar' },
     { status: 'completed', awaiting: false, column: 'done', actionKind: 'review', actionLabel: 'Ver entrega' }
@@ -98,10 +99,56 @@ describe('Kanban do squad · colunas, atividade viva e filtros', () => {
     expect(card.liveActivity).toBe('Erro atual')
   })
 
-  const renderBoard = (tasks: Task[], onDispatchBatch: (tasks: Task[]) => void) => renderToStaticMarkup(createElement(KanbanBoard, {
+  const renderBoard = (tasks: Task[], onDispatchBatch: (tasks: Task[]) => void, extra: Partial<KanbanBoardProps> = {}) => renderToStaticMarkup(createElement(KanbanBoard, {
     tasks, agents, executions: [], approvals: [], awaitingIntegrationTaskIds: [], awaitingYou: 0, workspaceReady: true,
-    onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop, onDispatchBatch
+    onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop, onDispatchBatch, ...extra
   }))
+
+  // Marcação de cada cartão, pelo título da tarefa.
+  const cardHtml = (html: string, id: string) => (html.match(/<article[\s\S]*?<\/article>/g) ?? []).find((card) => card.includes(`>Tarefa ${id} `))!
+  const footButtons = (card: string) => [...card.matchAll(/<button[^>]*ui-button[^>]*>([\s\S]*?)<\/button>/g)].map((match) => match[1])
+
+  it('só o cartão que espera a pessoa tem botão; os outros abrem pelo cartão inteiro', () => {
+    const html = renderBoard([
+      fakeTask('fila', 'queued'), fakeTask('fazendo', 'in_progress'), fakeTask('lendo', 'in_review'),
+      fakeTask('pronta', 'awaiting_human'), fakeTask('falhou', 'failed'), fakeTask('fim', 'completed')
+    ], noop)
+    expect(['fila', 'fazendo', 'lendo', 'pronta', 'falhou', 'fim'].map((id) => footButtons(cardHtml(html, id))))
+      .toEqual([[], [], [], ['Revisar'], ['Tentar de novo'], []])
+    for (const [id, verb] of [['fila', 'Escolher tarefa'], ['fazendo', 'Abrir sessão'], ['lendo', 'Abrir sessão'], ['pronta', 'Abrir revisão'], ['falhou', 'Abrir sessão'], ['fim', 'Ver entrega']])
+      expect(cardHtml(html, id)).toContain(`aria-label="Tarefa ${id}: ${verb}"`)
+  })
+
+  it('Começar aparece só no cartão da fila escolhido', () => {
+    const html = renderBoard([fakeTask('a', 'queued'), fakeTask('b', 'queued')], noop, { selectedTaskId: 'b' })
+    expect([footButtons(cardHtml(html, 'a')), footButtons(cardHtml(html, 'b'))]).toEqual([[], ['Começar']])
+  })
+
+  it('a ação principal é uma só: o primeiro cartão que espera você ou, sem ele, Nova tarefa', () => {
+    const primaries = (html: string) => [...html.matchAll(/<button[^>]*(?:ui-button--primary|is-primary)[^>]*>([\s\S]*?)<\/button>/g)].map((match) => match[1])
+    expect(primaries(renderBoard([fakeTask('a', 'awaiting_human'), fakeTask('b', 'failed')], noop, { onToggleNewTask: noop }))).toEqual(['Revisar'])
+    expect(primaries(renderBoard([fakeTask('a', 'queued')], noop, { onToggleNewTask: noop, selectedTaskId: 'a' }))).toEqual(['+ Nova tarefa'])
+  })
+
+  it('fonte de código só no comando ou caminho, nunca no título nem na frase', () => {
+    const working: Agent = { ...agents[0], status: 'working', currentActivity: { kind: 'tool_started', tool: 'shell', target: '', command: 'npm test', since: at, executionId: 'e' } }
+    const html = renderToStaticMarkup(createElement(KanbanBoard, {
+      tasks: [fakeTask('t', 'in_progress', { executionIds: ['e'] })], agents: [working], executions: [fakeExecution('e', 'implementation', 'running')],
+      approvals: [], awaitingIntegrationTaskIds: [], awaitingYou: 0,
+      onSelectTask: noop, onOpenAgentSession: noop, onStartTask: noop, onReviewTask: noop
+    }))
+    expect(html).toContain('Executando <code>npm test</code>')
+    const css = readFileSync('src/renderer/src/kanban.css', 'utf8')
+    expect([...css.matchAll(/([^{}]+)\{[^{}]*--font-mono[^{}]*\}/g)].map((match) => match[1].trim())).toEqual(['.kanban-card-activity code'])
+  })
+
+  it('o cartão tem uma superfície só, sem borda junto do fundo', () => {
+    const css = readFileSync('src/renderer/src/kanban.css', 'utf8')
+    const rule = (selector: string) => css.match(new RegExp(`\\n${selector.replace('.', '\\.')} \\{([^}]*)\\}`))![1]
+    expect(rule('.kanban-card')).toMatch(/background:/)
+    for (const selector of ['.kanban-card', '.kanban-card-foot', '.kanban-column']) expect(rule(selector)).not.toMatch(/border(-top|-bottom)?:/)
+    for (const selector of ['.kanban-column', '.kanban-card-activity']) expect(rule(selector)).not.toMatch(/background:/)
+  })
 
   it('conta e despacha só as tarefas da fila sem bloqueio nem falha', () => {
     const onDispatchBatch = vi.fn()
