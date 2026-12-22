@@ -90,6 +90,8 @@ export class MiniElement extends MiniNode {
 
   get value() { return this.currentValue }
   set value(value: string) { this.currentValue = String(value) }
+  /** O React percorre as opções de um <select> ao montar. */
+  get options() { return this.querySelectorAll('option') }
   get disabled() { return this.attributes.has('disabled') }
   setAttribute(name: string, value: string) { this.attributes.set(name.toLowerCase(), String(value)) }
   getAttribute(name: string) { return this.attributes.get(name.toLowerCase()) ?? null }

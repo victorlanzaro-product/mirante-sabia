@@ -144,7 +144,6 @@ const amberPending = [
   "controls.css | .message-list article.outgoing",
   "controls.css | .progress",
   "controls.css | .route-arrow",
-  "kanban.css | .kanban-card-warning",
   "natural-theme.css | .context-card.operator_instruction",
   "natural-theme.css | .instruction-impact-notice",
   "natural-theme.css | .plan-impact-warning",

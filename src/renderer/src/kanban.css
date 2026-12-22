@@ -16,10 +16,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
 }
 
 .kanban-summary {
@@ -34,7 +30,7 @@
 
 .kanban-summary strong {
   color: var(--color-text);
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
@@ -137,10 +133,6 @@ button.kanban-clear-filters {
   display: grid;
   gap: 10px;
   min-width: 0;
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
 }
 
 .kanban-column-head {
@@ -149,7 +141,7 @@ button.kanban-clear-filters {
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 40%, transparent);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .kanban-column-title {
@@ -173,11 +165,9 @@ button.kanban-clear-filters {
 .kanban-column.tone-done .kanban-column-dot { background: var(--color-action-primary); }
 
 .kanban-column-count {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--color-surface-raised);
   color: var(--color-text-muted);
-  font: 600 11px/1.2 var(--font-mono);
+  font: 600 var(--text-xs)/1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 .kanban-card-list {
@@ -193,19 +183,25 @@ button.kanban-clear-filters {
   text-align: center;
 }
 
+/* Uma superfície só: o cartão tem fundo e nenhuma borda; a coluna é título, linha e espaço. */
 .kanban-card {
+  position: relative;
   display: grid;
   gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--color-border);
+  padding: 12px;
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-bg);
   color: var(--color-text);
 }
 
+.kanban-card:hover,
 .kanban-card.is-selected {
-  border-color: var(--color-action-text);
   background: var(--color-surface-raised);
+}
+
+/* A escolha não depende só da cor: marca na lateral. */
+.kanban-card.is-selected {
+  box-shadow: inset 3px 0 0 var(--color-action-text);
 }
 
 .kanban-card-head {
@@ -257,29 +253,43 @@ button.kanban-card-title {
   box-shadow: none;
 }
 
-button.kanban-card-title:hover {
-  color: var(--color-action-text);
+/* O botão do título cobre o cartão inteiro; a ação do rodapé fica por cima. */
+button.kanban-card-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+button.kanban-card-title:focus-visible {
+  outline: none;
+}
+
+button.kanban-card-title:focus-visible::after {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 .kanban-card-activity {
   margin: 0;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg);
   color: var(--color-text-muted);
-  font: 400 var(--text-xs)/1.35 var(--font-mono);
+  font: 400 var(--text-xs)/1.4 var(--font-ui);
   overflow-wrap: anywhere;
+}
+
+.kanban-card-activity code {
+  font-family: var(--font-mono);
 }
 
 .kanban-card-cost {
   margin: 0;
   color: var(--color-text-muted);
-  font: 400 var(--text-xs)/1.35 var(--font-mono);
+  font: 400 var(--text-xs)/1.35 var(--font-ui);
   overflow-wrap: anywhere;
 }
 
 .kanban-card-warning {
-  color: var(--color-state-needs-you);
+  color: var(--color-text);
   font-size: var(--text-xs);
   line-height: 1.35;
 }
@@ -289,13 +299,24 @@ button.kanban-card-title:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--color-border);
+}
+
+.kanban-card-foot > .kanban-card-action {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+}
+
+.kanban-card > .kanban-card-action {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
 }
 
 .kanban-card-status {
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 @media (max-width: 960px) {
