@@ -23,7 +23,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: 'project',
     group: 'project',
     title: 'Projeto',
-    subtitle: 'Nome, cor na faixa, sigla, objetivo, instruções e pasta do workspace.',
+    subtitle: 'Nome, cor na faixa, sigla, objetivo, instruções e pasta do projeto.',
     keywords: ['nome', 'cor', 'badge', 'sigla', 'objetivo', 'instrucoes', 'regras', 'workspace', 'pasta', 'identidade']
   },
   {
@@ -43,8 +43,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
   {
     id: 'worktrees',
     group: 'project',
-    title: 'Worktrees e Git',
-    subtitle: 'Arquivos copiados via .worktreeinclude, pasta das áreas isoladas e limpeza.',
+    title: 'Pastas de trabalho e Git',
+    subtitle: 'Arquivos copiados para cada pasta de trabalho (lista .worktreeinclude), commits e limpeza.',
     keywords: ['worktree', 'worktreeinclude', 'env', 'git', 'limpeza', 'isolamento', 'arquivos']
   },
   {
@@ -97,10 +97,10 @@ export function filterSettingsSections(query: string): readonly SettingsSectionM
 }
 
 export const POLICY_ACTION_META: ReadonlyArray<{ action: PolicyAction; label: string; description: string }> = [
-  { action: 'planning', label: 'Planejamento do Mirante', description: 'Analisar o workspace e propor planos de tarefas.' },
+  { action: 'planning', label: 'Planejamento do Mirante', description: 'Analisar a pasta do projeto e propor planos de tarefas.' },
   { action: 'consultation', label: 'Consultas somente leitura', description: 'Consultar especialistas sem alterar arquivos.' },
   { action: 'implementation', label: 'Implementação individual', description: 'Executar um Dev em uma tarefa isolada.' },
-  { action: 'batch_dispatch', label: 'Dispatch em lote', description: 'Iniciar várias tarefas prontas simultaneamente.' },
+  { action: 'batch_dispatch', label: 'Várias tarefas de uma vez', description: 'Iniciar várias tarefas prontas simultaneamente.' },
   { action: 'integration', label: 'Integração no projeto', description: 'Aplicar entregas aprovadas na branch local.' },
   { action: 'plan_apply', label: 'Aplicação de plano', description: 'Criar tarefas e especialistas a partir de um plano.' }
 ]

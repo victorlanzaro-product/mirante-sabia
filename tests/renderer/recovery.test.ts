@@ -20,7 +20,7 @@ describe('operational recovery summary', () => {
     expect(recovery.reason).toBe('Codex saiu com código 1')
     expect(recovery.actionLabel).toBe('Tentar missão novamente')
     expect(recovery.canResume).toBe(false)
-    expect(recovery.preserved).toContain('Worktree isolado preservado para rework')
+    expect(recovery.preserved).toContain('Pasta de trabalho guardada para os ajustes')
     expect(recovery.preserved).toContain('1 evidência preservada')
     expect(recovery.preserved).toContain('Tentativa 2 registrada para auditoria')
   })
@@ -33,8 +33,8 @@ describe('operational recovery summary', () => {
 
   it('directs the operator to select a workspace when none is configured', () => {
     const recovery = getRecoverySummary(task, [execution], [], false)!
-    expect(recovery.actionLabel).toBe('Escolher workspace')
-    expect(recovery.detail).toContain('Selecione um workspace')
+    expect(recovery.actionLabel).toBe('Escolher pasta')
+    expect(recovery.detail).toContain('Escolha uma pasta')
   })
 
   it('does not show recovery for a healthy task', () => {

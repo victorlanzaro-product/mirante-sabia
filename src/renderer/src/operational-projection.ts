@@ -86,7 +86,7 @@ export interface OperationalOptions {
   providerDetection?: ProviderDetection
 }
 
-/** Execução rodando sem nenhum sinal por mais que isto vira "sem sinal do provider". */
+/** Execução rodando sem nenhum sinal por mais que isto vira "sem sinal da ferramenta". */
 export const NO_SIGNAL_MS = 120_000
 
 /**
@@ -116,7 +116,7 @@ const kindFor: Record<AttentionReason, RequestKind> = {
 }
 
 const blockLabel: Record<BlockEvidence, string> = {
-  not_logged_in: 'sem login', not_found: 'provider não encontrado', provider_unavailable: 'provider indisponível',
+  not_logged_in: 'sem login', not_found: 'ferramenta não encontrada', provider_unavailable: 'ferramenta indisponível',
   missing_profile: 'sem perfil declarado', reported: 'bloqueado', unreported: 'bloqueado sem motivo registrado'
 }
 
@@ -139,7 +139,7 @@ function waitingSessionRequests(sessions: Projection['terminalSessions'], projec
 
 /**
  * Evidência de um provider recusado. Ordem: detecção do J1 (se houver), depois o motivo
- * registrado, inequívoco. Sem nenhum dos dois, "provider indisponível" — nunca "sem login".
+ * registrado, inequívoco. Sem nenhum dos dois, "ferramenta indisponível" — nunca "sem login".
  */
 export function classifyUnavailable(provider: string | undefined, recordedReason: string, detection?: ProviderDetection): BlockEvidence {
   const detected = provider ? detection?.[provider as ProviderId]?.state : undefined
@@ -302,7 +302,7 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
     const target: RequestTarget = { type: 'policy_decision', decisionId: decision.id }
     if (runtimeChange) {
       if (configured) continue
-      out.push(request(decision.resourceId, { reason: 'missing_profile', since: runtimeChange.occurredAt, action: 'open_settings', detail: `Sem perfil para ${provider ?? 'provider selecionado'}` },
+      out.push(request(decision.resourceId, { reason: 'missing_profile', since: runtimeChange.occurredAt, action: 'open_settings', detail: `Sem perfil para ${provider ?? 'a ferramenta escolhida'}` },
         target, decision.id, blockLabel.missing_profile, 'missing_profile'))
       continue
     }
@@ -366,7 +366,7 @@ function agentState(agent: Agent, state: Projection, requests: OperationalReques
   const ids = { ...(active ? { executionId: active.id, taskId: active.taskId } : {}) }
   if (active && isWithoutSignal(active, agent, state, now)) {
     const last = lastSignalFor(agent, state) ?? startOf(active, state)
-    return { state: 'no_signal', reason: `sem sinal do provider há ${minutes(now - last)} min`, ...ids }
+    return { state: 'no_signal', reason: `sem sinal da ferramenta há ${minutes(now - last)} min`, ...ids }
   }
   if (active?.kind === 'review' || agent.status === 'reviewing') return { state: 'reviewing', reason: `revisando${on}`, ...ids }
   if (active || agent.status === 'working') return { state: 'running', reason: active?.status === 'running' || !active ? `${stageInSentence('doing')}${on}` : `iniciando${on}`, ...ids }

@@ -410,7 +410,7 @@ export function App() {
         canIntegrate: true
       })
       setIntegrationLoading(false)
-      setIntegrationError('A integração encontrou conflitos na branch main. O destino foi restaurado ao estado anterior (ba5eba1b) e o worktree de origem foi preservado.')
+      setIntegrationError('A integração encontrou conflitos na branch main. O destino foi restaurado ao estado anterior (ba5eba1b) e a pasta de trabalho de origem foi preservada.')
       return
     }
     if (!window.mirante?.commands.previewIntegration) {
@@ -872,7 +872,7 @@ export function App() {
   })
   const startReadyBatch = (batch = readyTasks) => execute(async () => {
     if (batch.some((item) => !providerCanImplement(assignedProviderForTask(item) ?? ''))) throw new Error(CURSOR_WRITE_BLOCK_MESSAGE)
-    if (!window.mirante) throw new Error('O dispatch em lote requer o app Electron.')
+    if (!window.mirante) throw new Error('Começar várias tarefas de uma vez requer o app Electron.')
     const results = await window.mirante.codex.startBatch(batch.map((item) => ({ taskId: item.id, prompt: buildTaskPrompt(item) })))
     // Falha parcial continua visível como erro; as execuções que iniciaram seguem rodando.
     const failed = results.filter((item) => !item.ok).map((item) => `${tasks.find((task) => task.id === item.taskId)?.title ?? item.taskId}: ${item.ok ? '' : item.reason}`)
@@ -1233,7 +1233,7 @@ export function App() {
   }
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
-    <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando o workspace' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
+    <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando a pasta do projeto' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="mirante-prompt"><p>{planningExecution ? 'O Mirante está lendo o projeto. A proposta vai aparecer aqui para você revisar.' : 'Conte ao Mirante o que quer construir na conversa. Ele vai sugerir um time e explicar a missão de cada pessoa antes de começar.'}</p><button className="is-primary" disabled={busy || Boolean(planningExecution)} onClick={() => startMiranteConversation(miranteAgentId)}>{planningExecution ? 'Aguardando proposta…' : 'Conversar com o Mirante'}</button></div>}
     {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
@@ -1243,7 +1243,7 @@ export function App() {
   const policyConfiguration = showPolicy && <section className="policy-panel panel">
     <div className="panel-title"><span>Governança do projeto</span><small>{policyDecisions.length} decisões auditadas</small></div>
     <div className="autonomy-setting"><label htmlFor="autonomy-mode"><span>Modo de autonomia do Mirante</span><select id="autonomy-mode" value={autonomyDraft} onChange={(event) => { const mode = event.target.value as AutonomyMode; setAutonomyDraft(mode); setPolicyDraft((current) => ({ ...current, ...autonomyRules(mode) })) }}><option value="autonomous">Executar sozinho</option><option value="approval">Sempre pedir minha aprovação</option></select></label><p>{autonomyDraft === 'autonomous' ? 'O Mirante pode planejar, delegar e integrar sem interromper o fluxo.' : 'O Mirante prepara cada avanço e aguarda sua confirmação antes de executar.'}</p></div>
-    <div className="policy-grid">{([['planning', 'Planejamento do Mirante'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Dispatch em lote'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => { const effect = event.target.value as PolicyEffect; setPolicyDraft((current) => ({ ...current, [action]: effect })); if (action === 'implementation') setAutonomyDraft(effect === 'allow' ? 'autonomous' : 'approval') }}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
+    <div className="policy-grid">{([['planning', 'Planejamento do Mirante'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Várias tarefas de uma vez'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => { const effect = event.target.value as PolicyEffect; setPolicyDraft((current) => ({ ...current, [action]: effect })); if (action === 'implementation') setAutonomyDraft(effect === 'allow' ? 'autonomous' : 'approval') }}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
     <div className="resource-limits"><div><span>Limites de execução</span><small>aplicados antes de iniciar agentes</small></div><label>Timeout (min)<input type="number" min="1" max="240" value={limitsDraft.timeoutMinutes} onChange={(event) => setLimitsDraft((current) => ({ ...current, timeoutMinutes: Number(event.target.value) }))} /></label><label>Execuções simultâneas<input type="number" min="1" max="20" value={limitsDraft.maxConcurrentExecutions} onChange={(event) => setLimitsDraft((current) => ({ ...current, maxConcurrentExecutions: Number(event.target.value) }))} /></label><label>Falhas para abrir breaker<input type="number" min="1" max="20" value={limitsDraft.consecutiveFailureLimit} onChange={(event) => setLimitsDraft((current) => ({ ...current, consecutiveFailureLimit: Number(event.target.value) }))} /></label></div>
     {policyDecisions.some((decision) => !decision.allowed && decision.reason.includes('Circuit breaker')) && <p className="breaker-status">Circuit breaker aberto — corrija a causa antes de aumentar o limite.</p>}
     <div className="plan-actions"><button onClick={() => setShowPolicy(false)}>Fechar</button><button className="is-primary" disabled={busy} onClick={() => void savePolicy()}>Salvar política</button></div>
@@ -1296,7 +1296,7 @@ export function App() {
             onApplyPreset={applyRolePreset}
             onOpenSettings={() => { setDrawer(null); session.openSettings() }}
           />
-          <div className="task-runtime-actions"><button disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar workspace' : 'Escolher workspace'}</button><button className="is-primary" disabled={busy || !workspacePath || Boolean(activeConsultations.length) || !providerCanImplement(assignedProviderForTask(task) ?? '')} onClick={() => void startDev()}>Executar Dev</button></div>
+          <div className="task-runtime-actions"><button disabled={busy} onClick={() => void chooseWorkspace()}>{workspacePath ? 'Trocar pasta' : 'Escolher pasta'}</button><button className="is-primary" disabled={busy || !workspacePath || Boolean(activeConsultations.length) || !providerCanImplement(assignedProviderForTask(task) ?? '')} onClick={() => void startDev()}>Executar Dev</button></div>
         </>}
         {activeExecution && <button className="full-action" disabled={busy} onClick={() => void cancelRun()}>Cancelar {activeExecutions.length > 1 ? activeExecutions.length + ' execuções' : 'execução'}</button>}
         {task.status === 'completed' && <div className="complete">{operational.awaitingIntegrationTaskIds.includes(task.id) ? 'Entrega aprovada · falta integrar' : 'Entrega concluída e aprovada'}</div>}
@@ -1342,7 +1342,7 @@ export function App() {
       />
     </Panel>
     <section className="settings-summary panel">
-      <div><span>Workspace</span><strong>{workspacePath ?? 'Não selecionado'}</strong><button className="text-action is-quiet" onClick={() => void chooseWorkspace()}>Selecionar workspace</button></div>
+      <div><span>Pasta do projeto</span><strong>{workspacePath ?? 'Nenhuma pasta escolhida'}</strong><button className="text-action is-quiet" onClick={() => void chooseWorkspace()}>Escolher pasta</button></div>
       <div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div>
       <div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div>
     </section>

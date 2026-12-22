@@ -30,7 +30,7 @@ export const stateMeta: Record<OperationalState, OperationalStateMeta> = {
   needs_you: { label: STAGE_NAMES.needsYou, icon: '⏱', token: 'stateNeedsYou', cssVar: '--color-state-needs-you' },
   blocked: { label: 'Bloqueado', icon: '⛔', token: 'stateBlocked', cssVar: '--color-state-blocked' },
   failed: { label: 'Falhou', icon: '✕', token: 'stateBlocked', cssVar: '--color-state-blocked' },
-  no_signal: { label: 'Sem sinal do provider', icon: '?', token: 'stateIdle', cssVar: '--color-state-idle' },
+  no_signal: { label: 'Sem sinal da ferramenta', icon: '?', token: 'stateIdle', cssVar: '--color-state-idle' },
   idle: { label: 'Ocioso', icon: '–', token: 'stateIdle', cssVar: '--color-state-idle' },
   unknown: { label: 'Desconhecido', icon: '?', token: 'stateIdle', cssVar: '--color-state-idle' }
 }

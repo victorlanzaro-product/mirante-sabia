@@ -65,10 +65,10 @@ describe('ProjectPreparationPanel (Item 3 + Item 6)', () => {
     expect(html).not.toContain('git init')
   })
 
-  it('"Pronto para worktree" com alterações locais avisa que elas não entram na cópia de trabalho do agente', () => {
+  it('"Pronto para pastas de trabalho" com alterações locais avisa que elas não entram na cópia de trabalho do agente', () => {
     const base = { projectId: 'proj-1', workspacePath: '/repos/ficticio-app', profiles: {}, verificationCommand: undefined, busy: false, onSaveVerificationCommand: noop }
     const dirty = renderToStaticMarkup(createElement(ProjectPreparationPanel, { ...base, inspection: { workspacePath: '/repos/ficticio-app', hasGit: true, branch: 'main', localChangesCount: 3 } }))
-    expect(dirty).toContain('Pronto para worktree')
+    expect(dirty).toContain('Pronto para pastas de trabalho')
     expect(dirty).toMatch(/não entram na cópia de trabalho do agente/)
     const clean = renderToStaticMarkup(createElement(ProjectPreparationPanel, { ...base, inspection: { workspacePath: '/repos/ficticio-app', hasGit: true, branch: 'main', localChangesCount: 0 } }))
     expect(clean).not.toMatch(/não entram na cópia de trabalho/)

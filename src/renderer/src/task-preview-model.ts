@@ -91,12 +91,12 @@ function selectThreeRoles(agents: readonly Agent[], taskAssigneeId?: string): Ar
 
 function permissionsFor(role: SquadRoleKey, provider: ProviderId | 'unsupported', verificationCommand?: string): string {
   if (role === 'maestro') return 'Lê o repositório e planeja; não edita arquivos.'
-  if (role === 'reviewer') return 'Somente leitura no worktree; analisa o diff e evidências sem editar arquivos.'
+  if (role === 'reviewer') return 'Somente leitura na pasta de trabalho; analisa o diff e evidências sem editar arquivos.'
   if (!providerCanImplement(provider)) return CURSOR_WRITE_BLOCK_MESSAGE
   const cmd = isVerificationCommand(verificationCommand) ? verificationCommand : undefined
   return cmd
-    ? `Lê e edita arquivos no worktree isolado; pode rodar "${cmd}" sem perguntar.`
-    : 'Lê e edita arquivos no worktree isolado; sem comando de verificação liberado.'
+    ? `Lê e edita arquivos na pasta de trabalho isolada; pode rodar "${cmd}" sem perguntar.`
+    : 'Lê e edita arquivos na pasta de trabalho isolada; sem comando de verificação liberado.'
 }
 
 export function buildTaskStartPreview(input: {

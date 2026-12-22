@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Agent, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ProviderId, ResourceLimits } from '../../shared/domain'
 import { autonomyModeForPolicy, autonomyRules } from '../../shared/mirante-intent'
 import type { AutonomyMode } from '../../shared/mirante-intent'
@@ -86,7 +86,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             <span className="cz-project-mark" style={{ background: previewBg, color: previewInk }} aria-hidden="true">{previewMark}</span>
             <strong>{trimmedName || 'Sem nome'}</strong>
           </div>
-          <span className="settings-project-preview-meta">{data.workspacePath ?? 'Nenhum workspace selecionado'}</span>
+          <span className="settings-project-preview-meta">{data.workspacePath ?? 'Nenhuma pasta escolhida'}</span>
         </div>
 
         <div className="settings-form-grid">
@@ -200,7 +200,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
     <Panel labelledBy="allowed-commands">
       <PanelHeader id="allowed-commands" title="Comandos liberados" />
       <div className="settings-panel-body">
-        {project?.allowedCommands?.length ? project.allowedCommands.map(command => <div key={command}>
+        {project?.allowedCommands?.length ? project.allowedCommands.map(command => <div key={command} className="settings-danger-row">
           <pre style={{ overflow: 'auto' }}><code>{command}</code></pre>
           <Button disabled={busy || !data.onRemoveCommand} onClick={() => data.onRemoveCommand?.(command)}>Remover</Button>
         </div>) : <p>Nenhum comando liberado.</p>}
@@ -224,11 +224,11 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
       </div>
     </Panel>
     <Panel labelledBy="settings-workspace-title">
-      <PanelHeader id="settings-workspace-title" title="Pasta do workspace" meta="Repositório local vinculado" />
+      <PanelHeader id="settings-workspace-title" title="Pasta do projeto" meta="Repositório local vinculado" />
       <div className="settings-panel-body">
         <div className="settings-workspace-row">
           <div className="settings-workspace-path">
-            <strong>{data.workspacePath ?? 'Nenhuma pasta selecionada'}</strong>
+            <strong>{data.workspacePath ?? 'Nenhuma pasta escolhida'}</strong>
             <small>
               {data.projectInspection?.hasGit
                 ? `Git ativo · branch ${data.projectInspection.branch ?? 'desconhecida'}${data.projectInspection.localChangesCount !== undefined ? ` · ${data.projectInspection.localChangesCount} alteração(ões) local(is)` : ''}`
@@ -236,7 +236,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             </small>
           </div>
           <Button variant="secondary" size="sm" disabled={busy} onClick={data.onChooseWorkspace}>
-            {data.workspacePath ? 'Trocar pasta' : 'Selecionar workspace'}
+            {data.workspacePath ? 'Trocar pasta' : 'Escolher pasta'}
           </Button>
         </div>
       </div>
@@ -249,12 +249,17 @@ function AgentConfigCard({
   isRunning,
   providers,
   busy,
+  isMain,
+  onDirtyChange,
   onSave
 }: {
   agent: Agent
   isRunning: boolean
   providers: SettingsSessionData['runtimeProviders']
   busy: boolean
+  /** O primeiro agente alterado leva a ação principal da seção; os demais salvam por um botão comum. */
+  isMain: boolean
+  onDirtyChange: (agentId: string, dirty: boolean) => void
   onSave: SettingsSessionData['onSaveAgent']
 }) {
   const initialProvider: ProviderId = agent.runtime === 'claude-code' || agent.runtime === 'cursor-agent' ? agent.runtime : 'codex-cli'
@@ -280,6 +285,8 @@ function AgentConfigCard({
     || provider !== initialProvider
     || trimmedModel !== (agent.model ?? '').trim()
     || trimmedMission !== (agent.mission ?? '').trim()
+
+  useEffect(() => onDirtyChange(agent.id, dirty), [agent.id, dirty, onDirtyChange])
 
   const runtimeChanged = provider !== initialProvider || trimmedModel !== (agent.model ?? '').trim()
   const canSave = !busy && Boolean(trimmedName) && !modelError && dirty && !(runtimeChanged && isRunning)
@@ -346,7 +353,7 @@ function AgentConfigCard({
       <div className="settings-actions-buttons">
         {dirty && <Button variant="secondary" size="sm" disabled={busy} onClick={() => { setName(agent.name); setProvider(initialProvider); setModel(agent.model ?? ''); setMission(agent.mission ?? '') }}>Reverter</Button>}
         <Button
-          variant="primary"
+          variant={isMain ? 'primary' : 'secondary'}
           size="sm"
           disabled={!canSave}
           onClick={() => onSave({
@@ -367,6 +374,11 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
   const operationalAgents = data.agents.filter((agent) => agent.role !== 'human')
   const developers = operationalAgents.filter((agent) => agent.role === 'developer')
   const reviewers = operationalAgents.filter((agent) => agent.role === 'reviewer')
+  const [dirtyIds, setDirtyIds] = useState<readonly string[]>([])
+  const markDirty = useCallback((agentId: string, dirty: boolean) => {
+    setDirtyIds((current) => current.includes(agentId) === dirty ? current : dirty ? [...current, agentId] : current.filter((id) => id !== agentId))
+  }, [])
+  const mainAgentId = operationalAgents.find((agent) => dirtyIds.includes(agent.id))?.id
   return <>
     <Panel labelledBy="role-presets-title" className="role-presets-panel">
       <PanelHeader
@@ -401,6 +413,8 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
               isRunning={data.activeAgentIds.includes(agent.id)}
               providers={data.runtimeProviders}
               busy={busy}
+              isMain={agent.id === mainAgentId}
+              onDirtyChange={markDirty}
               onSave={data.onSaveAgent}
             />
           ))}
@@ -625,7 +639,7 @@ export function ImportSensitiveReview({ profile, confirmation, busy, onChange }:
           {worktreeInclude.length > 0
             ? <code className="settings-import-preview">{worktreeInclude.join('\n')}</code>
             : <small>Lista vazia: as entradas atuais serão apagadas.</small>}
-          <small>Esses arquivos ignorados pelo Git serão copiados para cada novo worktree, onde os agentes podem lê-los.</small>
+          <small>Esses arquivos ignorados pelo Git serão copiados para cada nova pasta de trabalho, onde os agentes podem lê-los.</small>
         </div>
         <input
           type="checkbox"
@@ -680,6 +694,9 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
     trimmedPrefix !== (data.project?.commitPrefix ?? 'mirante').trim()
     || autoCleanup !== (data.project?.autoCleanupWorktree !== false)
 
+  // Uma ação principal por vez nesta seção: a importação aberta, depois a lista de arquivos, depois as convenções.
+  const mainAction = showImport && importText.trim() ? 'import' : dirty ? 'include' : gitConventionsDirty ? 'conventions' : undefined
+
   const addPreset = (entry: string) => {
     if (parsedDraft.includes(entry)) return
     setDraft((current) => (current.trim() ? `${current.trim()}\n${entry}` : entry))
@@ -732,7 +749,7 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
           id="settings-worktree-include"
           control="textarea"
           rows={5}
-          label="Caminhos ignorados pelo Git a copiar para cada novo worktree"
+          label="Caminhos ignorados pelo Git a copiar para cada nova pasta de trabalho"
           hint="Um caminho relativo por linha (sem curingas nem '..'). Só arquivos ignorados pelo Git entram, e nunca vão para o commit da entrega."
           value={draft}
           disabled={busy || !canEdit}
@@ -755,21 +772,21 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
         </div>
         {!canEdit && (
           <Notice tone="info" title="Repositório Git necessário">
-            Selecione um workspace com Git ativo na seção Projeto para editar o arquivo <code>.worktreeinclude</code>.
+            Escolha uma pasta com Git ativo na seção Projeto para editar o arquivo <code>.worktreeinclude</code>.
           </Notice>
         )}
         <div className="settings-actions-bar">
           <small>{dirty ? 'Alterações pendentes em .worktreeinclude.' : `${savedEntries.length} entrada(s) salva(s).`}</small>
           <div className="settings-actions-buttons">
             {dirty && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setDraft(savedText)}>Descartar</Button>}
-            <Button variant="primary" size="sm" disabled={busy || !canEdit || !dirty} onClick={() => data.onSaveWorktreeInclude(parsedDraft)}>Salvar .worktreeinclude</Button>
+            <Button variant={mainAction === 'include' ? 'primary' : 'secondary'} size="sm" disabled={busy || !canEdit || !dirty} onClick={() => data.onSaveWorktreeInclude(parsedDraft)}>Salvar .worktreeinclude</Button>
           </div>
         </div>
       </div>
     </Panel>
 
     <Panel labelledBy="settings-git-conventions-title">
-      <PanelHeader id="settings-git-conventions-title" title="Convenções de Git e integração" meta="Commits das entregas e ciclo de vida do worktree" />
+      <PanelHeader id="settings-git-conventions-title" title="Convenções de Git e integração" meta="Commits das entregas e limpeza das pastas de trabalho" />
       <div className="settings-panel-body">
         <Field
           id="settings-commit-prefix"
@@ -804,7 +821,7 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
               </Button>
             )}
             <Button
-              variant="primary"
+              variant={mainAction === 'conventions' ? 'primary' : 'secondary'}
               size="sm"
               disabled={busy || !data.project || Boolean(prefixError) || !gitConventionsDirty}
               onClick={() => data.project && data.onSaveProject({
@@ -853,7 +870,7 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
               <small>Aplica identidade, instruções, convenções Git e as ações que você confirmar.</small>
               <div className="settings-actions-buttons">
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => setShowImport(false)}>Cancelar</Button>
-                <Button variant="primary" size="sm" disabled={busy || !importText.trim()} onClick={applyImport}>Aplicar perfil</Button>
+                <Button variant={mainAction === 'import' ? 'primary' : 'secondary'} size="sm" disabled={busy || !importText.trim()} onClick={applyImport}>Aplicar perfil</Button>
               </div>
             </div>
           </>
@@ -1305,7 +1322,7 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
                 <div className="settings-metric-card">
                   <span>Alterações locais</span>
                   <strong>{data.projectInspection?.localChangesCount ?? '—'}</strong>
-                  <small>Worktrees partem do último commit</small>
+                  <small>Pastas de trabalho partem do último commit</small>
                 </div>
                 <div className="settings-metric-card">
                   <span>Sugestão do package.json</span>

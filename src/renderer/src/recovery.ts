@@ -38,7 +38,7 @@ export function getRecoverySummary(
   const reason = formatFailureReason(execution?.error) ?? formatFailureReason(eventReason) ?? 'A execução foi encerrada antes de concluir a missão.'
   const attempt = execution?.attempt ?? (taskExecutions.length || 1)
   const preserved = [
-    execution?.isolation === 'git_worktree' ? 'Worktree isolado preservado para rework' : hasWorkspace ? 'Workspace selecionado continua disponível' : undefined,
+    execution?.isolation === 'git_worktree' ? 'Pasta de trabalho guardada para os ajustes' : hasWorkspace ? 'A pasta escolhida continua disponível' : undefined,
     executionEvidence.length ? `${executionEvidence.length} evidência${executionEvidence.length === 1 ? '' : 's'} preservada${executionEvidence.length === 1 ? '' : 's'}` : 'Histórico e contexto preservados no Event Log',
     `Tentativa ${attempt} registrada para auditoria`
   ].filter((item): item is string => Boolean(item))
@@ -48,9 +48,9 @@ export function getRecoverySummary(
     title: execution?.status === 'timed_out' ? 'A execução excedeu o tempo' : execution?.status === 'cancelled' ? 'A execução foi cancelada' : 'A missão precisa de atenção',
     reason,
     ...(refusalReason ? { refusalReason } : {}),
-    detail: hasWorkspace ? 'Você pode ajustar o contexto e tentar novamente. O próximo Dev receberá a memória e os handoffs anteriores.' : 'Selecione um workspace antes de tentar novamente.',
+    detail: hasWorkspace ? 'Você pode ajustar o contexto e tentar novamente. O próximo Dev receberá a memória e os handoffs anteriores.' : 'Escolha uma pasta antes de tentar novamente.',
     preserved,
-    actionLabel: !hasWorkspace ? 'Escolher workspace' : refusalReason ? 'Iniciar nova tentativa' : canResume ? 'Retomar sessão' : 'Tentar missão novamente',
+    actionLabel: !hasWorkspace ? 'Escolher pasta' : refusalReason ? 'Iniciar nova tentativa' : canResume ? 'Retomar sessão' : 'Tentar missão novamente',
     canResume
   }
 }

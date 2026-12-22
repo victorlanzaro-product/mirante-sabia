@@ -56,12 +56,12 @@ export function evaluateApprovalDiff(input: ApprovalDiffInput): ApprovalDiffDeci
     if (!input.execution.commitSha) {
       return {
         allowed: false, hasDiff: false, code: 'no_commit_diff',
-        reason: 'Não é possível aprovar sem diff visível porque nenhum commit ou alteração de arquivo foi registrado neste worktree Git; use Pedir ajustes para devolver a tarefa.'
+        reason: 'Não é possível aprovar sem diff visível porque nenhum commit ou alteração de arquivo foi registrado na pasta de trabalho desta tarefa; use Pedir ajustes para devolver a tarefa.'
       }
     }
     return {
       allowed: false, hasDiff: false, code: 'missing_diff',
-      reason: 'Não é possível aprovar porque não há diff registrado na evidência desta execução em worktree Git; use Pedir ajustes para devolver a tarefa.'
+      reason: 'Não é possível aprovar porque não há diff registrado para a pasta de trabalho desta tarefa; use Pedir ajustes para devolver a tarefa.'
     }
   }
   if (input.execution?.isolation === 'shared') {

@@ -8,7 +8,7 @@ export interface NeedsYou { requestId?: string; reason: AttentionReason; since: 
 
 const messageFor: Record<AttentionReason, string> = {
   permission: 'quer rodar um comando', gate: 'aprovação de entrega pendente', integration: 'entrega aprovada aguardando integração', plan: 'plano proposto aguardando decisão', failed: 'execução falhou', timed_out: 'execução expirou', ci_failed: 'CI do PR falhou',
-  provider_unavailable: 'provider indisponível', missing_profile: 'sem perfil para o provider', blocked: 'agente bloqueado', ready_to_run: 'tarefa pronta, esperando você executar', session_waiting: 'espera você no terminal'
+  provider_unavailable: 'ferramenta indisponível', missing_profile: 'sem perfil para a ferramenta', blocked: 'agente bloqueado', ready_to_run: 'tarefa pronta, esperando você executar', session_waiting: 'espera você no terminal'
 }
 
 /**

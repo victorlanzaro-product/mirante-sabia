@@ -61,7 +61,7 @@ function StateBody({
         : state.empty
           ? 'Diff registrado está vazio nesta execução.'
           : state.noCommit
-            ? 'Sem commit nem diff registrado nesta execução em worktree Git.'
+            ? 'Sem commit nem diff registrado nesta execução em pasta de trabalho separada.'
             : 'Sem diff registrado nesta execução.'
       return <p className="task-review-note">{lead} Ausência de diff não significa zero mudanças.</p>
     }

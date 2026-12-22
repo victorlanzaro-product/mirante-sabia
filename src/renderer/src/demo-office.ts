@@ -24,7 +24,7 @@ function demoMirante(): Agent {
     runtime: 'codex-cli',
     status: 'working',
     model: 'modelo-alternativo',
-    mission: 'Orquestrar objetivos, delegacoes e gates humanos'
+    mission: 'Orquestrar objetivos, delegações e aprovações humanas'
   }
 }
 
@@ -81,8 +81,8 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
     events.push(demoEvent(61, 'plan.proposed', 'maestro', { plan }))
     events.push(demoEvent(62, 'execution.created', 'demo-agent-6', { execution: { ...demoExecution(6, tasks[5].id, 'demo-agent-6'), status: 'failed', error: 'Falha fictícia de demonstração', finishedAt: timestamp(62) } }))
     events.push(demoEvent(63, 'execution.created', 'demo-agent-7', { execution: { ...demoExecution(7, tasks[6].id, 'demo-agent-7'), status: 'timed_out', error: 'Timeout fictício de demonstração', finishedAt: timestamp(63) } }))
-    events.push(demoEvent(64, 'policy.evaluated', 'human', { decision: { id: 'demo-policy-unavailable', projectId, action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'demo-agent-8', reason: 'Provider indisponível neste computador (fixture fictícia)', occurredAt: timestamp(64) } }))
-    events.push(demoEvent(65, 'policy.evaluated', 'human', { decision: { id: 'demo-policy-profile', projectId, action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'demo-agent-9', reason: 'Sem perfil para o provider (fixture fictícia)', occurredAt: timestamp(65) } }))
+    events.push(demoEvent(64, 'policy.evaluated', 'human', { decision: { id: 'demo-policy-unavailable', projectId, action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'demo-agent-8', reason: 'Ferramenta indisponível neste computador (fixture fictícia)', occurredAt: timestamp(64) } }))
+    events.push(demoEvent(65, 'policy.evaluated', 'human', { decision: { id: 'demo-policy-profile', projectId, action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'demo-agent-9', reason: 'Sem perfil para a ferramenta (fixture fictícia)', occurredAt: timestamp(65) } }))
     events.push(demoEvent(66, 'agent.status.changed', 'human', { agentId: 'demo-agent-3', status: 'blocked', reason: 'Aguardando dependência fictícia' }))
     events.push(demoEvent(67, 'execution.created', 'demo-agent-11', { execution: { ...demoExecution(11, tasks[10].id, 'demo-agent-11'), status: 'running', startedAt: timestamp(1) } }))
   }

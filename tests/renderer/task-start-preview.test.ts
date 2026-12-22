@@ -42,7 +42,7 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     expect(preview.roles[0].permissions).toContain('não edita')
 
     expect(preview.roles[1]).toMatchObject({ provider: 'claude-code', modelLabel: 'claude-sonnet-4-5', toolReady: true })
-    expect(preview.roles[1].permissions).toContain('edita arquivos no worktree')
+    expect(preview.roles[1].permissions).toContain('edita arquivos na pasta de trabalho')
 
     expect(preview.roles[2]).toMatchObject({ provider: 'codex-cli', toolReady: false })
     expect(preview.roles[2].permissions).toContain('Somente leitura')
