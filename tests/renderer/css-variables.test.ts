@@ -8,6 +8,8 @@ const files = readdirSync(root, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && /\.(css|tsx?)$/.test(entry.name))
   .map((entry) => join(entry.parentPath, entry.name)).sort()
   .map((path) => ({ name: relative(root, path).split(sep).join('/'), text: readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '') }))
+  // Nomes montados em template (`var(--x-${...})`) não aparecem no texto: confere os valores já gerados.
+  .concat({ name: 'palette.ts', text: Object.values(paletteCssVariables).join(' ') })
 
 /**
  * Nomes que alguém define: declaração em CSS, chave de `style` ou `setProperty` no TypeScript.
@@ -26,8 +28,8 @@ interface Use { file: string; selector: string; variable: string; fallback: bool
 
 function uses(sources: typeof files): Use[] {
   return sources.flatMap(({ name, text }) => {
-    const find = (selector: string, body: string) => [...body.matchAll(/var\(\s*(--[\w-]+)\s*(,)?/g)]
-      .map((match): Use => ({ file: name, selector, variable: match[1], fallback: Boolean(match[2]) }))
+    const find = (selector: string, body: string) => [...body.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)]
+      .map((match): Use => ({ file: name, selector, variable: match[1], fallback: match[2] === ',' }))
     if (!name.endsWith('.css')) return [
       ...find('', text),
       ...[...text.matchAll(/cssVar:\s*'(--[\w-]+)'/g)].map((match): Use => ({ file: name, selector: '', variable: match[1], fallback: false }))
