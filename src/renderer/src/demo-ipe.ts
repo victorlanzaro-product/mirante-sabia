@@ -1,4 +1,5 @@
 import type { Agent, DomainEvent, Execution, PlanProposal, Project, Task } from '../../shared/domain'
+import { DEMO_WORKSPACE_PATH } from './demo-office'
 
 /** Demo fictícia `?demo=ipe`: o squad de 12 das telas aprovadas (Cerrado ao Entardecer v2). Nunca chega ao SQLite. */
 const projectId = 'project-demo-ipe'
@@ -32,7 +33,7 @@ export function createIpeEvents(): DomainEvent[] {
   const add = (second: number, type: DomainEvent['type'], actorId: string, payload: unknown) => {
     events.push({ id: `ipe-${events.length}`, type, projectId, actorId, correlationId: `ipe-${events.length}`, occurredAt: at(second), payload: payload as Record<string, unknown> })
   }
-  const project: Project = { id: projectId, name: 'Projeto Ipê', goal: 'Painel de entregas (dados fictícios)', status: 'active', createdAt: at(-600), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
+  const project: Project = { id: projectId, name: 'Projeto Ipê', goal: 'Painel de entregas (dados fictícios)', workspacePath: DEMO_WORKSPACE_PATH, status: 'active', createdAt: at(-600), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
   add(-600, 'project.created', 'human', { project })
   const agent = (id: string, name: string, role: Agent['role'], status: Agent['status'], index: number): Agent => ({ id, projectId, name, role, runtime: index % 2 ? 'codex-cli' : 'claude-code', status, mission: 'Papel fictício da demonstração' })
   add(-599, 'agent.created', 'human', { agent: agent('maestro', 'Mirante', 'maestro', 'waiting', 0) })
@@ -152,7 +153,7 @@ export function createIdleDemoEvents(): DomainEvent[] {
   const add = (second: number, type: DomainEvent['type'], actorId: string, payload: unknown) => {
     events.push({ id: `idle-${events.length}`, type, projectId: idleProjectId, actorId, correlationId: `idle-${events.length}`, occurredAt: at(second), payload: payload as Record<string, unknown> })
   }
-  const project: Project = { id: idleProjectId, name: 'Projeto Cerrado (demo)', goal: 'Projeto fictício recém-aberto para validar o início da conversa com o Mirante', status: 'active', createdAt: at(-60), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
+  const project: Project = { id: idleProjectId, name: 'Projeto Cerrado (demo)', goal: 'Projeto fictício recém-aberto para validar o início da conversa com o Mirante', workspacePath: DEMO_WORKSPACE_PATH, status: 'active', createdAt: at(-60), runtimeProfiles: { 'claude-code': 'claude-personal', 'codex-cli': 'codex-personal' } }
   add(-60, 'project.created', 'human', { project })
   const agent = (id: string, name: string, role: Agent['role'], runtime: Agent['runtime']): Agent => ({ id, projectId: idleProjectId, name, role, runtime, status: 'idle', mission: 'Papel fictício da demonstração ociosa' })
   add(-59, 'agent.created', 'human', { agent: agent('maestro', 'Mirante', 'maestro', 'claude-code') })
@@ -166,7 +167,7 @@ export function createT9ProposalDemoEvents(): DomainEvent[] {
   const id = 'project-demo-time-livre'
   const events: DomainEvent[] = []
   const add = (type: DomainEvent['type'], actorId: string, payload: unknown) => events.push({ id: `t9-${events.length}`, type, projectId: id, actorId, correlationId: `t9-${events.length}`, occurredAt: at(100 + events.length), payload: payload as Record<string, unknown> })
-  const project: Project = { id, name: 'Projeto Ipê', goal: 'Ajudar equipes pequenas a acompanhar entregas', status: 'active', createdAt: at(0), reviewPreference: 'as-needed' }
+  const project: Project = { id, name: 'Projeto Ipê', goal: 'Ajudar equipes pequenas a acompanhar entregas', workspacePath: DEMO_WORKSPACE_PATH, status: 'active', createdAt: at(0), reviewPreference: 'as-needed' }
   add('project.created', 'human', { project })
   const maestro: Agent = { id: 'maestro', projectId: id, name: 'Mirante', role: 'maestro', runtime: 'claude-code', status: 'waiting', mission: 'Ajudar a montar um time de especialistas.' }
   add('agent.created', 'human', { agent: maestro })

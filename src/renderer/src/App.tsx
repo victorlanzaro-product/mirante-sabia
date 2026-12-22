@@ -14,7 +14,7 @@ import { getRecoverySummary, RecoveryPanel } from './recovery'
 import { Operations } from './Operations'
 import { KanbanBoard } from './KanbanBoard'
 import { latestPulse, projectOfficeScene } from './office-scene-model'
-import { createDemoOfficeEvents, DEMO_NOW } from './demo-office'
+import { createDemoOfficeEvents, DEMO_NOW, DEMO_WORKSPACE_PATH } from './demo-office'
 import { autonomyModeForPolicy, autonomyModeFromMessage, autonomyRules, type AutonomyMode } from '../../shared/mirante-intent'
 import { applyMiranteChatEvent, createStampClock, demoChunks, demoMiranteReply, liveText, miranteAnnouncement, NO_BRIDGE_REPLY, retryableMessageId, type MiranteChatMessage, type MiranteLive } from './mirante-chat-model'
 import type { MiranteAction } from '../../shared/mirante-chat'
@@ -219,7 +219,7 @@ export function App() {
           { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' },
           { provider: 'cursor-agent', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
         ])
-    setProjectInspection({ workspacePath: '/demo/mirante', hasGit: true, branch: 'main', localChangesCount: 0 })
+    setProjectInspection({ workspacePath: DEMO_WORKSPACE_PATH, hasGit: true, branch: 'main', localChangesCount: 0 })
     setWorktreeSettings({ worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 1 })
     if (firstUsePreview) {
       setSelectedTaskId('')

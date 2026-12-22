@@ -3,6 +3,7 @@ import { motionProps } from '../agent-motion'
 import { STAGE_NAMES, stageInSentence } from '../stage-names'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
+import { waitsForYou } from '../agent-groups-model'
 import { cardPlacement, forwardDesk, quietText, type CardPlacement, type DeskBounds, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
 import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
@@ -138,7 +139,6 @@ export function seatFacing(seat: number): 1 | -1 {
 
 type OfficeFilter = 'all' | 'working' | 'attention'
 
-const ATTENTION_STATES = new Set<UiState>(['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed'])
 
 /** Fundo arquitetônico vetorial limpo: janela panorâmica da cidade escolhida ao entardecer + piso amadeirado + tapete central. */
 function OfficeBackdrop({ city }: { city: OfficeCityId }) {
@@ -390,7 +390,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
   const freeDesksCount = cells.filter((cell) => cell.kind === 'free').length
 
   const workingCount = seats.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length
-  const attentionCount = seats.filter((seat) => ATTENTION_STATES.has(seat.state)).length
+  const attentionCount = seats.filter((seat) => waitsForYou(seat.state)).length
 
   const roomSummaries = useMemo(() => (
     Array.from({ length: pages }, (_, roomIndex) => {
@@ -399,7 +399,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
         index: roomIndex,
         total: members.length,
         working: members.filter((seat) => seat.state === 'running' || seat.state === 'reviewing').length,
-        attention: members.filter((seat) => ATTENTION_STATES.has(seat.state)).length
+        attention: members.filter((seat) => waitsForYou(seat.state)).length
       }
     })
   ), [seats, pages])
@@ -410,7 +410,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
 
   const matchesFilter = (state: UiState): boolean => {
     if (filter === 'working') return state === 'running' || state === 'reviewing'
-    if (filter === 'attention') return ATTENTION_STATES.has(state)
+    if (filter === 'attention') return waitsForYou(state)
     return true
   }
 
