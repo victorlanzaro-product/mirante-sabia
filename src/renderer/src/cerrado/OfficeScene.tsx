@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { motionProps } from '../agent-motion'
 import { STAGE_NAMES, stageInSentence } from '../stage-names'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import { poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from './cast'
-import { forwardDesk, quietText, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
+import { cardPlacement, forwardDesk, quietText, type CardPlacement, type DeskBounds, visibleBubble, type DeskCue, type DeskFatigue } from './office-desk'
 import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_SUBTITLE, OFFICE_IDLE_CTA_TEXT } from './office-idle-cta'
 import './office-cta.css'
 import './office-floor.css'
@@ -69,6 +69,8 @@ export interface OfficeSceneProps {
   onChangeCity?: (city: OfficeCityId) => void
   /** Quando presente, cada mesa livre vira "+ Criar agente" e o agente senta nela. */
   onCreateAgentAtSeat?: (seat: number) => void
+  /** Cartão da mesa selecionada. Flutua no espaço livre perto da mesa ou vira painel lateral, nunca sobre outra mesa. */
+  card?: ReactNode
 }
 
 /** Abaixo desta largura a grade perde o corredor central e o Mirante não voa sobre as mesas. */
@@ -282,7 +284,7 @@ function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
   )
 }
 
-export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity, onCreateAgentAtSeat }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity, onCreateAgentAtSeat, card }: OfficeSceneProps) {
   const [filter, setFilter] = useState<OfficeFilter>('all')
   const rootRef = useRef<HTMLDivElement>(null)
   const birdRef = useRef<HTMLSpanElement>(null)
@@ -341,6 +343,25 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
   const selectedSeat = seats.find((seat) => seat.member.agentId === selectedAgentId)?.member.seat ?? 0
   const [page, setPage] = useState(0)
   useEffect(() => setPage(seatPosition(selectedSeat).page), [selectedSeat])
+
+  // Cartão da mesa: mede sem pintar (measure), decide pelo espaço livre e só mede de novo quando
+  // muda a mesa, a sala ou o tamanho da janela. Assim o painel, que estreita a planta, não oscila.
+  const floorRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [cardSpot, setCardSpot] = useState<CardSpot>({ side: 'measure' })
+  const [viewport, setViewport] = useState(0)
+  const hasCard = card != null
+  useEffect(() => {
+    if (!hasCard) return
+    const resize = () => setViewport((value) => value + 1)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [hasCard])
+  useLayoutEffect(() => { setCardSpot({ side: 'measure' }) }, [selectedAgentId, page, hasCard, viewport])
+  useLayoutEffect(() => {
+    if (cardSpot.side !== 'measure' || !hasCard) return
+    setCardSpot(measureCardSpot(floorRef.current, cardRef.current))
+  }, [cardSpot, hasCard])
 
   const pageSeats = useMemo(
     () => seats.filter((seat) => seatPosition(seat.member.seat).page === page),
@@ -429,10 +450,10 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
         )}
       </div>
 
-      <div className="cz-office-stage">
+      <div className={'cz-office-stage' + (hasCard && cardSpot.side === 'panel' ? ' has-desk-panel' : '')}>
       <OfficeBackdrop city={city} />
 
-      <div className="cz-office-floor">
+      <div className="cz-office-floor" ref={floorRef}>
         {miranteSeat && (() => {
           const { member, name, state, reason, line } = miranteSeat
           const meta = stateMeta[state]
@@ -566,7 +587,11 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
             )
           })}
         </div>
+        {hasCard && cardSpot.side !== 'panel' && (
+          <div ref={cardRef} className="cz-desk-card" data-placement={cardSpot.side} style={cardSpot.side === 'measure' ? undefined : { left: cardSpot.x, top: cardSpot.y }}>{card}</div>
+        )}
       </div>
+      {hasCard && cardSpot.side === 'panel' && <div className="cz-desk-card is-panel" data-placement="panel">{card}</div>}
 
       {pages > 1 && (
         <nav className="cz-pager" aria-label="Salas do Escritório">
@@ -589,4 +614,25 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
       </div>
     </div>
   )
+}
+
+type CardSpot = CardPlacement | { side: 'measure' }
+
+/** Caixa de um elemento em coordenadas do conteúdo da planta (inclui a parte rolada). */
+export function boxInFloor(box: { left: number; top: number; width: number; height: number }, floor: { left: number; top: number; scrollLeft: number; scrollTop: number }): DeskBounds {
+  return { x: box.left - floor.left + floor.scrollLeft, y: box.top - floor.top + floor.scrollTop, width: box.width, height: box.height }
+}
+
+function measureCardSpot(floor: HTMLElement | null, cardBox: HTMLElement | null): CardPlacement {
+  const selected = floor?.querySelector('.cz-pod.is-selected, .cz-mirante-pod.is-selected')
+  if (!floor || !cardBox || !selected) return { side: 'panel' }
+  const origin = floor.getBoundingClientRect()
+  const frame = { left: origin.left + floor.clientLeft, top: origin.top + floor.clientTop, scrollLeft: floor.scrollLeft, scrollTop: floor.scrollTop }
+  const desks = Array.from(floor.querySelectorAll('.cz-pod, .cz-mirante-pod'))
+  return cardPlacement({
+    desk: boxInFloor(selected.getBoundingClientRect(), frame),
+    otherDesks: desks.filter((desk) => desk !== selected).map((desk) => boxInFloor(desk.getBoundingClientRect(), frame)),
+    card: { width: cardBox.offsetWidth, height: cardBox.offsetHeight },
+    room: { width: floor.scrollWidth, height: floor.scrollHeight }
+  })
 }
