@@ -312,7 +312,6 @@
 .clone-project-progress > span { display: block; height: 100%; background: var(--color-action-primary); }
 .project-picker-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ade .project-picker-actions > button { flex: 1 1 130px; width: auto; }
-.ade .project-picker-actions > .project-picker-secondary { background: var(--ade-bg); font-weight: 500; }
 .cz-welcome-recap summary { color: var(--color-text-muted); font-size: 14px; cursor: pointer; }
 .cz-welcome-recap[open] summary { margin-bottom: 6px; }
 .cz-turn-intro + .cz-turn-intro { margin-top: 0; }

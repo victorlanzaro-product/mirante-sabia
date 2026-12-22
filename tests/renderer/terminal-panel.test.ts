@@ -234,6 +234,20 @@ describe('A1b-2 · contraste da dica de atalho (item 6)', () => {
   })
 })
 
+describe('moldura do terminal', () => {
+  const css = readFileSync('src/renderer/src/ade.css', 'utf8')
+  const rule = (selector: string) => css.split('\n').find((line) => line.startsWith(selector + ' {')) ?? ''
+
+  it('a altura lida pelo FitAddon não inclui margem nem borda, para a última linha não cobrir a borda de baixo', () => {
+    expect(rule('.ade-terminal-screen')).toContain('box-sizing: content-box')
+  })
+
+  it('com foco mostra o anel do app, por dentro da área de rolagem e sem apagá-lo quando o terminal está parado', () => {
+    expect(rule('.ade-terminal-screen:focus-within')).toContain('outline: 3px solid var(--color-focus); outline-offset: -3px')
+    expect(rule('.ade-terminal-screen.is-idle:focus-within')).toContain('opacity: 1')
+  })
+})
+
 describe('Escopo C · trocar de modo não perde o terminal nem expõe terminal oculto', () => {
   const fakeHost = (opts: { connected?: boolean; hiddenAncestor?: boolean; width?: number; height?: number } = {}) => ({
     isConnected: opts.connected ?? true,
