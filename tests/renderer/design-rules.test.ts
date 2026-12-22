@@ -105,6 +105,7 @@ const literalColorPending = [
 const amberForNeedsYou = [
   "cerrado/cerrado.css | .cz-agent-group[data-group=\"needs_you\"] .cz-agent strong",
   "cerrado/cerrado.css | .cz-board [data-stage=\"needsYou\"] b",
+  "cerrado/cerrado.css | .cz-current",
   "cerrado/cerrado.css | .cz-project-badge",
   "cerrado/cerrado.css | .cz.cz .cz-terminal-session-tabs [role=\"tab\"][data-session-waiting=\"true\"]",
   "cerrado/cerrado.css | .cz.cz button.cz-bell",
