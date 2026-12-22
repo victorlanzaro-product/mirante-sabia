@@ -76,10 +76,8 @@ const unique = (items: string[]) => [...new Set(items)].sort()
 /** Cores fixas da sala noturna do Escritório e de alguns detalhes; viram tokens quando a paleta do Escritório for definida. */
 const literalColorPending = [
   "cerrado/cerrado.css | .cz .cz-composer .cz-quick[aria-pressed=\"true\"]",
-  "cerrado/cerrado.css | .cz-prepare-error",
   "cerrado/cerrado.css | .cz-scene",
   "cerrado/cerrado.css | .cz-shadow",
-  "cerrado/cerrado.css | .cz-welcome-tools .is-error .cz-welcome-mark",
   "cerrado/office-floor.css | .cz-mirante-shadow",
   "cerrado/office-floor.css | .cz-office-canvas",
   "cerrado/office-floor.css | .cz-office-city",

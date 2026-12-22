@@ -12,7 +12,7 @@
 .ade h3 { font-size: 15px; color: var(--ade-text); margin: 16px 0 6px; }
 .ade h3 small { color: var(--ade-text-muted); font-weight: 400; }
 .ade ul, .ade ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.ade small, .ade-empty, .ade-soon, .ade time { color: var(--ade-text-muted); }
+.ade small, .ade-empty, .ade-soon, .ade time { color: var(--color-text-muted); }
 .ade-projects li { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--ade-surface); display: grid; }
 .ade-projects li[aria-current="true"] { box-shadow: inset 4px 0 var(--ade-primary); }
 .ade button, .eixo button { font: 600 14px var(--font-ui); color: var(--ade-text); background: var(--ade-surface-raised); border: 2px solid transparent; border-radius: var(--radius-sm); padding: 8px 12px; box-shadow: none; cursor: pointer; text-align: left; }
@@ -29,10 +29,10 @@
 .ade-feed li { padding: 6px 8px; background: var(--ade-bg); border-radius: 4px; overflow-wrap: anywhere; }
 .ade-terminal { margin-top: 18px; }
 .ade-terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.ade-terminal-bar small { color: var(--ade-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ade-terminal-bar small { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ade-terminal-bar kbd { font: inherit; font-size: 0.85em; margin-left: 6px; }
 .ade-terminal-note, .ade-terminal-help { margin: 4px 0 8px; }
-.ade-terminal-screen { height: 320px; padding: 6px; border: 1px solid var(--ade-line); border-radius: var(--radius-sm); background: var(--ade-bg); }
+.ade-terminal-screen { height: 320px; padding: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); }
 .ade-terminal-screen.is-idle { opacity: 0.55; }
 .ade-column { margin-bottom: 4px; }
 .ade-bar { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
@@ -90,7 +90,8 @@
 .ade .project-picker [role="alert"] { color: var(--ade-state-blocked); }
 
 /* G2 · Revisar tarefa: diálogo somente leitura, sem animação. Cores dos tokens --ade-* (palette.ts). */
-.task-review-empty { margin: 0 0 8px; color: var(--ade-text-muted); font-size: 13px; }
+.task-review-empty { margin: 0 0 8px; color: var(--color-text-muted); font-size: 13px; }
+.task-review .task-review-empty { color: var(--ade-text-muted); }
 .task-review-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--ade-bg) 85%, transparent); }
 .task-review { display: flex; flex-direction: column; width: min(880px, 100%); max-height: calc(100vh - 32px); background: var(--ade-surface); color: var(--ade-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-lg); font-family: var(--font-ui); }
 .task-review header { display: flex; align-items: center; flex: none; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--ade-line); }
@@ -129,4 +130,4 @@
 .next-request-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; justify-self: start; padding: 4px 6px; border-radius: var(--radius-lg); background: var(--ade-surface); }
 :is(.ade-request-title, .ade-session-title):focus-visible, .ade-request-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 /* A proposta do plano fica num painel escuro (5b): o mesmo anel âmbar do resto da ADE. */
-.plan-proposal-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
+.plan-proposal-title:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }

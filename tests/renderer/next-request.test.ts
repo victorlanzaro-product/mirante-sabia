@@ -252,7 +252,7 @@ describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
     const css = readFileSync('src/renderer/src/ade.css', 'utf8')
     expect(css).toMatch(/\.next-request-bar \{[^}]*background: var\(--ade-surface\)/)
     // 5b: o painel da proposta deixou de ser branco; o contorno passa a ser o anel âmbar, medido sobre o painel e o elevado.
-    expect(css).toMatch(/\.plan-proposal-title:focus \{ outline: 3px solid var\(--ade-focus\)/)
+    expect(css).toMatch(/\.plan-proposal-title:focus \{ outline: 3px solid var\(--color-focus\)/)
     for (const ground of [palette.surface, palette.surfaceRaised]) expect(contrastRatio(palette.focus, ground)).toBeGreaterThanOrEqual(3)
   })
 })
