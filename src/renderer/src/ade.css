@@ -16,8 +16,14 @@
 .ade-terminal-bar small { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ade-terminal-bar kbd { font: inherit; font-size: 0.85em; margin-left: 6px; }
 .ade-terminal-note, .ade-terminal-help { margin: 4px 0 8px; }
-.ade-terminal-screen { height: 320px; padding: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); }
+/* content-box: o FitAddon do xterm lê esta altura e não desconta margem nem borda. Por fora continuam 320 px. */
+.ade-terminal-screen { box-sizing: content-box; height: 306px; padding: 6px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); }
+/* Anel por dentro: a área de rolagem em volta cortaria as laterais. */
+.ade-terminal-screen:focus-within { outline: 3px solid var(--color-focus); outline-offset: -3px; }
 .ade-terminal-screen.is-idle { opacity: 0.55; }
+/* Parado e com foco: só o conteúdo fica apagado, para o anel manter o contraste. */
+.ade-terminal-screen.is-idle:focus-within { opacity: 1; }
+.ade-terminal-screen.is-idle:focus-within > .xterm { opacity: 0.55; }
 .ade-column { margin-bottom: 4px; }
 .ade-bar { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
 .ade-composer { display: grid; gap: 6px; margin-top: 14px; }
