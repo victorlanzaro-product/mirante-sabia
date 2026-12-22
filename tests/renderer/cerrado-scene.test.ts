@@ -665,19 +665,17 @@ describe('poleiro e voo do sabiá', () => {
     expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
   })
 
-  it('o CSS pausa o voo no hover, mantém o sabiá voando com movimento reduzido e não voa abaixo de 1080px', () => {
+  it('o CSS pausa o voo no hover, mantém a delegação com movimento reduzido e não tem mais voo de passeio', () => {
     const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
     expect(css).not.toMatch(/patrol|cz-mirante-corridor/)
     expect(css).toMatch(/\.cz-mirante-pod:hover :is\([^)]*\.cz-mirante-bird[^)]*\)\s*\{\s*animation-play-state: paused;/)
     expect(css).not.toContain('cz-mirante-perch-swap')
     expect(MIRANTE_PERCH_SWAP_MS).toBeGreaterThan(1000)
     const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/g)].map((match) => match[1]).join('\n')
-    expect(reduced).toContain('cz-mirante-sortie 8s ease-in-out infinite !important')
+    expect(reduced).toContain('cz-mirante-delegate 5.2s ease-in-out 1 both !important')
     expect(css).toContain('z-index: 50')
     expect(css).toContain('pointer-events: none')
     expect(reduced).not.toContain('is-perch-swap')
-    const narrow = css.slice(css.lastIndexOf('@media (max-width: 1080px)'))
-    expect(narrow).toContain('.cz-mirante-zone.is-sortie :is(.cz-mirante-bird, .cz-mirante-flier, .cz-mirante-shadow)')
-    expect(narrow).toContain('animation: none')
+    expect(css).not.toContain('is-sortie')
   })
 })

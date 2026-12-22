@@ -1,0 +1,41 @@
+/*
+ * Movimento dos bichos. O JavaScript só põe data-motion (work ou read) e --cz-delay; o resto é daqui.
+ * Só transform, em pixel inteiro e em degraus (step-end). --s dobra o passo nos bichos grandes.
+ * --cz-base-x guarda o deslocamento que o bicho já tem (a mesa do Escritório centraliza com -50%).
+ */
+[data-motion] {
+  --s: 1;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
+  animation-delay: var(--cz-delay, 0s);
+}
+
+[data-motion='work'] { animation-name: cz-motion-work; animation-duration: 0.72s; }
+[data-motion='read'] { animation-name: cz-motion-read; animation-duration: 2.8s; }
+
+.cz-avatar.is-lg [data-motion],
+.cz-workstation-actor[data-motion] { --s: 2; }
+.cz-workstation-actor { --cz-base-x: -50%; }
+
+@keyframes cz-motion-work {
+  0% { transform: translate(var(--cz-base-x, 0px), 0px); }
+  25% { transform: translate(var(--cz-base-x, 0px), calc(-2px * var(--s))); }
+  50% { transform: translate(var(--cz-base-x, 0px), 0px); }
+  75% { transform: translate(calc(var(--cz-base-x, 0px) + 1px * var(--s)), calc(-1px * var(--s))); }
+}
+
+@keyframes cz-motion-read {
+  0% { transform: translate(calc(var(--cz-base-x, 0px) - 1px * var(--s)), 0px); }
+  20% { transform: translate(var(--cz-base-x, 0px), 0px); }
+  40% { transform: translate(calc(var(--cz-base-x, 0px) + 1px * var(--s)), 0px); }
+  60% { transform: translate(calc(var(--cz-base-x, 0px) + 2px * var(--s)), 0px); }
+  80% { transform: translate(calc(var(--cz-base-x, 0px) - 1px * var(--s)), 0px); }
+}
+
+/* Janela escondida: os bichos param onde estão. */
+html[data-window-hidden] [data-motion] { animation-play-state: paused; }
+
+/* Movimento reduzido: bicho parado; o estado segue no texto e no ícone. */
+@media (prefers-reduced-motion: reduce) {
+  [data-motion] { animation: none; }
+}
