@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { Agent, Execution, PlanProposal, Task, PermissionRequest } from '../../src/shared/domain'
+import type { Agent, Execution, IntegrationPreview, PlanProposal, PullRequestPreview, Task, PermissionRequest } from '../../src/shared/domain'
 import { PermissionCard } from '../../src/renderer/src/PermissionCard'
 import { PlanProposalPanel } from '../../src/renderer/src/PlanProposalPanel'
 import { TaskReviewDialog } from '../../src/renderer/src/TaskReviewDialog'
@@ -44,7 +44,7 @@ describe('papéis visuais de botão', () => {
     expect(adeCss.match(/\.task-review button \{([^}]+)\}/)?.[1] ?? '').not.toMatch(/background|border:\s*0/)
     expect(adeCss).toMatch(/\.task-review button\.is-primary \{[^}]*background: var\(--color-action-primary\); color: var\(--color-on-action-primary\);/)
     expect(cerradoCss).toMatch(/\.cz\.cz \.cz-primary\.is-primary \{[^}]*background: var\(--color-action-primary\); color: var\(--color-on-action-primary\);/)
-    expect(cerradoCss).toMatch(/\.cz\.cz \.task-review-decision button\.is-primary \{[^}]*background: var\(--color-action-primary\); color: var\(--color-on-action-primary\);/)
+    expect(cerradoCss).not.toMatch(/\.task-review-decision button/)
   })
 
   it('o diálogo de revisão mantém Fechar quieto e uma única ação principal na decisão', () => {
@@ -53,8 +53,34 @@ describe('papéis visuais de botão', () => {
     const markup = renderToStaticMarkup(createElement(TaskReviewDialog, {
       review, onClose: () => {}, decision: { busy: false, onDecide: () => {} }
     }))
-    expect(markup).toMatch(/<button type="button" class="is-quiet"[^>]*>Fechar<\/button>/)
+    expect(markup).toMatch(/<button type="button" class="is-quiet" aria-label="Fechar a revisão"[^>]*>Fechar<\/button>/)
     expect(primaryCount(markup)).toBe(1)
+  })
+
+  it.each([
+    ['pendente, sem GitHub', { decision: true }, ['Aprovar entrega']],
+    ['pendente, com GitHub', { decision: true, publish: { hasGitHub: true } }, ['Aprovar e abrir PR']],
+    ['pendente, enquanto o PR abre', { decision: true, opening: true }, ['Abrindo PR…']],
+    ['pendente, com tarefa retomável no terminal', { decision: true, continuation: true }, ['Aprovar entrega']],
+    ['aprovada, sem GitHub', { integration: true }, ['Integrar na branch local']],
+    ['aprovada, com GitHub', { integration: true, publish: { hasGitHub: true } }, ['Abrir PR']],
+    ['com PR aberto', { integration: true, publish: { hasGitHub: true }, pr: true }, []],
+    ['devolvida ou reprovada', { continuation: true }, []]
+  ])('revisão %s: principal certa, no máximo uma, na barra de ações', (_name, state: { decision?: boolean; integration?: boolean; continuation?: boolean; opening?: boolean; pr?: boolean; publish?: object }, expected) => {
+    const pullRequest = { number: 12, url: 'https://github.com/ficticio/app/pull/12', branch: 'mirante/entrega', baseBranch: 'main', state: 'open' as const, openedAt: '2026-12-21T10:00:00.000Z' }
+    const review = taskReview({ projectId: 'project-1', task, executions: [state.pr ? { ...execution, pullRequest } : execution], evidence: [], agents: [] })!
+    const markup = renderToStaticMarkup(createElement(TaskReviewDialog, {
+      review, onClose: () => {},
+      ...(state.decision ? { decision: { busy: false, onDecide: () => {} } } : {}),
+      ...(state.integration ? { integration: { busy: false, preview: { targetBranch: 'main', canIntegrate: true } as IntegrationPreview, onIntegrate: () => {} } } : {}),
+      ...(state.continuation ? { continuation: { allowed: true, onContinue: () => {} } } : {}),
+      publish: { busy: false, opening: Boolean(state.opening), preview: state.publish as PullRequestPreview | undefined, open: () => {}, visit: () => {}, refresh: () => {} }
+    }))
+    const labels = [...markup.matchAll(/<button[^>]*class="is-primary"[^>]*>(.*?)<\/button>/g)].map((match) => match[1])
+    expect(labels).toEqual(expected)
+    expect(primaryCount(markup)).toBe(expected.length)
+    if (expected.length) expect(markup.indexOf(expected[0])).toBeGreaterThan(markup.indexOf('<footer class="task-review-actions">'))
+    else expect(markup).not.toContain('<footer')
   })
 
   it.each([

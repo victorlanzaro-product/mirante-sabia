@@ -14,7 +14,7 @@ const USAGE_LIMIT_PAUSE_ERROR = 'Pausada: limite de uso'
 /** Mesmo prefixo que o Main grava (main/verify-delivery.ts): resultado do teste rodado pelo app. */
 export const appVerificationPrefix = (executionId: string) => `evidence:${executionId}:verification:`
 
-export type WorkspaceMode = 'Isolada · sem branch' | 'Compartilhada' | 'Não informado'
+export type WorkspaceMode = 'Separada para esta tarefa' | 'Compartilhada' | 'Não informado'
 export type DiffCompleteness = 'partial' | 'possibly_incomplete' | 'as_recorded'
 export type DiffLineKind = 'added' | 'removed' | 'context' | 'meta'
 export interface DiffLine { kind: DiffLineKind; text: string }
@@ -87,7 +87,7 @@ export function latestImplementationId(task: Task, executions: Execution[], proj
 }
 
 export function workspaceModeOf(execution: Execution): WorkspaceMode {
-  return execution.isolation === 'git_worktree' ? 'Isolada · sem branch' : execution.isolation === 'shared' ? 'Compartilhada' : 'Não informado'
+  return execution.isolation === 'git_worktree' ? 'Separada para esta tarefa' : execution.isolation === 'shared' ? 'Compartilhada' : 'Não informado'
 }
 
 /** O corte agregado de 64.000 só acrescenta "…" e pode esconder o marcador do patch: reticências finais ficam ambíguas. */
@@ -259,4 +259,65 @@ export interface PublishActions {
   open(confirmed: boolean): void
   visit(): void
   refresh(): void
+}
+
+export interface ReviewPrimaryAction { id: 'approve' | 'integrate' | 'open_pr'; label: string }
+export interface ReviewActions {
+  primary?: ReviewPrimaryAction
+  secondary: Array<{ id: string; label: string }>
+  close: { label: 'Fechar' }
+}
+
+/** O que está ao alcance da pessoa agora, além do que a revisão já registra. */
+export interface ReviewActionContext {
+  /** Há aprovação pendente desta execução. */
+  pending?: boolean
+  /** Entrega aprovada e ainda não integrada. */
+  approved?: boolean
+  /** A conferência no Git terminou e a integração pode ser oferecida. */
+  integrationReady?: boolean
+  publish?: Pick<PublishActions, 'preview' | 'opening'>
+  commentCount?: number
+  canContinue?: boolean
+  canOpenFolder?: boolean
+  canFixCi?: boolean
+}
+
+/** Quais ações a revisão oferece e qual delas é a principal (a única com fundo verde). */
+export function reviewActions(review: Pick<TaskReview, 'execution'>, context: ReviewActionContext = {}): ReviewActions {
+  const { pending = false, approved = false, integrationReady = false, publish, commentCount = 0 } = context
+  const pr = review.execution?.pullRequest
+  const published = Boolean(pr && pr.state !== 'closed')
+  const viaPullRequest = Boolean(publish?.preview?.hasGitHub || publish?.opening)
+  const integrable = approved && !published
+  const updates = publish?.preview?.updates
+  const secondary: ReviewActions['secondary'] = []
+
+  if (review.execution && context.canOpenFolder) secondary.push({ id: 'open_folder', label: 'Abrir pasta' })
+  if (review.execution && context.canContinue) secondary.push({ id: 'continue', label: 'Continuar no terminal' })
+  if (pr && published) {
+    const failed = pr.checks?.state === 'failed'
+    secondary.push({ id: 'visit_pr', label: failed ? 'Ver no GitHub' : 'Abrir no GitHub' })
+    if (!review.execution?.integratedAt) secondary.push({ id: 'refresh_pr', label: 'Conferir se já foi mergeado' })
+    if (failed && pr.state === 'open' && context.canFixCi) secondary.push({ id: 'fix_ci', label: 'Pedir correção ao Dev' })
+  }
+
+  let primary: ReviewPrimaryAction | undefined
+  if ((pending || integrable) && viaPullRequest) {
+    primary = {
+      id: 'open_pr',
+      label: publish?.opening ? updates ? `Atualizando PR #${updates.number}…` : 'Abrindo PR…'
+        : updates ? `Aprovar e atualizar PR #${updates.number}` : pending ? 'Aprovar e abrir PR' : 'Abrir PR'
+    }
+  } else if (pending) primary = { id: 'approve', label: 'Aprovar entrega' }
+  else if (integrable && integrationReady) primary = { id: 'integrate', label: 'Integrar na branch local' }
+
+  if (pending) {
+    if (viaPullRequest) secondary.push({ id: 'approve', label: publish?.preview?.hasGitHub ? 'Só aprovar' : 'Aprovar entrega' })
+    secondary.push({ id: 'adjust', label: `Pedir ajustes${commentCount ? ` (${commentCount})` : ''}` })
+  } else if (integrable && integrationReady) {
+    if (viaPullRequest) secondary.push({ id: 'integrate', label: 'Integrar na branch local' })
+    secondary.push({ id: 'refresh_git', label: 'Atualizar estado Git' })
+  }
+  return { ...(primary ? { primary } : {}), secondary, close: { label: 'Fechar' } }
 }

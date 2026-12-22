@@ -158,6 +158,13 @@ describe('Comentários no diff · teclado e leitor de tela', () => {
     expect(hasFocus(draft())).toBe(true)
   })
 
+  it('abre com o foco no título e mantém a ordem de Tab: Fechar, corpo e, por fim, a decisão', () => {
+    mount({ busy: false, onDecide })
+    expect(hasFocus(one('[id="task-review-title"]'))).toBe(true)
+    expect(container.querySelectorAll('button').map((item) => item.textContent)).toEqual(['Fechar', 'Aprovar entrega', 'Pedir ajustes'])
+    expect(one('footer').querySelectorAll('textarea')).toHaveLength(1)
+  })
+
   it('outras teclas não abrem o compositor e Escape continua fechando o painel', () => {
     mount({ busy: false, onDecide })
     const target = line('+export const b = 3')

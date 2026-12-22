@@ -58,7 +58,7 @@ describe('5b · nenhuma folha do chrome pinta superfície clara', () => {
 
   it('todo fundo declarado cai num fundo escuro, num estado ou na ação primária', () => {
     const allowed = new Set<string>(['bg', 'surface', 'surfaceRaised', 'border', 'textMuted', 'actionPrimary', 'actionText',
-      'stateRunning', 'stateNeedsYou', 'stateBlocked', 'stateRunningBg', 'stateNeedsYouBg', 'stateBlockedBg', 'keyword'])
+      'stateRunning', 'stateNeedsYou', 'stateBlocked', 'stateRunningBg', 'stateNeedsYouBg', 'stateBlockedBg', 'keyword', 'codeBg'])
     const offenders = declarations.filter((d) => /^background(-color)?$/.test(d.property) && /^var\(/.test(d.value))
       .filter((d) => !allowed.has(resolveColor(d.value) ?? 'desconhecido'))
       .map((d) => `${d.sheet} ${d.selector} { ${d.property}: ${d.value} }`)
