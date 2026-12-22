@@ -100,24 +100,29 @@ export const radii = {
 } as const
 
 /** Tokens de cor da casca (ADE e escritório "Lobinhos do Eixo"), viram `--ade-*`. Cada um aponta para um semântico Cerrado. */
-export const palette = {
-  bg: semanticColors.bg,
-  surface: semanticColors.surface,
-  surfaceRaised: semanticColors.surfaceRaised,
-  line: semanticColors.border,
-  text: semanticColors.text,
-  textMuted: semanticColors.textMuted,
-  focus: semanticColors.focusRing,
-  primary: semanticColors.actionPrimary,
-  onPrimary: semanticColors.onActionPrimary,
-  demo: semanticColors.textMuted,
-  stateWorking: semanticColors.stateRunning,
-  stateNeedsYou: semanticColors.stateNeedsYou,
-  stateBlocked: semanticColors.stateBlocked,
-  stateIdle: semanticColors.stateIdle
-} as const
+const paletteSources = {
+  bg: 'bg',
+  surface: 'surface',
+  surfaceRaised: 'surfaceRaised',
+  line: 'border',
+  text: 'text',
+  textMuted: 'textMuted',
+  focus: 'focusRing',
+  primary: 'actionPrimary',
+  onPrimary: 'onActionPrimary',
+  demo: 'textMuted',
+  stateWorking: 'stateRunning',
+  stateNeedsYou: 'stateNeedsYou',
+  stateBlocked: 'stateBlocked',
+  stateIdle: 'stateIdle'
+} as const satisfies Record<string, SemanticColorToken>
 
-export type PaletteToken = keyof typeof palette
+export type PaletteToken = keyof typeof paletteSources
+
+/** Valores do tema padrão, para quem precisa da cor em hex (terminal, testes). Não acompanham a troca de tema. */
+export const palette = Object.fromEntries(
+  Object.entries(paletteSources).map(([token, source]) => [token, semanticColors[source]])
+) as Record<PaletteToken, string>
 
 function channel(hex: string, offset: number): number {
   const value = parseInt(hex.slice(offset, offset + 2), 16) / 255
@@ -140,8 +145,12 @@ const kebab = (token: string) => token.replace(/[A-Z]/g, (letter) => '-' + lette
 const prefixed = (prefix: string, tokens: Record<string, string>) =>
   Object.entries(tokens).map(([token, value]) => [`--${prefix}${kebab(token)}`, value] as const)
 
-/** Variáveis CSS geradas dos tokens, para a folha de estilo não ter cores soltas. */
-export const paletteCssVariables = Object.fromEntries(prefixed('ade-', palette)) as Record<string, string>
+/**
+ * Variáveis `--ade-*` para a folha de estilo não ter cores soltas. Cada uma aponta para o `--color-*` de origem, sem copiar
+ * o valor: postas em `style`, ficariam presas ao tema escuro enquanto o resto da tela segue `data-theme`.
+ */
+export const paletteCssVariables = Object.fromEntries(prefixed('ade-', paletteSources)
+  .map(([name, source]) => [name, `var(--color-${kebab(source)})`])) as Record<string, string>
 
 /**
  * Contrato do `tokens.css`: cada variável que ele declara em `:root`, com o valor exato.

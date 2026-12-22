@@ -25,10 +25,6 @@ const aliases: Record<string, string> = { ...rootAliases('natural-theme.css'), .
 
 const kebab = (token: string) => token.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase())
 const semanticByVariable = Object.fromEntries(Object.keys(semanticColors).map((key) => [`--color-${kebab(key)}`, key as SemanticColorToken]))
-// --ade-* guardam valores, não nomes: #f5f7fc é tanto texto quanto foco. Preferimos o estado/texto ao foco.
-const semanticByValue = (value: string) => (Object.keys(semanticColors) as SemanticColorToken[])
-  .filter((key) => semanticColors[key] === value).sort((a, b) => Number(a === 'focus') - Number(b === 'focus'))[0]
-
 /** Segue var(--natural-*), var(--work-teal), var(--ade-*) até o token semântico Cerrado. */
 function resolveColor(value: string): SemanticColorToken | 'keyword' | undefined {
   if (/^(inherit|transparent|currentcolor|none)$/i.test(value)) return 'keyword'
@@ -36,7 +32,7 @@ function resolveColor(value: string): SemanticColorToken | 'keyword' | undefined
   if (!name) return undefined
   if (name in semanticByVariable) return semanticByVariable[name]
   if (name in aliases) return resolveColor(aliases[name])
-  if (name in paletteCssVariables) return semanticByValue(paletteCssVariables[name])
+  if (name in paletteCssVariables) return resolveColor(paletteCssVariables[name])
   return undefined
 }
 
