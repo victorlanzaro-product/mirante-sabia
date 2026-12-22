@@ -59,8 +59,8 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
   events.push(demoEvent(50, 'execution.created', 'demo-agent-1', { execution: demoExecution(1, tasks[0].id, 'demo-agent-1') }))
   events.push(demoEvent(51, 'execution.created', 'demo-agent-2', { execution: demoExecution(2, tasks[1].id, 'demo-agent-2', 'review') }))
   events.push(demoEvent(52, 'agent.status.changed', 'human', { agentId: 'demo-agent-3', status: 'blocked' }))
-  if (count >= 5) events.push(demoEvent(53, 'execution.created', 'demo-agent-4', { execution: demoExecution(4, tasks[3].id, 'demo-agent-4') }))
-  if (count >= 5) events.push(demoEvent(54, 'execution.created', 'demo-agent-4', { execution: demoExecution(5, tasks[0].id, 'demo-agent-4', 'consultation') }))
+  if (count >= 5) events.push(demoEvent(53, 'execution.created', 'demo-agent-4', { execution: requestedCount === 12 ? demoExecution(4, tasks[3].id, 'demo-agent-4') : { ...demoExecution(4, tasks[3].id, 'demo-agent-4'), status: 'succeeded', finishedAt: timestamp(55) } }))
+  if (count >= 5) events.push(demoEvent(54, 'execution.created', 'demo-agent-4', { execution: requestedCount === 12 ? demoExecution(5, tasks[0].id, 'demo-agent-4', 'consultation') : { ...demoExecution(5, tasks[0].id, 'demo-agent-4', 'consultation'), status: 'succeeded', finishedAt: timestamp(54) } }))
   events.push(demoEvent(55, 'message.sent', 'maestro', { from: 'maestro', to: 'demo-agent-1', body: 'Priorize o caminho crítico.', taskId: tasks[0].id, threadId: `task:${tasks[0].id}`, act: 'request' }))
   if (count >= 4) {
     events.push(demoEvent(56, 'approval.requested', 'maestro', {
