@@ -208,8 +208,7 @@ async function captureDemo(window, outputDir, demo, size) {
   await saveCapture(window, outputDir, 'quadro', demo, size)
 
   const review = await window.webContents.executeJavaScript(`(() => {
-    const cards = Array.from(document.querySelectorAll('.kanban-card'))
-    const action = cards.flatMap(card => Array.from(card.querySelectorAll('.kanban-card-foot button'))).find(button => /Revisar entrega|Ver entrega/.test(button.textContent))
+    const action = Array.from(document.querySelectorAll('.kanban-card button')).find(button => /: (Abrir revisão|Ver entrega)$/.test(button.getAttribute('aria-label') ?? ''))
     if (!action) return false
     action.click()
     return true
