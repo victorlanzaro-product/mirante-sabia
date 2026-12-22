@@ -23,6 +23,7 @@ describe('in-memory visual QA fixtures', () => {
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-2')).toMatchObject({ currentActivity: { tool: 'read' }, activityCount: 1 })
     expect(scene.agents.some((agent) => agent.visualState === 'blocked')).toBe(true)
     expect(scene.agents.some((agent) => agent.visualState === 'reviewing')).toBe(true)
+    expect(Object.values(projection.executions).filter((execution) => execution.agentId === 'demo-agent-4').every((execution) => execution.status === 'succeeded')).toBe(true)
   })
 
   it('creates the twelve-agent scale and preserves one agent per character', () => {
