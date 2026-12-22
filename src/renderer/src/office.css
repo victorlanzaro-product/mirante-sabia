@@ -182,4 +182,4 @@ body { min-width:920px; }
 button:hover { background: var(--color-surface-raised); filter: none; box-shadow: none; transform: none; }
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .45; box-shadow: none; cursor: not-allowed; }
-button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline-offset: 2px; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline-offset: 2px; }
