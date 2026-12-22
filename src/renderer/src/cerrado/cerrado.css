@@ -424,3 +424,16 @@
 .cz-permission { min-width: 0; max-width: 100%; padding: 14px; border: 1px solid var(--color-border); border-radius: 12px; overflow-wrap: anywhere; }
 .cz-permission pre { max-height: 16rem; overflow: auto; white-space: pre; tab-size: 4; }
 .cz-permission .cz-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Pedido atual no alto da Conversa (T8): uma ação principal, fatos curtos e o diff num bloco escuro. */
+.cz-current { display: flex; align-items: flex-start; gap: 14px; margin: 14px 0 6px; padding: 14px 16px; border: 1px solid var(--color-border); border-left: 3px solid var(--color-state-needs-you); border-radius: var(--radius-md); background: var(--color-surface); }
+.cz-current.is-quiet { align-items: center; border-left-color: var(--color-border); }
+.cz-current > div { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.cz-avatar.is-current, .cz-avatar.is-current img { width: 56px; height: 56px; }
+.cz.cz .cz-current h3 { margin: 0; font: 600 17px/1.35 var(--font-ui); }
+.cz-current h3 small { margin-left: 6px; color: var(--color-text-muted); font-size: 13px; font-weight: 400; }
+.cz-current p, .cz-current-owner { margin: 0; color: var(--color-text-muted); font-size: 14px; }
+.cz-current-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; } .cz-current-facts .is-positive { color: var(--color-positive); }
+.cz-current-diff { max-height: none; margin: 0; padding: 10px 12px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); }
+.cz-current-diff .is-add { color: var(--color-positive); } .cz-current-diff .is-del { color: var(--color-state-blocked); }
+.cz-current .cz-actions { margin: 2px 0 0; }
