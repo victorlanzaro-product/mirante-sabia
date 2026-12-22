@@ -24,6 +24,11 @@ const groupByState: Record<UiState, AgentGroupId> = {
   unknown: 'parked'
 }
 
+/** Mesma regra do grupo "Esperando você" da tela Trabalho; bloqueado e falhou ficam em "Parados". */
+export function waitsForYou(state: UiState): boolean {
+  return groupByState[state] === 'needs_you'
+}
+
 const orderedGroups: ReadonlyArray<{ id: AgentGroupId; title: AgentGroupTitle }> = [
   { id: 'needs_you', title: STAGE_NAMES.needsYou },
   { id: 'running', title: STAGE_NAMES.doing },

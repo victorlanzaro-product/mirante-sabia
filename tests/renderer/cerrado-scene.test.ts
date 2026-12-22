@@ -381,14 +381,15 @@ const renderScene = (props: Omit<OfficeSceneProps, 'onSelect'>) => renderToStati
 
 describe('HUD e filtros do Escritório', () => {
   const working: UiState[] = ['running', 'reviewing']
-  const attention: UiState[] = ['needs_you', 'delivery_ready', 'plan_pending', 'blocked', 'failed']
+  // Mesma regra da tela Trabalho: bloqueado e falhou ficam em "Parados", não em "Esperando você".
+  const attention: UiState[] = ['needs_you', 'delivery_ready', 'plan_pending']
   const squad = [miranteSeat('running'), ...uiStates.map((state, index) => workerSeat(state, index + 1))]
 
   it('conta agentes, ativos e quem precisa de você, incluindo o Mirante', () => {
     const html = renderScene({ seats: squad })
     expect(html).toContain(`<strong>${uiStates.length + 1}</strong> agentes`)
     expect(html).toContain('<strong>3</strong> ativos')
-    expect(html).toContain('<span class="cz-office-stat is-attention"><strong>5</strong> esperando você')
+    expect(html).toContain('<span class="cz-office-stat is-attention"><strong>3</strong> esperando você')
   })
 
   it('soma as outras salas e o Mirante nas contagens', () => {
@@ -396,7 +397,7 @@ describe('HUD e filtros do Escritório', () => {
     const html = renderScene({ seats: [miranteSeat('needs_you'), workerSeat('reviewing', 1), ...otherRoom] })
     expect(html).toContain('<strong>4</strong> agentes')
     expect(html).toContain('<strong>2</strong> ativos')
-    expect(html).toContain('<strong>2</strong> esperando você')
+    expect(html).toContain('<strong>1</strong> esperando você')
   })
 
   it('não destaca a contagem de atenção quando ninguém precisa de você', () => {
