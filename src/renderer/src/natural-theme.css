@@ -390,7 +390,7 @@ button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--col
 }
 
 /* Anel de foco único do chrome: âmbar (--color-focus), >= 3:1 sobre bg, painel, elevado e botão primário. */
-button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--color-focus); }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--color-focus); }
 
 
 @media (max-width: 1120px) {
