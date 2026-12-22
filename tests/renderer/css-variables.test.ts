@@ -51,42 +51,8 @@ const unique = (items: string[]) => [...new Set(items)].sort()
  */
 const intentionalFallback: string[] = []
 
-/** Regras antigas que nenhuma tela usa mais. Lista fechada nos dois sentidos: apagou a regra, tire daqui. */
-const unusedRules = [
-  "ade.css | .ade",
-  "ade.css | .ade .ade-collapse",
-  "ade.css | .ade .ade-needs-you .ade-primary",
-  "ade.css | .ade .ade-plan",
-  "ade.css | .ade .ade-primary, .eixo .ade-primary",
-  "ade.css | .ade .ade-session-head",
-  "ade.css | .ade .ade-session-head .ade-primary",
-  "ade.css | .ade .project-picker [role=\"alert\"]",
-  "ade.css | .ade .project-picker button",
-  "ade.css | .ade .project-picker button:hover",
-  "ade.css | .ade button, .eixo button",
-  "ade.css | .ade button:is(.ade-task, .ade-agent, .ade-collapse, .ade-primary):hover",
-  "ade.css | .ade h2",
-  "ade.css | .ade h3",
-  "ade.css | .ade h3 small",
-  "ade.css | .ade, .eixo",
-  "ade.css | .ade-center",
-  "ade.css | .ade-center .ade-session-head h2",
-  "ade.css | .ade-composer label",
-  "ade.css | .ade-composer textarea",
-  "ade.css | .ade-feed li",
-  "ade.css | .ade-left, .ade-center, .ade-right, .ade-bar",
-  "ade.css | .ade-needs-you",
-  "ade.css | .ade-needs-you strong",
-  "ade.css | .ade-needs-you.is-visited",
-  "ade.css | .ade-projects li",
-  "ade.css | .ade-projects li[aria-current=\"true\"]",
-  "ade.css | .ade-usage b",
-  "ade.css | .eixo .eixo-hit:hover",
-  "ade.css | .eixo-toolbar",
-  "ade.css | .next-request-bar",
-  "ade.css | :is(.ade-request-title, .ade-session-title):focus-visible, .ade-request-title:focus",
-  "cerrado/cerrado.css | .ade .project-picker-actions > .project-picker-secondary"
-]
+/** Regras antigas que nenhuma tela usa mais. Hoje não há nenhuma. Lista fechada nos dois sentidos: apagou a regra, tire daqui. */
+const unusedRules: string[] = []
 
 describe('variáveis CSS', () => {
   it('toda variável usada tem definição onde a regra vale', () => {

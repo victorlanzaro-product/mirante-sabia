@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, palette, primitives, semanticColors, usedPairs } from '../../src/renderer/src/palette'
-
-const ade = readFileSync('src/renderer/src/ade.css', 'utf8')
 
 const round = (value: number) => Math.round(value * 100) / 100
 const backgrounds = { bg: palette.bg, surface: palette.surface, surfaceRaised: palette.surfaceRaised }
@@ -27,15 +24,13 @@ describe('contraste AA sobre os tokens da paleta (item 13/14)', () => {
     expect(round(contrastRatio(palette.onPrimary, palette.primary))).toBe(5.32)
   })
 
-  // O verde fica em 2,47:1 sobre o elevado. Onde o botão primário aparece nele (cartão "Precisa de você"),
-  // leva contorno de 1 px na cor do texto (ade.css), e é esse contorno que precisa de 3:1.
+  // O verde fica em 2,47:1 sobre o elevado: um botão primário ali precisa de contorno na cor do texto, que passa 3:1.
   it('botão primário #1F7A4D passa 3:1 sobre bg e surface; no elevado, o contorno na cor do texto passa 3:1', () => {
     expect(palette.primary).toBe('#1f7a4d')
     expect(round(contrastRatio(palette.primary, palette.bg))).toBe(3.33)
     for (const surface of [palette.bg, palette.surface]) expect(contrastRatio(palette.primary, surface)).toBeGreaterThanOrEqual(3)
     expect(contrastRatio(palette.primary, palette.surfaceRaised)).toBeLessThan(3)
     expect(contrastRatio(palette.text, palette.surfaceRaised)).toBeGreaterThanOrEqual(3)
-    expect(ade).toMatch(/\.ade \.ade-needs-you \.ade-primary \{ border-color: var\(--ade-text\); \}/)
   })
 
   it('anel de foco passa 3:1 contra todos os fundos e contra o botão primário', () => {

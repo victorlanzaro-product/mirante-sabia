@@ -1,32 +1,16 @@
 /* Casca da ADE e cena "Lobinhos do Eixo". Cores vêm de palette.ts via --ade-*. */
-.ade, .eixo { color: var(--ade-text); background: var(--ade-bg); font: 15px/1.4 var(--font-ui); border-radius: var(--radius-lg); }
-.ade { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(240px, 320px); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "left center right" "bar bar bar"; min-height: calc(100vh - 150px); gap: 1px; background: var(--ade-line); overflow: hidden; }
 .ade:has(.ade-left.is-collapsed) { grid-template-columns: auto minmax(0, 1fr) minmax(240px, 320px); }
 .ade:has(.ade-right.is-collapsed) { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) auto; }
 .ade:has(.ade-left.is-collapsed):has(.ade-right.is-collapsed) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .ade-left { grid-area: left; } .ade-center { grid-area: center; } .ade-right { grid-area: right; } .ade-bar { grid-area: bar; }
-.ade-left, .ade-center, .ade-right, .ade-bar { background: var(--ade-bg); padding: 14px 16px; min-width: 0; overflow: auto; }
-.ade-center { background: var(--ade-surface); }
-.ade h2 { font-size: 13px; color: var(--ade-text-muted); margin: 16px 0 8px; }
-.ade-center .ade-session-head h2 { font-size: 24px; text-transform: none; letter-spacing: 0; color: var(--ade-text); margin: 0; }
-.ade h3 { font-size: 15px; color: var(--ade-text); margin: 16px 0 6px; }
-.ade h3 small { color: var(--ade-text-muted); font-weight: 400; }
 .ade ul, .ade ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ade small, .ade-empty, .ade-soon, .ade time { color: var(--color-text-muted); }
-.ade-projects li { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--ade-surface); display: grid; }
-.ade-projects li[aria-current="true"] { box-shadow: inset 4px 0 var(--ade-primary); }
-.ade button, .eixo button { font: 600 14px var(--font-ui); color: var(--ade-text); background: var(--ade-surface-raised); border: 2px solid transparent; border-radius: var(--radius-sm); padding: 8px 12px; box-shadow: none; cursor: pointer; text-align: left; }
-.ade .ade-primary, .eixo .ade-primary { background: var(--ade-primary); color: var(--ade-on-primary); }
 .ade-agent, .ade-task { width: 100%; display: grid; gap: 2px; }
 .ade-reason { font-size: 12px; }
 .is-collapsed .ade-collapse { writing-mode: vertical-rl; width: auto; }
 .ade-session-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .ade-session-head .ade-primary { margin-left: auto; }
-.ade-needs-you { margin: 14px 0; padding: 12px 14px; border-left: 4px solid var(--ade-state-needs-you); background: var(--ade-surface-raised); border-radius: var(--radius-sm); }
-.ade-needs-you strong { color: var(--ade-state-needs-you); }
-.ade-needs-you.is-visited { outline: 2px solid var(--ade-focus); outline-offset: 2px; }
 .ade-needs-you div { display: flex; gap: 8px; flex-wrap: wrap; }
-.ade-feed li { padding: 6px 8px; background: var(--ade-bg); border-radius: 4px; overflow-wrap: anywhere; }
 .ade-terminal { margin-top: 18px; }
 .ade-terminal-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .ade-terminal-bar small { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -36,18 +20,13 @@
 .ade-terminal-screen.is-idle { opacity: 0.55; }
 .ade-column { margin-bottom: 4px; }
 .ade-bar { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
-.ade-usage b { color: var(--ade-text); margin-right: 4px; }
 .ade-composer { display: grid; gap: 6px; margin-top: 14px; }
-.ade-composer textarea { background: var(--ade-bg); color: var(--ade-text); border: 1px solid var(--ade-line); border-radius: var(--radius-sm); padding: 8px; font: inherit; }
-.ade-composer label { color: var(--ade-text-muted); }
 
 .eixo { padding: 12px; }
-.eixo-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; color: var(--ade-text-muted); }
 .eixo-motion { margin-left: auto; }
 .eixo-stage { position: relative; width: min(100%, 1280px); aspect-ratio: 16 / 9; margin: 0 auto; }
 .eixo-stage svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
 .eixo .eixo-hit { position: absolute; background: transparent; padding: 0; border: 0; }
-.eixo .eixo-hit:hover { background: color-mix(in srgb, var(--ade-text) 5%, transparent); }
 .eixo .eixo-hit:focus-visible { outline-offset: -3px; }
 .eixo .eixo-open { position: absolute; right: 3.4%; top: 84.7%; font-size: clamp(12px, 1.4vw, 18px); padding: 1% 2%; }
 @keyframes eixo-beat { to { transform: translateY(1px); } }
@@ -65,29 +44,20 @@
 .ade :is(.ade-agent, .ade-task, .ade-projects, .ade-session-head, .ade-needs-you) { overflow-wrap: anywhere; }
 .ade-identity { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
 .ade-identity small { font-weight: 400; }
-.ade .ade-session-head { padding-bottom: 12px; border-bottom: 1px solid var(--ade-line); }
 .ade .ade-session-head h2 { font-weight: 700; }
-.ade .ade-session-head .ade-primary { background: transparent; border-color: var(--ade-text-muted); }
 .ade .ade-needs-you div { margin-top: 10px; }
-.ade .ade-needs-you .ade-primary { border-color: var(--ade-text); }
-.ade .ade-plan { border-top: 1px solid var(--ade-line); margin-top: 20px; }
 .ade .ade-feed li { padding: 10px 12px; line-height: 1.55; }
 .ade .ade-feed time { margin-right: 8px; font-variant-numeric: tabular-nums; }
 .ade button:is(.ade-task, .ade-agent):not(.is-selected) { background: transparent; }
-.ade button:is(.ade-task, .ade-agent, .ade-collapse, .ade-primary):hover { border-color: var(--ade-focus); }
-.ade .ade-collapse { color: var(--ade-text-muted); text-align: center; }
 /* !important: com movimento reduzido, nenhuma animação de componente pode vencer esta regra. */
 @media (prefers-reduced-motion: reduce) {
   .app-shell *, .app-shell *::before, .app-shell *::after { animation: none !important; transition: none !important; }
 }
 
 .ade .project-picker { display: grid; gap: 8px; margin-top: 8px; overflow-wrap: anywhere; }
-.ade .project-picker button { width: 100%; border-color: var(--ade-text-muted); }
-.ade .project-picker button:hover { border-color: var(--ade-focus); }
 .ade .project-picker summary { cursor: pointer; padding: 6px; }
 .ade .project-picker ul { max-height: 32vh; overflow: auto; padding: 6px; }
 .ade .project-picker small { display: block; font-weight: 400; }
-.ade .project-picker [role="alert"] { color: var(--ade-state-blocked); }
 
 /* G2 · Revisar tarefa: diálogo somente leitura, sem animação. Cores dos tokens --ade-* (palette.ts). */
 .task-review-empty { margin: 0 0 8px; color: var(--color-text-muted); font-size: 13px; }
@@ -126,8 +96,5 @@
 .task-review-diff .diff-removed { color: var(--ade-state-blocked); }
 .task-review-diff .diff-meta { color: var(--ade-text-muted); }
 
-/* G5 · Próximo pedido: botão no cabeçalho (ADE e Escritório) e aviso discreto. Sem animação. */
-.next-request-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; justify-self: start; padding: 4px 6px; border-radius: var(--radius-lg); background: var(--ade-surface); }
-:is(.ade-request-title, .ade-session-title):focus-visible, .ade-request-title:focus { outline: 3px solid var(--ade-focus); outline-offset: 2px; }
 /* A proposta do plano fica num painel escuro (5b): o mesmo anel âmbar do resto da ADE. */
 .plan-proposal-title:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
