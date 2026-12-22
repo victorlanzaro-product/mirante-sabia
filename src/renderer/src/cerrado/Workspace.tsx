@@ -3,7 +3,7 @@ import { quickToggle } from '../quick-mode-model'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
-import { STAGE_NAMES, stageInSentence } from '../stage-names'
+import { agentGroups, boardNumbers } from '../agent-groups-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import { renderInlineMarkdown } from '../inline-markdown'
 import { motionProps } from '../agent-motion'
@@ -318,13 +318,15 @@ export function Workspace(props: WorkspaceProps) {
     else if (target === 'end') scroll.current.scrollTop = scroll.current.scrollHeight
   }, [tab, props.selectedAgentId, props.timeline.length, props.miranteLive?.text, entry.card, profileErrors])
 
+  const groups = agentGroups(agents)
+  const orderedAgents = groups.flatMap((group) => group.agentIds.flatMap((id) => agents.filter((item) => item.id === id)))
   const moveAgent = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (!delta) return
     event.preventDefault()
-    const next = (index + delta + agents.length) % agents.length
-    selectAgent(agents[next].id)
-    event.currentTarget.closest('ul')?.querySelectorAll<HTMLElement>('button')[next]?.focus()
+    const next = (index + delta + orderedAgents.length) % orderedAgents.length
+    selectAgent(orderedAgents[next].id)
+    event.currentTarget.closest('.cz-agents')?.querySelectorAll<HTMLElement>('button.cz-agent')[next]?.focus()
   }
   const selectAgent = (agentId: string) => {
     const picked = agents.find((item) => item.id === agentId)
@@ -366,11 +368,18 @@ export function Workspace(props: WorkspaceProps) {
     </section>
     <section className="cz-agents">
       <h2><button type="button" aria-expanded={agentsOpen} onClick={() => setAgentsOpen(!agentsOpen)}>Agentes<Icon name={agentsOpen ? 'down' : 'right'} size={18} /></button></h2>
-      {agentsOpen && (agents.length ? <ul className="cz-scroll">{agents.map((item, index) => <li key={item.id}>
-        <button type="button" className={'cz-agent' + (item.id === props.selectedAgentId ? ' is-selected' : '')} aria-current={item.id === props.selectedAgentId ? 'true' : undefined} title={item.reason} onClick={() => selectAgent(item.id)} onKeyDown={(event) => moveAgent(event, index)}>
-          <Avatar src={item.member.sprite} size="md" agentId={item.id} state={item.state} /><span><strong>{item.name}</strong><StateText state={item.state} /></span>
-        </button>
-      </li>)}</ul> : <p className="cz-empty">Nenhum agente registrado ainda.</p>)}
+      {agentsOpen && (agents.length ? <div className="cz-scroll cz-agent-groups">{groups.map((group) => <section key={group.id} className="cz-agent-group" data-group={group.id} aria-labelledby={`cz-group-${group.id}`}>
+        <h3 id={`cz-group-${group.id}`}>{group.title} <span>{group.agentIds.length}</span></h3>
+        <ul>{group.agentIds.map((id) => {
+          const item = orderedAgents.find((candidate) => candidate.id === id)!
+          const index = orderedAgents.indexOf(item)
+          return <li key={item.id}>
+            <button type="button" className={'cz-agent' + (item.id === props.selectedAgentId ? ' is-selected' : '')} aria-current={item.id === props.selectedAgentId ? 'true' : undefined} title={item.reason} onClick={() => selectAgent(item.id)} onKeyDown={(event) => moveAgent(event, index)}>
+              <Avatar src={item.member.sprite} size="md" agentId={item.id} state={item.state} /><span><strong>{item.name}</strong><StateText state={item.state} /></span>
+            </button>
+          </li>
+        })}</ul>
+      </section>)}</div> : <p className="cz-empty">Nenhum agente registrado ainda.</p>)}
     </section>
   </nav>
 
@@ -409,20 +418,21 @@ export function Workspace(props: WorkspaceProps) {
     </>}
   </section>
 
-  const queue = <section className={'cz-panel cz-queue' + (agent?.requests.length ? '' : ' is-unfocused')} aria-labelledby="cz-queue-title">
-    <header><Icon name="bell" size={24} /><h2 id="cz-queue-title">{STAGE_NAMES.needsYou}</h2>{props.nextRequestControl}</header>
-    {requests.length ? <ul className="cz-scroll">{requests.map((request) => {
+  // Os pedidos do agente aberto já estão no centro; aqui fica só o que vem depois dele.
+  const after = requests.filter((request) => !agent?.requests.some((item) => item.id === request.id))
+  const queue = after.length ? <section className="cz-panel cz-after" aria-labelledby="cz-after-title">
+    <header><h2 id="cz-after-title">Depois deste <span>{after.length}</span></h2>{props.nextRequestControl}</header>
+    <ul className="cz-scroll">{after.map((request) => {
       const owner = agents.find((item) => item.id === request.agentId)
-      const inFocus = agent?.requests.some((item) => item.id === request.id)
-      return <li key={request.id} className={inFocus ? 'is-focus' : undefined}>{owner && <Avatar src={owner.member.sprite} size="md" />}<span title={request.detail}><strong>{owner?.name ?? request.agentId}</strong><small>{requestText(request)}</small></span>
-        <button type="button" className="cz-outline" onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button></li>
-    })}</ul> : <p className="cz-empty">Nenhum pedido agora. O squad segue sozinho.</p>}
-  </section>
+      return <li key={request.id}><button type="button" title={`${requestAction[request.kind]}: ${request.detail ?? request.label}`} onClick={() => props.onOpenRequest(request)}>{owner && <Avatar src={owner.member.sprite} size="sm" />}<span><strong>{owner?.name ?? request.agentId}</strong><small>{requestText(request)}</small></span></button></li>
+    })}</ul>
+  </section> : null
 
-  const columnIcon: Record<string, IconName> = { ideas: 'idea', doing: 'play', review: 'diamond', awaiting: 'clock', done: 'done' }
+  const columnCount = (id: string) => projection.board.find((column) => column.id === id)?.tasks.length ?? 0
+  const numbers = boardNumbers({ queued: columnCount('ideas'), running: columnCount('doing'), reviewing: columnCount('review'), awaitingYou: projection.counters.awaitingYou, done: columnCount('done') })
   const board = <section className="cz-panel cz-board" aria-labelledby="cz-board-title">
-    <header><Icon name="board" size={24} /><h2 id="cz-board-title">Quadro</h2><IconButton icon="more" label="Abrir quadro completo" onClick={() => props.onDrawer('tasks')} /></header>
-    <ul>{projection.board.filter((column) => column.id !== 'awaiting' || column.tasks.length).map((column) => <li key={column.id}><button type="button" data-column={column.id} onClick={() => props.onDrawer('tasks')}><Icon name={columnIcon[column.id]} /><span>{column.title}</span><b>{column.tasks.length}</b></button></li>)}</ul>
+    <header><h2 id="cz-board-title">Quadro</h2><IconButton icon="more" label="Abrir quadro completo" onClick={() => props.onDrawer('tasks')} /></header>
+    <ul>{numbers.map((item) => <li key={item.id}><button type="button" data-stage={item.id} onClick={() => props.onDrawer('tasks')}><b>{item.count}</b><span>{item.label}</span></button></li>)}</ul>
   </section>
 
   const lastMirante = props.miranteMessages.slice(-6)
@@ -448,7 +458,6 @@ export function Workspace(props: WorkspaceProps) {
     else props.onSelectAgent(mirante.id)
   }
   const prepareButton = <button type="button" className="cz-prepare-open" onClick={openPrepare}>Preparar projeto</button>
-  const { counters } = projection
   const distance = isOffice ? 'far' : 'near'
   const approached = isOffice && agent && needsApproach(agent.state)
   const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
@@ -467,13 +476,9 @@ export function Workspace(props: WorkspaceProps) {
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">
       {entry.button === 'right' && <div className="cz-prepare-cta">{prepareButton}</div>}{queue}{board}{mode === 'ade' && !props.firstRunWelcome && !agent?.member.mirante && miranteSession}
+      {props.usage.length > 0 && <details className="cz-usage"><summary>Uso</summary><ul>{props.usage.map((row) => <li key={row.provider}><b>{row.label}</b> entrada {row.inputTokens} · saída {row.outputTokens} · custo {row.cost}</li>)}</ul></details>}
     </aside>}
-    <footer className="cz-footer" aria-label="Resumo do squad">
-      <span className="cz-dot">{counters.agents} {counters.agents === 1 ? 'agente' : 'agentes'}</span><span className="ui-state--running">{counters.running} {stageInSentence('doing')}</span><span className="ui-state--review">{counters.reviewing} {stageInSentence('review')}</span><span className="ui-state--needs-you">{counters.awaitingYou} {stageInSentence('needsYou')}</span>
-      <details className="cz-usage"><summary>Uso</summary><ul>{props.usage.map((row) => <li key={row.provider}><b>{row.label}</b> entrada {row.inputTokens} · saída {row.outputTokens} · custo {row.cost}</li>)}</ul></details>
-      {props.demo && <span role="status" className="cz-demo">Dados fictícios</span>}
-      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{props.miranteAnnouncement ?? ''}</span>
-    </footer>
+    <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{props.miranteAnnouncement ?? ''}</span>
   </div>
 }
 

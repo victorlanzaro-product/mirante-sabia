@@ -70,7 +70,7 @@ describe('falha clara em português', () => {
     expect(recovery?.reason).not.toContain('Reviewer has no approval route')
   })
 
-  it('mostra o motivo registrado em português e UMA próxima ação na fila Precisa de você', () => {
+  it('mostra o motivo registrado em português e UMA próxima ação em Depois deste', () => {
     const events: DomainEvent[] = [
       ev('e1', 'project.created', 'human', '2026-12-15T10:00:00.000Z', { project: { id: 'p1', name: 'Demo', goal: 'Teste', createdAt: '2026-12-15T10:00:00.000Z' } }),
       ev('e2', 'agent.created', 'maestro', '2026-12-15T10:00:01.000Z', { agent: { id: 'rev', projectId: 'p1', name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle' } }),
@@ -107,15 +107,15 @@ describe('falha clara em português', () => {
       usage: []
     }
 
-    const html = renderToStaticMarkup(createElement(Workspace, props))
-    const queueSection = html.slice(html.indexOf('id="cz-queue-title"'), html.indexOf('id="cz-board-title"'))
-    expect(queueSection).toContain('Não foi possível registrar o resultado da execução')
-    expect(queueSection).toContain('rota de aprovação')
-    expect(queueSection).not.toContain('Reviewer has no approval route')
-    const actionButtons = queueSection.match(/class="cz-outline"/g) ?? []
-    expect(actionButtons).toHaveLength(1)
-    // Atalhos da fila nunca recebem o preenchimento menta: ele é só da ação principal do pedido em foco.
-    expect(queueSection).not.toContain('cz-primary')
-    expect(html).toMatch(/class="cz-panel cz-queue( is-unfocused)?"/)
+    // Com outro agente aberto, o pedido do Reviewer aparece em "Depois deste".
+    const html = renderToStaticMarkup(createElement(Workspace, { ...props, selectedAgentId: 'outro' }))
+    const afterSection = html.slice(html.indexOf('id="cz-after-title"'), html.indexOf('id="cz-board-title"'))
+    expect(afterSection).toContain('Não foi possível registrar o resultado da execução')
+    expect(afterSection).toContain('rota de aprovação')
+    expect(afterSection).not.toContain('Reviewer has no approval route')
+    expect(afterSection.match(/<button/g) ?? []).toHaveLength(1)
+    // Atalhos da lista nunca recebem o preenchimento menta: ele é só da ação principal do pedido em foco.
+    expect(afterSection).not.toContain('cz-primary')
+    expect(html).not.toContain('cz-queue')
   })
 })
