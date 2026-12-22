@@ -49,7 +49,7 @@ function demoExecution(index: number, taskId: string, agentId: string, kind: Exe
 /** In-memory only fixture used for visual QA. It never reaches the SQLite event repository. */
 export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[] {
   const count = requestedCount === 12 ? 11 : 5
-  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'claude-code': 'claude-personal' } }
+  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'claude-code': 'claude-personal' }, reviewPreference: 'as-needed' }
   const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMirante() })]
   for (let index = 1; index <= count; index += 1) events.push(demoEvent(index + 1, 'agent.created', 'maestro', { agent: demoAgent(index) }))
   const tasks = Array.from({ length: count }, (_, index) => demoTask(index + 1, `demo-agent-${index + 1}`))
