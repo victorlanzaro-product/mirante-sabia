@@ -173,7 +173,6 @@
 .cz.cz :is(.cz-primary, .cz-outline) { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 18px; border: 1px solid var(--color-state-running); border-radius: var(--radius-sm); background: var(--color-state-running); color: var(--color-bg); font-size: 16px; font-weight: 600; white-space: nowrap; box-shadow: none; }
 .cz.cz .cz-outline { border-color: var(--color-border-strong); background: none; color: var(--color-text); font-weight: 400; }
 .cz.cz .cz-primary.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
-.cz.cz .task-review-decision button.is-primary { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
 .cz-composer { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .cz-message-target { flex: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 0 12px 4px; color: var(--color-text-muted); font-size: 12px; }
 .cz-message-target strong { color: var(--color-text); }
@@ -246,7 +245,6 @@
 .cz.cz .cz-drawer > header { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--color-border); } .cz.cz .cz-drawer > header h2 { font: 600 18px var(--font-ui); }
 .cz-drawer > header h2:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .cz-drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 18px; } .cz-drawer-body > * + * { margin-top: 16px; }
-.task-review-decision { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-border); } .task-review-decision textarea { width: 100%; min-height: 64px; padding: 8px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 400 14px var(--font-ui); } .task-review-decision > div { display: flex; gap: 10px; } .cz.cz .task-review-decision button { border: 1px solid var(--color-state-running); background: var(--color-state-running); color: var(--color-bg); } .cz.cz .task-review-decision button + button { border-color: var(--color-border-strong); background: transparent; color: var(--color-text); }
 
 @media (max-width: 1280px) { .cz.cz .cz-top .ui-tab { min-width: 100px; } }
 @media (max-width: 1060px) { .cz-work-area { grid-template-columns: 200px minmax(0, 1fr) 250px; } .cz.cz .cz-top .ui-tab { min-width: 0; padding: 0 12px; } }
@@ -258,10 +256,8 @@
 
 /* Integrar: caminho em linha própria, resumo em largura total e altura limitada. */
 .task-review-path { display: grid; gap: 2px; margin: 0; } .task-review-path span { color: var(--color-text-muted, var(--ade-text-muted)); font-size: 12px; } .task-review-path code { display: block; overflow-x: auto; white-space: nowrap; padding-bottom: 2px; }
-.task-review-decision .task-review-facts { margin: 0; }
-.task-review-summary { width: 100%; } .task-review-summary summary { cursor: pointer; font-size: 13px; } .task-review-summary > div { display: block; max-height: 9rem; overflow-y: auto; margin-top: 6px; padding: 8px 10px; background: var(--color-bg); border-radius: var(--radius-sm); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; } .task-review-summary ul { margin: 4px 0; padding-left: 20px; }
+.task-review-summary { width: 100%; } .task-review-summary summary { cursor: pointer; font-size: 13px; } .task-review-summary > div { display: block; max-height: 9rem; overflow-y: auto; margin-top: 6px; padding: 8px 10px; background: var(--color-code-bg); border-radius: var(--radius-sm); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; } .task-review-summary ul { margin: 4px 0; padding-left: 20px; }
 .cz-md { overflow-wrap: anywhere; } .cz-md ul { margin: 4px 0; padding-left: 20px; } .cz-md code { font-family: var(--font-mono); }
-.task-review-decision { margin-bottom: 14px; }
 .task-review-failed-checks { margin: 0; padding-left: 22px; color: var(--color-text); }
 .task-review-ci-fix { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .task-review-ci-fix small { color: var(--color-text-muted, var(--ade-text-muted)); }
@@ -381,9 +377,6 @@
 .cz-reply-outcome.is-failed { color: var(--color-state-blocked); }
 .cz-reply-outcome svg { flex: none; margin-top: 2px; }
 .cz-reply-actions { margin-top: 10px; gap: 10px; }
-
-/* Revisão de entrega: a decisão fica fixa no rodapé do diálogo, com as ações sempre visíveis. */
-.task-review-body > .task-review-decision { position: sticky; bottom: -18px; z-index: 1; max-height: 45vh; overflow-y: auto; margin: 16px -18px -18px; padding: 12px 18px 14px; background: var(--ade-surface); box-shadow: 0 -6px 12px -8px var(--ade-bg); }
 
 /* Cartão "Preparar projeto": cabe numa coluna estreita; ids e rótulos vêm de ui/Field. */
 .cz-prepare { gap: 10px; min-width: 0; }

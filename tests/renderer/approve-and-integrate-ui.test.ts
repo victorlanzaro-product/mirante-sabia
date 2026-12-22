@@ -170,7 +170,7 @@ describe('G4b · projeção operacional e tela de integração', () => {
     expect(plain).toMatch(/<dd>entregue<\/dd>/)
   })
 
-  it('a ação de integrar vem antes do diff, o resumo tem largura total e o caminho fica em linha própria', () => {
+  it('a ação de integrar fica na barra fixa, fora da rolagem do diff, o resumo tem largura total e o caminho fica em linha própria', () => {
     const events = [...baseEvents(), granted()]
     const state = projectEvents(events)
     const review = taskReview({ projectId: P, task: state.tasks['t1'], executions: Object.values(state.executions), evidence: Object.values(state.evidence), agents: Object.values(state.agents) }, 'e1')!
@@ -181,7 +181,9 @@ describe('G4b · projeção operacional e tela de integração', () => {
     }
     const html = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {}, integration: { busy: false, preview, onIntegrate: () => {} } }))
     expect(html.indexOf('Integrar na branch local')).toBeGreaterThan(-1)
-    expect(html.indexOf('Integrar na branch local')).toBeLessThan(html.indexOf('task-review-diff'))
+    const bar = html.slice(html.indexOf('<footer class="task-review-actions">'))
+    expect(bar).toContain('Integrar na branch local')
+    expect(bar).not.toContain('task-review-diff')
     expect(html).toContain('task-review-path')
     expect(html).toContain('task-review-summary')
     expect(html).not.toContain('<dt>Resumo</dt>')
