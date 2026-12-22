@@ -27,5 +27,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Execução de `npm run dev` em Linux e Windows.
 - Escritório conta "esperando você" com a mesma regra da tela Trabalho: agente bloqueado ou com falha não entra mais na conta.
 - Sessão do Mirante abre na pergunta de revisão pendente, e a demonstração mostra a mesma pasta fictícia no Mirante e em Configurações.
+- Preferência de revisão preservada na criação do projeto (`project.created`) e definida por padrão na demonstração.
+- Escritório com mesas de largura uniforme, etiqueta de status sem corte no meio da palavra e painel de detalhe abrindo na lateral quando não cabe na tela.
+- Reviewer 4 na demonstração 6 sem execuções em andamento contradizendo o estado "Entrega pronta".
 
 [Não lançado]: https://github.com/victorlanzaro-product/mirante-sabia/commits/main
