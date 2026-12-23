@@ -326,7 +326,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         ...(stringValue(source.commitPrefix) ? { commitPrefix: stringValue(source.commitPrefix) } : {}),
         ...(typeof source.autoCleanupWorktree === 'boolean' ? { autoCleanupWorktree: source.autoCleanupWorktree } : {}),
         ...(source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' || source.runtimeProfile === 'cursor-personal' ? { runtimeProfile: source.runtimeProfile } : {}),
-        ...(source.runtimeProfiles && Object.keys(record(source.runtimeProfiles)).length ? { runtimeProfiles: record(source.runtimeProfiles) as Project['runtimeProfiles'] } : {})
+        ...(source.runtimeProfiles && Object.keys(record(source.runtimeProfiles)).length ? { runtimeProfiles: record(source.runtimeProfiles) as Project['runtimeProfiles'] } : {}),
+        ...(source.reviewPreference === 'always' || source.reviewPreference === 'as-needed' ? { reviewPreference: source.reviewPreference } : payload.reviewPreference === 'always' || payload.reviewPreference === 'as-needed' ? { reviewPreference: payload.reviewPreference } : {})
       }
       return { ...next, projects: { ...next.projects, [project.id]: project } }
     }

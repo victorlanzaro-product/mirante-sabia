@@ -19,10 +19,12 @@ describe('in-memory visual QA fixtures', () => {
     expect(projection.agents['demo-agent-2'].runtime).toBe('codex-cli')
     expect(projection.executions['demo-run-1'].provider).toBe('claude-code')
     expect(projection.projects['project-demo-office'].name).toContain('Demonstração fictícia')
+    expect(projection.projects['project-demo-office'].reviewPreference).toBe('as-needed')
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-1')).toMatchObject({ currentActivity: { tool: 'read', target: 'src/demo/calculadora.ts' }, activityCount: 2 })
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-2')).toMatchObject({ currentActivity: { tool: 'read' }, activityCount: 1 })
     expect(scene.agents.some((agent) => agent.visualState === 'blocked')).toBe(true)
     expect(scene.agents.some((agent) => agent.visualState === 'reviewing')).toBe(true)
+    expect(Object.values(projection.executions).filter((execution) => execution.agentId === 'demo-agent-4').every((execution) => execution.status === 'succeeded')).toBe(true)
   })
 
   it('creates the twelve-agent scale and preserves one agent per character', () => {
@@ -38,5 +40,6 @@ describe('in-memory visual QA fixtures', () => {
     expect(new Set(Object.values(attention).map((item) => item.reason))).toEqual(new Set(['gate', 'plan', 'failed', 'timed_out', 'provider_unavailable', 'missing_profile', 'blocked']))
     expect(scene.agents.find((agent) => agent.id === 'demo-agent-11')?.readableState).toBe('desconhecido')
     expect(projection.projects['project-demo-office'].name).toContain('Demonstração fictícia')
+    expect(projection.projects['project-demo-office'].reviewPreference).toBe('as-needed')
   })
 })
