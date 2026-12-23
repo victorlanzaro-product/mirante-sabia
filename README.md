@@ -1,6 +1,6 @@
 # Mirante Sabiá
 
-App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina. Codex CLI e Claude Code são as primeiras, e a arquitetura tem espaço para outras.
+App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina: hoje o app suporta Codex CLI, Claude Code e Cursor CLI, e a arquitetura tem espaço para outras.
 
 ![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
@@ -8,11 +8,13 @@ App desktop local para coordenar um squad de agentes de IA no seu repositório. 
 
 Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo: a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o app registra o que aconteceu e quem decidiu.
 
-> Projeto em desenvolvimento (v0.1.0). Não há instalador; rode a partir do código.
+> Projeto em desenvolvimento (v0.1.0). Há instalador `.dmg` para macOS Apple Silicon em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases) (veja [docs/instalar-no-mac.md](docs/instalar-no-mac.md) ou gere com `npm run dist:mac`). Também dá para rodar a partir do código.
 
 ## Ver a demonstração
 
-É o jeito mais rápido de conhecer o app. Precisa de Node.js 22.12 ou mais novo, sem login em nenhum provider.
+O jeito mais rápido de conhecer o app é pela [demonstração online no GitHub Pages](https://victorlanzaro-product.github.io/mirante-sabia/): abre no navegador com um clique, sem login, no squad fictício `ipe`. Os dados são fictícios — a demonstração não executa agentes, não abre pastas e não grava nada. `?demo=6` e `?demo=12` mostram outros squads.
+
+Para rodar a demonstração localmente (precisa de Node.js 22.12 ou mais novo, sem login em nenhum provider):
 
 ```bash
 git clone https://github.com/victorlanzaro-product/mirante-sabia.git
@@ -21,11 +23,13 @@ npm ci --ignore-scripts
 npm run dev:web
 ```
 
-Abra <http://localhost:5174/?demo=ipe>. Os dados são fictícios: a demonstração não executa agentes, não abre pastas e não grava nada. `?demo=6` e `?demo=12` mostram outros squads.
+Abra <http://localhost:5174/?demo=ipe> (`?demo=6` e `?demo=12` mostram os outros squads).
 
 ## Rodar de verdade
 
-Você precisa de:
+No **macOS Apple Silicon**, você pode instalar pelo `.dmg` em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases) (ou gerar localmente com `npm run dist:mac`), seguindo o guia em [docs/instalar-no-mac.md](docs/instalar-no-mac.md).
+
+Para rodar a partir do código, você precisa de:
 
 - Um destes sistemas:
 
@@ -38,7 +42,7 @@ Você precisa de:
 - Node.js 22.12 ou mais novo e Git.
 - make, um compilador C++ e Python 3, para compilar o terminal embutido.
 - No Linux, também o `pgrep` (pacote `procps`), que o terminal usa para encerrar processos, e as bibliotecas gráficas do Electron. No Debian 12: `libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`.
-- Uma ferramenta de IA compatível, instalada e com login feito. Hoje: [Codex CLI](https://github.com/openai/codex) ou [Claude Code](https://code.claude.com/docs) (`codex login` ou `claude auth login`).
+- Uma ferramenta de IA compatível, instalada e com login feito. Hoje: [Codex CLI](https://github.com/openai/codex) (`codex login`), [Claude Code](https://code.claude.com/docs) (`claude auth login`) ou [Cursor CLI](https://cursor.com/blog/cli) (`agent login`).
 
 ```bash
 npm run setup
@@ -86,7 +90,7 @@ Interface (React)  →  processo principal (Electron)  →  adaptador  →  ferr
 
 A interface só envia pedidos e mostra o que está no registro de eventos. O processo principal executa os agentes, aplica as regras e grava cada passo.
 
-- Cada ferramenta entra por um adaptador em `src/runtimes`. Hoje existem dois, Codex CLI e Claude Code; novos providers entram pelo mesmo caminho.
+- Cada ferramenta entra por um adaptador em `src/runtimes`. Hoje existem três — Codex CLI, Claude Code e Cursor CLI; novos providers entram pelo mesmo caminho.
 - Provider e modelo são escolhidos por agente. Se a ferramenta faltar ou estiver sem login, a execução para; o app não troca de provider por conta própria.
 - O perfil é uma declaração sua. O app não tem como provar que a conta é pessoal.
 - O registro fica na sua máquina, e o app remove segredos em formatos conhecidos antes de gravar evidências. O conteúdo que os agentes leem é enviado ao provider que você escolheu.
