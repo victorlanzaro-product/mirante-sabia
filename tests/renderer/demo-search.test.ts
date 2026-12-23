@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isDemoSearch } from '../../src/renderer/src/events'
+import { isDemoSearch, resolveDemoMode } from '../../src/renderer/src/events'
 
 // Sem isto, no Electron o Event Log local (vazio) sobrescreve a demo de 12 agentes.
 describe('modo demo não é sobrescrito pelo Event Log', () => {
@@ -9,5 +9,28 @@ describe('modo demo não é sobrescrito pelo Event Log', () => {
     expect(isDemoSearch('?demo=ipe')).toBe(true)
     expect(isDemoSearch('')).toBe(false)
     expect(isDemoSearch('?demo=3')).toBe(false)
+  })
+})
+
+describe('resolveDemoMode', () => {
+  it('abre a demonstração ipe por padrão no navegador sem bridge Electron', () => {
+    expect(resolveDemoMode('', false)).toBe('ipe')
+    expect(resolveDemoMode('?pause=limit', false)).toBe('ipe')
+  })
+
+  it('preserva ?demo explícito no navegador sem bridge', () => {
+    expect(resolveDemoMode('?demo=6', false)).toBe('6')
+    expect(resolveDemoMode('?demo=12', false)).toBe('12')
+    expect(resolveDemoMode('?demo=ipe', false)).toBe('ipe')
+    expect(resolveDemoMode('?demo=ocioso', false)).toBe('ocioso')
+    expect(resolveDemoMode('?demo=outro', false)).toBe('')
+  })
+
+  it('mantém o comportamento do Electron intacto quando há bridge', () => {
+    expect(resolveDemoMode('', true)).toBe('')
+    expect(resolveDemoMode('?demo=ipe', true)).toBe('ipe')
+    expect(resolveDemoMode('?demo=6', true)).toBe('6')
+    expect(resolveDemoMode('?demo=12', true)).toBe('12')
+    expect(resolveDemoMode('?demo=outro', true)).toBe('')
   })
 })

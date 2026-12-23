@@ -7,7 +7,7 @@ import { PlanEditor } from './PlanEditor'
 import { PlanProposalPanel, selectPendingPlan } from './PlanProposalPanel'
 import { reviewPreferenceUpdate } from './review-preference-model'
 import { useAppStore } from './store'
-import { isDemoSearch, useEventStream } from './events'
+import { resolveDemoMode, useEventStream } from './events'
 import { Inspector } from './Inspector'
 import { formatFailureReason } from './failure-message'
 import { getRecoverySummary, RecoveryPanel } from './recovery'
@@ -81,8 +81,9 @@ const labels: Record<string, string> = {
 export function App() {
   const projectError = useEventStream()
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
-  const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
-  const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
+  const hasBridge = typeof window !== 'undefined' && Boolean(window.mirante)
+  const demoMode = typeof window === 'undefined' ? '' : resolveDemoMode(window.location.search, hasBridge)
+  const isDemo = Boolean(demoMode)
   const isCursorOnlyPreview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('cursor-only') === '1'
   const isUsageLimitDemo = demoMode === 'ipe' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pause') === 'limit'
   const [launchError, setLaunchError] = useState<string | null>(null)
@@ -180,8 +181,8 @@ export function App() {
   useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 10000); return () => window.clearInterval(timer) }, [])
 
   useEffect(() => {
-    const demoValue = new URLSearchParams(window.location.search).get('demo')
-    if (!isDemoSearch(window.location.search)) return
+    const demoValue = demoMode
+    if (!demoValue) return
     const firstUsePreview = demoValue === 'primeiro-uso'
     const cursorOnlyPreview = isCursorOnlyPreview
     hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' || demoValue === 't9-escolha' ? createIdleDemoEvents() : demoValue === 't9-proposta' ? createT9ProposalDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
@@ -238,8 +239,8 @@ export function App() {
       setSelectedAgentId('ipe-agent-2')
       setReviewTarget({ projectId: 'project-demo-ipe', taskId: 'ipe-done-0', agentId: 'ipe-agent-2', executionId: 'ipe-run-done' })
     } else if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
-  }, [hydrate])
-  const isFirstUsePreview = isDemo && new URLSearchParams(window.location.search).get('demo') === 'primeiro-uso'
+  }, [demoMode, hydrate, isCursorOnlyPreview])
+  const isFirstUsePreview = demoMode === 'primeiro-uso'
   const task = tasks.find((item) => item.id === selectedTaskId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
   const developers = agents.filter((agent) => agent.role === 'developer')

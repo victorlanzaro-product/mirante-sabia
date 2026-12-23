@@ -33,8 +33,25 @@ export function useEventStream() {
   return error
 }
 
+export type DemoMode = '6' | '12' | 'ipe' | 'ocioso' | 'primeiro-uso' | 'integracao' | 't9-proposta' | 't9-escolha'
+
+const DEMO_MODES = new Set<string>(['6', '12', 'ipe', 'ocioso', 'primeiro-uso', 'integracao', 't9-proposta', 't9-escolha'])
+
 /** Modos de demonstração mostram dados fictícios no renderer em vez do Event Log local. */
 export function isDemoSearch(search: string): boolean {
   const value = new URLSearchParams(search).get('demo')
-  return value === '6' || value === '12' || value === 'ipe' || value === 'ocioso' || value === 'primeiro-uso' || value === 'integracao' || value === 't9-proposta' || value === 't9-escolha'
+  return value !== null && DEMO_MODES.has(value)
+}
+
+/**
+ * Resolve o modo de demonstração ativo.
+ * No navegador (sem bridge Electron `window.mirante`) e sem `?demo=...` explícito,
+ * abre a demonstração `ipe` por padrão. No Electron, exige `?demo=...` explícito.
+ */
+export function resolveDemoMode(search: string, hasBridge: boolean): DemoMode | '' {
+  const params = new URLSearchParams(search)
+  const value = params.get('demo')
+  if (value !== null && DEMO_MODES.has(value)) return value as DemoMode
+  if (!hasBridge && !params.has('demo')) return 'ipe'
+  return ''
 }
