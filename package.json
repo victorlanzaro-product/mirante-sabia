@@ -73,8 +73,14 @@
     "directories": {
       "output": "release"
     },
+    "files": [
+      "out/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
     "npmRebuild": true,
     "mac": {
+      "icon": "src/brand/sabia-512.png",
       "target": [
         {
           "target": "dmg",
