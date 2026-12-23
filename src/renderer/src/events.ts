@@ -55,3 +55,13 @@ export function resolveDemoMode(search: string, hasBridge: boolean): DemoMode | 
   if (!hasBridge && !params.has('demo')) return 'ipe'
   return ''
 }
+
+/** Seleção inicial de agente/tarefa para cada demonstração, evitando estado incoerente na primeira pintura. */
+export function initialDemoSelection(demoMode: DemoMode | ''): { agentId?: string; taskId?: string } {
+  if (demoMode === 'primeiro-uso') return { agentId: '', taskId: '' }
+  if (demoMode === 't9-proposta' || demoMode === 't9-escolha') return { agentId: 'maestro' }
+  if (demoMode === 'integracao') return { agentId: 'ipe-agent-2', taskId: 'ipe-done-0' }
+  if (demoMode === 'ipe') return { agentId: 'ipe-agent-1', taskId: 'ipe-delivery' }
+  if (demoMode === '6' || demoMode === '12') return { taskId: 'demo-task-1' }
+  return {}
+}
