@@ -7,6 +7,7 @@ import { castFor } from '../../src/renderer/src/cerrado/cast'
 import { SCENE, sceneScale, seatPosition } from '../../src/renderer/src/cerrado/OfficeScene'
 import { changedFiles, durationText, filesFromDiff, fileTree, timelineFor } from '../../src/renderer/src/cerrado/session-model'
 import { createIpeEvents, IPE_NOW } from '../../src/renderer/src/demo-ipe'
+import { taskForAgentSelection } from '../../src/renderer/src/conversation-mode'
 import { projectOperational } from '../../src/renderer/src/operational-projection'
 import { TaskReviewDialog, type ReviewDecision } from '../../src/renderer/src/TaskReviewDialog'
 import { taskReview } from '../../src/renderer/src/task-review-model'
@@ -31,6 +32,16 @@ describe('demonstração Projeto Ipê', () => {
   it('a fila tem a entrega da Capivara e o plano do Mirante', () => {
     expect(operational.requests.map((request) => request.kind).sort()).toEqual(['delivery_approval', 'plan'])
     expect(operational.requests.find((request) => request.kind === 'delivery_approval')?.agentId).toBe(capivara.id)
+  })
+  it('abre com a tarefa do agente escolhido, não com a mais recente de outro agente', () => {
+    const request = operational.requests.find((item) => item.kind === 'delivery_approval')
+    expect(taskForAgentSelection(capivara.id, request?.taskId, Object.values(state.tasks), executions)).toBe('ipe-delivery')
+    // Os dois efeitos rodam no mesmo ciclo e o último prevalece: o do agente precisa vir depois.
+    const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+    const newestTask = app.indexOf('setSelectedTaskId([...tasks].sort(')
+    const agentTask = app.indexOf('if (agentTaskId) setSelectedTaskId(agentTaskId)')
+    expect(newestTask).toBeGreaterThan(-1)
+    expect(agentTask).toBeGreaterThan(newestTask)
   })
 })
 

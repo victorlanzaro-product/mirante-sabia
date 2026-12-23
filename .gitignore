@@ -1,6 +1,7 @@
 node_modules/
 out/
 dist/
+dist-web/
 .electron-cache/
 .firecrawl/
 .env

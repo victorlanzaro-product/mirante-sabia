@@ -7,7 +7,7 @@ import { PlanEditor } from './PlanEditor'
 import { PlanProposalPanel, selectPendingPlan } from './PlanProposalPanel'
 import { reviewPreferenceUpdate } from './review-preference-model'
 import { useAppStore } from './store'
-import { isDemoSearch, useEventStream } from './events'
+import { initialDemoSelection, resolveDemoMode, useEventStream } from './events'
 import { Inspector } from './Inspector'
 import { formatFailureReason } from './failure-message'
 import { getRecoverySummary, RecoveryPanel } from './recovery'
@@ -81,8 +81,9 @@ const labels: Record<string, string> = {
 export function App() {
   const projectError = useEventStream()
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
-  const demoMode = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('demo') ?? ''
-  const isDemo = typeof window !== 'undefined' && isDemoSearch(window.location.search)
+  const hasBridge = typeof window !== 'undefined' && Boolean(window.mirante)
+  const demoMode = typeof window === 'undefined' ? '' : resolveDemoMode(window.location.search, hasBridge)
+  const isDemo = Boolean(demoMode)
   const isCursorOnlyPreview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('cursor-only') === '1'
   const isUsageLimitDemo = demoMode === 'ipe' && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pause') === 'limit'
   const [launchError, setLaunchError] = useState<string | null>(null)
@@ -180,8 +181,8 @@ export function App() {
   useEffect(() => { const timer = window.setInterval(() => setSceneNow(Date.now()), 10000); return () => window.clearInterval(timer) }, [])
 
   useEffect(() => {
-    const demoValue = new URLSearchParams(window.location.search).get('demo')
-    if (!isDemoSearch(window.location.search)) return
+    const demoValue = demoMode
+    if (!demoValue) return
     const firstUsePreview = demoValue === 'primeiro-uso'
     const cursorOnlyPreview = isCursorOnlyPreview
     hydrate(firstUsePreview ? [] : demoValue === 'ipe' ? (new URLSearchParams(window.location.search).get('pause') === 'limit' ? createUsageLimitDemoEvents() : createIpeEvents()) : demoValue === 'integracao' ? createIntegrationDemoEvents() : demoValue === 'ocioso' || demoValue === 't9-escolha' ? createIdleDemoEvents() : demoValue === 't9-proposta' ? createT9ProposalDemoEvents() : createDemoOfficeEvents(demoValue === '12' ? 12 : 6))
@@ -221,25 +222,23 @@ export function App() {
         ])
     setProjectInspection({ workspacePath: DEMO_WORKSPACE_PATH, hasGit: true, branch: 'main', localChangesCount: 0 })
     setWorktreeSettings({ worktreeRoot: '~/mirante/tarefas', hasGit: true, includeEntries: ['.env', '.env.local'], removableCount: 1 })
+    const selection = initialDemoSelection(demoValue)
+    if (selection.taskId !== undefined) setSelectedTaskId(selection.taskId)
+    if (selection.agentId !== undefined) setSelectedAgentId(selection.agentId)
     if (firstUsePreview) {
-      setSelectedTaskId('')
-      setSelectedAgentId('')
       setReviewTarget(null)
     } else if (demoValue === 't9-proposta' || demoValue === 't9-escolha') {
       setActiveView('ade')
-      setSelectedAgentId('maestro')
       setDemoReviewPreference(demoValue === 't9-proposta' ? 'as-needed' : undefined)
       if (demoValue === 't9-proposta') {
         setDrawer('mirante')
         if (cursorOnlyPreview) setPlanEditorOpen(true)
       }
     } else if (demoValue === 'integracao') {
-      setSelectedTaskId('ipe-done-0')
-      setSelectedAgentId('ipe-agent-2')
       setReviewTarget({ projectId: 'project-demo-ipe', taskId: 'ipe-done-0', agentId: 'ipe-agent-2', executionId: 'ipe-run-done' })
-    } else if (demoValue !== 'ipe' && demoValue !== 'ocioso') setSelectedTaskId('demo-task-1')
-  }, [hydrate])
-  const isFirstUsePreview = isDemo && new URLSearchParams(window.location.search).get('demo') === 'primeiro-uso'
+    }
+  }, [demoMode, hydrate, isCursorOnlyPreview])
+  const isFirstUsePreview = demoMode === 'primeiro-uso'
   const task = tasks.find((item) => item.id === selectedTaskId)
   const selectedAgent = agents.find((agent) => agent.id === selectedAgentId)
   const developers = agents.filter((agent) => agent.role === 'developer')
@@ -463,13 +462,6 @@ export function App() {
     if (reviewTarget && (reviewTarget.projectId !== project?.id || reviewTarget.taskId !== selectedTaskId || reviewTarget.agentId !== selectedAgentId)) closeReview()
   })
   const usage = useMemo(() => usageRows(executions), [executions])
-  // Abrir o app já mostra quem precisa de você; se o squad estiver ocioso, prioriza o Mirante.
-  useEffect(() => {
-    if (!adeRows.length || adeRows.some((row) => row.id === selectedAgentId)) return
-    const squadIdle = operational.requests.length === 0 && operational.counters.running === 0 && operational.counters.reviewing === 0
-    const miranteId = workAgents.find((item) => item.member.mirante)?.id
-    setSelectedAgentId(squadIdle && miranteId && adeRows.some((row) => row.id === miranteId) ? miranteId : adeRows[0].id)
-  }, [adeRows, selectedAgentId, operational.requests.length, operational.counters.running, operational.counters.reviewing, workAgents])
   const selectedOfficeAgent = officeScene.agents.find((agent) => agent.id === selectedAgentId)
   const lastDelegation = latestPulse(officeScene.pulses)
   const officeDelegation = useMemo(() => (lastDelegation ? { id: lastDelegation.id, agentId: lastDelegation.agentId } : undefined), [lastDelegation?.id, lastDelegation?.agentId])
@@ -480,6 +472,17 @@ export function App() {
     if (visit && !visit.taskId && !selectedTaskId) return
     if (!tasks.some((item) => item.id === selectedTaskId)) setSelectedTaskId([...tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0].id)
   }, [selectedTaskId, tasks, visit])
+  // Abrir o app já mostra quem precisa de você; se o squad estiver ocioso, prioriza o Mirante.
+  // Fica depois da escolha da tarefa mais recente: a tarefa do agente escolhido prevalece sobre ela.
+  useEffect(() => {
+    if (!adeRows.length || adeRows.some((row) => row.id === selectedAgentId)) return
+    const squadIdle = operational.requests.length === 0 && operational.counters.running === 0 && operational.counters.reviewing === 0
+    const miranteId = workAgents.find((item) => item.member.mirante)?.id
+    const row = adeRows.find((item) => squadIdle && item.id === miranteId) ?? adeRows[0]
+    setSelectedAgentId(row.id)
+    const agentTaskId = taskForAgentSelection(row.id, row.needsYou?.taskId, tasks, executions)
+    if (agentTaskId) setSelectedTaskId(agentTaskId)
+  }, [adeRows, selectedAgentId, operational.requests.length, operational.counters.running, operational.counters.reviewing, workAgents, tasks, executions])
 
   useEffect(() => {
     applyAppPreferences(appPreferences)
