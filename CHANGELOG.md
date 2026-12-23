@@ -6,13 +6,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Adicionado
 
-- Squad de agentes coordenado por um Maestro, com papéis de Dev e Reviewer, e decisões de aprovar entrega, pedir ajustes e integrar sempre do usuário.
+- Squad de agentes coordenado pelo Mirante, com papéis de Dev e Reviewer (opcional no Modo Rápido), e decisões de aprovar entrega, pedir ajustes e integrar sempre do usuário.
 - Integração na branch local por `cherry-pick`, com confirmação, sem push, recusando alterações locais sem commit e desfazendo em caso de conflito.
-- Adaptadores para Codex CLI, Claude Code e Cursor CLI (`agent`) em `src/runtimes`, com provider e modelo escolhidos por agente e verificação de estado em Configurações.
+- Ação **Abrir PR** para publicar uma entrega no GitHub (`git push` da branch e `gh pr create`), sempre mediante confirmação do usuário.
+- Adaptadores em `src/runtimes` para Codex CLI e Claude Code (todos os papéis) e Cursor CLI (`agent`, apenas conversa, leitura e revisão — bloqueado como Dev), com provider e modelo escolhidos por agente e verificação de estado em Configurações.
 - Cada Dev trabalha em um Git worktree separado, com terminal embutido isolado por worktree (`node-pty`).
 - Registro de eventos em SQLite local, com remoção de segredos em formatos conhecidos antes de gravar evidências.
 - Telas Trabalho, Escritório (pixel art do Cerrado, com ordenação por profundidade e Mirante circulando), Atividade e Configurações.
-- Refatoração visual com paleta sóbria e suporte aos temas escuro e claro em toda a interface (incluindo Escritório, Revisão, Quadro, Terminal e Configurações).
+- Refatoração visual com paleta sóbria e suporte aos temas escuro, claro e de alto contraste em toda a interface (incluindo Escritório, Revisão, Quadro, Terminal e Configurações).
 - Instalador `.dmg` para macOS Apple Silicon (`npm run dist:mac`), leitura do `PATH` do shell de login ao abrir pelo Finder e guia de instalação em `docs/instalar-no-mac.md`.
 - Preparo e abertura de projetos pela interface, com suporte a clonar repositórios Git.
 - Escolha entre conversa (chat) ou terminal para interagir com os agentes, além de modo rápido e time livre configurável.
