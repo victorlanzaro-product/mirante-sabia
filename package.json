@@ -69,7 +69,7 @@
   },
   "build": {
     "appId": "com.victorlanzaro.mirantesabia",
-    "productName": "Mirante Sabiá",
+    "productName": "Mirante Sabia",
     "directories": {
       "output": "release"
     },
@@ -84,7 +84,10 @@
         }
       ],
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "CFBundleDisplayName": "Mirante Sabiá"
+      }
     }
   },
   "overrides": {
