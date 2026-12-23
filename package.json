@@ -69,12 +69,18 @@
   },
   "build": {
     "appId": "com.victorlanzaro.mirantesabia",
-    "productName": "Mirante Sabiá",
+    "productName": "Mirante Sabia",
     "directories": {
       "output": "release"
     },
+    "files": [
+      "out/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
     "npmRebuild": true,
     "mac": {
+      "icon": "src/brand/sabia-512.png",
       "target": [
         {
           "target": "dmg",
@@ -84,13 +90,19 @@
         }
       ],
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "CFBundleDisplayName": "Mirante Sabiá"
+      }
     }
   },
   "overrides": {
     "tar": "8.1.10",
     "minimatch": "11.0.19",
     "glob": "14.0.9",
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   }
 }

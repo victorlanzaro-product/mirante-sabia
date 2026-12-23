@@ -34,6 +34,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Sessão do Mirante abre na pergunta de revisão pendente, e a demonstração mostra a mesma pasta fictícia no Mirante e em Configurações.
 - Preferência de revisão preservada na criação do projeto (`project.created`) e definida por padrão na demonstração.
 - Escritório com mesas de largura uniforme, etiqueta de status sem corte no meio da palavra e painel de detalhe abrindo na lateral quando não cabe na tela.
+- Instalador para macOS: `npm run dist:mac` funciona em um Mac sem headers do Electron em cache, e o app empacotado não fecha mais ao abrir. O arquivo passa a se chamar `Mirante Sabia.app`, sem acento, e ganha o ícone do Sabiá.
 - Reviewer 4 na demonstração 6 sem execuções em andamento contradizendo o estado "Entrega pronta".
 
 [Não lançado]: https://github.com/victorlanzaro-product/mirante-sabia/commits/main
