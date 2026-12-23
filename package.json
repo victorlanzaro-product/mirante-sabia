@@ -91,6 +91,9 @@
     "tar": "8.1.10",
     "minimatch": "11.0.19",
     "glob": "14.0.9",
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   }
 }
