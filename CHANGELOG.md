@@ -35,6 +35,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Preferência de revisão preservada na criação do projeto (`project.created`) e definida por padrão na demonstração.
 - Escritório com mesas de largura uniforme, etiqueta de status sem corte no meio da palavra e painel de detalhe abrindo na lateral quando não cabe na tela.
 - Instalador para macOS: `npm run dist:mac` funciona em um Mac sem headers do Electron em cache, e o app empacotado não fecha mais ao abrir. O arquivo passa a se chamar `Mirante Sabia.app`, sem acento, e ganha o ícone do Sabiá.
+- Plano do Mirante usa só as ferramentas preparadas no projeto, aproveita o time que já existe e segue a preferência de revisão salva. Antes, ele podia propor o Codex em um projeto preparado só com o Claude Code.
+- A conversa não diz mais "Nada espera por você" acima de um pedido de permissão do próprio agente.
+- Avisos do sistema ligados uma vez só na abertura do app, sem repetição.
 - Reviewer 4 na demonstração 6 sem execuções em andamento contradizendo o estado "Entrega pronta".
 
 [Não lançado]: https://github.com/victorlanzaro-product/mirante-sabia/commits/main
