@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import type { AgentSessionItem, SessionAgent } from '../../shared/domain'
 import type { KnownWorktree } from './terminal-controller'
+import { modelLabel } from './onboarding-model'
 import { sessionRows } from './session-list-model'
 
 export interface SessionListProps {
@@ -10,6 +11,8 @@ export interface SessionListProps {
   agent: SessionAgent
   newSessionOpen: boolean
   projectPath?: string
+  /** Ferramenta e modelo do agente aberto: a sessão começa com eles quando a ferramenta é a mesma. */
+  member?: { runtime: string; model?: string }
   starting: boolean
   startError?: string
   demo: boolean
@@ -42,6 +45,7 @@ export function SessionList(props: SessionListProps) {
       <label>Pasta<select value={props.selectedWorktreeId} onChange={(event) => props.onSelectWorktree(event.target.value)} disabled={!props.worktrees.length}>
         {props.worktrees.map((worktree) => <option key={worktree.id} value={worktree.id}>{folderLabel(worktree, props.projectPath)}</option>)}
       </select></label>
+      <p className="cz-session-model">Vai abrir {modelLabel(props.agent, props.member?.runtime === props.agent ? props.member.model : undefined)}</p>
       {projectFolderSelected && <p className="cz-session-warning" role="note">O agente vai alterar a pasta do projeto diretamente.</p>}
       {props.startError && <p className="cz-session-error" role="alert">{props.startError}</p>}
       <div className="cz-session-actions"><button type="submit" className="cz-primary is-primary" disabled={props.starting || !props.worktrees.length}>{props.starting ? 'Abrindo…' : 'Começar'}</button></div>

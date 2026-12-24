@@ -434,7 +434,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           <div>{renderInlineMarkdown(lead)}</div>
           {full && <details className="task-review-summary"><summary>Ver a explicação completa</summary><div>{renderInlineMarkdown(full)}</div></details>}
         </section>}
-        {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
+        {review.quick && !conclusion && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
         {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
         {review.reviewerVerdict && (
           <section className="task-review-verdict" aria-label="Parecer do Revisor">

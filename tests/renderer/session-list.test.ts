@@ -38,6 +38,16 @@ describe('lista de sessões', () => {
     expect(html).toContain('Começar')
   })
 
+  it('mostra a ferramenta e o modelo antes de começar', () => {
+    const html = (agent: SessionAgent) => renderToStaticMarkup(createElement(SessionList, {
+      items: [], worktrees: [{ id: 'w', path: '/projeto-ficticio', sessionId: null }], selectedWorktreeId: 'w', agent, newSessionOpen: true,
+      member: { runtime: 'claude-code', model: 'modelo-ficticio' }, projectPath: '/projeto-ficticio', starting: false, demo: false,
+      onSelectWorktree: () => {}, onSelectAgent: () => {}, onNewSession: () => {}, onStart: () => {}, onOpenSession: () => {}
+    }))
+    expect(html('claude-code')).toContain('Vai abrir Claude Code · modelo-ficticio')
+    expect(html('codex-cli')).toContain('modelo padrão do Codex')
+  })
+
   it('não oferece nova sessão na demonstração', () => {
     const html = renderToStaticMarkup(createElement(SessionList, {
       items: [], worktrees: [], selectedWorktreeId: '', agent: 'claude-code' as SessionAgent,
