@@ -124,12 +124,15 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
   const state = await projection(bus)
   if (!state.projects[projectId]) throw new Error('Project does not exist.')
   const requestedAssigneeId = typeof raw?.assigneeId === 'string' && raw.assigneeId.trim() && raw.assigneeId.trim() !== 'auto' ? raw.assigneeId.trim() : undefined
+  // Quem revisa não implementa: um plano aplicado liga o revisor ao Mirante por último, e ele recebia o próximo pedido.
+  const reviewerIds = new Set(Object.values(state.connections).filter((connection) => connection.kind === 'reviews').map((connection) => connection.targetId))
+  const canImplement = (agent: Agent) => agent.runtime !== 'human' && agent.role !== 'maestro' && agent.role !== 'human' && agent.role !== 'reviewer' && (agent.role === 'developer' || !reviewerIds.has(agent.id))
   const delegatedDeveloper = Object.values(state.connections)
     .filter((connection) => connection.kind === 'delegates' && connection.sourceId === 'maestro')
     .map((connection) => state.agents[connection.targetId])
-    .filter((agent): agent is Agent => Boolean(agent) && agent.runtime !== 'human' && agent.role !== 'maestro')
+    .filter((agent): agent is Agent => Boolean(agent) && canImplement(agent))
     .at(-1)
-  const assigneeId = requestedAssigneeId ?? delegatedDeveloper?.id ?? Object.values(state.agents).find((agent) => agent.role !== 'maestro' && agent.role !== 'human' && agent.runtime !== 'human')?.id ?? 'dev'
+  const assigneeId = requestedAssigneeId ?? delegatedDeveloper?.id ?? Object.values(state.agents).find(canImplement)?.id ?? Object.values(state.agents).find((agent) => agent.role !== 'maestro' && agent.role !== 'human' && agent.runtime !== 'human')?.id ?? 'dev'
   if (!state.agents[assigneeId] || state.agents[assigneeId].role === 'maestro' || state.agents[assigneeId].role === 'human' || state.agents[assigneeId].runtime === 'human') throw new Error('Executable specialist agent does not exist.')
   const connectedReviewerId = Object.values(state.connections).find((connection) => connection.kind === 'reviews' && connection.sourceId === assigneeId)?.targetId
   const reviewerId = typeof raw?.reviewerId === 'string' && raw.reviewerId.trim() ? raw.reviewerId.trim() : connectedReviewerId
