@@ -395,12 +395,14 @@ export function Workspace(props: WorkspaceProps) {
   const center = <section className="cz-center" aria-label="Sessão do agente" hidden={isOffice} inert={isOffice || undefined} aria-hidden={isOffice || undefined} style={isOffice ? { display: 'none' } : undefined}>
     <div className="cz-center-tabs"><div role="tablist" aria-label="Sessão">{centerTabs.map((item, index) => <button key={item.id} id={`cz-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls="cz-tab-panel" tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => moveTab(event, index)}><Icon name={item.icon} />{item.label}</button>)}</div>
       <IconButton icon="more" label="Detalhes do agente" onClick={() => props.onDrawer('agent')} /></div>
+    {agent && tab === 'chat' && <div className="cz-pinned">
+      {props.strip && !entry.card && <ProgressStrip strip={props.strip} />}
+      {!(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
+    </div>}
     <div ref={scroll} id="cz-tab-panel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-center-scroll" tabIndex={-1}>
       {props.firstRunWelcome && !agent
         ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
         : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" agentId={agent.id} state={agent.state} /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
-      {agent && tab === 'chat' && props.strip && !entry.card && <ProgressStrip strip={props.strip} />}
-      {agent && tab === 'chat' && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
       {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
         <div className="cz-actions">

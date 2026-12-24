@@ -16,7 +16,7 @@ function inline(text: string): ReactNode[] {
   let last = 0
   for (const match of text.matchAll(INLINE)) {
     if (match.index > last) out.push(text.slice(last, match.index))
-    out.push(match[1] !== undefined ? <strong key={match.index}>{match[1]}</strong> : <code key={match.index}>{match[2]}</code>)
+    out.push(match[1] !== undefined ? <strong key={match.index}>{inline(match[1])}</strong> : <code key={match.index}>{match[2]}</code>)
     last = match.index + match[0].length
   }
   if (last < text.length) out.push(text.slice(last))
@@ -31,7 +31,8 @@ export function renderInlineMarkdown(text: string): ReactNode {
   let code: string[] | undefined
   const flushLines = () => {
     if (!lines.length) return
-    blocks.push(<Fragment key={`t${blocks.length}`}>{lines.map((line, index) => <Fragment key={index}>{index > 0 && <br />}{inline(line)}</Fragment>)}</Fragment>)
+    const content = lines.map((line, index) => <Fragment key={index}>{index > 0 && <br />}{inline(line)}</Fragment>)
+    blocks.push(<span key={`t${blocks.length}`} className="md-text">{content}</span>)
     lines = []
   }
   const flushItems = () => {

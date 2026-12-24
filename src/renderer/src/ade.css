@@ -88,6 +88,15 @@
 .task-review-decision > .task-review-buttons { order: 1; }
 .task-review-decision p, .task-review-buttons p { margin: 0; }
 .task-review-decision textarea { width: 100%; min-height: 52px; max-height: 20vh; padding: 8px 10px; resize: vertical; font: 400 14px var(--font-ui); }
+/* Texto de agente: cada parágrafo e título em sua linha. */
+.md-text { display: block; }
+.md-text + .md-text { margin-top: 8px; }
+.md-title { display: block; margin: 12px 0 4px; }
+.plan-columns article details { grid-column: 1 / -1; font-size: 13px; }
+.plan-proposal details summary { cursor: pointer; font-size: 13px; color: var(--color-text-muted); }
+.plan-proposal .plan-actions { position: sticky; bottom: 0; padding: 12px 0; background: var(--color-surface); }
+.task-review-lead { display: grid; gap: 4px; margin: 0 0 16px; }
+.task-review-lead > div, .task-review-verdict > div { color: var(--ade-text-muted); }
 .task-review-destination { margin: 0 0 10px; }
 .task-review-decision > .task-review-destination { margin: 0; }
 .task-review-conclusion { margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--ade-line); border-left: 3px solid var(--color-positive); border-radius: var(--radius-md); }

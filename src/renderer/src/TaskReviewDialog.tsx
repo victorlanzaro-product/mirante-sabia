@@ -402,21 +402,8 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
         {conclusion && <section className="task-review-conclusion" aria-label="Resumo da entrega">
           <dl>{conclusion.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{renderInlineMarkdown(fact.value)}</dd></div>)}</dl>
+          {conclusion.full && <details className="task-review-summary"><summary>Ver a explicação completa</summary><div>{renderInlineMarkdown(conclusion.full)}</div></details>}
         </section>}
-        <dl className="task-review-facts">
-          <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
-          {review.costLabel && <div><dt>Custo da tarefa</dt><dd>{review.costLabel}</dd></div>}
-          {execution && <>
-            <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
-            <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
-            <div><dt>Pasta de trabalho</dt><dd>{review.workspaceMode}</dd></div>
-            <Sha label="Base" value={execution.isolationBaseSha} missing="Base indisponível" />
-            <Sha label="Commit" value={execution.commitSha} missing="Sem commit registrado" />
-            {execution.integratedAt && <div><dt>Integração</dt><dd>Integrada{execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}{execution.integratedHeadSha ? ` (${shortSha(execution.integratedHeadSha)})` : ''}</dd></div>}
-            {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
-          </>}
-        </dl>
-        {folder && execution && <FolderActions key={execution.id} folder={folder} />}
         {continuation?.allowed && execution && <section className="task-review-section" aria-label="Continuar tarefa no terminal">
           <button type="button" disabled={continuation.busy} onClick={continuation.onContinue}>{continuation.busy ? 'Abrindo terminal…' : 'Continuar no terminal'}</button>
           {continuation.error && <p role="alert">{continuation.error}</p>}
@@ -441,12 +428,16 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           {execution?.lastPullRequestError && <p role="alert">{execution.lastPullRequestError.reason}</p>}
           {!viaPullRequest && <section className="task-review-section" aria-label="Integrar entrega aprovada"><IntegrationDetails integration={integration} /></section>}
         </>}
+        {decision && execution?.result?.summary?.trim() && <section className="task-review-lead" aria-label="O que mudou">
+          <strong>O que mudou</strong>
+          <div>{renderInlineMarkdown(execution.result.summary.trim())}</div>
+        </section>}
         {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
         {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
         {review.reviewerVerdict && (
           <section className="task-review-verdict" aria-label="Parecer do Revisor">
             <strong>{review.reviewerVerdict.approved ? 'Parecer do Revisor: Aprovado' : 'Parecer do Revisor: Reprovado'}</strong>
-            {review.reviewerVerdict.notes && <p>{review.reviewerVerdict.notes}</p>}
+            {review.reviewerVerdict.notes && <div>{renderInlineMarkdown(review.reviewerVerdict.notes)}</div>}
           </section>
         )}
         {review.verificationNotRun && <p className="task-review-empty" role="status">O app não rodou o teste nesta entrega.</p>}
@@ -467,6 +458,22 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           commentedLines={commentedLines}
           onSelectLine={(index) => { setSelectedLineIndex(index); setCommentDraft('') }}
         />
+        <details className="task-review-summary"><summary>Detalhes técnicos</summary>
+          <dl className="task-review-facts">
+            <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
+            {review.costLabel && <div><dt>Custo da tarefa</dt><dd>{review.costLabel}</dd></div>}
+            {execution && <>
+              <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
+              <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
+              <div><dt>Pasta de trabalho</dt><dd>{review.workspaceMode}</dd></div>
+              <Sha label="Base" value={execution.isolationBaseSha} missing="Base indisponível" />
+              <Sha label="Commit" value={execution.commitSha} missing="Sem commit registrado" />
+              {execution.integratedAt && <div><dt>Integração</dt><dd>Integrada{execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}{execution.integratedHeadSha ? ` (${shortSha(execution.integratedHeadSha)})` : ''}</dd></div>}
+              {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
+            </>}
+          </dl>
+          {folder && execution && <FolderActions key={execution.id} folder={folder} />}
+        </details>
         {canComment && selectedLineIndex !== null && selectedLine && (
           <div key={selectedLineIndex} className="task-review-line-composer" role="region" aria-label="Novo comentário no diff">
             <div className="task-review-line-composer-head">

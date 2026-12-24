@@ -352,3 +352,19 @@ describe('aprovar e integrar em um clique',()=>{
     expect(buttons(html)).toEqual(['Começar próxima tarefa'])
   })
 })
+
+it('a conclusão mostra o primeiro parágrafo e guarda o resto recolhido',()=>{
+  const long={...pendingReview(),taskStatus:'completed' as const}
+  const execution={...long.execution!,isolation:'shared' as const,result:{summary:'Função pronta, teste passou.\n\n**O que mudou**\n- lista.js',evidenceIds:[]}}
+  const conclusion=deliveryConclusion({...long,execution})!
+  expect(conclusion.facts[0]).toEqual({label:'O que mudou',value:'Função pronta, teste passou.'})
+  expect(conclusion.full).toContain('lista.js')
+  expect(conclusion.title).toBe('Entrega concluída')
+})
+
+it('antes de decidir, a pessoa lê o que mudou; dados técnicos ficam recolhidos no fim',()=>{
+  const html=pendingHtml({preview:checked()})
+  expect(html.indexOf('O que mudou')).toBeLessThan(html.indexOf('Detalhes técnicos'))
+  expect(html.indexOf('+linha ficticia')).toBeLessThan(html.indexOf('Detalhes técnicos'))
+  expect(html).not.toContain('<details open')
+})

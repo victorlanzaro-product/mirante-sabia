@@ -2,7 +2,7 @@ import { isToolProvider } from '../../shared/mirante-chat'
 import { modelLabel } from './onboarding-model'
 import { shortSha, type TaskReview } from './task-review-model'
 
-export interface DeliveryConclusion { title: string; facts: Array<{ label: string; value: string }> }
+export interface DeliveryConclusion { title: string; facts: Array<{ label: string; value: string }>; /** Explicação completa do agente, quando ela passa do primeiro parágrafo. */ full?: string }
 
 /** Resumo de uma entrega que terminou: integrada, ou aprovada em projeto sem Git. Senão, nada. */
 export function deliveryConclusion(review: TaskReview): DeliveryConclusion | undefined {
@@ -13,7 +13,8 @@ export function deliveryConclusion(review: TaskReview): DeliveryConclusion | und
   const tests = review.verifications.filter((item) => item.source === 'app')
   const facts: DeliveryConclusion['facts'] = []
   const summary = execution.result?.summary?.trim()
-  if (summary) facts.push({ label: 'O que mudou', value: summary })
+  const lead = summary?.split(/\n\s*\n|\n(?=#|\s*[-*] |\*\*)/)[0].trim()
+  if (lead) facts.push({ label: 'O que mudou', value: lead })
   if (files) facts.push({ label: 'Arquivos', value: `${files} ${files === 1 ? 'arquivo alterado' : 'arquivos alterados'}` })
   if (tests.length) facts.push({ label: 'Teste', value: tests.every((item) => item.status === 'ok') ? 'Passou' : tests.some((item) => item.status === 'error') ? 'Falhou' : 'Rodou, sem resultado registrado' })
   else if (review.verificationNotRun || review.noTest) facts.push({ label: 'Teste', value: 'O app não rodou teste nesta entrega' })
@@ -24,6 +25,7 @@ export function deliveryConclusion(review: TaskReview): DeliveryConclusion | und
   if (review.costLabel) facts.push({ label: 'Custo', value: review.costLabel })
   return {
     title: execution.integratedAt ? `Entrega integrada${execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}` : 'Entrega concluída',
-    facts
+    facts,
+    ...(summary && summary !== lead ? { full: summary } : {})
   }
 }

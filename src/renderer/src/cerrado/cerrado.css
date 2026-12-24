@@ -440,4 +440,6 @@
 .cz-technical summary { cursor: pointer; font-size: 13px; }
 .cz-technical pre { max-height: 30vh; margin: 6px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cz-md pre { max-width: 100%; margin: 8px 0; padding: 10px 12px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); }
-.cz-md .md-title { display: block; margin: 10px 0 4px; }
+
+/* Andamento e pedido ficam à vista enquanto a conversa rola. */
+.cz-pinned { flex: none; max-height: 50vh; overflow-y: auto; }
