@@ -15,7 +15,9 @@ export const FIRST_REQUESTS = [
   'Crie um teste para uma parte sem cobertura'
 ] as const
 
-export const onboardingSteps = (kind: OnboardingKind): OnboardingStep[] => kind === 'first' ? ['tool', 'project', 'team', 'request'] : ['team', 'request']
+/** Em projeto novo de quem já usa, Ferramenta só entra no trilho quando nenhuma está pronta. */
+export const onboardingSteps = (kind: OnboardingKind, current?: OnboardingStep): OnboardingStep[] =>
+  kind === 'first' ? ['tool', 'project', 'team', 'request'] : current === 'tool' ? ['tool', 'team', 'request'] : ['team', 'request']
 
 /**
  * A etapa vem do estado real, não de um contador: fechar e reabrir volta ao ponto certo e uma ferramenta

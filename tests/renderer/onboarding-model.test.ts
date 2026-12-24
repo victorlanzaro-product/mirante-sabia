@@ -40,6 +40,8 @@ describe('quando o onboarding aparece', () => {
     expect(onboardingKind({ ...known, hasProject: true, prepared: true })).toBeNull()
     expect(onboardingKind({ ...known, hasProject: true, prepared: true, started: true })).toBe('project')
     expect(onboardingSteps('project')).toEqual(['team', 'request'])
+    // Sem ferramenta pronta, a etapa exibida sempre está no trilho.
+    expect(onboardingSteps('project', 'tool')).toEqual(['tool', 'team', 'request'])
   })
 
   it('pular esconde; rever reabre', () => {

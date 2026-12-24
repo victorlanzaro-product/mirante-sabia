@@ -912,7 +912,7 @@ export function App() {
     const { started, waiting } = await window.mirante.codex.startPlan(planId)
     const detail = waiting.map((item) => `${item.title}: ${item.reason}`).join(' · ')
     if (!started.length && waiting.length) throw new Error(`O time está pronto, mas o trabalho não começou. ${detail}`)
-    if (waiting.length) setQuickNotice({ text: `Na fila: ${detail}`, taskId: waiting[0].taskId, while: ['queued'] })
+    if (waiting.length) setQuickNotice({ text: `Na fila: ${detail}`, taskId: waiting[0].taskId, while: ['draft', 'queued'] })
   })
   const editPlan = (draft: PlanProposal) => execute(async () => {
     if (!window.mirante) throw new Error('A edição do plano requer o app Electron.')

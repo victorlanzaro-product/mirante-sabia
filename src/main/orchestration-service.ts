@@ -1194,7 +1194,12 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const after = projectEvents(await bus.list(projectId))
     const started: string[] = []
     const waiting: StartPlanResult['waiting'] = []
-    for (const task of Object.values(after.tasks).filter((item) => ready.some((candidate) => candidate.id === item.id) || (isPlanTask(item.id) && item.executionIds.length > 0))) {
+    for (const task of Object.values(after.tasks).filter((item) => isPlanTask(item.id) && item.status !== 'completed')) {
+      if (task.status === 'draft') {
+        const before = task.dependencyIds.filter((id) => after.tasks[id]?.status !== 'completed').map((id) => `“${after.tasks[id]?.title ?? id}”`)
+        waiting.push({ taskId: task.id, title: task.title, reason: before.length ? `Começa depois de ${before.join(' e ')}.` : 'Ainda não foi liberada.' })
+        continue
+      }
       if (task.status === 'queued' || task.status === 'failed') {
         waiting.push({ taskId: task.id, title: task.title, reason: reasons.get(task.id) ?? busyReason(after, { taskId: task.id, agentId: task.assigneeId }) ?? 'Ainda não começou; está na fila.' })
       } else started.push(task.id)

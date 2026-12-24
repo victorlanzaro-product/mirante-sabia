@@ -650,7 +650,7 @@ describe('Dev -> Reviewer orchestration', () => {
     const service = registerOrchestrationService(bus, '/fallback')
     await expect(service.startPlan(planId)).rejects.toThrow('Aprove o plano')
     await decidePlanProposal(bus, { planId, approved: true })
-    expect(await service.startPlan(planId)).toEqual({ started: [`plan-task:${planId}:a`], waiting: [] })
+    expect(await service.startPlan(planId)).toEqual({ started: [`plan-task:${planId}:a`], waiting: [{ taskId: `plan-task:${planId}:b`, title: expect.any(String), reason: expect.stringMatching(/^Começa depois de “.+”\.$/) }] })
     expect(runtimeInstances[0].starts).toHaveLength(1)
     expect(projectEvents(await bus.list(projectId)).tasks[`plan-task:${planId}:b`].status).toBe('draft')
     await service.shutdown()

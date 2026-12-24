@@ -120,7 +120,7 @@ function RequestStep({ request }: { request: OnboardingProps['request'] }) {
  */
 export function Onboarding(props: OnboardingProps) {
   const { kind, step, error } = props
-  const steps = onboardingSteps(kind)
+  const steps = onboardingSteps(kind, step)
   const index = steps.indexOf(step)
   const heading = useRef<HTMLHeadingElement>(null)
   const shown = useRef(step)
