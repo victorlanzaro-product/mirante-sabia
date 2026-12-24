@@ -66,12 +66,12 @@ export function MiranteCommandCenter({
       <div>
         <span className="mirante-command-kicker">Mirante</span>
         <h2>Posto de comando</h2>
-        <p>Você define a missão. O Mirante coordena o squad.</p>
+        <p>Você define a missão. O Mirante coordena o time.</p>
       </div>
       <button type="button" className="mirante-room-button" onClick={onSelectMirante}>Ver sala</button>
     </header>
 
-    <div className="mirante-readout" aria-label="Resumo do squad">
+    <div className="mirante-readout" aria-label="Resumo do time">
       <div><strong>{summary.working}</strong><span>em fluxo</span></div>
       <div className={summary.blocked ? 'has-alert' : ''}><strong>{summary.blocked}</strong><span>atenção</span></div>
       <div><strong>{summary.activeTasks}</strong><span>tarefas</span></div>
@@ -99,7 +99,7 @@ export function MiranteCommandCenter({
       {!pendingPlan && !pendingApproval && planning && <>
         <span className="mirante-command-label">Mirante em análise</span>
         <strong>Lendo a pasta do projeto</strong>
-        <p>A proposta de squad e tarefas aparecerá aqui quando estiver pronta.</p>
+        <p>A proposta de time e tarefas aparecerá aqui quando estiver pronta.</p>
       </>}
       {!pendingPlan && !pendingApproval && !planning && <>
         <span className="mirante-command-label">Próxima ação</span>

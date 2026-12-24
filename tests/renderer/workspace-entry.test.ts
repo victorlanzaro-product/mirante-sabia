@@ -131,7 +131,7 @@ describe('ponto de entrada na tela Trabalho', () => {
     const html = renderToStaticMarkup(createElement(Workspace, buildProps({ selectedAgentId: 'maestro' })))
     expect(html).toContain('class="cz-start-here"')
     expect(html).toContain('Me diga o que você precisa')
-    expect(html).toContain('Descreva o resultado esperado. O Mirante organiza o plano e coordena o squad.')
+    expect(html).toContain('Descreva o resultado esperado. O Mirante organiza o plano e coordena o time.')
     expect(html).toContain('placeholder="Me diga o que você precisa..."')
     expect(html).not.toContain('Nada registrado para Mirante ainda.')
 

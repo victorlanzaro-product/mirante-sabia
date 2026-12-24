@@ -39,7 +39,7 @@ function previewImpacts(original: PlanProposal, draft: PlanProposal): string[] {
   }
   for (const specialist of draft.specialists) if (!original.specialists.some((candidate) => candidate.key === specialist.key)) impacts.push(`“${specialist.name}” será incluído no time.`)
   for (const task of original.tasks) if (!draft.tasks.some((candidate) => candidate.key === task.key)) impacts.push(`A tarefa “${task.title}” será removida.`)
-  if (!sameList(original.tasks.map((task) => task.key), draft.tasks.map((task) => task.key))) impacts.push('A ordem do DAG será recalculada respeitando as dependências.')
+  if (!sameList(original.tasks.map((task) => task.key), draft.tasks.map((task) => task.key))) impacts.push('A ordem das tarefas será recalculada respeitando as dependências.')
   if (original.goal !== draft.goal) impacts.push('O objetivo da missão mudou.')
   return impacts
 }

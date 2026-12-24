@@ -1,5 +1,5 @@
 /** Palavras internas que a pessoa não precisa conhecer. Git, PR, commit, terminal e nomes de arquivo ou comando são aceitos. */
-export const FORBIDDEN_UI_WORDS = ['workspace', 'worktree', 'provider', 'dispatch', 'gate', 'hook'] as const
+export const FORBIDDEN_UI_WORDS = ['workspace', 'worktree', 'provider', 'dispatch', 'gate', 'hook', 'squad', 'dag', 'operations center', 'context pack', 'handoff', 'circuit breaker', 'reviewer', 'timeout'] as const
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' }
 const decode = (text: string) => text

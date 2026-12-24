@@ -62,7 +62,7 @@ export interface RolePresetPreview {
 const ROLE_LABEL: Record<SquadRoleKey, string> = {
   maestro: 'Mirante',
   developer: 'Dev',
-  reviewer: 'Reviewer'
+  reviewer: 'Revisor'
 }
 
 const STATE_LABEL: Record<ToolState, string> = {
@@ -153,8 +153,8 @@ export function buildTaskStartPreview(input: {
       allowed: false,
       claudeDevAffected: devRole?.provider === 'claude-code',
       message: devRole?.provider === 'claude-code'
-        ? 'Sem comando de verificação liberado: o Dev no Claude não consegue rodar os testes e o Reviewer tende a devolver.'
-        : 'Sem comando de verificação liberado: o Reviewer tende a devolver a entrega sem testes registrados.'
+        ? 'Sem comando de verificação liberado: o Dev no Claude não consegue rodar os testes e o Revisor tende a devolver.'
+        : 'Sem comando de verificação liberado: o Revisor tende a devolver a entrega sem testes registrados.'
     }
 
   return {

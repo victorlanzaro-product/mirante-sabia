@@ -52,11 +52,11 @@ export function demoMiranteReply(body: string, facts: { agentCount: number }): {
   const fence = (actions: MiranteAction[]) => '\n```mirante-actions\n' + JSON.stringify({ actions }) + '\n```'
   let raw: string
   if (facts.agentCount === 0) {
-    raw = 'Para o trabalho andar, preciso de pelo menos um agente no squad. Sugiro começar por um desenvolvedor; depois dá para chamar um revisor.' + fence([{ type: 'create_agent', suggestion: 'desenvolvedor' }, { type: 'create_agent', suggestion: 'revisor' }])
+    raw = 'Para o trabalho andar, preciso de pelo menos um agente no time. Sugiro começar por um desenvolvedor; depois dá para chamar um revisor.' + fence([{ type: 'create_agent', suggestion: 'desenvolvedor' }, { type: 'create_agent', suggestion: 'revisor' }])
   } else if (/livre|quem|equipe|squad|agente/.test(normalized)) {
-    raw = `Nesta demonstração há ${facts.agentCount} ${facts.agentCount === 1 ? 'agente' : 'agentes'} no squad. Dá para ver quem está livre e quem está trabalhando no Escritório.` + fence([{ type: 'open_office' }])
+    raw = `Nesta demonstração há ${facts.agentCount} ${facts.agentCount === 1 ? 'agente' : 'agentes'} no time. Dá para ver quem está livre e quem está trabalhando no Escritório.` + fence([{ type: 'open_office' }])
   } else if (/plan|tarefa|falta|objetivo|melhoria|quero|criar|fazer/.test(normalized)) {
-    raw = `Posso transformar isso num plano de tarefas para o squad. Você revisa antes de qualquer coisa rodar.` + fence([{ type: 'propose_plan', goal: body.trim().slice(0, 200) }])
+    raw = `Posso transformar isso num plano de tarefas para o time. Você revisa antes de qualquer coisa rodar.` + fence([{ type: 'propose_plan', goal: body.trim().slice(0, 200) }])
   } else {
     raw = 'Sou o Mirante: organizo o trabalho, divido em tarefas e distribuo para os agentes. Me conte o que você quer fazer no projeto.'
   }

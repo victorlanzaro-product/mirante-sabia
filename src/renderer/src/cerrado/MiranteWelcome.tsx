@@ -67,7 +67,7 @@ function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject
 }) {
   return <div className="cz-welcome">
     <p>Oi! Eu sou o Mirante, o sabiá que cuida deste escritório. 🐦</p>
-    <p>Funciona assim: você me conta o que quer fazer no seu projeto e eu organizo o trabalho. Divido em tarefas, distribuo para os agentes do seu squad e te aviso quando algo precisar de você.</p>
+    <p>Funciona assim: você me conta o que quer fazer no seu projeto e eu organizo o trabalho. Divido em tarefas, distribuo para os agentes do seu time e te aviso quando algo precisar de você.</p>
     <p>Para começar, preciso de duas coisas:</p>
     <ul className="cz-welcome-steps">
       <li>
@@ -136,7 +136,7 @@ export function MiranteProjectIntro({ projectName, onSuggest }: { projectName: s
 /** Quando o projeto ainda não tem agentes: o Mirante só organiza; quem executa são os agentes que a pessoa cria. */
 export function MiranteAgentPrompt({ onCreate }: { onCreate: (suggestionId?: 'desenvolvedor') => void }) {
   return <div className="cz-welcome">
-    <p>Para trabalhar, preciso de pelo menos um agente no squad. Quer criar um agora? Dá para começar de uma sugestão e ajustar do seu jeito.</p>
+    <p>Para trabalhar, preciso de pelo menos um agente no time. Quer criar um agora? Dá para começar de uma sugestão e ajustar do seu jeito.</p>
     <div className="cz-welcome-suggestions" role="group" aria-label="Criar agente">
       <button type="button" className="cz-welcome-primary is-primary" onClick={() => onCreate('desenvolvedor')}>Criar um Desenvolvedor</button>
       <button type="button" onClick={() => onCreate()}>Ver todas as sugestões</button>

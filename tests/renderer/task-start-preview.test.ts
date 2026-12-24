@@ -36,7 +36,7 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     })
 
     expect(preview.roles).toHaveLength(3)
-    expect(preview.roles.map((r) => r.roleLabel)).toEqual(['Mirante', 'Dev', 'Reviewer'])
+    expect(preview.roles.map((r) => r.roleLabel)).toEqual(['Mirante', 'Dev', 'Revisor'])
     expect(preview.roles[0]).toMatchObject({ provider: 'codex-cli', modelLabel: 'Padrão da ferramenta', toolReady: false })
     expect(preview.roles[0].swapTo).toEqual({ provider: 'claude-code', label: 'Trocar para Claude Code' })
     expect(preview.roles[0].permissions).toContain('não edita')
@@ -50,7 +50,7 @@ describe('task-preview-model (Itens 4, 5 e 6)', () => {
     expect(preview.hasUnreadyRole).toBe(true)
     expect(preview.verificationStatus).toMatchObject({ allowed: false, claudeDevAffected: true })
     expect(preview.verificationStatus.message).toContain('Dev no Claude não consegue rodar os testes')
-    expect(preview.verificationStatus.message).toContain('Reviewer tende a devolver')
+    expect(preview.verificationStatus.message).toContain('Revisor tende a devolver')
   })
 
   it('mostra o comando de verificação liberado quando configurado', () => {

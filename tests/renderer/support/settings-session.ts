@@ -31,7 +31,7 @@ export const settingsData = (overrides: Partial<SettingsSessionData> = {}): Sett
   agents: [
     { id: 'maestro', projectId: 'proj-ficticio', name: 'Mirante', role: 'maestro', runtime: 'codex-cli', status: 'idle' },
     { id: 'dev', projectId: 'proj-ficticio', name: 'Dev', role: 'developer', runtime: 'claude-code', model: 'sonnet', status: 'idle', mission: 'Implementar com testes.' },
-    { id: 'reviewer', projectId: 'proj-ficticio', name: 'Reviewer', role: 'reviewer', runtime: 'codex-cli', status: 'idle' },
+    { id: 'reviewer', projectId: 'proj-ficticio', name: 'Revisor', role: 'reviewer', runtime: 'codex-cli', status: 'idle' },
     { id: 'human', projectId: 'proj-ficticio', name: 'Você', role: 'human', runtime: 'human', status: 'waiting' }
   ],
   connections: [

@@ -28,7 +28,7 @@ export const AGENT_SUGGESTIONS: readonly AgentSuggestion[] = [
     role: 'developer',
     animal: 'onca-pintada',
     instructions: [
-      'Você é o desenvolvedor do squad. Implementa a tarefa recebida de ponta a ponta, com mudanças pequenas e verificáveis.',
+      'Você é o desenvolvedor do time. Implementa a tarefa recebida de ponta a ponta, com mudanças pequenas e verificáveis.',
       '- Antes de mudar, leia o código ao redor e siga os padrões que o projeto já usa (nomes, estrutura, estilo).',
       '- Faça a menor mudança que resolve o pedido; não refatore o que não foi pedido.',
       '- Escreva ou atualize testes que provem o comportamento novo e rode a verificação do projeto antes de entregar.',
@@ -43,7 +43,7 @@ export const AGENT_SUGGESTIONS: readonly AgentSuggestion[] = [
     role: 'reviewer',
     animal: 'coruja',
     instructions: [
-      'Você é o revisor de código do squad. Revisa a entrega de outro agente de forma independente, sem alterar arquivos.',
+      'Você é o revisor de código do time. Revisa a entrega de outro agente de forma independente, sem alterar arquivos.',
       '- Confira se a entrega resolve o que a tarefa pediu e cumpre os critérios de aceite.',
       '- Procure erros de lógica, casos de borda esquecidos, regressões e riscos de segurança.',
       '- Verifique se há testes que provam o comportamento e se a verificação do projeto passa.',

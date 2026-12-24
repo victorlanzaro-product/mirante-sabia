@@ -78,9 +78,9 @@ const isProtocolLine = (body: string) => /^\s*\{\s*"type"\s*:\s*"/.test(body)
 
 const contextLabel: Record<Context['kind'], string> = {
   operator_instruction: 'Orientação do operador',
-  consultation_summary: 'Análise do squad',
+  consultation_summary: 'Análise do time',
   implementation_summary: 'Resumo anterior',
-  review_feedback: 'Parecer do Reviewer',
+  review_feedback: 'Parecer do Revisor',
   decision: 'Decisão',
   memory_summary: 'Memória condensada'
 }

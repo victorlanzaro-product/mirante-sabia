@@ -419,7 +419,7 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
       ref={rootRef}
       className="cz-office-canvas"
       role="group"
-      aria-label="Escritório do squad"
+      aria-label="Escritório do time"
       style={{ fontSize: '12px' }}
     >
       <div className="cz-office-hud">

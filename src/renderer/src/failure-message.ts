@@ -3,7 +3,7 @@
  * ou de eventos antigos no log) para português claro, preservando o restante do texto.
  */
 const REPLACEMENTS: Array<[RegExp, string]> = [
-  [/Reviewer has no approval route to the human operator\.?/gi, 'O Reviewer não tem rota de aprovação conectada a você.'],
+  [/Reviewer has no approval route to the human operator\.?/gi, 'O Revisor não tem rota de aprovação conectada a você.'],
   [/Task is not awaiting review\.?/gi, 'A tarefa não está aguardando revisão.'],
   [/Task is not awaiting human approval\.?/gi, 'A tarefa não está aguardando sua aprovação.'],
   [/Review execution has not succeeded\.?/gi, 'A execução de revisão não foi concluída com sucesso.'],
@@ -11,7 +11,7 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
   [/Review does not target this implementation\.?/gi, 'A revisão não corresponde a esta implementação.'],
   [/Approval is not pending\.?/gi, 'Esta aprovação não está mais pendente.'],
   [/Task cannot start from status [a-z_]+\.?/gi, 'A tarefa não pode iniciar no status atual.'],
-  [/Squad cannot be consulted from status [a-z_]+\.?/gi, 'O squad não pode ser consultado no status atual da tarefa.'],
+  [/Squad cannot be consulted from status [a-z_]+\.?/gi, 'O time não pode ser consultado no status atual da tarefa.'],
   [/Task does not exist\.?/gi, 'A tarefa não foi encontrada.'],
   [/Project does not exist\.?/gi, 'O projeto não foi encontrado.'],
   [/Developer agent does not exist\.?/gi, 'O agente Dev responsável não foi encontrado.'],
@@ -28,6 +28,12 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
   [/O worktree de origem mudou/g, 'A pasta de trabalho de origem mudou'],
   [/O SHA de origem do worktree mudou/g, 'O SHA de origem da pasta de trabalho mudou'],
   [/em worktree Git/g, 'em pasta de trabalho Git'],
+  [/Circuit breaker (?:aberto|open)/gi, 'Pausado após falhas seguidas'],
+  [/(^|[^\p{L}])Reviewer(?![\p{L}])/gu, '$1Revisor'],
+  [/(^|[^\p{L}])Dispatch em lote(?![\p{L}])/gu, '$1Começar várias tarefas'],
+  [/O provider encerrou/gu, 'A ferramenta encerrou'],
+  [/(^|[^\p{L}])squad(?![\p{L}])/gu, '$1time'],
+  [/ is required\.?$/g, ' precisa ser preenchido.'],
   [/Provider não registrado/g, 'Ferramenta não registrada'],
   [/Provider desconhecido/g, 'Ferramenta desconhecida'],
   [/Provider (\S+ )?indisponível/g, 'Ferramenta $1indisponível']

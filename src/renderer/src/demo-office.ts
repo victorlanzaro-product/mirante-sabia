@@ -14,7 +14,7 @@ function demoAgent(index: number): Agent {
   const roles: Agent['role'][] = ['developer', 'reviewer', 'developer', 'reviewer', 'developer', 'developer', 'reviewer', 'developer', 'reviewer', 'developer', 'reviewer']
   const role = roles[index - 1] ?? 'developer'
   const status: Agent['status'] = index === 1 ? 'working' : index === 2 ? 'reviewing' : index === 3 ? 'blocked' : index === 4 ? 'working' : index === 5 ? 'waiting' : index === 8 || index === 9 || index === 11 ? 'working' : 'idle'
-  return { id: `demo-agent-${index}`, projectId, name: `${role === 'reviewer' ? 'Reviewer' : 'Specialist'} ${index}`, role, runtime: index === 1 ? 'claude-code' : 'codex-cli', status, model: index % 2 ? 'modelo-de-exemplo' : undefined, mission: `Responsável pelo eixo ${index}` }
+  return { id: `demo-agent-${index}`, projectId, name: `${role === 'reviewer' ? 'Revisor' : 'Especialista'} ${index}`, role, runtime: index === 1 ? 'claude-code' : 'codex-cli', status, model: index % 2 ? 'modelo-de-exemplo' : undefined, mission: `Responsável pelo eixo ${index}` }
 }
 
 function demoMirante(): Agent {
@@ -51,7 +51,7 @@ function demoExecution(index: number, taskId: string, agentId: string, kind: Exe
 /** In-memory only fixture used for visual QA. It never reaches the SQLite event repository. */
 export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[] {
   const count = requestedCount === 12 ? 11 : 5
-  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Squad 12' : 'Demonstração fictícia · Squad 6', goal: 'Demonstração visual dos estados operacionais', workspacePath: DEMO_WORKSPACE_PATH, status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'claude-code': 'claude-personal' }, reviewPreference: 'as-needed' }
+  const project: Project = { id: projectId, name: requestedCount === 12 ? 'Demonstração fictícia · Time de 12' : 'Demonstração fictícia · Time de 6', goal: 'Demonstração visual dos estados operacionais', workspacePath: DEMO_WORKSPACE_PATH, status: 'active', createdAt: timestamp(0), runtimeProfiles: { 'claude-code': 'claude-personal' }, reviewPreference: 'as-needed' }
   const events: DomainEvent[] = [demoEvent(0, 'project.created', 'human', { project }), demoEvent(1, 'agent.created', 'human', { agent: demoMirante() })]
   for (let index = 1; index <= count; index += 1) events.push(demoEvent(index + 1, 'agent.created', 'maestro', { agent: demoAgent(index) }))
   const tasks = Array.from({ length: count }, (_, index) => demoTask(index + 1, `demo-agent-${index + 1}`))
@@ -82,7 +82,7 @@ export function createDemoOfficeEvents(requestedCount: 6 | 12 = 6): DomainEvent[
     const plan = { id: 'demo-plan-pending', projectId, goal: 'Demo fictícia: planejar uma entrega', summary: 'Plano aguardando decisão', specialists: [], tasks: [], status: 'proposed' as const, createdAt: timestamp(61) }
     events.push(demoEvent(61, 'plan.proposed', 'maestro', { plan }))
     events.push(demoEvent(62, 'execution.created', 'demo-agent-6', { execution: { ...demoExecution(6, tasks[5].id, 'demo-agent-6'), status: 'failed', error: 'Falha fictícia de demonstração', finishedAt: timestamp(62) } }))
-    events.push(demoEvent(63, 'execution.created', 'demo-agent-7', { execution: { ...demoExecution(7, tasks[6].id, 'demo-agent-7'), status: 'timed_out', error: 'Timeout fictício de demonstração', finishedAt: timestamp(63) } }))
+    events.push(demoEvent(63, 'execution.created', 'demo-agent-7', { execution: { ...demoExecution(7, tasks[6].id, 'demo-agent-7'), status: 'timed_out', error: 'Tempo esgotado fictício de demonstração', finishedAt: timestamp(63) } }))
     events.push(demoEvent(64, 'policy.evaluated', 'human', { decision: { id: 'demo-policy-unavailable', projectId, action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'demo-agent-8', reason: 'Ferramenta indisponível neste computador (fixture fictícia)', occurredAt: timestamp(64) } }))
     events.push(demoEvent(65, 'policy.evaluated', 'human', { decision: { id: 'demo-policy-profile', projectId, action: 'implementation', effect: 'deny', allowed: false, actorId: 'human', resourceId: 'demo-agent-9', reason: 'Sem perfil para a ferramenta (fixture fictícia)', occurredAt: timestamp(65) } }))
     events.push(demoEvent(66, 'agent.status.changed', 'human', { agentId: 'demo-agent-3', status: 'blocked', reason: 'Aguardando dependência fictícia' }))

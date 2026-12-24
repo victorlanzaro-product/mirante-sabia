@@ -18,9 +18,9 @@ export function modelChangeForAgent(agent: { id: string; runtime: ProviderId | '
 
 const contextLabels = {
   operator_instruction: 'Orientação do operador',
-  consultation_summary: 'Análise do squad',
+  consultation_summary: 'Análise do time',
   implementation_summary: 'Entrega do Dev',
-  review_feedback: 'Feedback do Reviewer',
+  review_feedback: 'Retorno do Revisor',
   decision: 'Decisão',
   memory_summary: 'Memória condensada'
 } as const
@@ -31,7 +31,7 @@ export function Inspector({ agentId, taskId, providers = [], onSetRuntime }: { a
   const { project, agents, tasks, executions, evidence, contexts, messages } = useAppStore()
   const agent = agents.find((item) => item.id === agentId)
   const task = tasks.find((item) => item.id === taskId)
-  if (!agent) return <aside className="inspector inspector-empty"><strong>Selecione um agente</strong><span>Abra um nó do squad para ver o que ele sabe e o que produziu.</span></aside>
+  if (!agent) return <aside className="inspector inspector-empty"><strong>Selecione um agente</strong><span>Abra um nó do time para ver o que ele sabe e o que produziu.</span></aside>
 
   const agentExecutions = executions.filter((execution) => execution.taskId === task?.id && execution.agentId === agent.id)
   const runtimeBusy = executions.some((run) => run.agentId === agent.id && ['queued', 'starting', 'running'].includes(run.status))
@@ -77,7 +77,7 @@ export function Inspector({ agentId, taskId, providers = [], onSetRuntime }: { a
     </section>
 
     <section className="inspector-section">
-      <div className="inspector-heading"><span>Inbox / handoffs</span><b>{agentMessages.length}</b></div>
+      <div className="inspector-heading"><span>Mensagens entre agentes</span><b>{agentMessages.length}</b></div>
       <div className="message-list">{agentMessages.length ? agentMessages.map((message) => <article key={message.id} className={message.to === agent.id ? 'incoming' : 'outgoing'}>
         <header><span>{message.act}</span><time>{when(message.occurredAt)}</time></header>
         <p>{message.body}</p>

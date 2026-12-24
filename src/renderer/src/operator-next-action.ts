@@ -39,7 +39,7 @@ export interface OperatorActionRow {
 const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail' | 'primaryCta'>> = {
   web_preview: {
     label: 'Abra o app Electron',
-    detail: 'Este preview no navegador não executa o squad. Rode npm run dev para escolher a pasta e disparar o Codex.'
+    detail: 'Este preview no navegador não executa o time. Rode npm run dev para escolher a pasta e disparar o Codex.'
   },
   install_codex: {
     label: 'Codex CLI não encontrado',
@@ -62,8 +62,8 @@ const copy: Record<NextOperatorKind, Pick<NextOperatorAction, 'label' | 'detail'
     primaryCta: 'start_dev'
   },
   watch_squad: {
-    label: 'O squad está no fluxo',
-    detail: 'Acompanhe o escritório. Quando o Reviewer devolver a entrega, ela aparece aqui, esperando você.'
+    label: 'O time está no fluxo',
+    detail: 'Acompanhe o escritório. Quando o Revisor devolver a entrega, ela aparece aqui, esperando você.'
   }
 }
 
