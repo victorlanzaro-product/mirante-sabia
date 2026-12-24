@@ -442,4 +442,4 @@
 .cz-md pre { max-width: 100%; margin: 8px 0; padding: 10px 12px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); }
 
 /* Andamento e pedido ficam à vista enquanto a conversa rola. */
-.cz-pinned { flex: none; max-height: 50vh; overflow-y: auto; }
+.cz-pinned { flex: none; max-height: 62vh; overflow-y: auto; }

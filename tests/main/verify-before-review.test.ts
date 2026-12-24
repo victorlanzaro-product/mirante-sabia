@@ -34,7 +34,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { findHumanStop, projectEvents } from '../../src/core/projector'
 import { removeNewUntracked } from '../../src/main/git-workspace'
-import { bootstrapProject, createAgent, createConnection, createTask, selectCodexPersonalProfile, setVerificationCommand } from '../../src/main/command-service'
+import { bootstrapProject, createAgent, createConnection, createTask, decideHumanApproval, selectCodexPersonalProfile, setVerificationCommand } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import { configurePolicy } from '../../src/main/policy-service'
 import type { VerificationResult } from '../../src/main/verification-runner'
@@ -111,6 +111,26 @@ describe('teste do projeto antes do Reviewer', () => {
     expect(prompt).toContain('terminou sem erro')
     expect(prompt).toContain('12 passed')
     expect(devStarts(t.runtime)).toHaveLength(1)
+  })
+
+  it('depois de "Pedir ajustes", o Reviewer recebe o que a pessoa pediu e sabe que isso vale sobre o critério', async () => {
+    const t = await setup({ runVerification: vi.fn(async () => ok()) })
+    await t.service.start(t.task.taskId, 'criar arquivo')
+    t.finishDev(0)
+    await eventually(() => expect(reviewStarts(t.runtime)).toHaveLength(1))
+    expect(reviewStarts(t.runtime)[0].prompt).not.toContain('AJUSTES PEDIDOS PELA PESSOA')
+    const review = reviewStarts(t.runtime)[0]
+    t.runtime.options.onExit?.({ runId: review.runId, taskId: t.task.taskId, code: 0, status: 'succeeded', finalMessage: '{"approved":true,"notes":"Confere."}' })
+    await eventually(async () => expect(await t.events('approval.requested')).toHaveLength(1))
+    const approval = Object.values((await t.state()).approvals)[0]
+    await decideHumanApproval(t.bus, { projectId, approvalId: approval.id, approved: false, reason: 'Renomeie para OUTRO.md' })
+    await t.service.start(t.task.taskId, 'refazer')
+    t.finishDev(2, 'OUTRO.md')
+    await eventually(() => expect(reviewStarts(t.runtime)).toHaveLength(2))
+    const prompt = reviewStarts(t.runtime)[1].prompt
+    expect(prompt).toContain('AJUSTES PEDIDOS PELA PESSOA')
+    expect(prompt).toContain('- Renomeie para OUTRO.md')
+    expect(prompt).toContain('o ajuste mais novo vale')
   })
 
   it('falha uma vez e volta ao Dev na mesma worktree, sem nova confirmação e com a vaga única', async () => {

@@ -203,10 +203,6 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
   const reviewChoicePending = Boolean(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference)
   return <div className="cz-timeline">
     {reviewChoicePending && <ReviewPreferenceChoice onChoose={props.onChooseReviewPreference} />}
-    {Object.values(props.permissions ?? {}).filter(r => r.agentId === agent.id && r.status === 'pending')
-      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).map(r =>
-        <PermissionCard key={r.id} request={r} name={agent.name} decide={decision =>
-          props.onPermission!(r.id, decision)} />)}
     {showPrepare && !reviewChoicePending && <div className="cz-turn cz-turn-intro">
       <Avatar src={agent.member.sprite} size="sm" />
       <div><strong>Mirante</strong>{introContent}{props.prepareCard}</div>
@@ -398,6 +394,10 @@ export function Workspace(props: WorkspaceProps) {
     {agent && tab === 'chat' && <div className="cz-pinned">
       {props.strip && !entry.card && <ProgressStrip strip={props.strip} />}
       {!(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
+      {Object.values(props.permissions ?? {}).filter(r => r.agentId === agent.id && r.status === 'pending')
+      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).map(r =>
+        <PermissionCard key={r.id} request={r} name={agent.name} decide={decision =>
+          props.onPermission!(r.id, decision)} />)}
     </div>}
     <div ref={scroll} id="cz-tab-panel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-center-scroll" tabIndex={-1}>
       {props.firstRunWelcome && !agent
