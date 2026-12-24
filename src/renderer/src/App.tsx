@@ -484,7 +484,7 @@ export function App() {
   useEffect(() => { setPrMessage('') }, [reviewedId])
   const closeReview = () => {
     setReviewTarget(null)
-    requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('ade-request-title') ?? document.getElementById('ade-session-title'))?.focus())
+    requestAnimationFrame(() => (reviewButtonRef.current ?? document.getElementById('ade-request-title') ?? document.getElementById('ade-session-title'))?.focus({ preventScroll: true }))
   }
   // Trocar projeto, tarefa ou agente invalida a revisão aberta; rascunhos e seleção ficam como estão.
   useEffect(() => {
@@ -1248,7 +1248,7 @@ export function App() {
     const timer = window.setTimeout(announce, 3_000)
     return () => window.clearTimeout(timer)
   }, [lastMiranteReply?.id, pendingAnnouncement])
-  const miranteControls = { onAction: runMiranteAction, onRetry: retryMirante, onStop: stopMirante, retryableId: retryableMessageId(miranteLog) }
+  const miranteControls = { onAction: runMiranteAction, onRetry: retryMirante, onStop: stopMirante, retryableId: retryableMessageId(miranteLog), latestId: miranteLog.at(-1)?.id }
   const declaredToolProfiles = declaredToolProfilesForProject(project)
   const workers = agents.filter((agent) => (agent.role === 'developer' || agent.role === 'reviewer') && (!project || agent.projectId === project.id))
   const hasDeveloper = workers.some((agent) => agent.role === 'developer')

@@ -21,6 +21,13 @@ describe('resposta do Mirante chegando aos poucos', () => {
     expect(applyMiranteChatEvent(live, { projectId: 'p', turnId: 't', kind: 'finished', status: 'succeeded' }, 'p')).toBeNull()
   })
 
+  it('só a última mensagem oferece ação: um botão antigo repetiria um pedido já feito', () => {
+    const message = reply({ actions: [{ type: 'propose_plan', goal: 'Fixture' }] })
+    const html = (latestId?: string) => renderToStaticMarkup(createElement(MiranteReplyBody, { message, controls: { ...controls(), latestId } }))
+    expect(html('r1')).toContain('<button')
+    expect(html('r2')).not.toContain('<button')
+  })
+
   it('ignora eventos de outro projeto', () => {
     expect(applyMiranteChatEvent(null, { projectId: 'outro', turnId: 't', kind: 'started' }, 'p')).toBeNull()
   })

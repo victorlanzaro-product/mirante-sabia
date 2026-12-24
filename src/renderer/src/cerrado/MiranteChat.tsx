@@ -13,13 +13,16 @@ export interface MiranteChatControls {
   onStop: () => void
   /** Id da única mensagem que pode ser refeita (a última, quando falhou ou foi interrompida). */
   retryableId?: string
+  /** A última mensagem da conversa; sem ela, toda mensagem oferece as próprias ações. */
+  latestId?: string
   /** Uma resposta está sendo escrita agora: não dá para refazer outra ao mesmo tempo. */
   answering: boolean
 }
 
 /** Corpo de uma resposta do Mirante: texto, aviso de falha, botões de ação e "Tentar de novo". */
 export function MiranteReplyBody({ message, controls }: { message: MiranteChatMessage; controls?: MiranteChatControls }) {
-  const actions = message.actions ?? []
+  // Um botão antigo repetiria um pedido já feito: só a última mensagem oferece ação.
+  const actions = !controls?.latestId || controls.latestId === message.id ? message.actions ?? [] : []
   const quick = actions.some((action) => action.type === 'quick_task')
   const canRetry = controls && controls.retryableId === message.id && !controls.answering
   return <>

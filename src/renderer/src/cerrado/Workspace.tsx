@@ -432,7 +432,9 @@ export function Workspace(props: WorkspaceProps) {
   </section>
 
   // Os pedidos do agente aberto já estão no centro; aqui fica só o que vem depois dele.
-  const after = requests.filter((request) => !agent?.requests.some((item) => item.id === request.id))
+  // Sem pedido próprio, o centro mostra o primeiro da fila: ele também não se repete.
+  const shownId = tab === 'chat' && agent && !agent.requests.length && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) ? requests[0]?.id : undefined
+  const after = requests.filter((request) => request.id !== shownId && !agent?.requests.some((item) => item.id === request.id))
   const queue = after.length ? <section className="cz-panel cz-after" aria-labelledby="cz-after-title">
     <header><h2 id="cz-after-title">Depois deste <span>{after.length}</span></h2>{props.nextRequestControl}</header>
     <ul className="cz-scroll">{after.map((request) => {
