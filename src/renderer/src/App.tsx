@@ -1208,7 +1208,9 @@ export function App() {
     if (!window.mirante) throw new Error('Escolher a pasta do projeto requer o app desktop.')
     setWelcomeProjectIssue(null)
     try {
-      await window.mirante.projects.choose()
+      const next = await window.mirante.projects.choose()
+      // O Main já trocou de projeto; remontar carrega o histórico dele e descarta formulários do anterior.
+      if (next && next.id !== project?.id) window.location.reload()
     } catch (error) {
       if (isNonGitProjectError(error)) {
         setWelcomeProjectIssue('not_git')
