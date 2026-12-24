@@ -1728,6 +1728,7 @@ export function App() {
       },
       ...(checkableExecution ? { integration: {
         loading: integrationLoading,
+        error: integrationError,
         preview: integrationPreview?.executionId === checkableExecution.id ? integrationPreview : undefined,
         projectName: project?.name,
         onApproveAndIntegrate: (input) => { if (review.approvalDiff.allowed) void approveAndIntegrate(reviewApproval.id, checkableExecution.id, input) }

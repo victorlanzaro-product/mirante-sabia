@@ -109,7 +109,7 @@ export interface ReviewDecision {
   busy: boolean; adjust?: boolean; error?: string
   onDecide: (approved: boolean, reason?: string) => void
   /** Conferência do destino antes da decisão. Ausente em projeto sem Git. */
-  integration?: { loading: boolean; preview?: IntegrationPreview; projectName?: string; onApproveAndIntegrate: (input: ConfirmedIntegration) => void }
+  integration?: { loading: boolean; preview?: IntegrationPreview; error?: string; projectName?: string; onApproveAndIntegrate: (input: ConfirmedIntegration) => void }
 }
 /** Exatamente o que a tela mostrou: se algo mudar até o clique valer, o app recusa. */
 export interface ConfirmedIntegration { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }
@@ -190,6 +190,7 @@ function DecisionForm({ publish, primary, decision, review, comments }: {
     {missing && <p role="alert">Escreva o que precisa mudar ou adicione um comentário no diff.</p>}
     {decision.error && <p role="alert">{decision.error}</p>}
     {checked?.blockReason && !viaPullRequest && <p className="task-review-warning" role="note">Dá para aprovar agora e integrar depois. {formatFailureReason(checked.blockReason)}</p>}
+    {decision.integration?.error && !checked && !viaPullRequest && <p className="task-review-warning" role="note">Não foi possível conferir o projeto agora. Dá para aprovar e integrar depois. {formatFailureReason(decision.integration.error)}</p>}
     {canIntegrate && <Destination preview={checked!} projectName={decision.integration!.projectName} />}
     <div className="task-review-buttons">
       {publish && viaPullRequest && <PublishButton publish={publish} label={primary.label} blocked={!approval.allowed} />}

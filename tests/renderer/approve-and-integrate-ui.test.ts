@@ -368,3 +368,10 @@ it('antes de decidir, a pessoa lê o que mudou; dados técnicos ficam recolhidos
   expect(html.indexOf('+linha ficticia')).toBeLessThan(html.indexOf('Detalhes técnicos'))
   expect(html).not.toContain('<details open')
 })
+
+it('se a conferência do projeto falha, a tela diz por quê e mantém a aprovação', () => {
+  const html = pendingHtml({ preview: undefined, error: 'Falha fictícia ao ler o Git.' })
+  expect(html).toContain('Não foi possível conferir o projeto agora.')
+  expect(html).toContain('Falha fictícia ao ler o Git.')
+  expect(html).not.toContain('Aprovar e integrar em')
+})
