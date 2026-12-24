@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent, PlanProposal, Project } from '../../src/shared/domain'
+import { parsePlanProposal } from '../../src/main/plan'
 import { keepPlanOnReadyProviders, planningRules } from '../../src/main/plan-context'
 
 // Projeto, agentes e plano fictícios.
@@ -47,5 +48,23 @@ describe('Ferramentas do plano recebido', () => {
   it('não troca por uma ferramenta que não edita quando há outra preparada', () => {
     const result = keepPlanOnReadyProviders(plan([{ ...base, provider: 'codex-cli' }]), { readyProviders: ['cursor-agent', 'claude-code'], maestro: { provider: 'cursor-agent', model: 'modelo-do-cursor' } })
     expect(result.specialists[0]).toEqual({ ...base, provider: 'claude-code' })
+  })
+})
+
+describe('Responsável ausente no plano recebido', () => {
+  const dev = { key: 'dev', role: 'developer', name: 'Dev', mission: 'm' }
+  const reviewer = { key: 'revisor', role: 'reviewer', name: 'Revisor', mission: 'm' }
+  const task = { key: 'a', title: 'A', objective: 'a', acceptanceCriteria: ['ok'], reviewerKey: 'revisor', dependencyKeys: [] }
+  const parse = (specialists: unknown[], tasks: unknown[]) => parsePlanProposal(JSON.stringify({ summary: 's', specialists, tasks }), { id: 'plano', projectId: 'p', goal: 'g', createdAt: project.createdAt })
+
+  it('usa o único especialista que pode executar', () => {
+    expect(parse([dev, reviewer], [task]).tasks[0]).toMatchObject({ assigneeKey: 'dev', reviewerKey: 'revisor' })
+    // Sem papel de revisor declarado, quem revisa a tarefa também não conta.
+    expect(parse([{ ...dev, role: 'specialist' }, { ...reviewer, role: 'specialist' }], [task]).tasks[0].assigneeKey).toBe('dev')
+  })
+
+  it('recusa quando há mais de um candidato ou nenhum', () => {
+    expect(() => parse([dev, { ...dev, key: 'dev2' }, reviewer], [task])).toThrow('assigneeKey é obrigatório')
+    expect(() => parse([reviewer], [{ ...task, reviewerKey: undefined }])).toThrow('assigneeKey é obrigatório')
   })
 })
