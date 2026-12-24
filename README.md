@@ -66,8 +66,8 @@ O Dev trabalha em uma cópia separada (Git worktree) que parte do último commit
 
 São duas decisões separadas, e as duas são suas, mesmo quando o Mirante executa sozinho:
 
-- **Aprovar entrega** registra sua decisão e não mexe no Git. **Pedir ajustes** devolve a tarefa com o motivo.
-- **Integrar na branch local** mostra origem e destino, pede confirmação e aplica o commit com `cherry-pick`, sem fazer push. Se houver alterações locais sem commit, a integração não começa; se houver conflito, o app tenta desfazer e avisa o resultado.
+- **Aprovar e integrar em `main`** (ou na branch em que o projeto está) registra sua decisão e aplica o commit com `cherry-pick`, sem fazer push. A tela mostra o projeto e a branch antes do clique. **Só aprovar** registra a decisão e não mexe no Git. **Pedir ajustes** devolve a tarefa com o motivo.
+- Se você só aprovou, **Integrar em `main`** fica disponível depois. Se houver alterações locais sem commit, a integração não começa; se houver conflito, o app tenta desfazer e avisa o resultado.
 - **Abrir PR** mostra base, branch e resumo e, somente após sua confirmação, faz `git push` da branch para o remoto e cria o pull request no GitHub (via `gh`).
 
 ## O que tem na tela
