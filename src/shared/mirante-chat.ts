@@ -18,6 +18,8 @@ export type MiranteAction =
   | { type: 'open_office' }
   | { type: 'create_agent'; suggestion?: AgentSuggestionId }
   | { type: 'propose_plan'; goal: string }
+  /** Pedido pequeno: o Desenvolvedor faz direto, sem plano nem Revisor. Só com o clique da pessoa. */
+  | { type: 'quick_task'; goal: string }
   | { type: 'open_settings' }
   /** Só o app oferece (ferramenta do Mirante caiu); o modelo não pode pedir. */
   | { type: 'switch_tool'; provider: ToolProvider }
@@ -25,7 +27,7 @@ export type MiranteAction =
 export type MiranteActionType = MiranteAction['type']
 
 /** Ações que o modelo pode propor. `switch_tool` fica de fora de propósito. */
-export const MODEL_ACTION_TYPES: readonly MiranteActionType[] = ['open_office', 'create_agent', 'propose_plan', 'open_settings']
+export const MODEL_ACTION_TYPES: readonly MiranteActionType[] = ['open_office', 'create_agent', 'propose_plan', 'quick_task', 'open_settings']
 
 export const ACTIONS_FENCE = 'mirante-actions'
 export const MAX_ACTIONS = 4
@@ -41,7 +43,7 @@ export const MIRANTE_CONVERSATION_TASK_ID = 'conversation:maestro'
 
 const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 const isSuggestionId = (value: unknown): value is AgentSuggestionId => typeof value === 'string' && (AGENT_SUGGESTION_IDS as readonly string[]).includes(value)
-const isToolProvider = (value: unknown): value is ToolProvider => value === 'claude-code' || value === 'codex-cli' || value === 'cursor-agent'
+export const isToolProvider = (value: unknown): value is ToolProvider => value === 'claude-code' || value === 'codex-cli' || value === 'cursor-agent'
 
 /** Uma ação válida, ou `undefined` para qualquer coisa desconhecida ou malformada. */
 export function sanitizeMiranteAction(value: unknown, options: { allowSystem?: boolean } = {}): MiranteAction | undefined {
@@ -53,9 +55,10 @@ export function sanitizeMiranteAction(value: unknown, options: { allowSystem?: b
     case 'create_agent':
       if (item.suggestion === undefined || item.suggestion === null || item.suggestion === '') return { type: 'create_agent' }
       return isSuggestionId(item.suggestion) ? { type: 'create_agent', suggestion: item.suggestion } : { type: 'create_agent' }
+    case 'quick_task':
     case 'propose_plan': {
       const goal = typeof item.goal === 'string' ? item.goal.replace(/\s+/g, ' ').trim() : ''
-      return goal ? { type: 'propose_plan', goal: goal.slice(0, MAX_GOAL_LENGTH) } : undefined
+      return goal ? { type: item.type, goal: goal.slice(0, MAX_GOAL_LENGTH) } : undefined
     }
     case 'switch_tool':
       return options.allowSystem && isToolProvider(item.provider) ? { type: 'switch_tool', provider: item.provider } : undefined
@@ -121,6 +124,7 @@ export function miranteActionLabel(action: MiranteAction, suggestionName?: (id: 
     case 'open_office': return 'Abrir o Escritório'
     case 'open_settings': return 'Abrir Configurações'
     case 'propose_plan': return 'Propor um plano'
+    case 'quick_task': return 'Fazer no Rápido'
     case 'create_agent': {
       const name = action.suggestion ? suggestionName?.(action.suggestion) : undefined
       return name ? `Criar agente: ${name}` : 'Criar agente'
@@ -137,9 +141,10 @@ export function actionProtocolInstructions(): string {
     '{"actions":[{"type":"create_agent","suggestion":"revisor"}]}',
     '```',
     'Tipos aceitos (qualquer outro é ignorado):',
-    '- {"type":"open_office"}: abrir o Escritório, onde a pessoa vê o squad trabalhando.',
+    '- {"type":"open_office"}: abrir o Escritório, onde a pessoa vê o time trabalhando.',
     `- {"type":"create_agent"} ou {"type":"create_agent","suggestion":"<id>"}: abrir o formulário de novo agente, opcionalmente preenchido com uma sugestão. Ids: ${AGENT_SUGGESTION_IDS.join(', ')}.`,
-    '- {"type":"propose_plan","goal":"<objetivo em uma frase>"}: preparar um plano de tarefas para o objetivo; a pessoa revisa antes de qualquer coisa rodar. Só com projeto aberto.',
+    '- {"type":"propose_plan","goal":"<objetivo em uma frase>"}: preparar um plano de tarefas para o objetivo; a pessoa revisa antes de qualquer coisa rodar. Só com projeto aberto. Se a pessoa pediu uma mudança no projeto, inclua este botão já na primeira resposta: o app monta o plano sem outro clique.',
+    '- {"type":"quick_task","goal":"<o pedido em uma frase>"}: o Desenvolvedor faz direto, sem plano e sem Revisor. Só para mudança claramente pequena (um texto, uma função simples, um ajuste localizado), e sempre junto de propose_plan com o mesmo objetivo, para a pessoa escolher.',
     '- {"type":"open_settings"}: abrir Configurações (ferramentas, agentes, autonomia).',
     `No máximo ${MAX_ACTIONS} ações. Sem ação útil, não inclua o bloco. Não descreva o bloco no texto; os botões aparecem sozinhos.`
   ].join('\n')

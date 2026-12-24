@@ -51,6 +51,8 @@ describe('protocolo de botões de ação do Mirante', () => {
     expect(miranteActionLabel({ type: 'create_agent', suggestion: 'revisor' }, (id) => AGENT_SUGGESTIONS.find((item) => item.id === id)?.name)).toBe('Criar agente: Revisor de código')
     expect(miranteActionLabel({ type: 'switch_tool', provider: 'codex-cli' })).toBe('Usar o Codex')
     expect(miranteActionLabel({ type: 'propose_plan', goal: 'qualquer' })).toBe('Propor um plano')
+    expect(sanitizeMiranteActions([{ type: 'quick_task', goal: ' Ajustar  texto ' }, { type: 'quick_task' }])).toEqual([{ type: 'quick_task', goal: 'Ajustar texto' }])
+    expect(miranteActionLabel({ type: 'quick_task', goal: 'qualquer' })).toBe('Fazer no Rápido')
   })
 
   it('os ids aceitos são exatamente as sugestões do catálogo e aparecem nas instruções', () => {

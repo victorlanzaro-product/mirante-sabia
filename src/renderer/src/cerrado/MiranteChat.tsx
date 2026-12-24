@@ -20,6 +20,7 @@ export interface MiranteChatControls {
 /** Corpo de uma resposta do Mirante: texto, aviso de falha, botões de ação e "Tentar de novo". */
 export function MiranteReplyBody({ message, controls }: { message: MiranteChatMessage; controls?: MiranteChatControls }) {
   const actions = message.actions ?? []
+  const quick = actions.some((action) => action.type === 'quick_task')
   const canRetry = controls && controls.retryableId === message.id && !controls.answering
   return <>
     {message.body && <div className="cz-md">{renderInlineMarkdown(message.body)}</div>}
@@ -28,9 +29,10 @@ export function MiranteReplyBody({ message, controls }: { message: MiranteChatMe
       <span>{message.outcome === 'stopped' ? 'Resposta interrompida.' : message.failureReason ?? 'A resposta falhou.'}</span>
     </p>}
     {controls && (actions.length > 0 || canRetry) && <div className="cz-actions cz-reply-actions">
-      {actions.map((action, index) => <button key={index} type="button" className={index === 0 ? 'cz-primary is-primary' : 'cz-outline'} onClick={() => controls.onAction(action)}>{miranteActionLabel(action, suggestionName)}</button>)}
+      {actions.map((action, index) => <button key={index} type="button" className={index === 0 ? 'cz-primary is-primary' : 'cz-outline'} onClick={() => controls.onAction(action)}>{quick && action.type === 'propose_plan' ? 'Planejar com revisão' : miranteActionLabel(action, suggestionName)}</button>)}
       {canRetry && <button type="button" className="cz-outline" onClick={controls.onRetry}>Tentar de novo</button>}
     </div>}
+    {controls && quick && <p className="cz-reply-note">No Rápido, o Desenvolvedor começa agora e nenhum outro agente revisa. A entrega ainda espera a sua aprovação.</p>}
   </>
 }
 
