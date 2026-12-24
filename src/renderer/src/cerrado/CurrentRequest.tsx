@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OperationalRequest } from '../operational-projection'
 import { currentRequestView, type CurrentRequestActionLabels } from '../current-request-model'
-import { failureHelp } from '../failure-help-model'
+import { failureCause, failureHelp } from '../failure-help-model'
 import { Icon } from './icons'
 
 /** Uma falha se explica no próprio pedido: o que houve, o que fazer e o texto original recolhido. */
@@ -66,7 +66,7 @@ export function CurrentRequest({ requests: allRequests, focus, agents, requestAc
     <div>
       {!own && owner && <small className="cz-current-owner">Pedido de {owner.name}</small>}
       <h3 id="ade-request-title" tabIndex={-1}>{failure ? 'O trabalho parou antes de terminar.' : sentence(requestHeadline(request))}{positionTag(requestPosition)}</h3>
-      {failure && <><p><strong>O que houve: </strong>{request.detail ?? request.label}</p><p><strong>O que fazer: </strong>{failureHelp(request.detail)}</p></>}
+      {failure && <><p><strong>O que houve: </strong>{failureCause(request.detail ?? request.label)}</p><p><strong>O que fazer: </strong>{failureHelp(request.detail)}</p></>}
       {view.facts.length > 0 && <ul className="cz-current-facts">{view.facts.map((fact) => <li key={fact.text} className={`is-${fact.tone}`}>{fact.text}</li>)}</ul>}
       {view.diff.length > 0 && <pre className="cz-current-diff" tabIndex={0}>{view.diff.map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.kind === 'add' ? '+ ' : line.kind === 'del' ? '− ' : '  '}{line.text}{'\n'}</span>)}</pre>}
       <div className="cz-actions">
@@ -74,7 +74,7 @@ export function CurrentRequest({ requests: allRequests, focus, agents, requestAc
         {view.secondary.map((item) => <button key={item.action} type="button" className="cz-outline" onClick={() => onOpenRequest(request, true)}><Icon name="pencil" />{item.label}</button>)}
         {view.diffHasMore && <button type="button" className="cz-outline" onClick={() => onOpenRequest(request)}>Ver tudo</button>}
       </div>
-      {failure?.technical && <details className="cz-technical"><summary>Detalhes técnicos</summary><pre tabIndex={0}>{failure.technical}</pre></details>}
+      {(failure?.technical ?? (failure && request.detail)) && <details className="cz-technical"><summary>Detalhes técnicos</summary><pre tabIndex={0}>{failure!.technical ?? request.detail}</pre></details>}
     </div>
     {status}
   </section>

@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Execution } from '../../src/shared/domain'
 import { CurrentRequest } from '../../src/renderer/src/cerrado/CurrentRequest'
-import { failureHelp } from '../../src/renderer/src/failure-help-model'
+import { formatFailureReason } from '../../src/renderer/src/failure-message'
+import { failureCause, failureHelp } from '../../src/renderer/src/failure-help-model'
 import { renderInlineMarkdown } from '../../src/renderer/src/inline-markdown'
 import type { OperationalRequest } from '../../src/renderer/src/operational-projection'
 import { progressStrip } from '../../src/renderer/src/progress-strip-model'
@@ -63,6 +64,16 @@ describe('falha que se explica no próprio pedido', () => {
     expect(html).not.toContain('<details open')
   })
   it('só oferece tentar de novo quando a tarefa pode recomeçar', () => expect(render(() => ({}))).not.toContain('Tentar de novo</button>'))
+  it('modelo inexistente diz qual e onde trocar', () => {
+    const detail = formatFailureReason("There's an issue with the selected model (modelo-ficticio). It may not exist or you may not have access to it. Run --model to pick a different model.")!
+    expect(detail).toBe('O modelo “modelo-ficticio” não existe ou a sua conta não tem acesso a ele.')
+    expect(failureHelp(detail)).toContain('Time e agentes')
+  })
+  it('erro em inglês não vai cru para o cartão; português passa como veio', () => {
+    expect(failureCause('The request failed with an unknown error, please try again')).toContain('erro em inglês')
+    expect(failureCause('O teste do projeto falhou.')).toBe('O teste do projeto falhou.')
+    expect(failureCause('npm test exited with code 1')).toBe('npm test exited with code 1')
+  })
   it('sem motivo registrado, não inventa a causa', () => expect(failureHelp()).toBe('Tente de novo. Se repetir, os detalhes técnicos ajudam a entender a causa.'))
 })
 

@@ -444,7 +444,7 @@ export function Workspace(props: WorkspaceProps) {
   </section> : null
 
   const columnCount = (id: string) => projection.board.find((column) => column.id === id)?.tasks.length ?? 0
-  const numbers = boardNumbers({ queued: columnCount('ideas'), running: columnCount('doing'), reviewing: columnCount('review'), awaitingYou: projection.counters.awaitingYou, done: columnCount('done') })
+  const numbers = boardNumbers({ queued: columnCount('ideas'), running: projection.board.find((column) => column.id === 'doing')?.tasks.filter((item) => item.status !== 'failed').length ?? 0, reviewing: columnCount('review'), awaitingYou: projection.counters.awaitingYou, done: columnCount('done') })
   const board = <section className="cz-panel cz-board" aria-labelledby="cz-board-title">
     <header><h2 id="cz-board-title">Quadro</h2><IconButton icon="more" label="Abrir quadro completo" onClick={() => props.onDrawer('tasks')} /></header>
     <ul>{numbers.map((item) => <li key={item.id}><button type="button" data-stage={item.id} onClick={() => props.onDrawer('tasks')}><b>{item.count}</b><span>{item.label}</span></button></li>)}</ul>

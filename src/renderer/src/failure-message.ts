@@ -4,6 +4,7 @@
  */
 const REPLACEMENTS: Array<[RegExp, string]> = [
   [/Reviewer has no approval route to the human operator\.?/gi, 'O Revisor não tem rota de aprovação conectada a você.'],
+  [/There's an issue with the selected model \(([^)]+)\)\. It may not exist or you may not have access to it\.(?: Run \S+ to pick a different model\.)?/gi, 'O modelo “$1” não existe ou a sua conta não tem acesso a ele.'],
   [/Task is not awaiting review\.?/gi, 'A tarefa não está aguardando revisão.'],
   [/Task is not awaiting human approval\.?/gi, 'A tarefa não está aguardando sua aprovação.'],
   [/Review execution has not succeeded\.?/gi, 'A execução de revisão não foi concluída com sucesso.'],
