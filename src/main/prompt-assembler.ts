@@ -42,5 +42,10 @@ export async function assembleAgentPrompt(
   if (mission) sections.push(`MISSÃO DESTE ESPECIALISTA:\n${mission}`)
   if (contexts.length) sections.push(`CONTEXTO COMPARTILHADO E PERSISTIDO PARA ESTE AGENTE:\n${contexts.map((context) => `- [${context.kind}] ${context.content}`).join('\n')}`)
   if (messages.length) sections.push(`MENSAGENS DA INBOX DESTE AGENTE:\n${messages.map((message) => `- [${message.act}] de ${message.from}: ${message.body}`).join('\n')}`)
+  // Vale para quem faz e para quem revisa: a decisão mais nova da pessoa vence o plano original.
+  const adjustments = Object.values(state.approvals)
+    .filter((item) => item.taskId === taskId && item.status === 'rejected' && item.reason?.trim())
+    .sort((a, b) => (a.decidedAt ?? '').localeCompare(b.decidedAt ?? ''))
+  if (adjustments.length) sections.push(`AJUSTES PEDIDOS PELA PESSOA, do mais antigo ao mais novo. Quando um ajuste contradiz o objetivo, um critério de aceite ou um parecer de revisão, o ajuste mais novo vale:\n${adjustments.map((item) => `- ${item.reason!.trim()}`).join('\n')}`)
   return sections.join('\n\n')
 }

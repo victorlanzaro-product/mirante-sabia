@@ -16,6 +16,8 @@ export const requestHeadline = (request: OperationalRequest) => request.kind ===
   : request.kind === 'ci_fix' ? `${request.label}${request.detail ? ` · ${request.detail}` : ''}`
   : request.detail ?? request.label
 
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 /** O pedido que espera você no alto da Conversa: uma ação principal, o resto neutro. Só navega, nunca decide. */
 export function CurrentRequest({ requests: allRequests, focus, agents, requestAction, requestPosition, workingCount, onOpenRequest, failureInfo, quiet }: {
   failureInfo?: (request: OperationalRequest) => FailureInfo
@@ -63,7 +65,7 @@ export function CurrentRequest({ requests: allRequests, focus, agents, requestAc
     {owner && <span className="cz-avatar is-current" aria-hidden="true"><img src={owner.sprite} alt="" draggable={false} /></span>}
     <div>
       {!own && owner && <small className="cz-current-owner">Pedido de {owner.name}</small>}
-      <h3 id="ade-request-title" tabIndex={-1}>{failure ? 'O trabalho parou antes de terminar.' : requestHeadline(request)}{positionTag(requestPosition)}</h3>
+      <h3 id="ade-request-title" tabIndex={-1}>{failure ? 'O trabalho parou antes de terminar.' : sentence(requestHeadline(request))}{positionTag(requestPosition)}</h3>
       {failure && <><p><strong>O que houve: </strong>{request.detail ?? request.label}</p><p><strong>O que fazer: </strong>{failureHelp(request.detail)}</p></>}
       {view.facts.length > 0 && <ul className="cz-current-facts">{view.facts.map((fact) => <li key={fact.text} className={`is-${fact.tone}`}>{fact.text}</li>)}</ul>}
       {view.diff.length > 0 && <pre className="cz-current-diff" tabIndex={0}>{view.diff.map((line, index) => <span key={index} className={`is-${line.kind}`}>{line.kind === 'add' ? '+ ' : line.kind === 'del' ? '− ' : '  '}{line.text}{'\n'}</span>)}</pre>}

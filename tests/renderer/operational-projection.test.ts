@@ -285,11 +285,17 @@ describe('pedido para executar o Dev (modo "sempre pedir aprovação")', () => {
   const policy = (mode: 'allow' | 'ask' | 'deny') =>
     event(0, 'policy.configured', 'human', { policy: { id: `policy:${P}`, projectId: P, rules: { planning: 'allow', consultation: 'allow', implementation: mode, batch_dispatch: mode, integration: mode, plan_apply: mode }, limits: {}, updatedAt: at(0) } })
 
+  it('tarefa devolvida pela revisão diz por que voltou', () => {
+    const review = (approved: boolean) => event(5, 'review.completed', 'rev', { taskId: 't', reviewExecutionId: 'r', subjectExecutionId: 'd', approved, notes: 'Fixture' })
+    const label = (approved: boolean) => run([agent('lia'), policy('ask'), task('t', 'lia', 'queued', 3), review(approved)]).requests.find((item) => item.kind === 'start_task')?.label
+    expect(label(false)).toBe('precisa refazer: a revisão pediu ajustes')
+  })
+
   it('tarefa na fila com aprovação humana vira pedido, contado e alcançável pela fila e pelo F8', () => {
     const events = [agent('lia'), policy('ask'), task('t', 'lia', 'queued', 3)]
     const result = run(events)
     expect(result.requests).toHaveLength(1)
-    expect(result.requests[0]).toMatchObject({ kind: 'start_task', reason: 'ready_to_run', agentId: 'lia', taskId: 't', target: { type: 'task', taskId: 't' }, label: 'pronta para executar, esperando você', needsYou: { action: 'start_dev', taskId: 't' } })
+    expect(result.requests[0]).toMatchObject({ kind: 'start_task', reason: 'ready_to_run', agentId: 'lia', taskId: 't', target: { type: 'task', taskId: 't' }, label: 'tem uma tarefa pronta para começar', needsYou: { action: 'start_dev', taskId: 't' } })
     expect(result.counters.awaitingYou).toBe(1)
     expect(result.agents[0]).toMatchObject({ state: 'needs_you', taskId: 't', requestIds: ['task:t'] })
     expect(projectAttention(events).lia).toMatchObject({ reason: 'ready_to_run', action: 'start_dev', taskId: 't' })

@@ -275,7 +275,9 @@ export function collectRequests(state: Projection, detection?: ProviderDetection
   }
   // Aprovação humana ligada: tarefa pronta na fila (dependências aprovadas) só começa no clique do humano.
   for (const task of Object.values(state.tasks).filter((item) => item.status === 'queued' && startNeedsHuman(state, item))) {
-    out.push(request(task.assigneeId, { reason: 'ready_to_run', since: task.updatedAt, action: 'start_dev', taskId: task.id }, { type: 'task', taskId: task.id }, task.id, `pronta para executar, ${stageInSentence('needsYou')}`))
+    const lastReview = [...events].reverse().find((event) => event.type === 'review.completed' && payloadOf(event).taskId === task.id)
+    const returned = lastReview !== undefined && payloadOf(lastReview).approved === false
+    out.push(request(task.assigneeId, { reason: 'ready_to_run', since: task.updatedAt, action: 'start_dev', taskId: task.id }, { type: 'task', taskId: task.id }, task.id, returned ? 'precisa refazer: a revisão pediu ajustes' : 'tem uma tarefa pronta para começar'))
   }
   for (const decision of Object.values(state.policyDecisions).filter((item) => !item.allowed)) {
     const text = decision.reason.toLowerCase()

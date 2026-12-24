@@ -125,6 +125,8 @@ describe('teste do projeto antes do Reviewer', () => {
     const approval = Object.values((await t.state()).approvals)[0]
     await decideHumanApproval(t.bus, { projectId, approvalId: approval.id, approved: false, reason: 'Renomeie para OUTRO.md' })
     await t.service.start(t.task.taskId, 'refazer')
+    expect(devStarts(t.runtime)[1].prompt).toContain('- Renomeie para OUTRO.md')
+    expect(devStarts(t.runtime)[1].prompt).toContain('o ajuste mais novo vale')
     t.finishDev(2, 'OUTRO.md')
     await eventually(() => expect(reviewStarts(t.runtime)).toHaveLength(2))
     const prompt = reviewStarts(t.runtime)[1].prompt
