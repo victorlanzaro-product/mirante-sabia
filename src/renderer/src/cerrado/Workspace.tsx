@@ -7,7 +7,9 @@ import { agentGroups, boardNumbers } from '../agent-groups-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import { renderInlineMarkdown } from '../inline-markdown'
 import { motionProps } from '../agent-motion'
-import { CurrentRequest } from './CurrentRequest'
+import type { ProgressStrip as ProgressStripData } from '../progress-strip-model'
+import { CurrentRequest, type FailureInfo } from './CurrentRequest'
+import { ProgressStrip } from './ProgressStrip'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
@@ -69,6 +71,10 @@ export interface WorkspaceProps {
   delegation?: SceneDelegation
   requests: OperationalRequest[]
   requestPosition?: string
+  /** Agora, Próximo e Você, no alto da conversa. */
+  strip?: ProgressStripData
+  /** Texto original e ação possível de uma falha. */
+  failureInfo?: (request: OperationalRequest) => FailureInfo
   /** Só navega: abre a revisão, o plano ou a tela que explica o pedido. Nunca decide. */
   onOpenRequest: (request: OperationalRequest, adjust?: boolean) => void
   nextRequestControl: ReactNode
@@ -144,7 +150,7 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
   return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
-const requestAction: Record<OperationalRequest['kind'], string> = { permission: 'Ver pedido', delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar ou abrir PR', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Executar Dev', ci_fix: 'Ver CI do PR', session: 'Abrir sessão' }
+const requestAction: Record<OperationalRequest['kind'], string> = { permission: 'Ver pedido', delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar ou abrir PR', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Começar tarefa', ci_fix: 'Ver CI do PR', session: 'Abrir sessão' }
 const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'delivery_integration' ? 'Pronta para integrar' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {
@@ -393,7 +399,8 @@ export function Workspace(props: WorkspaceProps) {
       {props.firstRunWelcome && !agent
         ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
         : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" agentId={agent.id} state={agent.state} /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
-      {agent && tab === 'chat' && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
+      {agent && tab === 'chat' && props.strip && !entry.card && <ProgressStrip strip={props.strip} />}
+      {agent && tab === 'chat' && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
       {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
         <div className="cz-actions">

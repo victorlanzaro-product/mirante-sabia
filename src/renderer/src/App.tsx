@@ -58,7 +58,8 @@ import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
 import { isNonGitProjectError } from './ProjectPicker'
 import { demoProjectStrip } from './project-strip-model'
-import { TaskReviewDialog } from './TaskReviewDialog'
+import { progressStrip } from './progress-strip-model'
+import { TaskReviewDialog, type ConfirmedIntegration } from './TaskReviewDialog'
 import { isTaskExecutionActive, taskForAgentSelection } from './conversation-mode'
 import { UsageLimitNotice } from './UsageLimitNotice'
 import { pausedTaskReviewText, pausedTaskUsageLimit, usageLimitView } from './usage-limit-model'
@@ -82,6 +83,8 @@ const labels: Record<string, string> = {
   'evidence.recorded': 'Evidência registrada', 'agent.status.changed': 'Status atualizado', 'agent.instruction.issued': 'Grito do Mirante', 'plan.proposed': 'Plano proposto',
   'plan.edited': 'Plano ajustado', 'plan.applied': 'Plano aplicado', 'plan.rejected': 'Plano rejeitado', 'execution.integrated': 'Entrega integrada', 'execution.integration.failed': 'Integração abortada'
 }
+const errorText = (error: unknown): string => { const raw = error instanceof Error ? error.message : String(error); return formatFailureReason(raw) ?? raw }
+
 export function App() {
   const projectError = useEventStream()
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
@@ -278,6 +281,7 @@ export function App() {
   const projected = useMemo(() => projectEvents(events), [events])
   const [permissionFocus, setPermissionFocus] = useState<{ id: string }>()
   const operational = useMemo(() => projectOperational(projected, { now: operationalNow, projectId: project?.id }), [events, operationalNow, project?.id])
+  const strip = useMemo(() => progressStrip(projected, operational.requests, project?.id), [projected, operational, project?.id])
   const usageLimitItems = useMemo(() => isDemo && !isUsageLimitDemo ? [] : usageLimitView(projected.usageLimits, operationalNow), [events, isDemo, isUsageLimitDemo, operationalNow])
   const officeScene = useMemo(() => projectOfficeScene({ agents, tasks, executions, connections, approvals, messages, policy, attention, now: demoMode ? DEMO_NOW : new Date(sceneNow).toISOString(), offlineAgentIds: demoMode === '12' ? ['demo-agent-11'] : [] }), [agents, tasks, executions, connections, approvals, messages, policy, attention, demoMode, sceneNow])
   const adeRows = useMemo(() => adeAgentRows(agents, attention, project?.id, operational), [agents, attention, project?.id, operational])
@@ -382,6 +386,13 @@ export function App() {
       if (target) void execute(() => startAssignedTask(target))
       return
     }
+    if (request.kind === 'failure') {
+      setDrawer(null)
+      if (request.agentId === selectedAgentId && activeView === 'ade') { navigate('activity'); return }
+      navigate('ade')
+      requestAnimationFrame(() => document.getElementById('ade-request-title')?.focus())
+      return
+    }
     if (request.kind === 'plan') {
       setSelectedPlanId(request.targetId)
       setPlanEditorOpen(false)
@@ -400,21 +411,24 @@ export function App() {
     const granted = approvals.some((item) => item.status === 'granted' && item.taskId === review.taskId && item.executionId === exec.id)
     return granted ? exec : undefined
   }, [reviewTarget, review, approvals])
+  /** Entrega cujo destino pode ser conferido: esperando sua decisão ou já aprovada. Conferir é só leitura. */
+  const checkableExecution = reviewIntegrableExecution ?? (reviewApproval && !isDemo && review?.execution?.id === reviewApproval.executionId && review.execution.isolation === 'git_worktree' && review.execution.commitSha
+    && !review.execution.integratedAt && !tasks.find((item) => item.id === review.taskId)?.ciFix ? review.execution : undefined)
+  useEffect(() => { setIntegrationError(undefined) }, [checkableExecution?.id])
   useEffect(() => {
-    if (!reviewIntegrableExecution) {
+    if (!checkableExecution) {
       setIntegrationPreview(undefined)
       setIntegrationLoading(false)
-      setIntegrationError(undefined)
       return
     }
     if (demoMode === 'integracao') {
       setIntegrationPreview({
-        executionId: reviewIntegrableExecution.id,
-        taskId: reviewIntegrableExecution.taskId,
+        executionId: checkableExecution.id,
+        taskId: checkableExecution.taskId,
         taskTitle: review?.taskTitle ?? 'Entrega fictícia',
-        sourceWorktreePath: reviewIntegrableExecution.workspacePath ?? '/projetos/ipe-ficticio/entregas/demo',
-        sourceCommitSha: reviewIntegrableExecution.commitSha ?? 'c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe',
-        sourceBaseSha: reviewIntegrableExecution.isolationBaseSha,
+        sourceWorktreePath: checkableExecution.workspacePath ?? '/projetos/ipe-ficticio/entregas/demo',
+        sourceCommitSha: checkableExecution.commitSha ?? 'c0ffee1c0ffee1c0ffee1c0ffee1c0ffee1c0ffe',
+        sourceBaseSha: checkableExecution.isolationBaseSha,
         targetWorkspacePath: '/projetos/ipe-ficticio',
         targetBranch: 'main',
         targetHeadSha: 'ba5eba1ba5eba1ba5eba1ba5eba1ba5eba1ba5eb',
@@ -436,8 +450,7 @@ export function App() {
     }
     let cancelled = false
     setIntegrationLoading(true)
-    setIntegrationError(undefined)
-    void window.mirante.commands.previewIntegration({ executionId: reviewIntegrableExecution.id }).then((preview) => {
+    void window.mirante.commands.previewIntegration({ executionId: checkableExecution.id }).then((preview) => {
       if (cancelled) return
       setIntegrationPreview(preview)
       setIntegrationLoading(false)
@@ -445,10 +458,10 @@ export function App() {
       if (cancelled) return
       setIntegrationPreview(undefined)
       setIntegrationLoading(false)
-      setIntegrationError(error instanceof Error ? error.message : String(error))
+      setIntegrationError(errorText(error))
     })
     return () => { cancelled = true }
-  }, [demoMode, review?.taskTitle, reviewIntegrableExecution?.id, integrationTick])
+  }, [demoMode, review?.taskTitle, checkableExecution?.id, integrationTick])
   const [prPreview, setPrPreview] = useState<import('../../shared/bridge').PullRequestPreview>()
   const [opening, setOpening] = useState(false)
   const [prMessage, setPrMessage] = useState('')
@@ -465,7 +478,7 @@ export function App() {
     let cancelled = false
     void window.mirante.commands.previewPullRequest({ executionId: previewId, projectId: project?.id })
       .then(value => { if (!cancelled) setPrPreview(value) })
-      .catch(error => { if (!cancelled) setLaunchError(error instanceof Error ? error.message : String(error)) })
+      .catch(error => { if (!cancelled) setLaunchError(errorText(error)) })
     return () => { cancelled = true }
   }, [previewId, opening, project?.id, reviewApproval?.id, review?.execution?.commitSha])
   useEffect(() => { setPrMessage('') }, [reviewedId])
@@ -993,17 +1006,39 @@ export function App() {
       reason: approved ? undefined : reason
     })
   })
-  const integrateExecutionFor = (executionId: string, input: { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }) => execute(async () => {
+  const integrateNow = async (executionId: string, input: ConfirmedIntegration) => {
     if (!window.mirante) throw new Error('A integração requer o app Electron.')
     setIntegrationError(undefined)
     try {
       await window.mirante.commands.integrateExecution({ executionId, ...input })
     } catch (error) {
-      setIntegrationError(error instanceof Error ? error.message : String(error))
+      setIntegrationError(errorText(error))
       setIntegrationTick((tick) => tick + 1)
       throw error
     }
+  }
+  const integrateExecutionFor = (executionId: string, input: ConfirmedIntegration) => execute(() => integrateNow(executionId, input))
+  /** Um clique, dois registros: a aprovação vale mesmo se a integração parar. */
+  const approveAndIntegrate = (approvalId: string, executionId: string, input: ConfirmedIntegration) => execute(async () => {
+    if (!window.mirante) throw new Error('A aprovação requer o app Electron.')
+    await window.mirante.commands.decideApproval({ approvalId, approved: true })
+    await integrateNow(executionId, input)
   })
+
+  const nextStartRequest = operational.requests.find((item) => item.kind === 'start_task')
+  const nextStartTask = nextStartRequest && tasks.find((item) => item.id === nextStartRequest.taskId)
+  const nextStep = nextStartTask
+    ? { label: 'Começar próxima tarefa', detail: `A próxima é “${nextStartTask.title}”.`, busy, onNext: () => { closeReview(); void execute(() => startAssignedTask(nextStartTask)) } }
+    : { label: 'Fazer outro pedido', busy, onNext: () => { closeReview(); startMiranteConversation() } }
+  const failureInfo = (request: OperationalRequest) => {
+    const executionId = request.target.type === 'execution' ? request.target.executionId : undefined
+    const target = tasks.find((item) => item.id === request.taskId)
+    return {
+      technical: executions.find((item) => item.id === executionId)?.error ?? request.detail,
+      busy,
+      ...(target?.status === 'failed' && !isDemo ? { retry: () => void execute(() => startAssignedTask(target)) } : {})
+    }
+  }
 
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
@@ -1565,7 +1600,7 @@ export function App() {
       {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
-        requests={operational.requests} onOpenRequest={openRequest}
+        requests={operational.requests} onOpenRequest={openRequest} strip={strip} failureInfo={failureInfo}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
         timeline={timeline} files={files} projection={operational} miranteMessages={autoPlannedReply ? miranteLog.map((message) => message.id === autoPlannedReply ? { ...message, actions: message.actions?.filter((action) => action.type !== 'propose_plan') } : message) : miranteLog}
@@ -1679,7 +1714,13 @@ export function App() {
       onDecide: (approved, reason) => {
         if (approved && !review.approvalDiff.allowed) return
         void decideApprovalFor(reviewApproval.id, approved, reason)
-      }
+      },
+      ...(checkableExecution ? { integration: {
+        loading: integrationLoading,
+        preview: integrationPreview?.executionId === checkableExecution.id ? integrationPreview : undefined,
+        projectName: project?.name,
+        onApproveAndIntegrate: (input) => { if (review.approvalDiff.allowed) void approveAndIntegrate(reviewApproval.id, checkableExecution.id, input) }
+      } } : {})
     } : undefined} integration={reviewIntegrableExecution ? {
       busy,
       loading: integrationLoading,
@@ -1687,8 +1728,8 @@ export function App() {
       preview: integrationPreview,
       error: integrationError ?? launchError ?? undefined,
       onIntegrate: (input) => { if (!isDemo) void integrateExecutionFor(reviewIntegrableExecution.id, input) },
-      onRefresh: isDemo ? () => undefined : () => setIntegrationTick((tick) => tick + 1)
-    } : undefined} pauseNotice={reviewPauseNotice} />}
+      onRefresh: isDemo ? () => undefined : () => { setIntegrationError(undefined); setLaunchError(null); setIntegrationTick((tick) => tick + 1) }
+    } : undefined} pauseNotice={reviewPauseNotice} next={nextStep} />}
   </main>
   </OperatorSessionProvider>
 }

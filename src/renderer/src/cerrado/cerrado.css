@@ -430,3 +430,14 @@
 .cz-current-diff { max-height: none; margin: 0; padding: 10px 12px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); }
 .cz-current-diff .is-add { color: var(--color-positive); } .cz-current-diff .is-del { color: var(--color-state-blocked); }
 .cz-current .cz-actions { margin: 2px 0 0; }
+
+/* Andamento: Agora, Próximo e Você em uma faixa só. */
+.cz-strip { display: grid; gap: 4px; margin: 14px 0 6px; padding: 10px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font-size: 14px; }
+.cz-strip > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
+.cz-strip dt { color: var(--color-text-muted); }
+.cz-strip dd { margin: 0; overflow-wrap: anywhere; }
+.cz-strip .is-you dd { font-weight: 600; }
+.cz-technical summary { cursor: pointer; font-size: 13px; }
+.cz-technical pre { max-height: 30vh; margin: 6px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cz-md pre { max-width: 100%; margin: 8px 0; padding: 10px 12px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); }
+.cz-md .md-title { display: block; margin: 10px 0 4px; }
