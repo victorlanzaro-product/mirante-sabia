@@ -88,6 +88,13 @@
 .task-review-decision > .task-review-buttons { order: 1; }
 .task-review-decision p, .task-review-buttons p { margin: 0; }
 .task-review-decision textarea { width: 100%; min-height: 52px; max-height: 20vh; padding: 8px 10px; resize: vertical; font: 400 14px var(--font-ui); }
+.task-review-destination { margin: 0 0 10px; }
+.task-review-decision > .task-review-destination { margin: 0; }
+.task-review-conclusion { margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--ade-line); border-left: 3px solid var(--color-positive); border-radius: var(--radius-md); }
+.task-review-conclusion dl { display: grid; gap: 8px; margin: 0; }
+.task-review-conclusion dl > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.task-review-conclusion dt { color: var(--ade-text-muted); }
+.task-review-conclusion dd { margin: 0; overflow-wrap: anywhere; }
 .task-review-buttons { display: flex; flex-flow: row-reverse wrap; gap: 10px; }
 .task-review-buttons > :not(button) { flex-basis: 100%; }
 .task-review-buttons button { min-height: 36px; }

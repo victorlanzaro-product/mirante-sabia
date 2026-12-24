@@ -7,6 +7,7 @@ import { TaskReviewDialog } from '../../src/renderer/src/TaskReviewDialog'
 import { taskReview } from '../../src/renderer/src/task-review-model'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
 import { castFor } from '../../src/renderer/src/cerrado/cast'
+import { deliveryConclusion } from '../../src/renderer/src/delivery-conclusion-model'
 import type { DomainEvent } from '../../src/shared/domain'
 import type { IntegrationPreview } from '../../src/shared/bridge'
 
@@ -125,9 +126,10 @@ describe('G4b · projeção operacional e tela de integração', () => {
     expect(html).toContain('Projeto de destino')
     expect(html).toContain('Fictício')
     expect(html).toContain('Branch de destino')
-    expect(html).toContain('type="checkbox"')
-    expect(html).toContain('Integrar na branch local')
-    expect(html).toMatch(/sem envio ao GitHub/i)
+    expect(html).not.toContain('type="checkbox"')
+    expect(html).toContain('Vai para o projeto')
+    expect(html).toContain('Integrar em main')
+    expect(html).toMatch(/nada é enviado ao GitHub/i)
   })
 
   const granted = (): DomainEvent => ({ id: '8', type: 'approval.granted', projectId: P, actorId: 'human', correlationId: 'c', occurredAt: at(5), payload: { approvalId: 'ap1', taskId: 't1', executionId: 'e1' } })
@@ -180,9 +182,9 @@ describe('G4b · projeção operacional e tela de integração', () => {
       summary: '**Alterações:**\n- um\n- dois', alreadyIntegrated: false, canIntegrate: true
     }
     const html = renderToStaticMarkup(createElement(TaskReviewDialog, { review, onClose: () => {}, integration: { busy: false, preview, onIntegrate: () => {} } }))
-    expect(html.indexOf('Integrar na branch local')).toBeGreaterThan(-1)
+    expect(html.indexOf('Integrar em main')).toBeGreaterThan(-1)
     const bar = html.slice(html.indexOf('<footer class="task-review-actions">'))
-    expect(bar).toContain('Integrar na branch local')
+    expect(bar).toContain('Integrar em main')
     expect(bar).not.toContain('task-review-diff')
     expect(html).toContain('task-review-path')
     expect(html).toContain('task-review-summary')
@@ -287,11 +289,66 @@ it('deixa uma ação principal na entrega aprovada, com ou sem GitHub e enquanto
   const primaryButtons=(html:string)=>Array.from(html.matchAll(/<button[^>]*class="[^"]*is-primary[^"]*"[^>]*>(.*?)<\/button>/g),match=>match[1])
 
   const local=render(false)
-  expect(primaryButtons(local)).toEqual(['Integrar na branch local'])
+  expect(primaryButtons(local)).toEqual(['Integrar em main'])
 
   const github=render(true)
   expect(primaryButtons(github)).toEqual(['Abrir PR'])
 
   const loading=render()
-  expect(primaryButtons(loading)).toEqual(['Integrar na branch local'])
+  expect(primaryButtons(loading)).toEqual(['Integrar em main'])
+})
+
+const pendingReview=()=>{
+  const state=projectEvents(baseEvents())
+  return taskReview({projectId:P,task:state.tasks.t1,executions:Object.values(state.executions),agents:Object.values(state.agents),evidence:Object.values(state.evidence)})!
+}
+const checked=(over:Partial<IntegrationPreview>={}):IntegrationPreview=>({
+  executionId:'e1',taskId:'t1',taskTitle:'Entrega isolada',sourceWorktreePath:'/ficticio/wt/e1',sourceCommitSha:'a'.repeat(40),sourceBaseSha:'1'.repeat(40),
+  targetWorkspacePath:'/ficticio/repo',targetBranch:'main',targetHeadSha:'2'.repeat(40),targetDirty:false,targetDetached:false,summary:'',alreadyIntegrated:false,canIntegrate:true,...over
+})
+const buttons=(html:string,primary=true)=>Array.from(html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)).filter(m=>primary===m[1].includes('is-primary')).map(m=>m[2])
+const pendingHtml=(integration:Record<string,unknown>,hasGitHub=false)=>renderToStaticMarkup(createElement(TaskReviewDialog,{review:pendingReview(),onClose:()=>{},
+  decision:{busy:false,onDecide:()=>{},integration:{loading:false,projectName:'Fictício',onApproveAndIntegrate:()=>{},...integration}},
+  ...(hasGitHub?{publish:{preview:{hasGitHub:true,available:true,repository:'ficticio/app',baseBranch:'main'},opening:false,busy:false,open:()=>{},visit:()=>{},refresh:()=>{}}}:{})}))
+
+describe('aprovar e integrar em um clique',()=>{
+  it('mostra projeto e branch antes do clique, com uma ação principal só',()=>{
+    const html=pendingHtml({preview:checked()})
+    expect(buttons(html)).toEqual(['Aprovar e integrar em main'])
+    expect(buttons(html,false)).toEqual(expect.arrayContaining(['Só aprovar','Pedir ajustes']))
+    expect(html).toMatch(/Vai para o projeto <strong>Fictício<\/strong>, branch <code>main<\/code>/)
+  })
+  it('com GitHub, abrir PR segue principal e integrar vira opção',()=>{
+    const html=pendingHtml({preview:checked()},true)
+    expect(buttons(html)).toEqual(['Aprovar e abrir PR'])
+    expect(buttons(html,false)).toEqual(expect.arrayContaining(['Aprovar e integrar em main','Só aprovar','Pedir ajustes']))
+  })
+  it('com impedimento, explica antes e oferece só aprovar',()=>{
+    const html=pendingHtml({preview:checked({canIntegrate:false,blockReason:'A pasta do projeto tem mudanças sem commit.'})})
+    expect(buttons(html)).toEqual(['Só aprovar'])
+    expect(html).toContain('A pasta do projeto tem mudanças sem commit.')
+  })
+  it('enquanto confere, a ação principal não muda debaixo do clique',()=>{
+    expect(pendingHtml({loading:true})).toMatch(/<button[^>]*disabled=""[^>]*>Conferindo o projeto…<\/button>/)
+  })
+  it('integração que falhou nunca parece concluída',()=>{
+    const events=[...baseEvents(),{id:'8',type:'approval.granted',projectId:P,actorId:'human',correlationId:'c',occurredAt:at(5),payload:{approvalId:'ap1',taskId:'t1',executionId:'e1'}} as DomainEvent]
+    const state=projectEvents(events)
+    const review=taskReview({projectId:P,task:state.tasks.t1,executions:Object.values(state.executions),agents:Object.values(state.agents),evidence:Object.values(state.evidence)})!
+    const html=renderToStaticMarkup(createElement(TaskReviewDialog,{review,onClose:()=>{},next:{label:'Fazer outro pedido',onNext:()=>{}},integration:{busy:false,preview:checked(),error:'O projeto mudou.',onIntegrate:()=>{}}}))
+    expect(html).toContain('Aprovada, ainda não integrada')
+    expect(buttons(html)).toEqual(['Tentar integrar de novo'])
+    expect(deliveryConclusion(review)).toBeUndefined()
+  })
+  it('integrada, a revisão vira conclusão com o próximo passo',()=>{
+    const events=[...baseEvents(),{id:'8',type:'approval.granted',projectId:P,actorId:'human',correlationId:'c',occurredAt:at(5),payload:{approvalId:'ap1',taskId:'t1',executionId:'e1'}},
+      {id:'9',type:'execution.integrated',projectId:P,actorId:'system',correlationId:'c',occurredAt:at(7),payload:{executionId:'e1',taskId:'t1',commitSha:'a'.repeat(40),integratedAt:at(7),targetBranch:'main',targetHeadBefore:'1'.repeat(40),targetHeadAfter:'b'.repeat(40)}}] as DomainEvent[]
+    const state=projectEvents(events)
+    const review=taskReview({projectId:P,task:state.tasks.t1,executions:Object.values(state.executions),agents:Object.values(state.agents),evidence:Object.values(state.evidence)})!
+    const html=renderToStaticMarkup(createElement(TaskReviewDialog,{review,onClose:()=>{},next:{label:'Começar próxima tarefa',onNext:()=>{}}}))
+    expect(html).toContain('Entrega integrada em main')
+    expect(html).toContain('modelo padrão do Codex')
+    expect(html).toContain('bbbbbbb')
+    expect(buttons(html)).toEqual(['Começar próxima tarefa'])
+  })
 })

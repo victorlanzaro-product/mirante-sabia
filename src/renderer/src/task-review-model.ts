@@ -261,7 +261,7 @@ export interface PublishActions {
   refresh(): void
 }
 
-export interface ReviewPrimaryAction { id: 'approve' | 'integrate' | 'open_pr'; label: string }
+export interface ReviewPrimaryAction { id: 'approve' | 'approve_integrate' | 'integrate' | 'open_pr' | 'next'; label: string }
 export interface ReviewActions {
   primary?: ReviewPrimaryAction
   secondary: Array<{ id: string; label: string }>
@@ -276,6 +276,14 @@ export interface ReviewActionContext {
   approved?: boolean
   /** A conferência no Git terminou e a integração pode ser oferecida. */
   integrationReady?: boolean
+  /** Branch conferida, quando nada impede integrar agora. */
+  integrableBranch?: string
+  /** A conferência ainda não voltou: a ação principal não pode mudar debaixo do clique. */
+  checking?: boolean
+  /** A integração já falhou uma vez nesta entrega. */
+  integrationFailed?: boolean
+  /** Entrega concluída: a ação principal é seguir adiante. */
+  nextLabel?: string
   publish?: Pick<PublishActions, 'preview' | 'opening'>
   commentCount?: number
   canContinue?: boolean
@@ -292,6 +300,7 @@ export function reviewActions(review: Pick<TaskReview, 'execution'>, context: Re
   const integrable = approved && !published
   const updates = publish?.preview?.updates
   const secondary: ReviewActions['secondary'] = []
+  const integrateLabel = context.integrationFailed ? 'Tentar integrar de novo' : context.integrableBranch ? `Integrar em ${context.integrableBranch}` : 'Integrar'
 
   if (review.execution && context.canOpenFolder) secondary.push({ id: 'open_folder', label: 'Abrir pasta' })
   if (review.execution && context.canContinue) secondary.push({ id: 'continue', label: 'Continuar no terminal' })
@@ -309,14 +318,20 @@ export function reviewActions(review: Pick<TaskReview, 'execution'>, context: Re
       label: publish?.opening ? updates ? `Atualizando PR #${updates.number}…` : 'Abrindo PR…'
         : updates ? `Aprovar e atualizar PR #${updates.number}` : pending ? 'Aprovar e abrir PR' : 'Abrir PR'
     }
-  } else if (pending) primary = { id: 'approve', label: 'Aprovar entrega' }
-  else if (integrable && integrationReady) primary = { id: 'integrate', label: 'Integrar na branch local' }
+  } else if (pending) {
+    primary = context.checking ? { id: 'approve', label: 'Conferindo o projeto…' }
+      : context.integrableBranch ? { id: 'approve_integrate', label: `Aprovar e integrar em ${context.integrableBranch}` }
+        : { id: 'approve', label: integrationReady ? 'Só aprovar' : 'Aprovar entrega' }
+  } else if (integrable && integrationReady) primary = { id: 'integrate', label: integrateLabel }
+  else if (context.nextLabel) primary = { id: 'next', label: context.nextLabel }
 
   if (pending) {
+    if (viaPullRequest && context.integrableBranch) secondary.push({ id: 'approve_integrate', label: `Aprovar e integrar em ${context.integrableBranch}` })
+    if (primary?.id === 'approve_integrate') secondary.push({ id: 'approve', label: 'Só aprovar' })
     if (viaPullRequest) secondary.push({ id: 'approve', label: publish?.preview?.hasGitHub ? 'Só aprovar' : 'Aprovar entrega' })
     secondary.push({ id: 'adjust', label: `Pedir ajustes${commentCount ? ` (${commentCount})` : ''}` })
   } else if (integrable && integrationReady) {
-    if (viaPullRequest) secondary.push({ id: 'integrate', label: 'Integrar na branch local' })
+    if (viaPullRequest) secondary.push({ id: 'integrate', label: integrateLabel })
     secondary.push({ id: 'refresh_git', label: 'Atualizar estado Git' })
   }
   return { ...(primary ? { primary } : {}), secondary, close: { label: 'Fechar' } }

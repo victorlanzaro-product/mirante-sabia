@@ -166,6 +166,32 @@ describe('G4a + G4b · Aprovar e integrar como duas ações separadas (repositó
     })).rejects.toThrow(/aprovada/i)
   })
 
+  it('conferir antes de aprovar é só leitura e não libera a integração', async () => {
+    const ctx = await setupPendingGitDelivery({ worktreeChanges: { 'entrega.txt': 'ok\n' } })
+    const events = await ctx.bus.list(ctx.projectId)
+    const preview = await previewIntegration(ctx.bus, { projectId: ctx.projectId, executionId: ctx.executionId })
+    expect(preview).toMatchObject({ canIntegrate: true, targetBranch: 'main', sourceCommitSha: ctx.commitSha })
+    expect(await ctx.bus.list(ctx.projectId)).toEqual(events)
+    const input = { projectId: ctx.projectId, executionId: ctx.executionId, targetBranch: preview.targetBranch, sourceCommitSha: preview.sourceCommitSha, targetHeadSha: preview.targetHeadSha, humanConfirmed: true as const }
+    await expect(integrateExecution(ctx.bus, input)).rejects.toThrow(/aprovada/i)
+    expect(git(ctx.repo, ['rev-parse', 'HEAD'])).toBe(preview.targetHeadSha)
+    // Pedir ajustes encerra a decisão: nem conferir vale mais.
+    await decideHumanApproval(ctx.bus, { projectId: ctx.projectId, approvalId: ctx.approvalId, approved: false, reason: 'Ajuste fictício' })
+    await expect(previewIntegration(ctx.bus, { projectId: ctx.projectId, executionId: ctx.executionId })).rejects.toThrow(/decisão/)
+  })
+
+  it('projeto que muda depois da conferência mantém a aprovação e recusa integrar', async () => {
+    const ctx = await setupPendingGitDelivery({ worktreeChanges: { 'entrega.txt': 'ok\n' } })
+    const preview = await previewIntegration(ctx.bus, { projectId: ctx.projectId, executionId: ctx.executionId })
+    writeFileSync(join(ctx.repo, 'outro.txt'), 'fictício\n', 'utf8')
+    git(ctx.repo, ['add', '.']); git(ctx.repo, ['commit', '-m', 'mudança fictícia'])
+    await decideHumanApproval(ctx.bus, { projectId: ctx.projectId, approvalId: ctx.approvalId, approved: true })
+    await expect(integrateExecution(ctx.bus, { projectId: ctx.projectId, executionId: ctx.executionId, targetBranch: preview.targetBranch, sourceCommitSha: preview.sourceCommitSha, targetHeadSha: preview.targetHeadSha, humanConfirmed: true })).rejects.toThrow()
+    expect(existsSync(join(ctx.repo, 'entrega.txt'))).toBe(false)
+    const again = await previewIntegration(ctx.bus, { projectId: ctx.projectId, executionId: ctx.executionId })
+    expect(again.canIntegrate).toBe(true)
+  })
+
   it('integrar sem confirmação explícita retorna exatamente "human confirmation required" sem mudar nada', async () => {
     const ctx = await setupPendingGitDelivery({ worktreeChanges: { 'entrega.txt': 'ok\n' } })
     await decideHumanApproval(ctx.bus, { projectId: ctx.projectId, approvalId: ctx.approvalId, approved: true })

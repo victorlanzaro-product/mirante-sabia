@@ -609,8 +609,12 @@ export async function previewIntegration(bus: EventBus, raw: PreviewIntegrationI
   const grantedApproval = Object.values(state.approvals).find((item) =>
     item.status === 'granted' && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId
   )
-  if (!task.ciFix && (!grantedApproval || task.status !== 'completed')) {
-    throw new Error('A entrega precisa estar aprovada antes de integrar.')
+  // Conferir é só leitura e vale antes da decisão. Integrar continua exigindo a aprovação registrada.
+  const pendingApproval = Object.values(state.approvals).find((item) =>
+    item.status === 'pending' && item.executionId === execution.id && item.taskId === task.id && item.projectId === projectId
+  )
+  if (!task.ciFix && !pendingApproval && (!grantedApproval || task.status !== 'completed')) {
+    throw new Error('A entrega precisa estar esperando sua decisão ou aprovada para ser conferida.')
   }
   const inspection = await inspectIntegrationTarget(execution.baseWorkspacePath, execution.commitSha, execution.workspacePath)
   let blockReason: string | undefined
@@ -621,11 +625,11 @@ export async function previewIntegration(bus: EventBus, raw: PreviewIntegrationI
   } else if (!inspection.sourceCommitExists) {
     blockReason = `O commit de origem (${execution.commitSha.slice(0, 8)}) não foi encontrado no repositório local.`
   } else if (inspection.sourceWorktreeHeadSha && inspection.sourceWorktreeHeadSha !== execution.commitSha) {
-    blockReason = `O worktree de origem mudou (${inspection.sourceWorktreeHeadSha.slice(0, 8)} ≠ ${execution.commitSha.slice(0, 8)}).`
+    blockReason = `A pasta de trabalho da entrega mudou (${inspection.sourceWorktreeHeadSha.slice(0, 8)} ≠ ${execution.commitSha.slice(0, 8)}).`
   } else if (inspection.targetDetached) {
-    blockReason = 'O repositório de destino está em HEAD destacado (detached). Faça checkout da branch local desejada antes de integrar.'
+    blockReason = 'O projeto não está em nenhuma branch. Escolha a branch no Git antes de integrar.'
   } else if (inspection.targetDirty) {
-    blockReason = 'O workspace de destino possui alterações não commitadas; preserve ou confirme essas alterações antes de integrar.'
+    blockReason = 'A pasta do projeto tem mudanças sem commit. Faça commit ou guarde essas mudanças antes de integrar.'
   }
   const summary = execution.result?.summary?.trim() || inspection.commitSummary || task.title
   return {
