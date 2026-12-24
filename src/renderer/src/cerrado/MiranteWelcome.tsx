@@ -43,6 +43,21 @@ function CommandLine({ command, onRunInTerminal }: { command: string; onRunInTer
   </span>
 }
 
+/** Estado real de cada ferramenta, com o comando que resolve. */
+export function ToolChecklist({ tools, onRunInTerminal }: { tools: readonly WelcomeToolRow[]; onRunInTerminal?: (command: string) => void }) {
+  return <ul className="cz-welcome-tools">
+    {tools.map((tool) => {
+      const status = STATUS_MARK[tool.status]
+      return <li key={tool.provider} className={status.tone}>
+        <span className="cz-welcome-mark" aria-hidden="true">{status.mark}</span>
+        <span><b>{tool.label}</b> <span className="sr-only">({status.label})</span>· {tool.detail}</span>
+        {tool.capabilityNote && <small className="cz-welcome-capability">{tool.capabilityNote}</small>}
+        {tool.command && <CommandLine command={tool.command} onRunInTerminal={onRunInTerminal} />}
+      </li>
+    })}
+  </ul>
+}
+
 function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject, onRecheckProject, onRunInTerminal, demoHref, allowProjectDownload, downloadOpen, downloadBusy, onToggleDownload, onDownloadBusyChange }: Omit<MiranteWelcomeProps, 'display'> & {
   allowProjectDownload: boolean
   downloadOpen: boolean
@@ -57,17 +72,7 @@ function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject
     <ul className="cz-welcome-steps">
       <li>
         <strong>Uma ferramenta conectada</strong>
-        <ul className="cz-welcome-tools">
-          {model.tools.map((tool) => {
-            const status = STATUS_MARK[tool.status]
-            return <li key={tool.provider} className={status.tone}>
-              <span className="cz-welcome-mark" aria-hidden="true">{status.mark}</span>
-              <span><b>{tool.label}</b> <span className="sr-only">({status.label})</span>· {tool.detail}</span>
-              {tool.capabilityNote && <small className="cz-welcome-capability">{tool.capabilityNote}</small>}
-              {tool.command && <CommandLine command={tool.command} onRunInTerminal={onRunInTerminal} />}
-            </li>
-          })}
-        </ul>
+        <ToolChecklist tools={model.tools} onRunInTerminal={onRunInTerminal} />
       </li>
       <li>
         <strong>Uma pasta de projeto</strong>
