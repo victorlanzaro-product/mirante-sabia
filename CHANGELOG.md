@@ -37,6 +37,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Instalador para macOS: `npm run dist:mac` funciona em um Mac sem headers do Electron em cache, e o app empacotado não fecha mais ao abrir. O arquivo passa a se chamar `Mirante Sabia.app`, sem acento, e ganha o ícone do Sabiá.
 - Plano do Mirante usa só as ferramentas preparadas no projeto, aproveita o time que já existe e segue a preferência de revisão salva. Antes, ele podia propor o Codex em um projeto preparado só com o Claude Code.
 - A conversa não diz mais "Nada espera por você" acima de um pedido de permissão do próprio agente.
+- Modo Rápido não entrega mais a implementação ao revisor depois de um plano aplicado.
+- Plano com tarefa sem responsável é completado quando só um especialista pode executar, em vez de falhar.
 - Avisos do sistema ligados uma vez só na abertura do app, sem repetição.
 - Reviewer 4 na demonstração 6 sem execuções em andamento contradizendo o estado "Entrega pronta".
 
