@@ -46,6 +46,8 @@ const record = (value: unknown): Record<string, unknown> => value && typeof valu
 const providerValue = (value: unknown, fallback: ProviderId = 'codex-cli'): ProviderId => isProviderId(value) ? value : fallback
 
 const stringValue = (value: unknown): string | undefined => typeof value === 'string' && value.length > 0 ? value : undefined
+/** Versões antigas gravavam um texto de exemplo como objetivo, e ele chegava aos agentes. */
+const ownGoal = (value: unknown): string | undefined => typeof value !== 'string' ? undefined : value === 'Configure o projeto e crie sua primeira missão' ? '' : value
 const stringArray = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 const statusValue = (value: unknown): TaskStatus | undefined => {
   const statuses: TaskStatus[] = ['draft', 'queued', 'in_progress', 'in_review', 'awaiting_human', 'completed', 'failed']
@@ -316,7 +318,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
       const project: Project = {
         id: event.projectId,
         name: stringValue(source.name) ?? stringValue(payload.name) ?? event.projectId,
-        goal: stringValue(source.goal) ?? stringValue(payload.goal) ?? '',
+        goal: ownGoal(source.goal) ?? ownGoal(payload.goal) ?? '',
         status: source.status === 'completed' || payload.status === 'completed' ? 'completed' : 'active',
         createdAt: stringValue(source.createdAt) ?? stringValue(payload.createdAt) ?? nowFor(event),
         workspacePath: stringValue(source.workspacePath) ?? stringValue(payload.workspacePath),
@@ -376,8 +378,8 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
     case 'project.configured': {
       const project = next.projects[event.projectId]
       const name = stringValue(payload.name)
-      const goal = stringValue(payload.goal)
-      if (!project || !name || !goal) return next
+      const goal = ownGoal(payload.goal)
+      if (!project || !name || goal === undefined) return next
       const updated: Project = { ...project, name, goal }
       if ('badgeColor' in payload) updated.badgeColor = isProjectBadgeColor(payload.badgeColor) ? payload.badgeColor : undefined
       if ('shortCode' in payload) updated.shortCode = stringValue(payload.shortCode)

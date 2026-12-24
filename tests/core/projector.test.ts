@@ -126,6 +126,13 @@ describe('projectEvents', () => {
     expect(projection.projects[project.id]).toMatchObject({ name: 'Projeto real', goal: 'Entregar valor real' })
   })
 
+  it('trata o objetivo de exemplo das versões antigas como vazio e aceita salvar sem objetivo', () => {
+    const old = event('project', 'project.created', { project: { ...project, goal: 'Configure o projeto e crie sua primeira missão' } })
+    expect(projectEvents([old]).projects[project.id].goal).toBe('')
+    const cleared = projectEvents([event('project', 'project.created', { project }), event('configured', 'project.configured', { name: 'Projeto real', goal: '' }, 'human')])
+    expect(cleared.projects[project.id]).toMatchObject({ name: 'Projeto real', goal: '' })
+  })
+
   it('replays every declared connection kind without collapsing its semantics', () => {
     const connections = [
       { id: 'delegates:maestro:dev', projectId: project.id, sourceId: 'maestro', targetId: 'dev', kind: 'delegates' as const },

@@ -158,7 +158,8 @@ export async function createTask(bus: EventBus, raw: CreateTaskInput): Promise<{
 export async function configureProject(bus: EventBus, raw: ConfigureProjectInput): Promise<void> {
   const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const name = requireText(raw?.name, 'name')
-  const goal = requireText(raw?.goal, 'goal')
+  if (typeof raw?.goal !== 'string') throw new Error('O objetivo do projeto deve ser um texto.')
+  const goal = raw.goal.trim()
   const state = await projection(bus)
   if (!state.projects[projectId]) throw new Error('Project does not exist.')
   const payload: { name: string; goal: string; badgeColor?: ProjectBadgeColor | null; shortCode?: string | null; instructions?: string | null; commitPrefix?: string | null; autoCleanupWorktree?: boolean; reviewPreference?: 'always' | 'as-needed' } = { name, goal }
@@ -392,7 +393,7 @@ export async function createProject(bus: EventBus, raw: CreateProjectInput, opti
   }
   const projectId = randomUUID()
   const createdAt = now()
-  const project: Project = { id: projectId, name, goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt, workspacePath }
+  const project: Project = { id: projectId, name, goal: '', status: 'active', createdAt, workspacePath }
   await bus.publish({ id: randomUUID(), type: 'project.created', projectId, actorId: 'human', correlationId: `project:${projectId}`, occurredAt: createdAt, payload: { project } })
   await seedDefaultSquad(bus, projectId, createdAt, options.squad)
   return { projectId }
@@ -442,7 +443,7 @@ export async function bootstrapProject(bus: EventBus, options: { includeExampleT
   const state = await projection(bus)
   if (state.projects[projectId]) return
   const createdAt = now()
-  const project: Project = { id: projectId, name: 'Meu projeto', goal: 'Configure o projeto e crie sua primeira missão', status: 'active', createdAt }
+  const project: Project = { id: projectId, name: 'Meu projeto', goal: '', status: 'active', createdAt }
   const task: Task = {
     id: taskId, projectId, title: 'Criar uma calculadora web', objective: 'Criar uma calculadora web funcional',
     acceptanceCriteria: ['Interface funcional', 'Operações básicas cobertas', 'Build e testes passam'],
