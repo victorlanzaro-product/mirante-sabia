@@ -39,6 +39,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Corrigido
 
+- O Revisor e o Desenvolvedor recebem os ajustes que a pessoa pediu, e o mais novo vale sobre o plano. Antes, a revisão podia devolver exatamente o que a pessoa tinha mandado mudar.
+- **Pedir ajustes** recomeça a tarefa sem um segundo clique, e uma tarefa devolvida diz por quê.
+- A pasta escolhida na apresentação passa a ser o projeto aberto.
+- Pedido de permissão fica no alto da conversa, com os botões sempre à vista.
+- A janela não rola mais sozinha escondendo o cabeçalho.
 - Terminal abre a ferramenta com o modelo escolhido para o agente. Antes, usava sempre o modelo padrão da ferramenta.
 - O texto de exemplo do objetivo do projeto não é mais enviado aos agentes.
 - Aviso de tarefa criada some quando deixa de ser verdade.
