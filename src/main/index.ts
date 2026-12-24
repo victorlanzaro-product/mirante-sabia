@@ -307,7 +307,6 @@ app.whenReady().then(async () => {
     sourceEnv: process.env
   })
   registerProjectCloneIpc(ipcMain, projectClone)
-  startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId))
   for (const id of openProjects) {
     await pool.forProject(id).reconcile()
     void pool.forProject(id).coordinate()
