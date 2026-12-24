@@ -118,7 +118,7 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
     startingRef.current = true
     setStarting(true); setSessionError(undefined)
     try {
-      const result = await props.bridge.open({ worktreeId: selectedWorktreeId, agent })
+      const result = await props.bridge.open({ worktreeId: selectedWorktreeId, agent, ...(props.agentId ? { agentId: props.agentId } : {}) })
       const error = result && typeof result === 'object' && 'error' in result ? String(result.error) : undefined
       if (error) { setSessionError(error); return }
       const sessionId = (result as { sessionId: string }).sessionId

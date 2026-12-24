@@ -8,17 +8,22 @@ export type { AgentSessionItem, SessionAgent, TerminalOpenRequest } from '../../
 
 export interface AgentEvent { type: string; projectId?: string; payload: unknown; occurredAt?: string }
 
-export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversationId: string } | { kind: 'resume'; conversationId?: string }, extra?: { settings?: string }): string[] {
+/** Nome de modelo, sem espaço e sem começar com hífen: nunca vira outra opção da ferramenta. */
+const MODEL = /^[A-Za-z0-9][^\s]{0,119}$/
+
+export function agentCommand(agent: SessionAgent, mode: { kind: 'new'; conversationId: string } | { kind: 'resume'; conversationId?: string }, extra?: { settings?: string; model?: string }): string[] {
+  // Conversa retomada já tem o modelo dela.
+  const model = mode.kind === 'new' && extra?.model && MODEL.test(extra.model) ? ['--model', extra.model] : []
   const settings = agent === 'claude-code' && extra?.settings ? ['--settings', extra.settings] : []
   if (agent === 'claude-code') {
-    if (mode.kind === 'new') return [...settings, '--session-id', mode.conversationId]
+    if (mode.kind === 'new') return [...settings, ...model, '--session-id', mode.conversationId]
     return mode.conversationId ? [...settings, '--resume', mode.conversationId] : [...settings, '--resume']
   }
   if (agent === 'cursor-agent') {
-    if (mode.kind === 'new') return []
+    if (mode.kind === 'new') return model
     return mode.conversationId ? ['--resume', mode.conversationId] : ['--resume']
   }
-  if (mode.kind === 'new') return []
+  if (mode.kind === 'new') return model
   return mode.conversationId ? ['resume', mode.conversationId] : ['resume']
 }
 
@@ -35,10 +40,11 @@ function parseRequest(input: unknown): TerminalOpenRequest {
     if (typeof input.worktreeId !== 'string' || !WORKTREE_ID.test(input.worktreeId) || input.worktreeId.includes('..')) throw new TerminalRequestError('pasta de trabalho inválida')
     return { worktreeId: input.worktreeId }
   }
-  if (keys === 'agent,worktreeId') {
+  if (keys === 'agent,worktreeId' || keys === 'agent,agentId,worktreeId') {
     if (typeof input.worktreeId !== 'string' || !WORKTREE_ID.test(input.worktreeId) || input.worktreeId.includes('..')) throw new TerminalRequestError('pasta de trabalho inválida')
     if (!isAgent(input.agent)) throw new TerminalRequestError('agente inválido')
-    return { worktreeId: input.worktreeId, agent: input.agent }
+    if ('agentId' in input && (typeof input.agentId !== 'string' || !input.agentId || input.agentId.length > 300)) throw new TerminalRequestError('agente inválido')
+    return { worktreeId: input.worktreeId, agent: input.agent, ...(typeof input.agentId === 'string' ? { agentId: input.agentId } : {}) }
   }
   if (keys === 'resumeSessionId') {
     if (typeof input.resumeSessionId !== 'string' || !input.resumeSessionId || input.resumeSessionId.length > 200) throw new TerminalRequestError('sessão inválida')
@@ -88,6 +94,13 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
     const found = deps.worktrees().find((item) => item.id === worktreeId)
     if (!found || !isAbsolute(found.path) || normalize(found.path) !== found.path || !deps.exists(found.path)) throw new TerminalRequestError('A pasta de trabalho não existe mais.')
     return found
+  }
+
+  /** Modelo do agente aberto na tela, só quando a ferramenta pedida é a dele. */
+  async function modelOf(projectId: string, agent: SessionAgent, agentId?: string): Promise<string | undefined> {
+    if (!agentId) return undefined
+    const member = projectEvents(await deps.listEvents(projectId) as DomainEvent[]).agents[agentId]
+    return member?.runtime === agent ? member.model : undefined
   }
 
   async function openedSessions(projectId: string): Promise<OpenedAgentSession[]> {
@@ -191,6 +204,7 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
     if ('agent' in request) {
       const target = worktree(request.worktreeId)
       const command = await executable(request.agent)
+      const model = await modelOf(projectId, request.agent, request.agentId)
       if (projectId !== deps.projectId() || !deps.worktrees().some((item) => item.id === target.id && item.path === target.path)) throw new TerminalRequestError('o projeto ativo mudou; abra a sessão de novo')
       const conversationId = (deps.newConversationId ?? randomUUID)()
       if (!UUID.test(conversationId)) throw new TerminalRequestError('conversa inválida')
@@ -199,7 +213,7 @@ export function createAgentSessionService(deps: AgentSessionServiceDeps) {
       try {
         return deps.terminal.openAgent({
           sessionId, statusToken: status?.token, worktreeId: target.id, agent: request.agent, conversationId, command,
-          args: agentCommand(request.agent, { kind: 'new', conversationId }, status ? { settings: claudeStatusSettings(status.url) } : undefined)
+          args: agentCommand(request.agent, { kind: 'new', conversationId }, { ...(status ? { settings: claudeStatusSettings(status.url) } : {}), ...(model ? { model } : {}) })
         })
       } catch (error) {
         if (status) deps.statusGateway?.closeStatus(sessionId)

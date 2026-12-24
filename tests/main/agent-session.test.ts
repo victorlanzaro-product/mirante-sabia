@@ -89,6 +89,23 @@ describe('sessões de agente no terminal', () => {
     expect(fake.spawned).toHaveLength(0)
   })
 
+  it('abre com o modelo do agente da tela, lido do log, e só na ferramenta dele', async () => {
+    const { service, fake, events } = setup()
+    const add = (id: string, runtime: string, model?: string) => events.push({ id: `criado-${id}`, type: 'agent.created', projectId, actorId: 'human', correlationId: 'c', occurredAt: '2026-12-19T12:00:00.000Z', payload: { agent: { id, projectId, name: id, role: 'developer', runtime, status: 'idle', ...(model ? { model } : {}) } } } as never)
+    add('dev-claude', 'claude-code', 'claude-haiku-5-5'); add('dev-codex', 'codex-cli', 'modelo-ficticio'); add('dev-padrao', 'claude-code')
+    await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code', agentId: 'dev-claude' })
+    await service.open({ worktreeId: 'wt-ficticio', agent: 'codex-cli', agentId: 'dev-codex' })
+    expect(fake.spawned[0].options.args.slice(0, 2)).toEqual(['--model', 'claude-haiku-5-5'])
+    expect(fake.spawned[1].options.args).toEqual(['--model', 'modelo-ficticio'])
+    const other = setup()
+    other.events.push(...events)
+    await other.service.open({ worktreeId: 'wt-ficticio', agent: 'codex-cli', agentId: 'dev-claude' })
+    await other.service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code', agentId: 'dev-padrao' })
+    for (const { options } of other.fake.spawned) expect(options.args).not.toContain('--model')
+    expect(agentCommand('claude-code', { kind: 'new', conversationId: 'uuid' }, { model: '--perigoso' })).toEqual(['--session-id', 'uuid'])
+    expect(agentCommand('claude-code', { kind: 'resume', conversationId: 'uuid' }, { model: 'claude-haiku-5-5' })).toEqual(['--resume', 'uuid'])
+  })
+
   it('permite duas sessões de agente e um shell vivos na mesma pasta', async () => {
     const { service, fake } = setup()
     await service.open({ worktreeId: 'wt-ficticio', agent: 'claude-code' })
