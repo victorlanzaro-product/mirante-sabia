@@ -1,5 +1,5 @@
 /* Onboarding: única tela em que o sabiá voa sem estar trabalhando. */
-.ob { display: flex; flex-direction: column; align-items: center; gap: 28px; min-height: 0; height: 100%; padding: 36px 24px; overflow: auto; background: var(--color-surface); color: var(--color-text); font: 16px/1.5 var(--font-ui); }
+.ob { display: flex; flex-direction: column; align-items: center; gap: 24px; flex: 1; min-height: 0; padding: 24px; overflow: auto; background: var(--color-surface); color: var(--color-text); font: 16px/1.5 var(--font-ui); }
 .ob p, .ob h2 { margin: 0; }
 .ob-track { position: relative; flex: none; width: min(100%, 680px); padding-top: 100px; }
 .ob-track ol { display: grid; grid-template-columns: repeat(var(--ob-steps), 1fr); margin: 0; padding: 0; list-style: none; }
@@ -56,6 +56,18 @@
 .ob-cheer i:nth-child(7) { --ob-piece: 7; } .ob-cheer i:nth-child(8) { --ob-piece: 8; } .ob-cheer i:nth-child(9) { --ob-piece: 9; }
 .ob-cheer i:nth-child(10) { --ob-piece: 10; }
 
+/* Janela baixa: a ação principal cabe sem rolar. */
+@media (max-height: 820px) {
+  .ob { gap: 16px; padding-top: 12px; }
+  .ob-track { padding-top: 68px; }
+  .ob-bird { height: 64px; }
+  .ob-hop, .ob-hop > * { width: 64px; height: 64px; }
+  .ob-hop { left: calc(50% - 32px); }
+  .ob-flying { background-size: 128px 64px; }
+  .ob-step, .ob-form { gap: 12px; }
+  .ob-step h2 { font-size: 24px; }
+}
+
 @keyframes ob-hop { 0% { transform: translateY(-12px); } 45% { transform: translateY(-32px); } 100% { transform: translateY(0); } }
 @keyframes ob-flap { 0% { background-position: 0 0; } 50% { background-position: 100% 0; } }
 @keyframes ob-flying { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -68,3 +80,6 @@
   .ob-bird { transition: none; }
   .ob-hop, .ob-flying, .ob-perched, .ob-step, .ob-check, .ob-team li, .ob-cheer i { animation: none; }
 }
+
+.ob-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 10px 24px; background: var(--color-surface-raised); color: var(--color-text); font: 14px/1.4 var(--font-ui); }
+.cz.cz .ob-resume button { padding: 6px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: inherit; cursor: pointer; }

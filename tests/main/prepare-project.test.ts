@@ -59,6 +59,15 @@ describe('prepareProject', () => {
     expect(Object.values((await state(bus)).agents).some((agent) => agent.role === 'developer')).toBe(false)
   })
 
+  it('grava quando o Revisor entra, só se a pessoa escolheu', async () => {
+    const bus = await projectWithFolder()
+    await prepareProject(bus, input)
+    expect((await state(bus)).projects[projectId].reviewPreference).toBeUndefined()
+    await prepareProject(bus, { ...input, reviewPreference: 'as-needed' })
+    expect((await state(bus)).projects[projectId].reviewPreference).toBe('as-needed')
+    await expect(prepareProject(bus, { ...input, reviewPreference: 'nunca' as never })).rejects.toThrow('Escolha quando o Revisor confere as entregas.')
+  })
+
   it('não duplica agentes', async () => {
     const sequential = await projectWithFolder()
     await prepareProject(sequential, input)

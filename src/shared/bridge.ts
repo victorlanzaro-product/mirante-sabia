@@ -214,6 +214,8 @@ export interface PrepareProjectInput {
   /** Vazio: sem teste automático. */
   verificationCommand: string
   autonomy: 'autonomous' | 'approval'
+  /** Quando outro agente revisa antes da pessoa. Ausente: não muda o que o projeto já tem. */
+  reviewPreference?: 'always' | 'as-needed'
   projectId?: string
 }
 export interface PrepareProjectResult { createdAgentIds: string[] }

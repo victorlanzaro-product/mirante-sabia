@@ -45,7 +45,10 @@ import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrad
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
-import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
+import { PrepareProjectCard, type PrepareProjectCardProps } from './cerrado/PrepareProjectCard'
+import { Onboarding, type ReviewPreference } from './cerrado/Onboarding'
+import { onboardingKind, onboardingStep, readSkipped, writeSkipped, type OnboardingStep } from './onboarding-model'
+import { CloneProjectCard } from './CloneProjectCard'
 import { readPrepareEdits, savePrepareEdits, buildPrepareInput, declaredToolProfilesForProject, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
@@ -168,6 +171,16 @@ export function App() {
   const [checkingTools, setCheckingTools] = useState(false)
   /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
+  const [skippedOnboarding, setSkippedOnboarding] = useState<string[]>(() => typeof window === 'undefined' ? [] : readSkipped())
+  const [confirmedSteps, setConfirmedSteps] = useState<OnboardingStep[]>([])
+  const [reviewingOnboarding, setReviewingOnboarding] = useState(false)
+  const [onboardedProjects, setOnboardedProjects] = useState<string[]>([])
+  const [firstRequest, setFirstRequest] = useState('')
+  const [firstReviewPreference, setFirstReviewPreference] = useState<ReviewPreference>('as-needed')
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [cloneBusy, setCloneBusy] = useState(false)
+  /** Passeio fictício do primeiro uso: a demonstração avança sem ferramenta, pasta nem IA de verdade. */
+  const [tour, setTour] = useState({ tool: false, project: false, team: false })
   const [welcomeProjectIssue, setWelcomeProjectIssue] = useState<'not_git' | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   const [sessionOpenRequest, setSessionOpenRequest] = useState(0)
@@ -1118,7 +1131,9 @@ export function App() {
   const welcomeModel = isFirstUsePreview
     ? buildWelcome({
         detections: [
-          { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
+          tour.tool
+            ? { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
+            : { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
           { provider: 'codex-cli', state: 'signed_out', checkedAt: DEMO_NOW, nextAction: 'Entre na sua conta para continuar.' },
           isCursorOnlyPreview
             ? { provider: 'cursor-agent', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
@@ -1138,11 +1153,6 @@ export function App() {
     setWelcomeStage(stage)
     writeWelcomeStage(stage)
   }, [isDemo, welcomeStage, welcomeDataReady, projects, tasks.length, messages])
-  useEffect(() => {
-    if (!welcomeStage) return
-    const next = nextWelcomeStage(welcomeStage, welcomeModel.setupComplete)
-    if (next !== welcomeStage) { setWelcomeStage(next); writeWelcomeStage(next) }
-  }, [welcomeStage, welcomeModel.setupComplete])
   const chooseProjectFolder = () => void execute(async () => {
     if (!window.mirante) throw new Error('Escolher a pasta do projeto requer o app desktop.')
     setWelcomeProjectIssue(null)
@@ -1186,38 +1196,107 @@ export function App() {
   const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
   const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
   const activeEdits = useMemo(() => project && (prepareEdits[project.id] ?? readPrepareEdits(project.id)), [project?.id, prepareEdits])
-  const prepareCard = project && unprepared
-    ? <PrepareProjectCard
-        draft={resolvePrepareDraft(activeEdits, prepareDefaults)}
-        readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
-        checkingTools={availability === 'checking'}
-        hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
-        notGit={projectInspection?.hasGit === false}
-        onChooseOtherFolder={chooseProjectFolder}
-        busy={busy}
-        error={prepareErrors[project.id]}
-        onChange={(next) => {
-          const previous = resolvePrepareDraft(activeEdits, prepareDefaults)
-          const edits = recordPrepareEdit(activeEdits, previous, next)
-          savePrepareEdits(project.id, edits)
-          setPrepareEdits((current) => withProjectEntry(current, project.id, edits))
-          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
-        }}
-        onSubmit={() => {
-          const input = buildPrepareInput(resolvePrepareDraft(activeEdits, prepareDefaults), project.id)
-          if (!input || !window.mirante || busy) return
-          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
-          setBusy(true)
-          window.mirante.commands.prepareProject(input)
-            .then(() => {
-              savePrepareEdits(project.id)
-              setPrepareEdits((current) => withoutProjectEntry(current, project.id))
-            })
-            .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
-            .finally(() => setBusy(false))
-        }}
-      />
-    : null
+  const prepareDraft = resolvePrepareDraft(activeEdits, prepareDefaults)
+  const submitPrepare = (reviewPreference?: ReviewPreference) => {
+    if (!project) return
+    const input = buildPrepareInput(prepareDraft, project.id)
+    if (!input || !window.mirante || busy) return
+    setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+    setBusy(true)
+    window.mirante.commands.prepareProject({ ...input, ...(reviewPreference ? { reviewPreference } : {}) })
+      .then(() => {
+        savePrepareEdits(project.id)
+        setPrepareEdits((current) => withoutProjectEntry(current, project.id))
+      })
+      .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
+      .finally(() => setBusy(false))
+  }
+  const prepareProps: PrepareProjectCardProps = {
+    draft: prepareDraft,
+    readyTools: (toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider),
+    checkingTools: availability === 'checking',
+    hasTestSuggestion: Boolean(projectInspection?.suggestedVerificationCommand),
+    notGit: projectInspection?.hasGit === false,
+    onChooseOtherFolder: chooseProjectFolder,
+    busy,
+    error: project && prepareErrors[project.id],
+    onChange: (next) => {
+      if (!project) return
+      const edits = recordPrepareEdit(activeEdits, prepareDraft, next)
+      savePrepareEdits(project.id, edits)
+      setPrepareEdits((current) => withProjectEntry(current, project.id, edits))
+      setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+    },
+    onSubmit: () => submitPrepare()
+  }
+  const prepareCard = project && unprepared ? <PrepareProjectCard {...prepareProps} /> : null
+
+  const hasProjectFolder = isFirstUsePreview ? tour.project : Boolean(workspacePath)
+  const prepared = isFirstUsePreview ? tour.team : hasProjectFolder && Boolean(project) && !unprepared
+  const asked = tasks.length > 0 || miranteLog.some((message) => message.from === 'human')
+  useEffect(() => {
+    if (!welcomeStage) return
+    const next = nextWelcomeStage(welcomeStage, prepared && asked)
+    if (next !== welcomeStage) { setWelcomeStage(next); writeWelcomeStage(next) }
+  }, [welcomeStage, prepared, asked])
+  const skipId = welcomeStage === 'open' ? 'first' : project?.id ?? 'first'
+  const setupSkipped = skippedOnboarding.includes(skipId)
+  // Enquanto a verificação não termina, quem já tem projeto não volta à primeira etapa.
+  const canUseTool = isFirstUsePreview
+    ? tour.tool
+    : availability === 'checking' ? hasProjectFolder : (toolDetections ?? []).some((item) => item.state === 'ready' && providerCanImplement(item.provider))
+  const onboarding = isDemo
+    ? (isFirstUsePreview && !isCursorOnlyPreview && !setupSkipped ? 'first' as const : null)
+    : !desktop ? null : onboardingKind({ stage: welcomeStage, hasProject: hasProjectFolder, prepared, asked, skipped: setupSkipped, started: Boolean(project && onboardedProjects.includes(project.id)), review: reviewingOnboarding })
+  const stepNow = onboardingStep({ toolReady: canUseTool, hasProject: hasProjectFolder, prepared, confirmed: confirmedSteps, review: reviewingOnboarding })
+  const closeOnboarding = () => {
+    if (reviewingOnboarding) { setReviewingOnboarding(false); setConfirmedSteps([]); return }
+    const next = [...new Set([...skippedOnboarding, skipId])]
+    setSkippedOnboarding(next)
+    if (!isDemo) writeSkipped(next)
+  }
+  const resumeOnboarding = () => {
+    const next = skippedOnboarding.filter((id) => id !== skipId)
+    setSkippedOnboarding(next)
+    if (!isDemo) writeSkipped(next)
+  }
+  const demoPrepare: Partial<PrepareProjectCardProps> = isFirstUsePreview ? {
+    draft: { provider: 'claude-code', model: '', verificationCommand: 'npm test', autonomy: 'approval' }, readyTools: ['claude-code'], checkingTools: false, notGit: false, onChange: () => undefined
+  } : {}
+  const onboardingScreen = onboarding && <Onboarding
+    kind={onboarding}
+    step={stepNow}
+    onContinue={(step) => setConfirmedSteps((current) => [...current, step])}
+    onSkip={closeOnboarding}
+    tools={{ model: welcomeModel, checking: checkingTools, onRecheck: isFirstUsePreview ? () => setTour((current) => ({ ...current, tool: true })) : recheckTools, ...(isFirstUsePreview ? {} : { demoHref: '?demo=ipe' }) }}
+    project={{
+      name: isFirstUsePreview ? 'lista-de-compras (fictício)' : project?.name, ready: hasProjectFolder, issue: welcomeProjectIssue ?? undefined, busy: busy || cloneBusy,
+      onChoose: isFirstUsePreview ? () => setTour((current) => ({ ...current, project: true })) : chooseProjectFolder,
+      clone: isDemo ? undefined : cloneOpen
+        ? <CloneProjectCard onClose={() => setCloneOpen(false)} onBusyChange={setCloneBusy} />
+        : <button type="button" className="ob-skip is-quiet" onClick={() => setCloneOpen(true)}>Baixar um projeto do GitHub</button>
+    }}
+    prepare={{
+      ...prepareProps, ...demoPrepare, done: prepared, reviewPreference: firstReviewPreference, onReviewPreference: setFirstReviewPreference,
+      onSubmit: () => {
+        if (isFirstUsePreview) { setTour((current) => ({ ...current, team: true })); return }
+        if (project) setOnboardedProjects((current) => [...current, project.id])
+        submitPrepare(firstReviewPreference)
+      }
+    }}
+    request={{
+      text: firstRequest, busy: busy || Boolean(miranteLive), onChange: setFirstRequest,
+      onSend: () => {
+        // O passeio fictício termina num projeto fictício já em andamento.
+        if (isFirstUsePreview) { window.location.search = '?demo=ipe'; return }
+        const text = firstRequest
+        setFirstRequest('')
+        if (reviewingOnboarding) closeOnboarding()
+        startMiranteConversation()
+        sendToMirante(text)
+      }
+    }}
+  />
 
   const miranteIntro = (fillDraft: (text: string) => void) => {
     const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
@@ -1230,8 +1309,8 @@ export function App() {
     if (isDemo) return <>{isFirstUsePreview
       ? <MiranteWelcome display="open" {...welcomeProps} />
       : <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>}</>
-    if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
-    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
+    if (welcomeStage === 'open' && !welcomeModel.setupComplete) return <MiranteWelcome display="open" {...welcomeProps} />
+    if (welcomeStage === 'open' || welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
     return <>{projectIntro}{nextStep}</>
   }
 
@@ -1403,6 +1482,7 @@ export function App() {
       onResetAppPreferences: resetAppPreferences,
       onUpdateNotificationPreferences: updateNotificationPreferences,
       onRecheckTools: recheckTools,
+      ...(isDemo ? {} : { onReviewOnboarding: () => { setConfirmedSteps([]); setReviewingOnboarding(true); navigate('ade') } }),
       onDeclarePersonalProfile: declarePersonalProfile
     },
     showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
@@ -1456,7 +1536,8 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })}
+      {workMode === 'ade' && !onboarding && !isDemo && setupSkipped && !prepared && <p className="ob-resume">Falta terminar a configuração. <button type="button" onClick={resumeOnboarding}>Continuar configuração</button></p>}
+      {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
@@ -1470,7 +1551,7 @@ export function App() {
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && agentHasTask)}
         onSend={() => { if (isMirante) { submitMirante(messageDraft, () => setMessageDraft('')) } else void sendMessage() }}
-        quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />
+        quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />}
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage initialSection={settingsInitialSection} />}

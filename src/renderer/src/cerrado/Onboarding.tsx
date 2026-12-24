@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { agentSuggestion } from '../agent-suggestions'
 import { FIRST_REQUESTS, modelLabel, ONBOARDING_LABELS, onboardingSteps, type OnboardingKind, type OnboardingStep } from '../onboarding-model'
 import type { WelcomeModel } from '../welcome-model'
+import { providerCanImplement } from '../../../shared/provider-capabilities'
 import { Button } from '../ui'
-import { sceneArt, spriteForPose } from './cast'
+import { miranteSprite, sceneArt, spriteForPose } from './cast'
 import { ToolChecklist } from './MiranteWelcome'
 import { canPrepare, NO_TEST_WARNING, PrepareProjectFields, type PrepareProjectCardProps } from './PrepareProjectCard'
 import './onboarding.css'
@@ -31,7 +32,7 @@ const TITLES: Record<OnboardingStep, string> = {
 }
 
 function ToolStep({ tools, onContinue }: { tools: OnboardingProps['tools']; onContinue: () => void }) {
-  const ready = tools.model.tools.find((tool) => tool.label === tools.model.miranteTool)
+  const ready = tools.model.tools.find((tool) => tool.status === 'ready' && providerCanImplement(tool.provider))
   return <>
     <p>Você diz o que precisa. Eu organizo, um agente faz, outro revisa e nada entra no projeto sem a sua aprovação.</p>
     {ready
@@ -76,7 +77,7 @@ function TeamStep({ prepare, onContinue }: { prepare: OnboardingProps['prepare']
   ] as const
   return <form className="ob-form" onSubmit={(event) => { event.preventDefault(); if (prepare.done) onContinue(); else if (canPrepare(prepare)) prepare.onSubmit() }}>
     <ul className="ob-team">{members.map((member) => <li key={member.id}>
-      <img src={spriteForPose(agentSuggestion(member.id)!.animal, 'ocioso')} alt="" draggable={false} />
+      <img src={spriteForPose(agentSuggestion(member.id)!.animal, 'trabalhando')} alt="" draggable={false} />
       <span><strong>{member.name}</strong><span>{member.job}</span><small>{uses}</small></span>
     </li>)}</ul>
     {command
@@ -103,10 +104,10 @@ function RequestStep({ request }: { request: OnboardingProps['request'] }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const ready = Boolean(request.text.trim()) && !request.busy
   return <form className="ob-form" onSubmit={(event) => { event.preventDefault(); if (ready) request.onSend() }}>
-    <p>Escolha uma ideia ou escreva do seu jeito. Se for mexer no código, eu mostro o plano antes.</p>
-    <div className="ob-ideas" role="group" aria-label="Ideias para começar">{FIRST_REQUESTS.map((idea) => <button key={idea} type="button" aria-pressed={request.text === idea} onClick={() => { request.onChange(idea); field.current?.focus() }}>{idea}</button>)}</div>
+    <p>Escolha uma sugestão ou escreva do seu jeito. Se for mexer no código, eu mostro o plano antes.</p>
+    <div className="ob-ideas" role="group" aria-label="Sugestões para começar">{FIRST_REQUESTS.map((idea) => <button key={idea} type="button" aria-pressed={request.text === idea} onClick={() => { request.onChange(idea); field.current?.focus() }}>{idea}</button>)}</div>
     <label className="ob-request"><span>Seu pedido</span>
-      <textarea ref={field} rows={3} value={request.text} onChange={(event) => request.onChange(event.target.value)}
+      <textarea ref={field} rows={2} value={request.text} onChange={(event) => request.onChange(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (ready) request.onSend() } }} />
     </label>
     <div className="ob-actions"><Button type="submit" variant="primary" disabled={!ready}>Enviar</Button></div>
@@ -133,7 +134,7 @@ export function Onboarding(props: OnboardingProps) {
     <div className="ob-track" style={{ '--ob-steps': steps.length, '--ob-index': index } as React.CSSProperties}>
       <div className="ob-bird" aria-hidden="true"><span key={step} className="ob-hop">
         <i className="ob-flying" style={{ backgroundImage: `url(${sceneArt.miranteFlight})` }} />
-        <img className="ob-perched" src={spriteForPose('mirante', 'ocioso')} alt="" draggable={false} />
+        <img className="ob-perched" src={miranteSprite} alt="" draggable={false} />
       </span></div>
       <ol>{steps.map((item, position) => <li key={item} data-done={position < index || undefined} aria-current={item === step ? 'step' : undefined}>
         <span className="ob-dot" aria-hidden="true">{position < index ? '✓' : ''}</span>{ONBOARDING_LABELS[item]}{position < index && <span className="sr-only"> (pronto)</span>}

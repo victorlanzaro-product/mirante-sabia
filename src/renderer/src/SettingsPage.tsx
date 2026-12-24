@@ -1047,6 +1047,10 @@ function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
         </label>
       </div>
     </Panel>
+    {data.onReviewOnboarding && <Panel labelledBy="settings-onboarding-title">
+      <PanelHeader id="settings-onboarding-title" title="Apresentação" meta="Como o Mirante trabalha, passo a passo"
+        actions={<Button size="sm" disabled={busy} onClick={data.onReviewOnboarding}>Rever apresentação</Button>} />
+    </Panel>}
   </>
 }
 
