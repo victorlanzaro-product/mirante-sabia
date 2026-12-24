@@ -29,5 +29,6 @@ export function PermissionCard({ request, name, decide }: Props) {
       {request.canAlwaysAllow && <button type="button" disabled={sending} onClick={() => void send('allow_always')}>Sempre neste projeto</button>}
       <button type="button" disabled={sending} onClick={() => void send('deny')}>Recusar</button>
     </div>
+    {request.canAlwaysAllow && <small>“Sempre neste projeto” libera este mesmo comando daqui em diante, sem perguntar.</small>}
   </section>
 }

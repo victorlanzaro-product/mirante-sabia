@@ -404,6 +404,7 @@
 .cz-prepare-autonomy { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .cz-prepare-autonomy legend { padding: 0; font-weight: 600; margin-bottom: 4px; }
 .cz-prepare-autonomy label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
+.cz-prepare-autonomy small { display: block; color: var(--color-text-muted); font-size: 13px; font-weight: 400; }
 .cz-prepare-autonomy input { margin: 0; accent-color: var(--color-action-primary); }
 .cz-prepare-warning { color: var(--color-text-muted); }
 .cz-prepare-warning button { min-height: 30px; margin-top: 6px; padding: 4px 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-text); font: 500 13px/1.2 var(--font-ui); cursor: pointer; }
@@ -443,4 +444,5 @@
 .cz-md pre { max-width: 100%; margin: 8px 0; padding: 10px 12px; overflow-x: auto; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 13px/1.5 var(--font-mono); }
 
 /* Andamento e pedido ficam à vista enquanto a conversa rola. */
-.cz-pinned { flex: none; max-height: 62vh; overflow-y: auto; }
+.cz-pinned { flex: none; max-height: 62vh; margin-bottom: 8px; padding-bottom: 10px; overflow-y: auto; border-bottom: 1px solid var(--color-border); }
+.cz-permission small { color: var(--color-text-muted); font-size: 13px; }

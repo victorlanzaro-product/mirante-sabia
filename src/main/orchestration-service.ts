@@ -366,7 +366,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, taskId, kind, agentId)
       const verificationCommand = kind === 'implementation' ? state.projects[projectId]?.verificationCommand : undefined
       const assembledPrompt = `${await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)}\n\n${ANSWER_LANGUAGE}`
-      const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim antes de concluir e informe o resultado real.` : assembledPrompt
+      const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim, sozinho, sem redirecionar a saída nem juntar outros comandos: assim ele roda sem interromper a pessoa. Informe o resultado real.` : assembledPrompt
       const limits = await getResourceLimits(bus, projectId)
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, taskId, kind, agentId)
       const spec: RunSpec = {
@@ -632,7 +632,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         if (kind === 'implementation' && run) {
           try {
             const projected = projectEvents(await bus.list(projectId))
-            const commitSha = await commitWriterWorkspace(run.workspace, projected.tasks[taskId]?.title ?? taskId, projected.projects[projectId]?.commitPrefix)
+            const commitSha = await commitWriterWorkspace(run.workspace, projected.tasks[taskId]?.title ?? taskId, projected.projects[projectId]?.commitPrefix, projected.tasks[taskId]?.objective)
             if (commitSha && run.workspace.isolation === 'git_worktree') {
               await emitForRun(exit.runId, 'execution.commit.created', agentId, { taskId, commitSha })
               const diff = await inspectWriterCommit(run.workspace, commitSha)

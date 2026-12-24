@@ -440,17 +440,16 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
         {review.reviewerVerdict && (
           <section className="task-review-verdict" aria-label="Parecer do Revisor">
             <strong>{review.reviewerVerdict.approved ? 'Parecer do Revisor: Aprovado' : 'Parecer do Revisor: Reprovado'}</strong>
-            {review.reviewerVerdict.notes && <div>{renderInlineMarkdown(review.reviewerVerdict.notes)}</div>}
+            {review.reviewerVerdict.notes && (review.reviewerVerdict.approved
+              ? <details className="task-review-summary"><summary>Ver o parecer</summary><div>{renderInlineMarkdown(review.reviewerVerdict.notes)}</div></details>
+              : <div>{renderInlineMarkdown(review.reviewerVerdict.notes)}</div>)}
           </section>
         )}
         {review.verificationNotRun && <p className="task-review-empty" role="status">O app não rodou o teste nesta entrega.</p>}
         {review.verifications.length > 0 && (
           <section className="task-review-verifications" aria-label="Verificações executadas">
             {review.verifications.some((item) => item.source === 'app')
-              ? <>
-                  <VerificationGroup title="Teste do projeto, rodado pelo app" items={review.verifications.filter((item) => item.source === 'app')} />
-                  <VerificationGroup title="Comandos do agente" items={review.verifications.filter((item) => item.source === 'agent')} />
-                </>
+              ? <VerificationGroup title="Teste do projeto, rodado pelo app" items={review.verifications.filter((item) => item.source === 'app')} />
               : <VerificationGroup title={`Verificações registradas (${review.verifications.length})`} items={review.verifications} />}
           </section>
         )}
@@ -461,6 +460,9 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           commentedLines={commentedLines}
           onSelectLine={(index) => { setSelectedLineIndex(index); setCommentDraft('') }}
         />
+        {review.verifications.some((item) => item.source === 'app') && review.verifications.some((item) => item.source === 'agent') && <details className="task-review-summary"><summary>Comandos que o agente rodou</summary>
+          <VerificationGroup title="Comandos do agente" items={review.verifications.filter((item) => item.source === 'agent')} />
+        </details>}
         <details className="task-review-summary"><summary>Detalhes técnicos</summary>
           <dl className="task-review-facts">
             <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>

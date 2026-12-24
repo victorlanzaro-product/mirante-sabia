@@ -8,6 +8,10 @@ describe('quickTaskFromText', () => {
     expect(task.objective).toBe('Corrigir   o   botão \nDetalhes na segunda linha')
   })
 
+  it('corta entre palavras, sem partir a última', () => {
+    const { title } = quickTaskFromText('Adicione um comentário de uma linha acima da função removerItem em lista.js explicando o que ela faz', false)
+    expect(title).toBe('Adicione um comentário de uma linha acima da função removerItem em lista.js…')
+  })
   it('corta o título em 80 caracteres com reticências', () => {
     expect(quickTaskFromText('a'.repeat(80), false).title).toBe('a'.repeat(80))
     const cut = quickTaskFromText('b'.repeat(120), false).title

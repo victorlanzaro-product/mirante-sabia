@@ -89,8 +89,8 @@ function TeamStep({ prepare, onContinue }: { prepare: OnboardingProps['prepare']
         <PrepareProjectFields base={base} {...{ draft, readyTools, checkingTools, busy }} hasTestSuggestion={prepare.hasTestSuggestion} onChange={prepare.onChange} />
         <fieldset className="cz-prepare-autonomy" disabled={busy}>
           <legend>Quando o Revisor entra</legend>
-          {([['as-needed', 'Quando fizer sentido'], ['always', 'Em toda entrega']] as const).map(([value, label]) => <label key={value}>
-            <input type="radio" name={`${base}-review`} checked={prepare.reviewPreference === value} onChange={() => prepare.onReviewPreference(value)} /><span>{label}</span>
+          {([['as-needed', 'Quando fizer sentido', 'O Mirante decide no plano se outro agente confere.'], ['always', 'Em toda entrega', 'Outro agente confere tudo antes de chegar a você.']] as const).map(([value, label, detail]) => <label key={value}>
+            <input type="radio" name={`${base}-review`} checked={prepare.reviewPreference === value} onChange={() => prepare.onReviewPreference(value)} /><span>{label}<small>{detail}</small></span>
           </label>)}
         </fieldset>
       </div>

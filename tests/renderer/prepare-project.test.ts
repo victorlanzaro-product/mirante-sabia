@@ -62,7 +62,7 @@ describe('PrepareProjectCard', () => {
 
   it('mostra título, campos rotulados, autonomia e o botão Começar', () => {
     const html = render()
-    for (const text of ['Preparar projeto', 'Ferramenta', 'Modelo (opcional)', 'Comando de teste', 'Como o Mirante deve agir', 'Sempre pedir minha aprovação', 'Executar sozinho', 'Começar',
+    for (const text of ['Preparar projeto', 'Ferramenta', 'Modelo para o time (opcional)', 'Comando de teste', 'Como o Mirante deve agir', 'Sempre pedir minha aprovação', 'Executar sozinho', 'Começar',
       'Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.',
       'O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.',
       'Perfil é declaração do usuário']) expect(html).toContain(text)
