@@ -120,7 +120,7 @@ export interface OrchestrationOptions {
 const VERIFICATION_KILL_GRACE_MS = 500
 
 /** Vale para o que a pessoa lê. O código segue o idioma do projeto. */
-const ANSWER_LANGUAGE = 'Escreva para a pessoa (resumo, parecer e explicações) em português do Brasil, em linguagem simples. Comece o resumo com uma ou duas frases sobre o resultado. Não fale de worktree nem de commit: o app cuida disso. No código, siga o idioma que o projeto já usa.'
+const ANSWER_LANGUAGE = 'Escreva para a pessoa (resumo, parecer e explicações) em português do Brasil, em linguagem simples. Comece o resumo com uma ou duas frases sobre o resultado. Não fale de worktree nem de commit: o app cuida disso. Altere arquivos com a ferramenta de edição, não pelo terminal, e descreva cada comando em português. No código, siga o idioma que o projeto já usa.'
 
 export function createOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID, options: OrchestrationOptions = {}): OrchestrationService {
   const closePermissions = (id: string) => {

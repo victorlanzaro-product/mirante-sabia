@@ -94,6 +94,8 @@
 .md-title { display: block; margin: 12px 0 4px; }
 .plan-columns article details { grid-column: 1 / -1; font-size: 13px; }
 .plan-proposal details summary { cursor: pointer; font-size: 13px; color: var(--color-text-muted); }
+.plan-reject-reason { display: grid; gap: 6px; font-size: 13px; }
+.plan-reject-reason textarea { width: 100%; box-sizing: border-box; }
 .plan-proposal .plan-actions { position: sticky; bottom: 0; padding: 12px 0; background: var(--color-surface); }
 .task-review-lead { display: grid; gap: 4px; margin: 0 0 16px; }
 .task-review-lead > div, .task-review-verdict > div { color: var(--ade-text-muted); }

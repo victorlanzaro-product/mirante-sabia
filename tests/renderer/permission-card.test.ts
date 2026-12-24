@@ -7,7 +7,7 @@ const request:PermissionRequest={id:'r',projectId:'p',taskId:'t',agentId:'dev',e
 const render=(r:PermissionRequest)=>renderToStaticMarkup(createElement(PermissionCard,{request:r,name:'Lia',decide:async()=>{}}))
 it('mostra o pedido sem foco nem envio implícito',()=>{
   const html=render(request)
-  for(const s of ['Lia','Bash','<code>npm test</code>','Explicação do agente','Permitir uma vez','Sempre neste projeto','Recusar']) expect(html).toContain(s)
+  for(const s of ['Lia quer rodar um comando','<code>npm test</code>','Explicação do agente','Permitir uma vez','Sempre neste projeto','Recusar']) expect(html).toContain(s)
   expect(html).not.toMatch(/autofocus|type="submit"/i)
   expect(html.match(/type="button"/g)).toHaveLength(3)
 })

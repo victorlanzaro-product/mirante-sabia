@@ -19,7 +19,7 @@ export function PermissionCard({ request, name, decide }: Props) {
   }
   const title = 'permission-' + request.id
   return <section className="cz-permission" aria-labelledby={title}>
-    <h3 id={title} tabIndex={-1}>{name} pede permissão para usar {request.tool}</h3>
+    <h3 id={title} tabIndex={-1}>{name} {request.command ? 'quer rodar um comando' : `pede permissão para usar ${request.tool}`}</h3>
     <pre><code>{request.command ?? request.target ?? request.tool}</code></pre>
     {request.description && <p><strong>Explicação do agente</strong> {request.description}</p>}
     {request.warning && <p>{request.warning}</p>}
