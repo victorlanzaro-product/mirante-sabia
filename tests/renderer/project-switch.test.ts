@@ -13,3 +13,10 @@ it('toda tela que escolhe a pasta do projeto remonta depois da troca', () => {
     expect(ok, name).toBe(true)
   }
 })
+
+it('pedir ajustes recomeça a tarefa sem exigir outro clique', () => {
+  const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+  const body = app.slice(app.indexOf('const requestChanges'), app.indexOf('const integrateNow'))
+  expect(body.indexOf('decideApproval(')).toBeGreaterThan(0)
+  expect(body.indexOf('startAssignedTask(target)')).toBeGreaterThan(body.indexOf('decideApproval('))
+})

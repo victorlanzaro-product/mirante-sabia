@@ -1006,6 +1006,14 @@ export function App() {
       reason: approved ? undefined : reason
     })
   })
+  /** Pedir ajustes já é a decisão de refazer: a tarefa recomeça sem um segundo clique. */
+  const requestChanges = (approvalId: string, target: Task | undefined, reason?: string) => execute(async () => {
+    if (!window.mirante) throw new Error('A aprovação requer o app Electron.')
+    await window.mirante.commands.decideApproval({ approvalId, approved: false, reason })
+    if (!target || isDemo) return
+    closeReview()
+    await startAssignedTask(target)
+  })
   const integrateNow = async (executionId: string, input: ConfirmedIntegration) => {
     if (!window.mirante) throw new Error('A integração requer o app Electron.')
     setIntegrationError(undefined)
@@ -1715,7 +1723,8 @@ export function App() {
       busy, adjust: reviewTarget?.adjust, error: launchError ?? undefined,
       onDecide: (approved, reason) => {
         if (approved && !review.approvalDiff.allowed) return
-        void decideApprovalFor(reviewApproval.id, approved, reason)
+        if (approved) void decideApprovalFor(reviewApproval.id, true)
+        else void requestChanges(reviewApproval.id, reviewedTask, reason)
       },
       ...(checkableExecution ? { integration: {
         loading: integrationLoading,

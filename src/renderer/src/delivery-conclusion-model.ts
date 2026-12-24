@@ -4,6 +4,14 @@ import { shortSha, type TaskReview } from './task-review-model'
 
 export interface DeliveryConclusion { title: string; facts: Array<{ label: string; value: string }>; /** Explicação completa do agente, quando ela passa do primeiro parágrafo. */ full?: string }
 
+/** O primeiro parágrafo conta o resultado; o texto inteiro só existe quando passa dele. */
+export function summaryParts(summary?: string): { lead?: string; full?: string } {
+  const text = summary?.trim()
+  if (!text) return {}
+  const lead = text.split(/\n\s*\n|\n(?=#|\s*[-*] |\*\*)/)[0].trim()
+  return lead === text ? { lead } : { lead, full: text }
+}
+
 /** Resumo de uma entrega que terminou: integrada, ou aprovada em projeto sem Git. Senão, nada. */
 export function deliveryConclusion(review: TaskReview): DeliveryConclusion | undefined {
   const execution = review.execution
@@ -13,7 +21,7 @@ export function deliveryConclusion(review: TaskReview): DeliveryConclusion | und
   const tests = review.verifications.filter((item) => item.source === 'app')
   const facts: DeliveryConclusion['facts'] = []
   const summary = execution.result?.summary?.trim()
-  const lead = summary?.split(/\n\s*\n|\n(?=#|\s*[-*] |\*\*)/)[0].trim()
+  const { lead, full } = summaryParts(summary)
   if (lead) facts.push({ label: 'O que mudou', value: lead })
   if (files) facts.push({ label: 'Arquivos', value: `${files} ${files === 1 ? 'arquivo alterado' : 'arquivos alterados'}` })
   if (tests.length) facts.push({ label: 'Teste', value: tests.every((item) => item.status === 'ok') ? 'Passou' : tests.some((item) => item.status === 'error') ? 'Falhou' : 'Rodou, sem resultado registrado' })
@@ -26,6 +34,6 @@ export function deliveryConclusion(review: TaskReview): DeliveryConclusion | und
   return {
     title: execution.integratedAt ? `Entrega integrada${execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}` : 'Entrega concluída',
     facts,
-    ...(summary && summary !== lead ? { full: summary } : {})
+    ...(full ? { full } : {})
   }
 }

@@ -3,7 +3,7 @@ import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { formatFailureReason } from './failure-message'
-import { deliveryConclusion } from './delivery-conclusion-model'
+import { deliveryConclusion, summaryParts } from './delivery-conclusion-model'
 import { integrationFeedback } from './integration-feedback'
 import { paletteCssVariables } from './palette'
 import { STAGE_NAMES } from './stage-names'
@@ -325,6 +325,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
   const diffState = review.state.kind === 'diff' ? review.state : null
   const pr = execution?.pullRequest
   const published = pr && pr.state !== 'closed'
+  const { lead, full } = summaryParts(review.execution?.result?.summary)
   const conclusion = decision || integration ? undefined : deliveryConclusion(review)
   const wasConcluded = useRef(Boolean(conclusion))
   useEffect(() => {
@@ -428,9 +429,10 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           {execution?.lastPullRequestError && <p role="alert">{execution.lastPullRequestError.reason}</p>}
           {!viaPullRequest && <section className="task-review-section" aria-label="Integrar entrega aprovada"><IntegrationDetails integration={integration} /></section>}
         </>}
-        {decision && execution?.result?.summary?.trim() && <section className="task-review-lead" aria-label="O que mudou">
+        {decision && lead && <section className="task-review-lead" aria-label="O que mudou">
           <strong>O que mudou</strong>
-          <div>{renderInlineMarkdown(execution.result.summary.trim())}</div>
+          <div>{renderInlineMarkdown(lead)}</div>
+          {full && <details className="task-review-summary"><summary>Ver a explicação completa</summary><div>{renderInlineMarkdown(full)}</div></details>}
         </section>}
         {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
         {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
