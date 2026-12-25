@@ -3,6 +3,7 @@ import type { AutonomyMode } from '../../../shared/mirante-intent'
 import { TOOL_CATALOG, type ToolProvider } from '../../../shared/tool-detection'
 import { providerCanImplement } from '../../../shared/provider-capabilities'
 import type { PrepareProjectDraft } from '../prepare-project-model'
+import { useTexts } from '../idiomas/useTexts'
 import { PROFILE_DECLARATION_NOTICE } from '../tool-status-model'
 import { verificationFieldState } from '../VerificationCommandField'
 import { Button, Field } from '../ui'
@@ -62,11 +63,10 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
   </>
 }
 
-export const NO_TEST_WARNING = 'Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.'
-
 /** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
 export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, notGit = false, onChooseOtherFolder, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
   const base = useId()
+  const { noTest } = useTexts().onboarding.team
   const test = verificationFieldState(draft.verificationCommand)
   const preparationTools = readyTools.filter(providerCanImplement)
   const noTool = preparationTools.length === 0 && !checkingTools
@@ -75,7 +75,7 @@ export function PrepareProjectCard({ draft, readyTools, checkingTools = false, h
     <strong id={`${base}-title`}>Preparar projeto</strong>
     <p>Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.</p>
     <PrepareProjectFields {...{ base, draft, readyTools, checkingTools, hasTestSuggestion, busy, onChange }} />
-    {test.effectiveValue === '' && <p className="cz-prepare-warning">{NO_TEST_WARNING}</p>}
+    {test.effectiveValue === '' && <p className="cz-prepare-warning">{noTest}</p>}
     {notGit && <div className="cz-prepare-warning" role="alert">
       <p>Esta pasta não tem Git. O comando de teste não roda antes da revisão. Escolha a raiz de um projeto Git existente; o Mirante não inicia o Git automaticamente.</p>
       {onChooseOtherFolder && <button type="button" disabled={busy} onClick={onChooseOtherFolder}>Conferir de novo</button>}

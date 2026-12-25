@@ -3,6 +3,8 @@ import type { Agent, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, Pro
 import { autonomyModeForPolicy, autonomyRules } from '../../shared/mirante-intent'
 import type { AutonomyMode } from '../../shared/mirante-intent'
 import { APP_THEMES, DEFAULT_VIEW_OPTIONS, FONT_SCALE_OPTIONS, NEXT_REQUEST_SHORTCUTS, TERMINAL_CURSOR_STYLES, TERMINAL_FONT_SIZES, TERMINAL_SCROLLBACK_OPTIONS, type NextRequestShortcut, type TerminalCursorStyle } from './app-preferences'
+import { LANGUAGES } from './idiomas/textos'
+import { useTexts } from './idiomas/useTexts'
 import { useOperatorSession, type SettingsSessionData } from './operator-session'
 import { PROJECT_BADGE_SWATCHES, projectColor, projectMarkInk, projectMarkText } from './project-strip-model'
 import { runtimeSelectorOptions } from './runtime-provider-view'
@@ -882,7 +884,30 @@ function WorktreesSection({ data, busy }: { data: SettingsSessionData; busy: boo
 
 function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: boolean }) {
   const prefs = data.appPreferences
+  const language = useTexts().language
   return <>
+    <Panel labelledBy="settings-language-title">
+      <PanelHeader id="settings-language-title" title={language.title} meta={language.meta} />
+      <div className="settings-panel-body">
+        <div className="settings-segmented-grid" role="group" aria-labelledby="settings-language-title">
+          {LANGUAGES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              lang={option.id}
+              className={'settings-choice-card' + (prefs.language === option.id ? ' is-selected' : '')}
+              aria-pressed={prefs.language === option.id}
+              disabled={busy}
+              onClick={() => data.onUpdateAppPreferences({ language: option.id })}
+            >
+              <strong>{option.label}</strong>
+            </button>
+          ))}
+        </div>
+        <p>{language.note}</p>
+      </div>
+    </Panel>
+
     <Panel labelledBy="settings-theme-title">
       <PanelHeader
         id="settings-theme-title"

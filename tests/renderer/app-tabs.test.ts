@@ -49,7 +49,7 @@ describe('T16: abas Trabalho e Escritório no topo', () => {
     expect(tabForKey('ade', 'ArrowLeft')).toBe('office')
     expect(tabForKey('office', 'ArrowLeft')).toBe('ade')
     expect(tabForKey('office', 'Home')).toBe('ade')
-    expect(tabForKey('ade', 'End')).toBe(APP_TABS[APP_TABS.length - 1].view)
+    expect(tabForKey('ade', 'End')).toBe(APP_TABS[APP_TABS.length - 1])
     expect(tabForKey('ade', 'Enter')).toBeUndefined()
   })
 

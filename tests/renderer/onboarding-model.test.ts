@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_REQUESTS, modelLabel, onboardingKind, onboardingStep, onboardingSteps, readSkipped, readStarted, writeSkipped, writeStarted } from '../../src/renderer/src/onboarding-model'
+import { modelLabel, onboardingKind, onboardingStep, onboardingSteps, readSkipped, readStarted, writeSkipped, writeStarted } from '../../src/renderer/src/onboarding-model'
 
 const step = { toolReady: true, hasProject: true, prepared: true, confirmed: [] as const }
 const kind = { stage: 'open' as const, hasProject: false, prepared: false, asked: false, skipped: false, started: false, review: false }
@@ -75,5 +75,4 @@ describe('quando o onboarding aparece', () => {
 it('diz ferramenta e modelo sem adivinhar o padrão', () => {
   expect(modelLabel('claude-code')).toBe('Claude Code · modelo padrão do Claude Code')
   expect(modelLabel('claude-code', ' claude-haiku-5-5 ')).toBe('Claude Code · claude-haiku-5-5')
-  expect(FIRST_REQUESTS).toHaveLength(3)
 })

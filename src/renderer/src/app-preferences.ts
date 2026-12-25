@@ -1,4 +1,5 @@
 import { DEFAULT_OFFICE_CITY, isOfficeCityId, type OfficeCityId } from './cerrado/office-cities'
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from './idiomas/textos'
 
 export type AppThemeId = 'cerrado-night' | 'cerrado-morning' | 'high-contrast'
 export type AppFontScale = 'compact' | 'default' | 'comfortable'
@@ -27,6 +28,7 @@ export interface AppPreferences {
   nextRequestShortcut: NextRequestShortcut
   /** Cidade vista pela janela do Escritório. */
   officeCity: OfficeCityId
+  language: Language
 }
 
 export const APP_PREFERENCES_STORAGE_KEY = 'mirante.preferences.v1'
@@ -42,7 +44,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   terminalCursorBlink: true,
   terminalScrollback: 5000,
   nextRequestShortcut: 'F8',
-  officeCity: DEFAULT_OFFICE_CITY
+  officeCity: DEFAULT_OFFICE_CITY,
+  language: DEFAULT_LANGUAGE
 }
 
 export const TERMINAL_FONT_SIZES: readonly number[] = [12, 13, 14, 15, 16]
@@ -106,8 +109,12 @@ export function normalizeAppPreferences(raw: unknown): AppPreferences {
   const terminalScrollback = TERMINAL_SCROLLBACK_OPTIONS.includes(rawScroll) ? rawScroll : 5000
   const nextRequestShortcut: NextRequestShortcut = source.nextRequestShortcut === 'Alt+N' || source.nextRequestShortcut === 'Alt+J' ? source.nextRequestShortcut : 'F8'
   const officeCity: OfficeCityId = isOfficeCityId(source.officeCity) ? source.officeCity : DEFAULT_OFFICE_CITY
-  return { theme, fontScale, defaultView, conversationMode, reducedMotion, terminalFontSize, terminalCursorStyle, terminalCursorBlink, terminalScrollback, nextRequestShortcut, officeCity }
+  const language = isLanguage(source.language) ? source.language : DEFAULT_LANGUAGE
+  return { theme, fontScale, defaultView, conversationMode, reducedMotion, terminalFontSize, terminalCursorStyle, terminalCursorBlink, terminalScrollback, nextRequestShortcut, officeCity, language }
 }
+
+/** "Restaurar padrões" não troca o idioma: a pessoa pode não conseguir ler o caminho de volta. */
+export const resetPreferences = (current: AppPreferences): AppPreferences => ({ ...DEFAULT_APP_PREFERENCES, language: current.language })
 
 export function terminalPreferencesFrom(prefs: AppPreferences): TerminalPreferences {
   return {
@@ -139,6 +146,7 @@ export function saveAppPreferences(prefs: AppPreferences): void {
 export function applyAppPreferences(prefs: AppPreferences): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
+  root.lang = prefs.language
   root.dataset.theme = prefs.theme
   root.dataset.fontScale = prefs.fontScale
   if (prefs.reducedMotion) root.dataset.reducedMotion = 'true'
