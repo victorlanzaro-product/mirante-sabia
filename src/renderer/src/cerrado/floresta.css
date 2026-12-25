@@ -1,0 +1,104 @@
+/*
+ * Escritório na floresta. Vale só dentro de .cz-floresta, no palco da cena.
+ * Quem põe cada caixa no lugar é posicoesDaFloresta; aqui cada peça só preenche a caixa que recebeu.
+ * Nada do fundo se mexe.
+ */
+.cz-floresta-fundo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.cz-floresta .cz-office-floor { display: block; padding: 0; }
+.cz-floresta .cz-office-wings { display: block; width: auto; max-width: none; }
+
+/* Lugar: balão em cima, bicho e mesa no meio, placa embaixo. */
+.cz.cz .cz-floresta.cz-floresta :is(.cz-pod, .cz-pod-empty) {
+  position: absolute;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.cz-floresta .cz-pod-bubble { display: block; top: 0; right: 2px; max-width: calc(100% - 4px); }
+.cz-floresta .cz-visitors { max-width: 100%; }
+.cz-floresta .cz-visitor { min-width: 40px; }
+.cz-floresta .cz-visitor .cz-pod-bubble { right: auto; max-width: 100%; }
+.cz-floresta .cz-workstation { position: absolute; left: 50%; top: 18px; margin-left: -74px; }
+.cz-floresta .cz-pod > .cz-pod-plate { position: absolute; left: 0; right: 0; top: 132px; max-height: 62px; overflow: hidden; }
+
+/* Aviso de "sem novidade" é uma terceira linha: cada texto fica com uma, para a placa não crescer. */
+.cz-floresta .cz-pod-plate-text:has(small + small) small { -webkit-line-clamp: 1; }
+
+.cz-mesa-floresta {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cz-mesa-floresta.is-frente { z-index: 4; }
+
+/* O estado aparece na placa; o cartão escuro em volta do lugar esconderia a clareira. */
+.cz.cz .cz-floresta :is(.cz-pod, .cz-mirante-pod):hover .cz-pod-plate { border-color: var(--cz-tone, var(--color-border-strong)); background: var(--color-surface-raised); }
+.cz.cz .cz-floresta :is(.cz-pod, .cz-mirante-pod).is-selected .cz-pod-plate { border-color: var(--color-state-running); background: var(--color-surface-raised); box-shadow: 0 0 0 2px var(--color-state-running); }
+
+/* Lugar livre: o nome ganha etiqueta, porque a terra e a mata têm tons próximos do texto. */
+.cz.cz .cz-floresta .cz-pod-empty { opacity: 1; text-align: center; }
+.cz.cz .cz-floresta .cz-pod-empty .cz-workstation { opacity: 0.6; }
+.cz.cz .cz-floresta .cz-pod-empty > small {
+  position: absolute;
+  left: 50%;
+  top: 134px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* Mirante, no cruzamento das vias. */
+.cz-floresta .cz-mirante-zone { position: absolute; display: block; margin: 0; }
+.cz.cz .cz-floresta.cz-floresta button.cz-mirante-pod {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: none;
+}
+.cz-floresta .cz-mirante-pod > .cz-pod-bubble { right: 50%; transform: translateX(50%); }
+.cz-floresta .cz-mirante-stage { position: absolute; left: 50%; top: 14px; margin-left: -38px; }
+.cz-floresta .cz-mirante-pod > .cz-pod-plate { position: absolute; left: 0; right: 0; top: 98px; max-height: 62px; overflow: hidden; }
+
+/* Convite do time parado: a caixa vem de `convite`. */
+.cz.cz .cz-floresta .cz-mirante-zone button.cz-mirante-cta {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 12px);
+  width: max-content;
+  max-width: 196px;
+  margin: 0;
+  padding: 7px 12px;
+  transform: translateX(-50%);
+}
+
+.cz-floresta .cz-pager { width: max-content; max-width: min(760px, calc(100% - 32px)); overflow-x: auto; }
+/* Com o painel da mesa aberto, a barra fica no meio da planta, não por cima do painel. */
+.cz-floresta.has-desk-panel > .cz-pager { left: calc((100% - min(380px, 40%) - 24px) / 2); max-width: calc(100% - min(380px, 40%) - 56px); }
+.cz-floresta .cz-pager > * { flex: none; }
