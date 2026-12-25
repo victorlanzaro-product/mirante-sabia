@@ -9,7 +9,7 @@ import { isOfficeAnimal, isOfficeSeat } from '../shared/animals'
 import { evaluateApprovalDiff } from '../shared/approval-diff'
 import { resolvePlanSpecialistAgents } from '../shared/plan-agents'
 import { EventBus } from '../core/event-bus'
-import { projectScope } from './project-context'
+import { projectScope, requestedProjectId } from './project-context'
 import type { Agent, Approval, Connection, ConnectionKind, EventType, Context, PlanProposal, PlanTask, PolicyAction, PolicyEffect, Project, ProjectBadgeColor, ResourceLimits, SpecialistDefinition, Task, ProviderId } from '../shared/domain'
 import type { AgentInstructionInput, CreateAgentInput, IntegrateExecutionInput, IntegrateExecutionResult, IntegrationPreview, NotificationPreferences, PlanEditInput, PlanEditResult, PreviewIntegrationInput, WorktreeSettingsInfo } from '../shared/bridge'
 import { inspectIntegrationTarget, integrateWriterCommitVerified, readWorktreeInclude, worktreeRootPath, writeWorktreeInclude } from './git-workspace'
@@ -656,6 +656,10 @@ export async function previewIntegration(bus: EventBus, raw: PreviewIntegrationI
 }
 
 export async function integrateExecution(bus: EventBus, raw: IntegrateExecutionInput): Promise<IntegrateExecutionResult> {
+  return bus.track(requestedProjectId(raw?.projectId), () => integrate(bus, raw))
+}
+
+async function integrate(bus: EventBus, raw: IntegrateExecutionInput): Promise<IntegrateExecutionResult> {
   if (raw?.humanConfirmed !== true) throw new Error('human confirmation required')
   const { projectId, projection, emit } = projectScope(bus, raw?.projectId)
   const executionId = requireText(raw?.executionId, 'executionId')

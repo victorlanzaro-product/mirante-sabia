@@ -68,7 +68,7 @@ export const en: Texts = {
       oldCopiesBefore: 'It is in the data folder and may also hold the history of other projects, so I don’t delete it on my own. To see or delete it, open the folder and look for:',
       oldCopiesAfter: 'The history is gone from Mirante and your code didn’t change. The copy is still in the data folder and may also hold the history of other projects. To see or delete it, open the folder and look for:',
       busyTitle: 'Work is still in progress',
-      busyText: 'Nothing was deleted. Stop the agents, wait for Mirante’s reply and close this project’s terminals. Then try again.',
+      busyText: 'Nothing was deleted. Stop the agents, wait for Mirante’s reply and for any PR being sent, checked or integrated, and close this project’s terminals. Then try again.',
       errorTitle: 'I couldn’t delete the history',
       errorText: 'It is still complete on this computer. Close other Mirante windows and try again.'
     },

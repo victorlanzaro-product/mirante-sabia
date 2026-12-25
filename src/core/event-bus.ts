@@ -22,11 +22,29 @@ export type EventListener = (event: DomainEvent) => void
 
 export class EventBus {
   private listeners = new Set<EventListener>()
+  private working = new Map<string, number>()
   constructor(private repository: EventRepository) {}
   subscribe(listener: EventListener) { this.listeners.add(listener); return () => this.listeners.delete(listener) }
   async list(projectId: string) {
     return (await this.repository.list(projectId)).map(normalizeEventProjectId).filter((event) => event.projectId === projectId)
   }
+  /**
+   * Marca um trabalho que espera algo de fora (GitHub, Git, ferramenta de IA) e só depois grava no projeto.
+   * Enquanto ele não termina, o histórico não pode ser apagado: a gravação atrasada traria o texto de volta.
+   */
+  track<T>(projectId: string, work: () => Promise<T>): Promise<T> {
+    const running = work()
+    this.working.set(projectId, (this.working.get(projectId) ?? 0) + 1)
+    const done = () => {
+      const left = this.working.get(projectId)! - 1
+      if (left) this.working.set(projectId, left)
+      else this.working.delete(projectId)
+    }
+    running.then(done, done)
+    // Devolve a mesma promessa: um passo a mais mudaria a ordem entre um início pedido e a fila automática.
+    return running
+  }
+  isWorking(projectId: string): boolean { return this.working.has(projectId) }
   oldCopies(): string[] { return this.repository.oldCopies() }
   /** Apaga conversas, tarefas e auditoria do projeto; o projeto e a configuração ficam. Devolve as cópias antigas que restaram. */
   deleteHistory(projectId: string): string[] {

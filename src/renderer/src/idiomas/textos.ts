@@ -79,7 +79,7 @@ const pt = {
       oldCopiesBefore: 'Ela fica na pasta de dados e também pode guardar o histórico de outros projetos, por isso eu não apago sozinho. Para ver ou apagar, abra a pasta e procure:',
       oldCopiesAfter: 'O histórico saiu do Mirante e seu código não mudou. A cópia continua na pasta de dados e também pode guardar o histórico de outros projetos. Para ver ou apagar, abra a pasta e procure:',
       busyTitle: 'Ainda há trabalho em andamento',
-      busyText: 'Nada foi apagado. Pare os agentes, espere a resposta do Mirante e feche os terminais deste projeto. Depois tente de novo.',
+      busyText: 'Nada foi apagado. Pare os agentes, espere a resposta do Mirante e o fim de envios, conferências de PR e integrações, e feche os terminais deste projeto. Depois tente de novo.',
       errorTitle: 'Não consegui apagar o histórico',
       errorText: 'Ele continua inteiro neste computador. Feche outras janelas do Mirante e tente de novo.'
     },

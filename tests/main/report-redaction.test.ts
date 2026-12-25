@@ -44,7 +44,12 @@ describe('senha escrita em frase no relato', () => {
     ['a senha que eu uso é batata', 'a senha que eu uso é [REDACTED]'],
     ['my password is potato', 'my password is [REDACTED]'],
     ['password: potato', 'password: [REDACTED]'],
-    ['API key: potato', 'API key: [REDACTED]']
+    ['API key: potato', 'API key: [REDACTED]'],
+    ['Password: S3nh@Forte!', 'Password: [REDACTED]'],
+    ['password = hunter2', 'password = [REDACTED]'],
+    ['pwd: hunter2', 'pwd: [REDACTED]'],
+    ['senha=hunter2', 'senha=[REDACTED]'],
+    ['a senha é hunter2', 'a senha é [REDACTED]']
   ])('esconde o valor em %j', (text, expected) => expect(redactReport(text)).toBe(expected))
 
   it.each([
