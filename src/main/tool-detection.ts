@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, constants, existsSync } from 'node:fs'
+import { accessSync, constants, existsSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { signInHint, toolDescriptor, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
@@ -123,6 +123,18 @@ export type LoginShellRunner = (shell: string, args: readonly string[]) => { sta
 
 const LOGIN_PATH_MARKER = '__MIRANTE_LOGIN_PATH__'
 const LOGIN_PATH_TIMEOUT_MS = 3_000
+const LOGIN_PATH_ARGS = ['-lc', `printf '%s%s' '${LOGIN_PATH_MARKER}' "$PATH"`]
+
+function parseLoginPath(stdout: string): string | undefined {
+  const markerAt = stdout.lastIndexOf(LOGIN_PATH_MARKER)
+  if (markerAt < 0) return undefined
+  return stdout.slice(markerAt + LOGIN_PATH_MARKER.length).split(/\r?\n/, 1)[0] || undefined
+}
+
+function loginShell(env: NodeJS.ProcessEnv): string | undefined {
+  if (env.SHELL) return env.SHELL
+  try { return userInfo().shell || undefined } catch { return undefined }
+}
 
 /** Lê o PATH inicializado pelo shell de login, sem executar comandos fornecidos pelo usuário. */
 export function readLoginShellPath(
@@ -139,12 +151,8 @@ export function readLoginShellPath(
 ): string | undefined {
   if (!shell) return undefined
   try {
-    const result = run(shell, ['-lc', `printf '%s%s' '${LOGIN_PATH_MARKER}' "$PATH"`])
-    if (result.status !== 0) return undefined
-    const markerAt = result.stdout.lastIndexOf(LOGIN_PATH_MARKER)
-    if (markerAt < 0) return undefined
-    const path = result.stdout.slice(markerAt + LOGIN_PATH_MARKER.length).split(/\r?\n/, 1)[0] ?? ''
-    return path || undefined
+    const result = run(shell, LOGIN_PATH_ARGS)
+    return result.status === 0 ? parseLoginPath(result.stdout) : undefined
   } catch {
     return undefined
   }
@@ -159,16 +167,7 @@ export function hydrateUserPath(
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
   exists: (candidate: string) => boolean = existsSync,
-  loginPath: () => string | undefined = () => {
-    let shell = env.SHELL
-    if (!shell) {
-      try {
-        const userShell = userInfo().shell
-        if (userShell) shell = userShell
-      } catch { /* o PATH herdado continua disponível */ }
-    }
-    return readLoginShellPath(shell)
-  }
+  loginPath: () => string | undefined = () => readLoginShellPath(loginShell(env))
 ): string {
   const current = (env.PATH ?? '').split(delimiter).filter(Boolean)
   if (platform === 'win32') return current.join(delimiter)
@@ -201,6 +200,27 @@ export function hydrateUserPath(
   return merged
 }
 
+export interface RefreshPathOptions {
+  env?: NodeJS.ProcessEnv
+  platform?: NodeJS.Platform
+  home?: string
+  exists?: (candidate: string) => boolean
+  exec?: ToolExec
+}
+
+/** Inclui pastas de ferramentas criadas depois que o app abriu. Não abre shell: serve para cada uso. */
+export const readdUserPath = ({ env = process.env, platform = process.platform, home = homedir(), exists = existsSync }: RefreshPathOptions = {}): string =>
+  hydrateUserPath(env, platform, home, exists, () => undefined)
+
+/** Relê o PATH como `hydrateUserPath`, sem travar o app enquanto o shell de login responde. */
+export async function refreshUserPath(options: RefreshPathOptions = {}): Promise<string> {
+  const { env = process.env, platform = process.platform, home = homedir(), exists = existsSync, exec = defaultExec } = options
+  const shell = platform === 'darwin' ? loginShell(env) : undefined
+  const read = shell ? await exec(shell, LOGIN_PATH_ARGS, { timeoutMs: LOGIN_PATH_TIMEOUT_MS }) : undefined
+  const path = read?.kind === 'exit' && read.code === 0 ? parseLoginPath(read.stdout) : undefined
+  return hydrateUserPath(env, platform, home, exists, () => path)
+}
+
 /** Procura o executável no PATH sem shell. */
 export const defaultResolveExecutable: ResolveExecutable = (command) => {
   const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
@@ -212,13 +232,44 @@ export const defaultResolveExecutable: ResolveExecutable = (command) => {
   return undefined
 }
 
+/** Ferramenta para abrir no terminal. Procura a cada vez: ela pode ter sido instalada ou trocada com o app aberto. */
+export function resolveInstalledTool(provider: ToolProvider, options: RefreshPathOptions = {}): string | undefined {
+  readdUserPath(options)
+  return defaultResolveExecutable(toolDescriptor(provider).command)
+}
+
 const hasFlag = (help: string, flag: string) => new RegExp(`(?<![\\w-])${flag.replace(/[-]/g, '\\-')}(?![\\w-])`).test(help)
 const VERSION_PATTERN = /\d+\.\d+(\.\d+)?/
 
-const actionFor = (spec: ToolSpec, state: ToolState): string => ({
-  missing: `Instale o ${spec.label}, deixe-o no PATH e verifique de novo.`,
-  signed_out: spec.signInHint,
-  incompatible: `Atualize o ${spec.label} para uma versão mais recente e verifique de novo.`,
+const realPathOf = (path: string) => { try { return realpathSync(path) } catch { return path } }
+
+/**
+ * Como atualizar a cópia que o app usa. O instalador oficial não mexe em cópias do npm ou do Homebrew:
+ * criaria uma segunda, e a antiga poderia continuar na frente.
+ */
+export function updateCommandFor(provider: ToolProvider, executablePath: string, realPath: (path: string) => string = realPathOf): string {
+  const { installCommand, npmPackage } = toolDescriptor(provider)
+  const real = realPath(executablePath)
+  const brew = /\/(?:Caskroom|Cellar)\/([^/]+)\//.exec(real)?.[1]
+  // Pacote do npm dentro do Node do Homebrew: quem atualiza é o npm, não o `brew upgrade node`.
+  if (brew && !/^node(@|$)/.test(brew)) return `brew upgrade ${brew}`
+  if (!npmPackage) return installCommand
+  const from = `${executablePath}\n${real}`
+  if (from.includes('/.bun/')) return `bun add -g ${npmPackage}@latest`
+  if (/\/pnpm\//.test(from)) return `pnpm add -g ${npmPackage}@latest`
+  if (/\/(?:node_modules|\.volta|\.asdf)\//.test(from)) return `npm install -g ${npmPackage}@latest`
+  return installCommand
+}
+
+/** Os instaladores gravam em `~/.local/bin`, que um terminal novo do Mac pode ainda não procurar: o caminho inteiro funciona sempre. */
+function loginCommandFor(spec: ToolSpec, executablePath: string): string | undefined {
+  return executablePath === join(homedir(), '.local', 'bin', spec.command) ? `~/.local/bin/${toolDescriptor(spec.provider).loginCommand}` : undefined
+}
+
+const actionFor = (spec: ToolSpec, state: ToolState, { updateCommand, loginCommand }: Pick<ToolDetection, 'updateCommand' | 'loginCommand'>): string => ({
+  missing: `Instale o ${spec.label} pelo terminal (${toolDescriptor(spec.provider).installCommand}) e verifique de novo.`,
+  signed_out: loginCommand ? spec.signInHint.replace(toolDescriptor(spec.provider).loginCommand, loginCommand) : spec.signInHint,
+  incompatible: `Atualize o ${spec.label} pelo terminal${updateCommand ? ` (${updateCommand})` : ''} e verifique de novo.`,
   error: `Verifique de novo. Se persistir, abra o ${spec.label} no terminal para ver o que acontece.`,
   ready: 'Nada a fazer: pronto para usar.'
 })[state]
@@ -228,6 +279,8 @@ export interface DetectOptions {
   resolveExecutable?: ResolveExecutable
   now?: () => Date
   timeoutMs?: number
+  /** Relê as pastas de ferramentas antes de procurar: quem instalou com o app aberto não precisa reabrir. */
+  refreshPath?: () => Promise<unknown>
 }
 
 export async function detectTool(spec: ToolSpec, options: DetectOptions = {}): Promise<ToolDetection> {
@@ -235,14 +288,14 @@ export async function detectTool(spec: ToolSpec, options: DetectOptions = {}): P
   const resolve = options.resolveExecutable ?? defaultResolveExecutable
   const timeoutMs = options.timeoutMs ?? TOOL_PROBE_TIMEOUT_MS
   const checkedAt = (options.now?.() ?? new Date()).toISOString()
-  const done = (state: ToolState, extra: { executablePath?: string; version?: string; detail?: string } = {}): ToolDetection =>
-    ({ provider: spec.provider, state, checkedAt, nextAction: actionFor(spec, state), ...extra })
+  const done = (state: ToolState, extra: Partial<Pick<ToolDetection, 'executablePath' | 'version' | 'detail' | 'updateCommand' | 'loginCommand'>> = {}): ToolDetection =>
+    ({ provider: spec.provider, state, checkedAt, nextAction: actionFor(spec, state, extra), ...extra })
 
   const executablePath = resolve(spec.command)
-  if (!executablePath) return done('missing', { detail: `${spec.command} não foi encontrado no PATH.` })
+  if (!executablePath) return done('missing', { detail: `${spec.command} não foi encontrado neste computador.` })
 
   const version = await exec(executablePath, ['--version'], { timeoutMs })
-  if (version.kind === 'not_found') return done('missing', { detail: `${spec.command} não foi encontrado no PATH.` })
+  if (version.kind === 'not_found') return done('missing', { detail: `${spec.command} não foi encontrado neste computador.` })
   if (version.kind === 'timeout') return done('error', { executablePath, detail: 'A consulta de versão excedeu o tempo limite.' })
   if (version.kind === 'error') return done('error', { executablePath, detail: version.message })
   if (version.code !== 0) return done('error', { executablePath, detail: `--version terminou com código ${version.code}.` })
@@ -254,32 +307,34 @@ export async function detectTool(spec: ToolSpec, options: DetectOptions = {}): P
   if (help.kind === 'exit' && help.code === 0) {
     const text = `${help.stdout}\n${help.stderr}`
     const absent = spec.requiredFlags.filter((flag) => !hasFlag(text, flag))
-    if (absent.length > 0) return done('incompatible', { executablePath, version: versionText, detail: `Faltam opções exigidas pelo Mirante: ${absent.join(', ')}.` })
+    if (absent.length > 0) return done('incompatible', { executablePath, version: versionText, updateCommand: updateCommandFor(spec.provider, executablePath), detail: `Faltam opções exigidas pelo Mirante: ${absent.join(', ')}.` })
   }
   // Ajuda que falha ou expira não prova incompatibilidade; segue para o login.
 
   const auth = await exec(executablePath, spec.authArgs, { timeoutMs })
   if (auth.kind === 'timeout') return done('error', { executablePath, version: versionText, detail: 'A consulta de login excedeu o tempo limite.' })
   if (auth.kind === 'error') return done('error', { executablePath, version: versionText, detail: auth.message })
-  if (auth.kind === 'not_found') return done('missing', { detail: `${spec.command} não foi encontrado no PATH.` })
+  if (auth.kind === 'not_found') return done('missing', { detail: `${spec.command} não foi encontrado neste computador.` })
   if (spec.provider === 'cursor-agent' && auth.kind === 'exit') {
     // `agent status` may exit 0 while printing "Not logged in". Inspect only
     // fixed status phrases; never retain or return the account-bearing output.
     const status = `${auth.stdout}\n${auth.stderr}`.replace(/\u001b\[[0-9;]*m/g, '').toLocaleLowerCase('en-US')
     if (/\bnot\s+(?:logged|signed)\s+in\b|\bunauthenticated\b|\bnot authenticated\b|\bno login\b|\blogin required\b|\bauthentication required\b/.test(status)) {
-      return done('signed_out', { executablePath, version: versionText, detail: 'A CLI informa que não há login ativo.' })
+      return done('signed_out', { executablePath, version: versionText, loginCommand: loginCommandFor(spec, executablePath), detail: 'A CLI informa que não há login ativo.' })
     }
     if (auth.code === 0 && /\blogin successful\b|\blogged in\b|\bsigned in\b|\bauthenticated\b/.test(status)) {
       return done('ready', { executablePath, version: versionText })
     }
     return done('error', { executablePath, version: versionText, detail: 'Não foi possível confirmar o login ativo do Cursor CLI.' })
   }
-  if (auth.code !== 0) return done('signed_out', { executablePath, version: versionText, detail: 'A CLI informa que não há login ativo.' })
+  if (auth.code !== 0) return done('signed_out', { executablePath, version: versionText, loginCommand: loginCommandFor(spec, executablePath), detail: 'A CLI informa que não há login ativo.' })
   return done('ready', { executablePath, version: versionText })
 }
 
-export const detectTools = (options: DetectOptions = {}): Promise<ToolDetection[]> =>
-  Promise.all(TOOL_SPECS.map((spec) => detectTool(spec, options)))
+export async function detectTools(options: DetectOptions = {}): Promise<ToolDetection[]> {
+  await options.refreshPath?.()
+  return Promise.all(TOOL_SPECS.map((spec) => detectTool(spec, options)))
+}
 
 export interface IpcHandleLike { handle(channel: string, handler: () => unknown): void }
 export const TOOL_DETECTION_CHANNELS = { detect: 'mirante:runtime:detect-tools', recheck: 'mirante:runtime:recheck-tools' } as const

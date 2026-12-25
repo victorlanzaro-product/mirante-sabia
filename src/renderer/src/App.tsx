@@ -58,6 +58,7 @@ import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
 import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
+import { isGitMissingError } from '../../shared/git-missing'
 import { isNonGitProjectError } from './ProjectPicker'
 import { demoProjectStrip } from './project-strip-model'
 import { progressStrip } from './progress-strip-model'
@@ -191,7 +192,7 @@ export function App() {
   const [cloneBusy, setCloneBusy] = useState(false)
   /** Passeio fictício do primeiro uso: a demonstração avança sem ferramenta, pasta nem IA de verdade. */
   const [tour, setTour] = useState({ tool: false, project: false, team: false })
-  const [welcomeProjectIssue, setWelcomeProjectIssue] = useState<'not_git' | null>(null)
+  const [welcomeProjectIssue, setWelcomeProjectIssue] = useState<'not_git' | 'git_missing' | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   const [sessionOpenRequest, setSessionOpenRequest] = useState(0)
   /** Gaveta "Novo agente": aberta pela mesa livre (com a mesa), pelo Mirante (com sugestão) ou por Configurações. */
@@ -1205,8 +1206,8 @@ export function App() {
         checking: false,
         hasProject: false,
         desktop: true
-      })
-    : isDemo ? demoWelcome() : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop })
+      }, texts)
+    : isDemo ? demoWelcome(texts) : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop }, texts)
   // Sem ponte (versão web) não há log para carregar; no desktop, espera o primeiro carregamento do Event Log.
   const welcomeDataReady = !desktop || events.length > 0 || Boolean(projectError)
   useEffect(() => {
@@ -1224,6 +1225,10 @@ export function App() {
       // O Main já trocou de projeto; remontar carrega o histórico dele e descarta formulários do anterior.
       if (next && next.id !== project?.id) window.location.reload()
     } catch (error) {
+      if (isGitMissingError(error)) {
+        setWelcomeProjectIssue('git_missing')
+        return
+      }
       if (isNonGitProjectError(error)) {
         setWelcomeProjectIssue('not_git')
         return
@@ -1246,7 +1251,10 @@ export function App() {
     setProjectInspection(await window.mirante.projects.inspect())
   })
   const runInTerminal = desktop && workspacePath ? (command: string) => setTerminalPrefill((current) => ({ id: (current?.id ?? 0) + 1, text: command })) : undefined
-  const welcomeProps = { model: welcomeModel, checking: checkingTools, projectIssue: welcomeProjectIssue ?? undefined, onRecheck: isFirstUsePreview ? () => undefined : recheckTools, onChooseProject: isFirstUsePreview ? () => undefined : chooseProjectFolder, onRecheckProject: isFirstUsePreview ? () => undefined : welcomeProjectIssue ? chooseProjectFolder : recheckProject, onRunInTerminal: isFirstUsePreview ? undefined : runInTerminal, demoHref: '?demo=ipe' }
+  const gitMissing = !isDemo && (welcomeProjectIssue === 'git_missing' || Boolean(projectInspection?.gitMissing))
+  const projectIssue = gitMissing ? 'git_missing' as const : welcomeProjectIssue ?? undefined
+  const gitFound = (inspection: ProjectInspection) => { setWelcomeProjectIssue(null); setProjectInspection(inspection) }
+  const welcomeProps = { model: welcomeModel, checking: checkingTools, projectIssue, onGitFound: gitFound, onRecheck: isFirstUsePreview ? () => undefined : recheckTools, onChooseProject: isFirstUsePreview ? () => undefined : chooseProjectFolder, onRecheckProject: isFirstUsePreview ? () => undefined : welcomeProjectIssue ? chooseProjectFolder : recheckProject, onRunInTerminal: isFirstUsePreview ? undefined : runInTerminal, demoHref: '?demo=ipe' }
   const miranteLog = [...messages.filter((message) => (message.from === 'human' && message.to === 'maestro') || (message.from === 'maestro' && message.to === 'human')), ...localTurns].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   const lastMiranteReply = [...miranteLog].reverse().find((message) => message.from === 'maestro')
   // Anuncia uma vez, quando a resposta final chega pelo Event Log (nunca enquanto é escrita).
@@ -1289,7 +1297,8 @@ export function App() {
     readyTools: (toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider),
     checkingTools: availability === 'checking',
     hasTestSuggestion: Boolean(projectInspection?.suggestedVerificationCommand),
-    notGit: projectInspection?.hasGit === false,
+    notGit: projectInspection?.hasGit === false && !gitMissing,
+    onGitFound: gitMissing ? gitFound : undefined,
     onChooseOtherFolder: chooseProjectFolder,
     busy,
     error: project && prepareErrors[project.id],
@@ -1361,7 +1370,7 @@ export function App() {
     onLanguage={(language) => updateAppPreferences({ language })}
     tools={{ model: welcomeModel, checking: checkingTools, onRecheck: isFirstUsePreview ? () => setTour((current) => ({ ...current, tool: true })) : recheckTools, ...(isFirstUsePreview ? {} : { demoHref: '?demo=ipe' }) }}
     project={{
-      name: isFirstUsePreview ? 'lista-de-compras (fictício)' : project?.name, ready: hasProjectFolder, issue: welcomeProjectIssue ?? undefined, busy: busy || cloneBusy,
+      name: isFirstUsePreview ? 'lista-de-compras (fictício)' : project?.name, ready: hasProjectFolder, issue: projectIssue, onGitFound: gitFound, busy: busy || cloneBusy,
       onChoose: isFirstUsePreview ? () => setTour((current) => ({ ...current, project: true })) : chooseProjectFolder,
       clone: isDemo ? undefined : cloneOpen
         ? <CloneProjectCard onClose={() => setCloneOpen(false)} onBusyChange={setCloneBusy} />
@@ -1682,6 +1691,7 @@ export function App() {
           busy={busy}
           isDemo={isDemo}
           onChooseOtherFolder={() => void chooseWorkspace()}
+          onGitFound={gitFound}
           onSaveVerificationCommand={saveVerificationCommand}
         />
         <p>{projectGoal}</p>

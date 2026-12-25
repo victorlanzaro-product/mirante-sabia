@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { ProjectInspection } from '../../../shared/bridge'
 import type { AutonomyMode } from '../../../shared/mirante-intent'
 import { TOOL_CATALOG, type ToolProvider } from '../../../shared/tool-detection'
 import { providerCanImplement } from '../../../shared/provider-capabilities'
@@ -7,6 +8,7 @@ import { useTexts } from '../idiomas/useTexts'
 import { PROFILE_DECLARATION_NOTICE } from '../tool-status-model'
 import { verificationFieldState } from '../VerificationCommandField'
 import { Button, Field } from '../ui'
+import { GitMissingNotice } from './GitMissingNotice'
 
 export interface PrepareProjectCardProps {
   draft: PrepareProjectDraft
@@ -18,6 +20,8 @@ export interface PrepareProjectCardProps {
   /** A pasta é reconhecidamente sem Git. Fica falso enquanto a inspeção não terminou. */
   notGit?: boolean
   onChooseOtherFolder?: () => void
+  /** Presente só enquanto falta o Git no computador. */
+  onGitFound?: (inspection: ProjectInspection) => void
   busy: boolean
   error?: string
   onChange: (draft: PrepareProjectDraft) => void
@@ -64,7 +68,7 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
 }
 
 /** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
-export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, notGit = false, onChooseOtherFolder, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
+export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, notGit = false, onChooseOtherFolder, onGitFound, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
   const base = useId()
   const { noTest } = useTexts().onboarding.team
   const test = verificationFieldState(draft.verificationCommand)
@@ -76,6 +80,7 @@ export function PrepareProjectCard({ draft, readyTools, checkingTools = false, h
     <p>Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.</p>
     <PrepareProjectFields {...{ base, draft, readyTools, checkingTools, hasTestSuggestion, busy, onChange }} />
     {test.effectiveValue === '' && <p className="cz-prepare-warning">{noTest}</p>}
+    {onGitFound && <GitMissingNotice onFound={onGitFound} />}
     {notGit && <div className="cz-prepare-warning" role="alert">
       <p>Esta pasta não tem Git. O comando de teste não roda antes da revisão. Escolha a raiz de um projeto Git existente; o Mirante não inicia o Git automaticamente.</p>
       {onChooseOtherFolder && <button type="button" disabled={busy} onClick={onChooseOtherFolder}>Conferir de novo</button>}

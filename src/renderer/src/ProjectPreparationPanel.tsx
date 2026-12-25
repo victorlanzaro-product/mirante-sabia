@@ -1,5 +1,6 @@
 import type { ProjectInspection } from '../../shared/bridge'
 import type { ToolProvider } from '../../shared/tool-detection'
+import { GitMissingNotice } from './cerrado/GitMissingNotice'
 import { ProjectPicker } from './ProjectPicker'
 import { PROFILE_DECLARATION_NOTICE } from './tool-status-model'
 import { VerificationCommandField } from './VerificationCommandField'
@@ -14,6 +15,7 @@ export interface ProjectPreparationPanelProps {
   busy: boolean
   isDemo?: boolean
   onChooseOtherFolder?: () => void
+  onGitFound?: (inspection: ProjectInspection) => void
   onSaveVerificationCommand: (command: string) => void
 }
 
@@ -33,6 +35,7 @@ export function ProjectPreparationPanel({
   busy,
   isDemo = false,
   onChooseOtherFolder,
+  onGitFound,
   onSaveVerificationCommand
 }: ProjectPreparationPanelProps) {
   const pathDisplay = workspacePath ?? inspection?.workspacePath
@@ -45,11 +48,11 @@ export function ProjectPreparationPanel({
     <PanelHeader
       id="project-prep-title"
       title="Preparação do projeto"
-      meta={!inspection ? 'Ainda não verificado' : !hasFolder ? 'Sem pasta vinculada' : hasGit ? 'Pronto para pastas de trabalho' : 'Sem Git'}
+      meta={!inspection ? 'Ainda não verificado' : !hasFolder ? 'Sem pasta vinculada' : hasGit ? 'Pronto para pastas de trabalho' : inspection.gitMissing ? 'Falta o Git no computador' : 'Sem Git'}
     />
     <dl className="project-prep-facts">
       <div><dt>Caminho</dt><dd>{pathDisplay ?? 'Nenhuma pasta vinculada'}</dd></div>
-      <div><dt>Git</dt><dd>{!inspection ? 'Ainda não verificado' : !hasFolder ? '—' : hasGit ? 'Repositório Git' : 'Sem Git'}</dd></div>
+      <div><dt>Git</dt><dd>{!inspection ? 'Ainda não verificado' : !hasFolder ? '—' : hasGit ? 'Repositório Git' : inspection.gitMissing ? 'Não encontrado no computador' : 'Sem Git'}</dd></div>
       <div><dt>Branch</dt><dd>{hasGit ? (inspection?.branch ?? '—') : '—'}</dd></div>
       <div><dt>Alterações locais</dt><dd>{localChangesText(inspection)}</dd></div>
       <div>
@@ -73,7 +76,9 @@ export function ProjectPreparationPanel({
       As alterações locais ({localChanges}) não entram na cópia de trabalho do agente: ele parte do último commit. Faça commit antes de iniciar se o agente precisar delas.
     </Notice>}
 
-    {inspection && hasFolder && !hasGit && <Notice
+    {inspection?.gitMissing && onGitFound && <GitMissingNotice onFound={onGitFound} />}
+
+    {inspection && hasFolder && !hasGit && !inspection.gitMissing && <Notice
       tone="warning"
       title="Pasta sem Git"
       actions={hasProjectsBridge

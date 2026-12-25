@@ -1,4 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react'
+import { isGitMissingError } from '../../shared/git-missing'
+import { GitMissingNotice } from './cerrado/GitMissingNotice'
 import { canStartClone, cloneDraft, cloneStatusText, emptyCloneDraft } from './clone-project-model'
 
 export function CloneProjectCard({ disabled = false, onDone, onClose, onBusyChange }: { disabled?: boolean; onDone?: () => void; onClose?: () => void; onBusyChange?: (busy: boolean) => void }) {
@@ -120,8 +122,9 @@ export function CloneProjectCard({ disabled = false, onDone, onClose, onBusyChan
       </div>}
       {draft.notice && <p className="clone-project-notice" role="status">{draft.notice}</p>}
       {draft.phase === 'failed' && draft.error && <div className="clone-project-error" role="alert">
-        <p>{draft.error}</p>
-        <button type="button" onClick={() => dispatch({ type: 'retry' })}>Tentar de novo</button>
+        {isGitMissingError(draft.error)
+          ? <GitMissingNotice onFound={() => dispatch({ type: 'retry' })} />
+          : <><p>{draft.error}</p><button type="button" onClick={() => dispatch({ type: 'retry' })}>Tentar de novo</button></>}
       </div>}
     </form>
   </section>

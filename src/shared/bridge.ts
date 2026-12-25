@@ -205,6 +205,8 @@ export interface ProjectList { active: Project; recent: Project[]; open: Project
 export interface ProjectInspection {
   workspacePath?: string
   hasGit: boolean
+  /** O computador ainda não tem o Git: nada se sabe sobre a pasta, e escolher outra não resolve. */
+  gitMissing?: true
   branch?: string
   /** Ausente quando não há Git ou quando a leitura falhou: nunca vira zero. */
   localChangesCount?: number

@@ -12,6 +12,10 @@ export interface ToolDetection {
   /** ISO 8601 da última verificação. */
   checkedAt: string
   detail?: string
+  /** Versão antiga: comando que atualiza a cópia em uso, conforme o jeito como ela foi instalada. */
+  updateCommand?: string
+  /** Comando de login com o caminho inteiro, quando o terminal da pessoa pode ainda não conhecer a pasta. */
+  loginCommand?: string
   nextAction: string
 }
 
@@ -36,7 +40,10 @@ export interface ToolDescriptor {
   label: string
   /** Executável procurado no PATH. */
   command: string
+  /** Instalador oficial: não depende de Node nem de Homebrew e grava em `~/.local/bin`. */
   installCommand: string
+  /** Pacote no npm, para atualizar quem instalou por lá. */
+  npmPackage?: string
   loginCommand: string
   capabilities: ToolCapabilities
 }
@@ -48,7 +55,8 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     name: 'Claude Code',
     label: 'Claude Code',
     command: 'claude',
-    installCommand: 'npm install -g @anthropic-ai/claude-code',
+    installCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
+    npmPackage: '@anthropic-ai/claude-code',
     loginCommand: 'claude auth login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
   },
@@ -57,7 +65,8 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     name: 'Codex',
     label: 'Codex CLI',
     command: 'codex',
-    installCommand: 'npm install -g @openai/codex',
+    installCommand: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    npmPackage: '@openai/codex',
     loginCommand: 'codex login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
   },

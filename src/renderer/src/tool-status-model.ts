@@ -102,7 +102,7 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
       executablePath: found.executablePath,
       detail: found.detail,
       nextAction: found.nextAction,
-      ...(found.state === 'signed_out' ? { loginCommand: TOOL_LOGIN_COMMAND[provider] } : {}),
+      ...(found.state === 'signed_out' ? { loginCommand: found.loginCommand ?? TOOL_LOGIN_COMMAND[provider] } : {}),
       actionKind,
       ...(actionLabel ? { actionLabel } : {}),
       declaredProfile,

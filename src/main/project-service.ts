@@ -6,6 +6,7 @@ import { projectEvents } from '../core/projector'
 import { LEGACY_PROJECT_ID, type Project } from '../shared/domain'
 import type { EventBus } from '../core/event-bus'
 import type { ProjectInspection, ProjectList, ProjectSummary } from '../shared/bridge'
+import { assertGitAvailable, isGitAvailable } from './git-check'
 import { activateProject, closedProjectIds, forgetProject, getActiveProjectId, isKnownProject, knownProjectIds } from './active-project'
 import { createProject, seedDefaultSquad } from './command-service'
 import { summarizeProject } from './project-summary'
@@ -40,6 +41,7 @@ export async function validateProjectFolder(candidate: string): Promise<string> 
     if ((error as Error).message.startsWith('project path rejected')) throw error
     throw rejectPath('sem permissão para ler a pasta')
   }
+  await assertGitAvailable()
   let top: string
   try {
     top = (await runFile('git', ['-C', canonical, 'rev-parse', '--show-toplevel'], { timeout: 10_000 })).stdout.trim()
@@ -59,6 +61,7 @@ const DEFAULT_NPM_TEST_PLACEHOLDER = 'echo "Error: no test specified" && exit 1'
 
 /** Inspeciona somente leitura: Git, branch, alterações locais e sugestão de teste. Nunca executa git init. */
 export async function inspectProjectFolder(workspacePath?: string): Promise<ProjectInspection> {
+  if (!(await isGitAvailable())) return { ...(workspacePath ? { workspacePath } : {}), hasGit: false, gitMissing: true }
   if (!workspacePath) return { hasGit: false }
   let hasGit = false
   try {
