@@ -37,6 +37,10 @@ jobs:
       # O .dmg some com a máquina do teste: nada de artifact, cache ou release, que deixariam o app para baixar.
       - name: Gerar o .dmg
         run: npm run dist:mac -- --publish never
+        env:
+          # Em PR o electron-builder pula a assinatura, e o teste conferiria um app diferente do que a pessoa instala.
+          # A assinatura é local ("identity": "-"): não há certificado nem segredo para um PR de fora alcançar.
+          CSC_FOR_PULL_REQUEST: 'true'
       - name: Conferir o .dmg
         run: |
           ponto="$RUNNER_TEMP/dmg"
