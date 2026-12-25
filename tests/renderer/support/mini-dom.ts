@@ -85,10 +85,11 @@ export class MiniElement extends MiniNode {
   readonly attributes = new Map<string, string>()
   readonly style = { setProperty: () => {} }
   defaultValue = ''
-  private currentValue = ''
+  private currentValue: string | undefined
   constructor(tag: string, doc: MiniDocument) { super(1, tag.toUpperCase(), doc); this.tagName = this.nodeName }
 
-  get value() { return this.currentValue }
+  /** Como no navegador: até alguém escrever, vale o texto inicial. */
+  get value() { return this.currentValue ?? this.defaultValue }
   set value(value: string) { this.currentValue = String(value) }
   /** O React percorre as opções de um <select> ao montar. */
   get options() { return this.querySelectorAll('option') }

@@ -109,6 +109,16 @@ const bridge: MiranteBridge = {
     detect: () => ipcRenderer.invoke('mirante:runtime:detect-tools'),
     recheck: () => ipcRenderer.invoke('mirante:runtime:recheck-tools')
   },
+  privacy: {
+    deleteHistory: (projectId) => ipcRenderer.invoke('mirante:privacy:delete-history', projectId),
+    oldCopies: () => ipcRenderer.invoke('mirante:privacy:old-copies'),
+    openDataFolder: () => ipcRenderer.invoke('mirante:privacy:open-data-folder'),
+    openRules: (provider) => ipcRenderer.invoke('mirante:privacy:open-rules', provider)
+  },
+  feedback: {
+    prepare: (input) => ipcRenderer.invoke('mirante:feedback:prepare', input),
+    open: (id) => ipcRenderer.invoke('mirante:feedback:open', id)
+  },
   codex: {
     available: () => ipcRenderer.invoke('mirante:runtime:available'),
     availability: () => ipcRenderer.invoke('mirante:runtime:availability'),

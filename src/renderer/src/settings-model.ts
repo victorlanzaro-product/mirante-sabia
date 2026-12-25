@@ -1,7 +1,8 @@
 import { isProjectBadgeColor, type AgentRole, type PolicyAction, type Project, type ProjectBadgeColor } from '../../shared/domain'
 import type { MiranteBridge } from '../../shared/bridge'
+import { TEXTS } from './idiomas/textos'
 
-export type SettingsSectionId = 'project' | 'squad' | 'verification' | 'worktrees' | 'governance' | 'appearance' | 'notifications' | 'tools' | 'audit'
+export type SettingsSectionId = 'project' | 'squad' | 'verification' | 'worktrees' | 'governance' | 'appearance' | 'notifications' | 'tools' | 'privacy' | 'audit'
 export type SettingsGroupId = 'project' | 'preferences' | 'environment'
 
 export interface SettingsSectionMeta {
@@ -74,6 +75,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     title: 'Ferramentas locais',
     subtitle: 'Detecção de Codex CLI, Claude Code e Cursor CLI e declaração de perfil pessoal.',
     keywords: ['ferramentas', 'cli', 'codex', 'claude', 'perfil', 'login', 'deteccao']
+  },
+  {
+    id: 'privacy',
+    group: 'environment',
+    title: TEXTS['pt-BR'].privacy.title,
+    subtitle: TEXTS['pt-BR'].privacy.subtitle,
+    keywords: ['privacidade', 'dados', 'coleta', 'senha', 'feedback', 'problema', 'ideia', 'relato', 'apagar', 'privacy', 'data', 'password', 'report', 'delete']
   },
   {
     id: 'audit',

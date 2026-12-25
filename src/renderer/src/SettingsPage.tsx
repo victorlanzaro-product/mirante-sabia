@@ -11,6 +11,7 @@ import { runtimeSelectorOptions } from './runtime-provider-view'
 import { AGENT_ROLE_LABELS, exportProjectConfigJson, filterSettingsSections, importResultMessage, KEYBOARD_SHORTCUTS, NO_IMPORT_CONFIRMATION, parseProjectConfigJson, POLICY_ACTION_META, SETTINGS_GROUP_LABELS, SETTINGS_SECTIONS, WORKTREE_INCLUDE_PRESETS, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsGroupId, type SettingsSectionId } from './settings-model'
 import { RolePresetActions } from './TaskStartPreview'
 import { STAGE_NAMES } from './stage-names'
+import { PrivacySection } from './PrivacySection'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
 import { VerificationCommandField } from './VerificationCommandField'
 import { WorkFoldersCard } from './WorkFoldersCard'
@@ -1236,6 +1237,7 @@ function AuditSection({ data, busy, onExport }: { data: SettingsSessionData; bus
 
 export function SettingsPage({ initialSection = 'project' }: { initialSection?: SettingsSectionId }) {
   const session = useOperatorSession()
+  const { privacy } = useTexts()
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection)
   const [search, setSearch] = useState('')
 
@@ -1244,6 +1246,7 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
     ? activeSection
     : visibleSections[0]?.id ?? activeSection
   const activeMeta = SETTINGS_SECTIONS.find((section) => section.id === effectiveSection) ?? SETTINGS_SECTIONS[0]
+  const head = effectiveSection === 'privacy' ? privacy : activeMeta
   const data = session.settings
 
   const badgeFor = (id: SettingsSectionId): string | undefined => {
@@ -1295,7 +1298,7 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
                       aria-current={selected ? 'page' : undefined}
                       onClick={() => setActiveSection(section.id)}
                     >
-                      <span>{section.title}</span>
+                      <span>{section.id === 'privacy' ? privacy.title : section.title}</span>
                       {badge && <span className="settings-nav-badge">{badge}</span>}
                     </button>
                   </li>
@@ -1306,13 +1309,13 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
         </nav>
       </aside>
 
-      <div className="settings-main" aria-label={activeMeta.title}>
+      <div className="settings-main" aria-label={head.title}>
         <div className="settings-section-head">
           <div>
-            <h3>{activeMeta.title}</h3>
-            <p>{activeMeta.subtitle}</p>
+            <h3>{head.title}</h3>
+            <p>{head.subtitle}</p>
           </div>
-          {effectiveSection !== 'audit' && (
+          {effectiveSection !== 'audit' && effectiveSection !== 'privacy' && (
             <Button variant="secondary" size="sm" disabled={session.busy} onClick={session.exportAudit}>Exportar auditoria</Button>
           )}
         </div>
@@ -1378,6 +1381,7 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
             onDeclareProfile={data.onDeclarePersonalProfile}
           />
         )}
+        {data && effectiveSection === 'privacy' && <PrivacySection data={data} onConnectTool={() => { setSearch(''); setActiveSection('tools') }} />}
         {data && effectiveSection === 'audit' && <AuditSection data={data} busy={session.busy} onExport={session.exportAudit} />}
       </div>
     </div>
