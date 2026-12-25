@@ -1,4 +1,4 @@
-/** Cidades que podem aparecer na janela panorâmica do Escritório. A ordem é a do seletor. */
+/** Cidades aceitas na preferência guardada. O Escritório não mostra mais o seletor. */
 export type OfficeCityId = 'brasilia' | 'rio-de-janeiro' | 'sao-paulo' | 'salvador'
 
 export interface OfficeCity {
@@ -18,8 +18,4 @@ export const DEFAULT_OFFICE_CITY: OfficeCityId = 'brasilia'
 
 export function isOfficeCityId(value: unknown): value is OfficeCityId {
   return OFFICE_CITIES.some((city) => city.id === value)
-}
-
-export function officeCity(id: OfficeCityId): OfficeCity {
-  return OFFICE_CITIES.find((city) => city.id === id) ?? OFFICE_CITIES[0]
 }

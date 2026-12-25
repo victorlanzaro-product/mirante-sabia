@@ -15,7 +15,6 @@ import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
 import { needsApproach } from './office-desk'
-import type { OfficeCityId } from './office-cities'
 import { fileTree, type ChangedFile, type TimelineItem, type TreeNode } from './session-model'
 import { MiranteLiveBody, MiranteReplyBody, type MiranteChatControls } from './MiranteChat'
 import type { MiranteChatMessage } from '../mirante-chat-model'
@@ -65,9 +64,6 @@ export interface WorkspaceProps {
   /** Alterna entre a sala vista de longe e a sessão de um agente. */
   onDistance?: (mode: WorkMode) => void
   onStartMiranteConversation?: (agentId: string) => void
-  /** Cidade vista pela janela do Escritório e como trocá-la ali mesmo. */
-  officeCity?: OfficeCityId
-  onChangeOfficeCity?: (city: OfficeCityId) => void
   /** Última instrução do Mirante a um agente: quando muda, o sabiá voa até a mesa dele. */
   delegation?: SceneDelegation
   requests: OperationalRequest[]
@@ -488,7 +484,7 @@ export function Workspace(props: WorkspaceProps) {
   </aside> : undefined
   return <div className={`cz-work-area is-${mode}`} data-distance={distance}>
     <div className="usage-limit-slot" hidden={!props.usageNotice}>{props.usageNotice}</div>
-    {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} card={deskSession} onSelect={(agentId) => { selectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{entry.button === 'office' && <div className="cz-prepare-cta">{prepareButton}</div>}</div>}
+    {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} onCreateAgentAtSeat={props.onCreateAgent} card={deskSession} onSelect={(agentId) => { selectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{entry.button === 'office' && <div className="cz-prepare-cta">{prepareButton}</div>}</div>}
     {!isOffice && left}
     {center}
     {!isOffice && <aside className="cz-right" aria-label="Pedidos, quadro e Mirante">

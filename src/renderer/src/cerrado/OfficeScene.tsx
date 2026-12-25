@@ -12,7 +12,6 @@ import { MesaDaFloresta, NotebookDaFloresta } from './MesaDaFloresta'
 import { useTexts } from '../idiomas/useTexts'
 import './office-cta.css'
 import './office-floor.css'
-import { DEFAULT_OFFICE_CITY, OFFICE_CITIES, isOfficeCityId, type OfficeCityId } from './office-cities'
 
 export interface SceneSeat {
   member: CastMember
@@ -43,10 +42,6 @@ export interface OfficeSceneProps {
   delegation?: SceneDelegation
   /** Demonstração: voa também para a delegação já presente ao abrir a cena. */
   replayDelegation?: boolean
-  /** Preferência de cidade salva. */
-  city?: OfficeCityId
-  /** Quando presente, o painel do topo mostra o seletor de cidade. */
-  onChangeCity?: (city: OfficeCityId) => void
   /** Quando presente, cada lugar livre vira "+ Criar agente" e o agente fica nele. */
   onCreateAgentAtSeat?: (seat: number) => void
   /** Cartão do agente escolhido. Flutua no espaço livre perto dele ou vira painel lateral, nunca sobre outro agente. */
@@ -143,7 +138,7 @@ function DeskVisitors({ visitors }: { visitors: readonly SceneSeat[] }) {
   )
 }
 
-export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversation, delegation, replayDelegation, city = DEFAULT_OFFICE_CITY, onChangeCity, onCreateAgentAtSeat, card }: OfficeSceneProps) {
+export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversation, delegation, replayDelegation, onCreateAgentAtSeat, card }: OfficeSceneProps) {
   const t = useTexts().office
   const [filter, setFilter] = useState<OfficeFilter>('all')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -336,15 +331,6 @@ export function OfficeScene({ seats, selectedAgentId, onSelect, onStartConversat
           <button type="button" className={'cz-office-filter' + (filter === 'working' ? ' is-active' : '')} aria-pressed={filter === 'working'} onClick={() => setFilter('working')}>{STAGE_NAMES.doing}</button>
           <button type="button" className={'cz-office-filter' + (filter === 'attention' ? ' is-active' : '')} aria-pressed={filter === 'attention'} onClick={() => setFilter('attention')}>{STAGE_NAMES.needsYou}</button>
         </div>
-
-        {onChangeCity && (
-          <label className="cz-office-city">
-            <span>Vista</span>
-            <select value={city} aria-label="Cidade vista pela janela do Escritório" onChange={(event) => { if (isOfficeCityId(event.target.value)) onChangeCity(event.target.value) }}>
-              {OFFICE_CITIES.map((option) => <option key={option.id} value={option.id}>{option.name} · {option.uf}</option>)}
-            </select>
-          </label>
-        )}
       </div>
 
       <div className={'cz-office-stage cz-floresta' + (panelOpen ? ' has-desk-panel' : '')}>

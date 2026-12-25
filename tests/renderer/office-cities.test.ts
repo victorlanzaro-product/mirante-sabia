@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_APP_PREFERENCES, normalizeAppPreferences } from '../../src/renderer/src/app-preferences'
 import { miranteSprite, spriteForPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
 import { OfficeScene, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
-import { DEFAULT_OFFICE_CITY, isOfficeCityId, OFFICE_CITIES, officeCity } from '../../src/renderer/src/cerrado/office-cities'
+import { DEFAULT_OFFICE_CITY, isOfficeCityId, OFFICE_CITIES } from '../../src/renderer/src/cerrado/office-cities'
 
 const seat = (agentId: string, mirante: boolean, index: number): SceneSeat => {
   const animal = mirante ? 'mirante' : 'capivara'
@@ -20,7 +20,6 @@ describe('cidade guardada nas preferências', () => {
     expect(new Set(OFFICE_CITIES.map((city) => city.id)).size).toBe(OFFICE_CITIES.length)
     expect(isOfficeCityId('salvador')).toBe(true)
     expect(isOfficeCityId('recife')).toBe(false)
-    expect(officeCity('sao-paulo')).toMatchObject({ name: 'São Paulo', uf: 'SP' })
   })
 
   it('guarda a cidade nas preferências e volta para Brasília com valor antigo ou inválido', () => {
@@ -30,15 +29,7 @@ describe('cidade guardada nas preferências', () => {
     expect(normalizeAppPreferences({ officeCity: 'rio-de-janeiro' }).officeCity).toBe('rio-de-janeiro')
   })
 
-  it('o Escritório mostra o seletor no painel do topo', () => {
-    const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {}, city: 'salvador', onChangeCity: () => {} }))
-    expect(html).toContain('aria-label="Cidade vista pela janela do Escritório"')
-    for (const city of OFFICE_CITIES) expect(html).toContain(`>${city.name} · ${city.uf}</option>`)
-    expect(html).toMatch(/<option value="salvador" selected="">/)
-  })
-
-  it('sem quem troque a cidade não mostra o seletor', () => {
-    const plain = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
-    expect(plain).not.toContain('cz-office-city')
+  it('o Escritório não mostra o seletor de cidade', () => {
+    expect(renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))).not.toMatch(/<select|Cidade vista/)
   })
 })

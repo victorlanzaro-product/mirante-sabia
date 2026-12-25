@@ -26,7 +26,7 @@ export interface AppPreferences {
   terminalCursorBlink: boolean
   terminalScrollback: number
   nextRequestShortcut: NextRequestShortcut
-  /** Cidade vista pela janela do Escritório. */
+  /** Cidade escolhida quando o Escritório tinha janela. Sem uso na tela, mas continua guardada. */
   officeCity: OfficeCityId
   language: Language
 }

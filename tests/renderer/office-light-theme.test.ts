@@ -36,8 +36,6 @@ const texts: Array<[string, () => string | undefined, () => string | undefined]>
   ['filtro', () => light('color', filter), bar],
   ['filtro com o mouse', () => light('color', filter, `${filter}:hover`), bar],
   ['filtro ativo', () => light('color', filter, `${filter}.is-active`), () => light('background', filter, `${filter}.is-active`)],
-  ['Vista', () => light('color', '.cz-office-city'), bar],
-  ['cidade', () => light('color', '.cz.cz .cz-office-city select'), () => light('background', '.cz.cz .cz-office-city select')],
   ...['running', 'review', 'needs-you', 'blocked', 'idle'].map((state): [string, () => string | undefined, () => string] =>
     [`balão ${state}`, () => light('color', '.cz-pod-bubble'), () => `var(--color-state-${state})`]),
   ['Lugar livre', () => light('color', '.cz-pod-empty small'), () => light('background', '.cz-pod-empty small')],
@@ -49,8 +47,8 @@ describe('Escritório no tema claro', () => {
     expect(contrastRatio(resolve(color()), resolve(ground()))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('nada na barra pinta um fundo próprio atrás dos contadores, dos filtros ou da Vista', () => {
-    for (const selector of ['.cz-office-stat', '.cz-office-stat.is-attention', '.cz-office-filters', '.cz-office-city'])
+  it('nada na barra pinta um fundo próprio atrás dos contadores ou dos filtros', () => {
+    for (const selector of ['.cz-office-stat', '.cz-office-stat.is-attention', '.cz-office-filters'])
       expect(light('background', selector), selector).toBeUndefined()
   })
 
