@@ -1578,6 +1578,7 @@ export function App() {
       ...(isDemo || !window.mirante?.privacy ? {} : { privacy: {
         pendingDeliveries: executions.filter((execution) => execution.isolation === 'git_worktree' && execution.status === 'succeeded' && execution.commitSha && !execution.integratedAt).length,
         deleteHistory: () => deleteHistory(project?.id),
+        oldCopies: () => window.mirante!.privacy.oldCopies(),
         openDataFolder: () => window.mirante!.privacy.openDataFolder(),
         openRules: (provider: ToolProvider) => window.mirante!.privacy.openRules(provider),
         prepareReport: (input: PrepareReportInput) => window.mirante!.feedback.prepare(input),

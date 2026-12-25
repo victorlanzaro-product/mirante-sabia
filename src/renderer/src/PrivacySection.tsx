@@ -78,23 +78,37 @@ function ProjectData({ name, working, actions }: { name: string; working: boolea
   const { data: texts, retry, demoOnly } = useTexts().privacy
   const [stage, setStage] = useState<DeleteStage>('idle')
   const [folderFailed, setFolderFailed] = useState(false)
+  const [checking, setChecking] = useState(false)
+  /** Arquivos antigos que podem guardar o texto. `[]` com `unsure`: não deu para conferir. */
+  const [copies, setCopies] = useState<{ names: string[]; unsure?: boolean }>({ names: [] })
   const pending = actions?.pendingDeliveries ?? 0
+  const hasCopies = copies.unsure || copies.names.length > 0
 
   const openFolder = () => {
     setFolderFailed(false)
     actions?.openDataFolder().catch(() => setFolderFailed(true))
+  }
+  // Confere antes de abrir a confirmação: a pessoa decide já sabendo o que não vai sumir.
+  const ask = async () => {
+    if (!actions || checking) return
+    setChecking(true)
+    try { setCopies({ names: await actions.oldCopies() }) } catch { setCopies({ names: [], unsure: true }) }
+    setChecking(false)
+    setStage('confirm')
   }
   const erase = async () => {
     if (!actions) return
     setStage('deleting')
     try {
       const result = await actions.deleteHistory()
+      if (result.ok) setCopies({ names: result.oldCopies })
       setStage(result.ok ? 'deleted' : 'busy')
     } catch { setStage('error') }
   }
 
   const folder = <Button size="sm" disabled={!actions} onClick={openFolder}>{texts.openFolder}</Button>
   const hint = !actions ? demoOnly : working ? texts.deleteBlocked : undefined
+  const copyNames = copies.names.length > 0 && <ul className="privacy-files">{copies.names.map((name) => <li key={name}><code>{name}</code></li>)}</ul>
   const confirming = stage === 'confirm' || stage === 'deleting'
   const failure = stage === 'busy' ? { title: texts.busyTitle, text: texts.busyText } : { title: texts.errorTitle, text: texts.errorText }
 
@@ -106,23 +120,28 @@ function ProjectData({ name, working, actions }: { name: string; working: boolea
         <div id="privacy-confirm-text" className="privacy-muted">
           <p>{texts.confirmText}</p>
           {pending > 0 && <p>{texts.confirmPending(pending)}</p>}
+          {hasCopies && <><p><b>{texts.oldCopiesTitle}</b> {texts.oldCopiesBefore}</p>{copyNames}</>}
         </div>
         <div className="privacy-actions">
           <Button autoFocus disabled={stage === 'deleting'} onClick={() => setStage('kept')}>{texts.confirmNo}</Button>
           <Button disabled={stage === 'deleting' || working} onClick={() => void erase()}><span className="privacy-danger-text">{stage === 'deleting' ? texts.deleting : texts.confirmYes}</span></Button>
+          {hasCopies && folder}
         </div>
       </div>}
-      {stage === 'deleted' && <>
+      {stage === 'deleted' && hasCopies && <div tabIndex={-1} ref={focusOnMount} className="privacy-result">
+        <Notice tone="warning" title={texts.oldCopiesTitle} actions={folder}>{texts.oldCopiesAfter}{copyNames}</Notice>
+      </div>}
+      {stage === 'deleted' && !hasCopies && <>
         <p className="privacy-ok" role="status" tabIndex={-1} ref={focusOnMount}>{texts.deleted}</p>
         <div className="privacy-actions">{folder}</div>
       </>}
       {(stage === 'busy' || stage === 'error') && <Notice tone={stage === 'busy' ? 'warning' : 'error'} title={failure.title}
-        actions={<Button size="sm" autoFocus onClick={() => setStage('confirm')}>{retry}</Button>}>{failure.text}</Notice>}
+        actions={<Button size="sm" autoFocus onClick={() => void ask()}>{retry}</Button>}>{failure.text}</Notice>}
       {!confirming && stage !== 'deleted' && <div className="privacy-row">
         <div><strong>{texts.history}</strong><p className="privacy-muted">{texts.historyText}</p></div>
         <div className="privacy-actions">
           {folder}
-          <Button size="sm" autoFocus={stage === 'kept'} disabled={Boolean(hint)} aria-describedby={hint ? 'privacy-delete-hint' : undefined} onClick={() => setStage('confirm')}>{texts.delete}</Button>
+          <Button size="sm" autoFocus={stage === 'kept'} disabled={Boolean(hint) || checking} aria-describedby={hint ? 'privacy-delete-hint' : undefined} onClick={() => void ask()}>{texts.delete}</Button>
         </div>
         {hint && <p id="privacy-delete-hint" className="privacy-muted privacy-row-note">{hint}</p>}
       </div>}

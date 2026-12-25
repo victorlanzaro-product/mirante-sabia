@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { MAX_REPORT_CHARS, REPORTS_PAGE, type OpenReportResult, type PreparedReport, type PrepareReportInput } from '../shared/privacy'
-import { redact } from './redaction'
+import { redactReport } from './report-redaction'
 
 /**
  * Medido em 25/12/2026: sem login, o GitHub perde o texto a partir de uns 5,6 KB de endereço.
@@ -56,7 +56,7 @@ export function createFeedbackService(deps: FeedbackDependencies) {
       const input = parseInput(value)
       const words = WORDS[input.language]
       let maskedCount = 0
-      const safe = redact(input.text).replace(/\[REDACTED(?:_[A-Z_]+)?\]/g, () => { maskedCount += 1; return words.hidden })
+      const safe = redactReport(input.text).replace(/\[REDACTED(?:_[A-Z_]+)?\]/g, () => { maskedCount += 1; return words.hidden })
       const system = `${SYSTEMS[deps.platform] ?? deps.platform} ${deps.systemVersion}`
       const text = `[${words[input.kind]}] ${safe}${input.includeVersions ? `\n\nMirante ${deps.appVersion} · ${system}` : ''}`
       prepared = { id: randomUUID(), text, maskedCount }

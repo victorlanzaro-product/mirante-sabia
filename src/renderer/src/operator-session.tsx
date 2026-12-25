@@ -13,6 +13,7 @@ export interface PrivacyActions {
   /** Entregas em pasta própria que ainda não entraram no projeto. */
   pendingDeliveries: number
   deleteHistory(): Promise<DeleteHistoryResult>
+  oldCopies(): Promise<string[]>
   openDataFolder(): Promise<void>
   openRules(provider: ToolProvider): Promise<void>
   prepareReport(input: PrepareReportInput): Promise<PreparedReport>

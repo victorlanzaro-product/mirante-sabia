@@ -22,6 +22,7 @@ export function registerPrivacyIpc(ipc: { handle(channel: string, handler: (even
     if (result.ok) deps.onDeleted(projectId)
     return result
   })
+  ipc.handle('mirante:privacy:old-copies', async () => deps.bus.oldCopies())
   ipc.handle('mirante:privacy:open-data-folder', async () => {
     const error = await deps.openPath(deps.dataFolder)
     if (error) throw new Error(error)

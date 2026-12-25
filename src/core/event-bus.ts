@@ -13,6 +13,10 @@ export interface EventRepository {
   list(projectId: string): Promise<DomainEvent[]>
   /** Remove de fato os eventos do projeto, menos os tipos em `keep`. Síncrono: ou tudo muda, ou nada. */
   deleteEvents(projectId: string, keep: readonly string[]): void
+  /** Arquivos antigos, fora do banco em uso, que ainda podem ter texto de qualquer projeto. */
+  oldCopies(): string[]
+  /** Apaga as sobras de gravação do próprio banco e devolve as cópias que ficaram. Nunca lança. */
+  cleanOldCopies(): string[]
 }
 export type EventListener = (event: DomainEvent) => void
 
@@ -23,8 +27,12 @@ export class EventBus {
   async list(projectId: string) {
     return (await this.repository.list(projectId)).map(normalizeEventProjectId).filter((event) => event.projectId === projectId)
   }
-  /** Apaga conversas, tarefas e auditoria do projeto; o projeto e a configuração ficam. */
-  deleteHistory(projectId: string): void { this.repository.deleteEvents(projectId, KEPT_ON_HISTORY_DELETION) }
+  oldCopies(): string[] { return this.repository.oldCopies() }
+  /** Apaga conversas, tarefas e auditoria do projeto; o projeto e a configuração ficam. Devolve as cópias antigas que restaram. */
+  deleteHistory(projectId: string): string[] {
+    this.repository.deleteEvents(projectId, KEPT_ON_HISTORY_DELETION)
+    return this.repository.cleanOldCopies()
+  }
   async publish(event: DomainEvent): Promise<boolean> {
     const normalized = normalizeEventProjectId(event)
     const appended = await this.repository.append(normalized)
@@ -44,5 +52,7 @@ export class MemoryEventRepository implements EventRepository {
   deleteEvents(projectId: Id, keep: readonly string[]) {
     this.events = this.events.filter((event) => event.projectId !== projectId || keep.includes(event.type))
   }
+  oldCopies(): string[] { return [] }
+  cleanOldCopies(): string[] { return [] }
   async list(projectId: Id) { return this.events.map(normalizeEventProjectId).filter((event) => event.projectId === projectId) }
 }

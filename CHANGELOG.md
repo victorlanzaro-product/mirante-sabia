@@ -29,7 +29,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - **Aprovar e integrar** em um clique, com projeto e branch à vista. O app confere o projeto antes da decisão e, se algo impedir, explica e oferece **Só aprovar**.
 - A revisão avisa, antes de **Pedir ajustes**, que o agente recomeça na hora e usa a conta de IA da pessoa.
 - Base para português e inglês: o idioma se escolhe na apresentação ou em Configurações > Aparência e fica salvo. Por enquanto as abas e os botões do topo, a apresentação (menos a lista de ferramentas e os campos de Ajustar) e o seletor estão traduzidos; o resto segue em português.
-- **Privacidade e feedback** em Configurações: o que fica no computador e o que sai, quais empresas recebem dados das IAs conectadas, apagar de vez o histórico do projeto e contar um problema ou ideia. O relato mostra o texto exato, com senhas em formatos conhecidos escondidas, e só é publicado quando a pessoa confirma no GitHub. Em português e inglês.
+- **Privacidade e feedback** em Configurações: o que fica no computador e o que sai, quais empresas recebem dados das IAs conectadas, apagar o histórico do projeto (com aviso quando uma cópia antiga ainda pode ter o texto) e contar um problema ou ideia. O relato mostra o texto exato, com senhas escondidas, também as escritas em frase, como "minha senha é…", e só é publicado quando a pessoa confirma no GitHub. Em português e inglês.
 - Resumo ao concluir uma entrega: o que mudou, teste, parecer, branch, commit, modelo e custo quando a ferramenta informa, com o próximo passo.
 - Faixa **Agora, Próximo e Você** no alto da conversa.
 

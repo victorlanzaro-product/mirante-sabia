@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -152,6 +153,36 @@ describe('SqliteEventRepository', () => {
       const reopened = await SqliteEventRepository.open(file)
       await expect(reopened.list('project-a')).resolves.toEqual([config, event('after')])
       await expect(reopened.list('project-b')).resolves.toEqual([event('other', 'project-b')])
+    })
+
+    it('remove as sobras de gravação do banco e deixa o que está em uso ou não é dele', async () => {
+      const { directory, repository } = await setup()
+      const dead = spawnSync(process.execPath, ['-e', '']).pid // processo que já terminou
+      const stale = [`events.db.${dead}.tmp`, `events.db.bak.${dead}.tmp`]
+      const inUse = `events.db.${process.ppid}.tmp` // outro processo vivo
+      const others = ['outro.db.1.tmp', `events.db.${dead}.tmp.txt`, 'eventsXdb.1.tmp']
+      for (const name of [...stale, inUse, ...others]) writeFileSync(join(directory, name), secret)
+      expect(repository.oldCopies()).toEqual([inUse])
+      expect(readdirSync(directory)).toEqual(expect.arrayContaining(stale)) // consultar não apaga
+
+      expect(repository.cleanOldCopies()).toEqual([inUse])
+      expect(readdirSync(directory).sort()).toEqual(['events.db', 'events.db.bak', inUse, ...others].sort())
+    })
+
+    it('não apaga a cópia de um banco ilegível, mas diz que ela existe', async () => {
+      const { directory, file } = await setup()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const damaged = `${secret} arquivo estragado`
+        writeFileSync(file, damaged)
+        const repository = await SqliteEventRepository.open(file)
+        const [copy, ...rest] = repository.oldCopies()
+        expect(rest).toEqual([])
+        expect(copy).toMatch(/^events\.db\.corrupt-\d+$/)
+        repository.deleteEvents('project-a', ['policy.configured'])
+        expect(repository.cleanOldCopies()).toEqual([copy])
+        expect(readFileSync(join(directory, copy), 'utf8')).toBe(damaged)
+      } finally { warn.mockRestore() }
     })
 
     it('falha no meio mantém o histórico inteiro, em uso e no disco', async () => {

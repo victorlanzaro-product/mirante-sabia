@@ -47,7 +47,7 @@ describe('o renderer só envia comandos, nunca publica evento (borda A1a)', () =
     expect([...groups].sort()).toEqual(['chat', 'codex', 'commands', 'events', 'feedback', 'privacy', 'projects', 'terminal', 'tools', 'workspace'])
     // A conversa só envia, refaz, para e acompanha; nunca grava evento por conta própria.
     expect(bridgeCalls().filter(call => call.startsWith('chat.'))).toEqual(['chat.current', 'chat.onEvent', 'chat.retry', 'chat.send', 'chat.stop'])
-    expect(bridgeCalls().filter(call => /^(feedback|privacy)\./.test(call))).toEqual(['feedback.open', 'feedback.prepare', 'privacy.deleteHistory', 'privacy.openDataFolder', 'privacy.openRules'])
+    expect(bridgeCalls().filter(call => /^(feedback|privacy)\./.test(call))).toEqual(['feedback.open', 'feedback.prepare', 'privacy.deleteHistory', 'privacy.oldCopies', 'privacy.openDataFolder', 'privacy.openRules'])
     expect(bridgeCalls().filter(call => call.startsWith('projects.'))).toEqual(['projects.choose', 'projects.inspect', 'projects.list', 'projects.resume'])
     expect(bridgeCalls().filter(call => call.startsWith('tools.'))).toEqual(['tools.detect', 'tools.recheck'])
   })

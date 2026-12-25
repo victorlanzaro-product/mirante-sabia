@@ -123,6 +123,8 @@ export interface MiranteBridge {
   privacy: {
     /** Remove conversas, tarefas e auditoria do projeto ativo. Recusa com trabalho em andamento. */
     deleteHistory(projectId?: string): Promise<DeleteHistoryResult>
+    /** Nomes dos arquivos antigos que apagar o histórico não remove. */
+    oldCopies(): Promise<string[]>
     openDataFolder(): Promise<void>
     /** Abre no navegador as regras da empresa dona da ferramenta. */
     openRules(provider: ToolProvider): Promise<void>

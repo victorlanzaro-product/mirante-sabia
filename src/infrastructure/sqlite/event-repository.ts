@@ -1,4 +1,5 @@
-import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { LEGACY_PROJECT_ID, normalizeEventProjectId, type DomainEvent } from '../../shared/domain'
 import type { EventRepository } from '../../core/event-bus'
@@ -6,6 +7,12 @@ import type { EventRepository } from '../../core/event-bus'
 function writeDurably(path: string, data: Uint8Array) {
   const fd = openSync(path, 'w')
   try { writeFileSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) } // writeFileSync repete até gravar tudo
+}
+
+/** Outra janela do Mirante pode estar gravando agora: na dúvida, conta como em uso. */
+function isRunning(pid: number): boolean {
+  if (pid === process.pid) return false // a gravação deste processo é síncrona: aqui já terminou
+  try { process.kill(pid, 0); return true } catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH' }
 }
 
 function openDatabaseIfValid(SQL: SqlJsStatic, filePath: string): Database | undefined {
@@ -141,6 +148,34 @@ export class SqliteEventRepository implements EventRepository {
     }
     this.db.close()
     this.db = next
+  }
+
+  /** Só arquivos com o nome exato que este banco usa; pastas e atalhos ficam de fora. */
+  private leftovers(): Array<{ name: string; path: string; removable: boolean }> {
+    const folder = dirname(this.filePath)
+    const prefix = `${basename(this.filePath)}.`
+    return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.startsWith(prefix)).flatMap(({ name }) => {
+      const suffix = name.slice(prefix.length)
+      const pid = /^(?:bak\.)?(\d+)\.tmp$/.exec(suffix)?.[1]
+      if (!pid && !/^corrupt-\d+$/.test(suffix)) return []
+      return [{ name, path: join(folder, name), removable: Boolean(pid) && !isRunning(Number(pid)) }]
+    })
+  }
+
+  oldCopies(): string[] {
+    return this.leftovers().filter(({ removable }) => !removable).map(({ name }) => name).sort()
+  }
+
+  /** `.corrupt-*` fica: pode ser a única cópia do histórico de outros projetos. Quem decide é a pessoa. */
+  cleanOldCopies(): string[] {
+    try {
+      return this.leftovers().filter(({ path, removable }) => {
+        if (!removable) return true
+        try { unlinkSync(path); return false } catch { return existsSync(path) }
+      }).map(({ name }) => name).sort()
+    } catch {
+      return [`${basename(this.filePath)}.*`] // sem conseguir olhar a pasta, não dá para dizer que não sobrou nada
+    }
   }
 
   async append(event: DomainEvent): Promise<boolean> {

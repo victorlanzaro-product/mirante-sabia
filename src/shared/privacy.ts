@@ -10,7 +10,8 @@ export const TOOL_COMPANIES: Record<ToolProvider, { company: string; rulesUrl: s
 export const REPORTS_PAGE = 'github.com/victorlanzaro-product/mirante-sabia/issues'
 export const MAX_REPORT_CHARS = 2_000
 
-export type DeleteHistoryResult = { ok: true } | { ok: false; reason: 'busy' }
+/** `oldCopies`: arquivos antigos que ficaram na pasta de dados e ainda podem ter o texto apagado. */
+export type DeleteHistoryResult = { ok: true; oldCopies: string[] } | { ok: false; reason: 'busy' }
 
 export type ReportKind = 'problem' | 'idea'
 export interface PrepareReportInput { kind: ReportKind; text: string; includeVersions: boolean; language: 'pt-BR' | 'en' }

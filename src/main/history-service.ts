@@ -8,6 +8,5 @@ export async function deleteProjectHistory(bus: EventBus, projectId: string, isW
   const live = Object.values(executions).some(({ status }) => ['queued', 'starting', 'running'].includes(status))
   // Daqui até o fim é síncrono: nenhum trabalho começa entre a checagem e a remoção.
   if (live || isWorking(projectId)) return { ok: false, reason: 'busy' }
-  bus.deleteHistory(projectId)
-  return { ok: true }
+  return { ok: true, oldCopies: bus.deleteHistory(projectId) }
 }

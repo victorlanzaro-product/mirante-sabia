@@ -111,6 +111,7 @@ const bridge: MiranteBridge = {
   },
   privacy: {
     deleteHistory: (projectId) => ipcRenderer.invoke('mirante:privacy:delete-history', projectId),
+    oldCopies: () => ipcRenderer.invoke('mirante:privacy:old-copies'),
     openDataFolder: () => ipcRenderer.invoke('mirante:privacy:open-data-folder'),
     openRules: (provider) => ipcRenderer.invoke('mirante:privacy:open-rules', provider)
   },

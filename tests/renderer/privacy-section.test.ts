@@ -17,7 +17,8 @@ const onConnectTool = vi.fn()
 
 const actions = () => ({
   pendingDeliveries: 0,
-  deleteHistory: vi.fn<PrivacyActions['deleteHistory']>(async () => ({ ok: true })),
+  deleteHistory: vi.fn<PrivacyActions['deleteHistory']>(async () => ({ ok: true, oldCopies: [] })),
+  oldCopies: vi.fn<PrivacyActions['oldCopies']>(async () => []),
   openDataFolder: vi.fn<PrivacyActions['openDataFolder']>(async () => {}),
   openRules: vi.fn<PrivacyActions['openRules']>(async () => {}),
   prepareReport: vi.fn<PrivacyActions['prepareReport']>(async ({ text }) => ({ id: 'relato-1', text: `[Problema] ${text}\n\nMirante 0.1.0 · macOS 26.1`, maskedCount: 0 })),
@@ -131,6 +132,35 @@ describe('Apagar histórico', () => {
     act(() => folder.focus())
     mount({ privacy })
     expect(doc.activeElement).toBe(button(pt.data.openFolder))
+  })
+
+  it.each<Language>(['pt-BR', 'en'])('avisa da cópia antiga antes e depois, com o caminho da pasta, e não diz que apagou tudo (%s)', async (language) => {
+    const texts = TEXTS[language].privacy.data
+    const copy = 'mirante-sabia.db.corrupt-1766600000000'
+    const privacy = actions()
+    privacy.oldCopies.mockResolvedValue([copy])
+    privacy.deleteHistory.mockResolvedValue({ ok: true, oldCopies: [copy] })
+    mount({ privacy }, language)
+    await click(button(texts.delete))
+    for (const text of [texts.oldCopiesTitle, texts.oldCopiesBefore, copy]) expect(container.textContent).toContain(text)
+    await click(button(texts.openFolder))
+    expect(privacy.deleteHistory).not.toHaveBeenCalled()
+    await click(button(texts.confirmYes))
+    for (const text of [texts.oldCopiesTitle, texts.oldCopiesAfter, copy]) expect(container.textContent).toContain(text)
+    expect(container.textContent).not.toContain(texts.deleted)
+    await click(button(texts.openFolder))
+    expect(privacy.openDataFolder).toHaveBeenCalledTimes(2)
+  })
+
+  it('sem cópia antiga não assusta; sem conseguir conferir, avisa que pode haver', async () => {
+    const privacy = actions()
+    mount({ privacy })
+    await click(button(pt.data.delete))
+    expect(container.textContent).not.toContain(pt.data.oldCopiesTitle)
+    await click(button(pt.data.confirmNo))
+    privacy.oldCopies.mockRejectedValueOnce(new Error('sem permissão'))
+    await click(button(pt.data.delete))
+    expect(container.textContent).toContain(pt.data.oldCopiesTitle)
   })
 
   it.each([['busy', pt.data.busyTitle, /Nada foi apagado/], ['error', pt.data.errorTitle, /continua inteiro/]] as const)('quando não apaga (%s), avisa que o histórico continua', async (reason, title, text) => {
