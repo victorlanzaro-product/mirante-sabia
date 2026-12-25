@@ -172,17 +172,17 @@ describe('posição do cartão do agente', () => {
     // de 1009×1825 e cartão ativo de 380×265,94.
     const desks = [
       { name: 'Mirante', x: 372.66, y: 147, width: 263.69, height: 142.25 },
-      { name: 'Specialist 1', x: 24, y: 303.25, width: 474.5, height: 178.25 },
-      { name: 'Reviewer 2', x: 510.5, y: 303.25, width: 474.5, height: 178.25 },
-      { name: 'Specialist 3', x: 24, y: 495.5, width: 474.5, height: 178.25 },
-      { name: 'Reviewer 4', x: 510.5, y: 495.5, width: 474.5, height: 178.25 },
-      { name: 'Specialist 5', x: 24, y: 687.75, width: 474.5, height: 178.25 },
-      { name: 'Specialist 6', x: 510.5, y: 687.75, width: 474.5, height: 178.25 },
-      { name: 'Reviewer 7', x: 24, y: 880, width: 474.5, height: 178.25 },
-      { name: 'Specialist 8', x: 510.5, y: 880, width: 474.5, height: 178.25 },
-      { name: 'Reviewer 9', x: 24, y: 1072.25, width: 474.5, height: 178.25 },
-      { name: 'Specialist 10', x: 510.5, y: 1072.25, width: 474.5, height: 178.25 },
-      { name: 'Reviewer 11', x: 24, y: 1264.5, width: 474.5, height: 178.25 }
+      { name: 'Especialista 1', x: 24, y: 303.25, width: 474.5, height: 178.25 },
+      { name: 'Revisor 2', x: 510.5, y: 303.25, width: 474.5, height: 178.25 },
+      { name: 'Especialista 3', x: 24, y: 495.5, width: 474.5, height: 178.25 },
+      { name: 'Revisor 4', x: 510.5, y: 495.5, width: 474.5, height: 178.25 },
+      { name: 'Especialista 5', x: 24, y: 687.75, width: 474.5, height: 178.25 },
+      { name: 'Especialista 6', x: 510.5, y: 687.75, width: 474.5, height: 178.25 },
+      { name: 'Revisor 7', x: 24, y: 880, width: 474.5, height: 178.25 },
+      { name: 'Especialista 8', x: 510.5, y: 880, width: 474.5, height: 178.25 },
+      { name: 'Revisor 9', x: 24, y: 1072.25, width: 474.5, height: 178.25 },
+      { name: 'Especialista 10', x: 510.5, y: 1072.25, width: 474.5, height: 178.25 },
+      { name: 'Revisor 11', x: 24, y: 1264.5, width: 474.5, height: 178.25 }
     ]
     expect(expectSafePlacements(desks, { width: 1009, height: 1825 }, { width: 380, height: 265.94 })).toBe(10)
   })
@@ -192,17 +192,17 @@ describe('posição do cartão do agente', () => {
     // de 1425×1131; o cartão ativo também mede 380×265,94.
     const desks = [
       { name: 'Mirante', x: 580.66, y: 189, width: 263.69, height: 142.25 },
-      { name: 'Specialist 1', x: 122.5, y: 345.25, width: 286, height: 178.25 },
-      { name: 'Reviewer 2', x: 420.5, y: 345.25, width: 199.61, height: 178.25 },
-      { name: 'Specialist 3', x: 804.89, y: 345.25, width: 199.61, height: 178.25 },
-      { name: 'Reviewer 4', x: 1016.5, y: 345.25, width: 286, height: 178.25 },
-      { name: 'Specialist 5', x: 122.5, y: 537.5, width: 286, height: 178.25 },
-      { name: 'Specialist 6', x: 420.5, y: 537.5, width: 199.61, height: 178.25 },
-      { name: 'Reviewer 7', x: 804.89, y: 537.5, width: 199.61, height: 178.25 },
-      { name: 'Specialist 8', x: 1016.5, y: 537.5, width: 286, height: 178.25 },
-      { name: 'Reviewer 9', x: 122.5, y: 729.75, width: 286, height: 178.25 },
-      { name: 'Specialist 10', x: 420.5, y: 729.75, width: 199.61, height: 178.25 },
-      { name: 'Reviewer 11', x: 804.89, y: 729.75, width: 199.61, height: 178.25 }
+      { name: 'Especialista 1', x: 122.5, y: 345.25, width: 286, height: 178.25 },
+      { name: 'Revisor 2', x: 420.5, y: 345.25, width: 199.61, height: 178.25 },
+      { name: 'Especialista 3', x: 804.89, y: 345.25, width: 199.61, height: 178.25 },
+      { name: 'Revisor 4', x: 1016.5, y: 345.25, width: 286, height: 178.25 },
+      { name: 'Especialista 5', x: 122.5, y: 537.5, width: 286, height: 178.25 },
+      { name: 'Especialista 6', x: 420.5, y: 537.5, width: 199.61, height: 178.25 },
+      { name: 'Revisor 7', x: 804.89, y: 537.5, width: 199.61, height: 178.25 },
+      { name: 'Especialista 8', x: 1016.5, y: 537.5, width: 286, height: 178.25 },
+      { name: 'Revisor 9', x: 122.5, y: 729.75, width: 286, height: 178.25 },
+      { name: 'Especialista 10', x: 420.5, y: 729.75, width: 199.61, height: 178.25 },
+      { name: 'Revisor 11', x: 804.89, y: 729.75, width: 199.61, height: 178.25 }
     ]
     expect(expectSafePlacements(desks, { width: 1425, height: 1131 }, { width: 380, height: 265.94 })).toBe(10)
   })

@@ -129,6 +129,8 @@ export interface MiranteBridge {
     consult(taskId: string, agentIds: string[]): Promise<CodexRunHandle[]>
     startBatch(items: Array<{ taskId: string; prompt: string }>): Promise<BatchItemResult[]>
     proposePlan(goal: string): Promise<CodexRunHandle>
+    /** Aprovar o plano é a ordem para começar: inicia as tarefas dele que não dependem de outra. */
+    startPlan(planId: string): Promise<StartPlanResult>
     /** Compatibility alias for the first UI. */
     run(taskId: string, prompt: string): Promise<CodexRunHandle>
     cancel(runId: string): Promise<void>
@@ -214,12 +216,20 @@ export interface PrepareProjectInput {
   /** Vazio: sem teste automático. */
   verificationCommand: string
   autonomy: 'autonomous' | 'approval'
+  /** Quando outro agente revisa antes da pessoa. Ausente: não muda o que o projeto já tem. */
+  reviewPreference?: 'always' | 'as-needed'
   projectId?: string
 }
 export interface PrepareProjectResult { createdAgentIds: string[] }
 export interface CreateConnectionInput { sourceId: string; targetId: string; kind: ConnectionKind; projectId?: string }
 
 export type CodexStatus = 'queued' | 'starting' | 'running' | 'succeeded' | 'completed' | 'failed' | 'cancelled' | 'timed_out'
+
+export interface StartPlanResult {
+  started: string[]
+  /** Prontas que não começaram agora, com o motivo que a pessoa lê. */
+  waiting: Array<{ taskId: string; title: string; reason: string }>
+}
 
 /** Resultado por item do lote (G3): falha de um item não apaga a execução iniciada pelo outro. */
 export type BatchItemResult = { taskId: string; ok: true; handle: CodexRunHandle } | { taskId: string; ok: false; reason: string }

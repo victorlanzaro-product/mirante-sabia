@@ -8,7 +8,7 @@ import { EventBus } from '../core/event-bus'
 import { findHumanStop, hasHumanStopRequest, isTaskStoppedByHuman, projectEvents } from '../core/projector'
 import { createTask, requestHumanApproval, submitReviewDecision } from './command-service'
 import { quickTaskFromText } from '../shared/quick-task'
-import type { StartCiFixResult, StartQuickTaskResult } from '../shared/bridge'
+import type { StartCiFixResult, StartPlanResult, StartQuickTaskResult } from '../shared/bridge'
 import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type ExecutionKind, type ProviderId, type RuntimeProfileId } from '../shared/domain'
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
@@ -72,6 +72,8 @@ export interface OrchestrationService {
   startCiFix(input: { executionId: string }): Promise<StartCiFixResult>
   retryAfterLimit(input: { provider: ProviderId }): Promise<{ resumed: number }>
   proposePlan(goal: string): Promise<RunHandle>
+  /** Começa as tarefas livres de um plano que a pessoa acabou de aprovar. */
+  startPlan(planId: string): Promise<StartPlanResult>
   reconcile(targetProjectId?: string): Promise<number>
   cancel(runId: string): Promise<void>
   available(): boolean
@@ -926,7 +928,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     if (!task) throw new Error('Task does not exist.')
     assertNoTerminalSession(state, taskId)
     if (Object.values(state.executions).some((execution) => execution.taskId === taskId && execution.kind === 'consultation' && isLive(execution.status))) {
-      throw new Error('Aguarde as consultas do squad terminarem antes de executar o Dev.')
+      throw new Error('Aguarde as consultas do time terminarem antes de executar o Dev.')
     }
     const [admission] = admit(state, maxConcurrentExecutions, [{ taskId, agentId: task.assigneeId }])
     return startReserved({ ...admission, taskId }, prompt, resourcesPreflighted, resumeThreadId)
@@ -1170,6 +1172,40 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const busy = agentId ? busyReason(after, { taskId, agentId }) : undefined
     return { taskId, started: false, reason: failure ?? busy ?? 'O Dev ainda não começou; a tarefa está na fila.' }
   }
+  const startPlan = async (planId: string): Promise<StartPlanResult> => {
+    if (closed) throw new Error('O orquestrador está sendo encerrado.')
+    const before = projectEvents(await bus.list(projectId))
+    const plan = typeof planId === 'string' ? before.plans[planId] : undefined
+    if (!plan || plan.projectId !== projectId || plan.status !== 'applied') throw new Error('Aprove o plano antes de começar.')
+    const effect = before.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation
+    if (effect === 'deny') throw new Error('Negado pela política do projeto.')
+    const isPlanTask = (taskId: string) => taskId.startsWith(`plan-task:${planId}:`)
+    const ready = Object.values(before.tasks).filter((task) => isPlanTask(task.id) && task.status === 'queued')
+    const reasons = new Map<string, string>()
+    if (effect === 'allow') {
+      // A fila automática já foi acionada pelo plano: só espera a rodada, sem iniciar de novo.
+      await coordinate(['queued'])
+      while (coordinationPromise) await coordinationPromise.catch(() => undefined)
+    } else {
+      for (const task of ready) {
+        try { await start(task.id, missionPrompt(task)) } catch (error) { reasons.set(task.id, redactBounded(error instanceof Error ? error.message : String(error), 300)) }
+      }
+    }
+    const after = projectEvents(await bus.list(projectId))
+    const started: string[] = []
+    const waiting: StartPlanResult['waiting'] = []
+    for (const task of Object.values(after.tasks).filter((item) => isPlanTask(item.id) && item.status !== 'completed')) {
+      if (task.status === 'draft') {
+        const before = task.dependencyIds.filter((id) => after.tasks[id]?.status !== 'completed').map((id) => `“${after.tasks[id]?.title ?? id}”`)
+        waiting.push({ taskId: task.id, title: task.title, reason: before.length ? `Começa depois de ${before.join(' e ')}.` : 'Ainda não foi liberada.' })
+        continue
+      }
+      if (task.status === 'queued' || task.status === 'failed') {
+        waiting.push({ taskId: task.id, title: task.title, reason: reasons.get(task.id) ?? busyReason(after, { taskId: task.id, agentId: task.assigneeId }) ?? 'Ainda não começou; está na fila.' })
+      } else started.push(task.id)
+    }
+    return { started, waiting }
+  }
   const ciFixStarts = new Map<string, Promise<StartCiFixResult>>()
   const startCiFix = (input: { executionId: string }): Promise<StartCiFixResult> => {
     const executionId = typeof input?.executionId === 'string' ? input.executionId.trim() : ''
@@ -1263,7 +1299,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       const prompt = [
         'Você é o Mirante de uma plataforma multiagente. Analise o workspace em modo somente leitura e proponha um time de especialistas e um DAG executável.',
         `Projeto: ${project?.name ?? projectId}`,
-        `Objetivo do projeto: ${project?.goal ?? ''}`,
+        ...(project?.goal ? [`Objetivo do projeto: ${project.goal}`] : []),
         `Objetivo desta operação: ${goal}`,
         'Responda APENAS JSON válido neste formato:',
         `{"summary":"...","specialists":[{"key":"especialista","role":"developer","name":"...","mission":"...","provider":"${planProvider}","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}`,
@@ -1383,7 +1419,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   const service: OrchestrationService = {
     activeRunCount: () => activeRuns.size,
     currentWorkspace: () => restoreWorkspace(),
-    start, resume, consult, startBatch, coordinate, startQuick, startCiFix, retryAfterLimit, proposePlan, reconcile, cancel,
+    start, resume, consult, startBatch, coordinate, startQuick, startCiFix, retryAfterLimit, proposePlan, startPlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),
     availability: () => adapterFor(defaultProvider).checkAvailability(workspace),
     providers: async () => Promise.all(runtimeRegistry.providers().map(async (provider) => ({
@@ -1497,6 +1533,7 @@ export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
     return resolve().startCiFix({ executionId: typeof input?.executionId === 'string' ? input.executionId : '' })
   })
   ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => resolve().proposePlan(goal))
+  ipcMain.handle('mirante:runtime:start-plan', (_event, planId: string) => resolve().startPlan(planId))
   ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
   ipcMain.handle('mirante:runtime:cancel', (_event, runId: string) => resolve().cancel(runId))
   ipcMain.handle('mirante:execution:cancel', (_event, runId: string) => resolve().cancel(runId))

@@ -29,7 +29,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
   {
     id: 'squad',
     group: 'project',
-    title: 'Squad e agentes',
+    title: 'Time e agentes',
     subtitle: 'Configure nome, ferramenta, modelo e missão de cada agente ou adicione especialistas.',
     keywords: ['agentes', 'squad', 'mirante', 'maestro', 'dev', 'reviewer', 'especialista', 'modelo', 'missao', 'provider', 'claude', 'codex']
   },
@@ -52,7 +52,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     group: 'project',
     title: 'Governança e limites',
     subtitle: 'Autonomia do Mirante, permissões por ação e limites de execução.',
-    keywords: ['governanca', 'autonomia', 'politica', 'permissao', 'timeout', 'concorrencia', 'circuit breaker', 'limites']
+    keywords: ['governanca', 'autonomia', 'politica', 'permissao', 'timeout', 'concorrencia', 'breaker', 'falhas seguidas', 'limites']
   },
   {
     id: 'appearance',
@@ -108,7 +108,7 @@ export const POLICY_ACTION_META: ReadonlyArray<{ action: PolicyAction; label: st
 export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
   maestro: 'Mirante',
   developer: 'Dev',
-  reviewer: 'Reviewer',
+  reviewer: 'Revisor',
   specialist: 'Especialista',
   human: 'Operador'
 }
@@ -168,8 +168,8 @@ export function parseProjectConfigJson(raw: string): { ok: true; profile: Projec
   if (!parsed || typeof parsed !== 'object') return { ok: false, error: 'O perfil deve ser um objeto JSON.' }
   const obj = parsed as Record<string, unknown>
   const project = obj.project && typeof obj.project === 'object' ? obj.project as Record<string, unknown> : null
-  if (!project || typeof project.name !== 'string' || !project.name.trim() || typeof project.goal !== 'string' || !project.goal.trim()) {
-    return { ok: false, error: 'O JSON precisa conter project.name e project.goal preenchidos.' }
+  if (!project || typeof project.name !== 'string' || !project.name.trim() || typeof project.goal !== 'string') {
+    return { ok: false, error: 'O arquivo precisa ter project.name preenchido e project.goal, que pode ser vazio.' }
   }
   const badgeColor = isProjectBadgeColor(project.badgeColor) ? project.badgeColor : undefined
   const shortCode = typeof project.shortCode === 'string' && project.shortCode.trim() ? project.shortCode.trim().toLocaleUpperCase('pt-BR').slice(0, 3) : undefined

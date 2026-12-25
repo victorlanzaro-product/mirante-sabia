@@ -49,6 +49,8 @@ export interface SettingsSessionData {
   onResetAppPreferences: () => void
   onUpdateNotificationPreferences: (patch: Partial<NotificationPreferences>) => void
   onRecheckTools: () => void
+  /** Reabre a apresentação do primeiro uso, sem mudar o projeto. */
+  onReviewOnboarding?: () => void
   onDeclarePersonalProfile: (provider: ToolProvider) => void
 }
 

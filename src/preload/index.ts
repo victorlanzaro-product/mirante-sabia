@@ -118,6 +118,7 @@ const bridge: MiranteBridge = {
     consult: (taskId, agentIds) => ipcRenderer.invoke('mirante:runtime:consult', taskId, agentIds),
     startBatch: (items) => ipcRenderer.invoke('mirante:runtime:start-batch', items),
     proposePlan: (goal) => ipcRenderer.invoke('mirante:runtime:propose-plan', goal),
+    startPlan: (planId) => ipcRenderer.invoke('mirante:runtime:start-plan', planId),
     run: (taskId, prompt) => ipcRenderer.invoke('mirante:runtime:run', taskId, prompt),
     cancel: (runId) => ipcRenderer.invoke('mirante:runtime:cancel', runId)
   }

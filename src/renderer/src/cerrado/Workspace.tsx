@@ -208,7 +208,7 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
     {!showPrepare && !reviewChoicePending && !props.timeline.length && !agent.requests.length && !(agent.member.mirante && props.miranteLive) && (agent.member.mirante ? (
       <section className="cz-start-here" aria-labelledby="cz-start-here-title">
         <h3 id="cz-start-here-title">Me diga o que você precisa</h3>
-        <p>Descreva o resultado esperado. O Mirante organiza o plano e coordena o squad.</p>
+        <p>Descreva o resultado esperado. O Mirante organiza o plano e coordena o time.</p>
         <div className="cz-start-chips">
           {MIRANTE_SUGGESTIONS.map((suggestion) => (
             <button

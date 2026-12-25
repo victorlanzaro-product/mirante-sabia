@@ -1,0 +1,85 @@
+/* Onboarding: única tela em que o sabiá voa sem estar trabalhando. */
+.ob { display: flex; flex-direction: column; align-items: center; gap: 24px; flex: 1; min-height: 0; padding: 24px; overflow: auto; background: var(--color-surface); color: var(--color-text); font: 16px/1.5 var(--font-ui); }
+.ob p, .ob h2 { margin: 0; }
+.ob-track { position: relative; flex: none; width: min(100%, 680px); padding-top: 100px; }
+.ob-track ol { display: grid; grid-template-columns: repeat(var(--ob-steps), 1fr); margin: 0; padding: 0; list-style: none; }
+.ob-track li { position: relative; display: grid; justify-items: center; gap: 8px; color: var(--color-text-muted); font-size: 14px; }
+.ob-track li + li::before { content: ''; position: absolute; top: 11px; right: 50%; width: 100%; height: 2px; background: var(--color-border); }
+.ob-track li[data-done] + li::before { background: var(--color-action-primary); }
+.ob-track li[aria-current] { color: var(--color-text); font-weight: 600; }
+.ob-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--color-border-strong); border-radius: 50%; background: var(--color-surface); font-size: 13px; }
+.ob-track li[data-done] .ob-dot { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-on-action-primary); }
+.ob-track li[aria-current] .ob-dot { border-color: var(--color-action-text); }
+
+/* O trilho do sabiá tem a largura de uma etapa: andar 100% é andar uma etapa. */
+.ob-bird { position: absolute; top: 0; left: 0; width: calc(100% / var(--ob-steps)); height: 96px; transform: translateX(calc(var(--ob-index) * 100%)); transition: transform .8s cubic-bezier(.4, 0, .3, 1); pointer-events: none; }
+.ob-hop { position: absolute; left: calc(50% - 48px); width: 96px; height: 96px; animation: ob-hop .9s ease-in-out 1 both; }
+.ob-hop > * { position: absolute; inset: 0; width: 96px; height: 96px; image-rendering: pixelated; }
+.ob-flying { background-size: 192px 96px; opacity: 0; animation: ob-flap .18s step-end 5, ob-flying .9s step-end 1; }
+.ob-perched { animation: ob-perched .9s step-end 1 both; }
+
+.ob-step { position: relative; display: grid; gap: 16px; width: min(100%, 560px); animation: ob-in .3s ease-out 1 both; }
+.ob-step h2 { font: 600 28px/1.2 var(--font-ui); outline: none; }
+.ob-step > p, .ob-form > p { color: var(--color-text-muted); }
+.ob-form { display: grid; gap: 16px; }
+.ob .ob-found { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--color-text); }
+.ob-check { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--color-action-primary); color: var(--color-on-action-primary); font-size: 14px; animation: ob-pop .3s ease-out .2s 1 both; }
+.ob code { padding: 1px 6px; border-radius: var(--radius-sm); background: var(--color-code-bg); font: 14px/1.5 var(--font-mono); }
+.ob-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.ob-actions a { color: var(--color-action-text); }
+.cz.cz .ob-actions button.ui-button { min-height: 44px; padding: 10px 24px; font-size: 16px; }
+.cz.cz button.ob-skip { justify-self: start; padding: 6px 0; border: 0; background: none; color: var(--color-text-muted); font: 14px/1.4 var(--font-ui); text-decoration: underline; cursor: pointer; }
+.ob-more summary { color: var(--color-text-muted); cursor: pointer; }
+.ob-more[open] summary { margin-bottom: 12px; }
+.ob-more .cz-prepare { display: grid; gap: 14px; }
+
+.ob-team { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
+.ob-team li { display: flex; align-items: center; gap: 12px; animation: ob-in .3s ease-out .1s 1 both; }
+.ob-team li + li { animation-delay: .25s; }
+.ob-team img { flex: none; width: 64px; height: 64px; image-rendering: pixelated; }
+.ob-team span { display: grid; gap: 2px; font-size: 14px; }
+.ob-team strong { font-size: 16px; }
+.ob-team small { color: var(--color-text-muted); font-size: 13px; }
+
+.ob-ideas { display: grid; gap: 8px; }
+.cz.cz .ob-ideas button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: 15px/1.4 var(--font-ui); text-align: left; cursor: pointer; }
+.cz.cz .ob-ideas button:hover, .cz.cz .ob-ideas button[aria-pressed='true'] { border-color: var(--color-action-text); background: var(--color-surface-raised); }
+.ob-request { display: grid; gap: 6px; font-size: 14px; }
+.ob-request textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg); color: var(--color-text); font: 16px/1.5 var(--font-ui); resize: vertical; }
+
+.ob-cheer { position: absolute; top: 0; left: 50%; pointer-events: none; }
+.ob-cheer i { --ob-side: calc((var(--ob-piece) - 5.5) * 44px); position: absolute; width: 8px; height: 8px; background: var(--color-action-text); opacity: 0; animation: ob-cheer 1.2s ease-out 1; }
+.ob-cheer i:nth-child(3n) { background: var(--color-state-running); }
+.ob-cheer i:nth-child(3n + 1) { background: var(--color-state-review); }
+.ob-cheer i:nth-child(1) { --ob-piece: 1; } .ob-cheer i:nth-child(2) { --ob-piece: 2; } .ob-cheer i:nth-child(3) { --ob-piece: 3; }
+.ob-cheer i:nth-child(4) { --ob-piece: 4; } .ob-cheer i:nth-child(5) { --ob-piece: 5; } .ob-cheer i:nth-child(6) { --ob-piece: 6; }
+.ob-cheer i:nth-child(7) { --ob-piece: 7; } .ob-cheer i:nth-child(8) { --ob-piece: 8; } .ob-cheer i:nth-child(9) { --ob-piece: 9; }
+.ob-cheer i:nth-child(10) { --ob-piece: 10; }
+
+/* Janela baixa: a ação principal cabe sem rolar. */
+@media (max-height: 820px) {
+  .ob { gap: 16px; padding-top: 12px; }
+  .ob-track { padding-top: 68px; }
+  .ob-bird { height: 64px; }
+  .ob-hop, .ob-hop > * { width: 64px; height: 64px; }
+  .ob-hop { left: calc(50% - 32px); }
+  .ob-flying { background-size: 128px 64px; }
+  .ob-step, .ob-form { gap: 12px; }
+  .ob-step h2 { font-size: 24px; }
+}
+
+@keyframes ob-hop { 0% { transform: translateY(-12px); } 45% { transform: translateY(-32px); } 100% { transform: translateY(0); } }
+@keyframes ob-flap { 0% { background-position: 0 0; } 50% { background-position: 100% 0; } }
+@keyframes ob-flying { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ob-perched { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ob-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ob-pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes ob-cheer { 0% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: translate(var(--ob-side), 180px) rotate(180deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-bird { transition: none; }
+  .ob-hop, .ob-flying, .ob-perched, .ob-step, .ob-check, .ob-team li, .ob-cheer i { animation: none; }
+}
+
+.ob-resume { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 10px 24px; background: var(--color-surface-raised); color: var(--color-text); font: 14px/1.4 var(--font-ui); }
+.cz.cz .ob-resume button { padding: 6px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: inherit; cursor: pointer; }

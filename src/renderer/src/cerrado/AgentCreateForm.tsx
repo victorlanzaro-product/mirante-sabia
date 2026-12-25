@@ -110,11 +110,11 @@ export function AgentCreateForm({ usedAnimals, detections, checking = false, too
           const selected = draft.animal === animal
           return <button key={animal} type="button" role="radio" aria-checked={selected} className={selected ? 'is-selected' : undefined} title={OFFICE_ANIMAL_LABELS[animal]} onClick={() => update({ animal })}>
             <img src={spriteForPose(animal, 'trabalhando')} alt="" draggable={false} />
-            <span className="sr-only">{OFFICE_ANIMAL_LABELS[animal]}{usedAnimals.includes(animal) ? ' (já no squad)' : ''}</span>
+            <span className="sr-only">{OFFICE_ANIMAL_LABELS[animal]}{usedAnimals.includes(animal) ? ' (já no time)' : ''}</span>
           </button>
         })}
       </div>
-      <small>{OFFICE_ANIMAL_LABELS[draft.animal]}{usedAnimals.includes(draft.animal) ? ' · já tem um no squad; o nome na placa diferencia os dois.' : ''}</small>
+      <small>{OFFICE_ANIMAL_LABELS[draft.animal]}{usedAnimals.includes(draft.animal) ? ' · já tem um no time; o nome na placa diferencia os dois.' : ''}</small>
     </fieldset>
     <details className="cz-agent-advanced">
       <summary>Avançado</summary>

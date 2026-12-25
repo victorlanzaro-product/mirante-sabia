@@ -44,7 +44,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('>PF<')
     expect(html).toContain('var(--cerrado-violet-300)')
     expect(html).toContain('Cor do marcador na faixa')
-    expect(html).toContain('Instruções permanentes para o squad')
+    expect(html).toContain('Instruções permanentes para o time')
     expect(html).toContain('Manter cobertura de testes.')
     expect(html).toContain('Trocar pasta')
   })
@@ -68,11 +68,11 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('+ Novo agente')
     expect(html).toContain('Configuração de Mirante')
     expect(html).toContain('Configuração de Dev')
-    expect(html).toContain('Configuração de Reviewer')
+    expect(html).toContain('Configuração de Revisor')
     expect(html).not.toContain('Configuração de Você')
     expect(html).toContain('Trabalhando (ferramenta travada)')
     expect(html).toContain('Rotas de revisão')
-    expect(html).toContain('Reviewer de Dev')
+    expect(html).toContain('Revisor de Dev')
   })
 
   it('seção Governança abre direto sem botão oculto e exibe autonomia, 6 ações e limites', () => {
@@ -81,8 +81,8 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Sempre pedir minha aprovação')
     expect(html).toContain('Executar sozinho')
     expect(html).toContain('Permissões por ação')
-    expect(html).toContain('Timeout (minutos)')
-    expect(html).toContain('Falhas para circuit breaker')
+    expect(html).toContain('Tempo máximo (minutos)')
+    expect(html).toContain('Pausar após quantas falhas seguidas')
   })
 
   it('seção Verificação mostra campo de comando e estado do repositório Git', () => {

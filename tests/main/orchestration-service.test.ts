@@ -35,7 +35,7 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { bootstrapProject, setAgentRuntime, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { decidePlanProposal, bootstrapProject, setAgentRuntime, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -626,6 +626,55 @@ describe('Dev -> Reviewer orchestration', () => {
     await expect(batchService.startBatch([{ taskId: first.taskId, prompt: 'A' }, { taskId: second.taskId, prompt: 'B' }])).rejects.toThrow('execuções simultâneas')
     expect(runtimeInstances[0].starts).toHaveLength(0)
     await batchService.shutdown()
+  })
+
+  const planBus = async (tasks: Array<{ key: string; dependencyKeys: string[] }>, implementation: 'ask' | 'allow', limits?: { maxConcurrentExecutions: number }) => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    await configurePolicy(bus, { implementation }, limits)
+    const occurredAt = new Date().toISOString()
+    const plan = {
+      id: 'plano-ficticio', projectId, goal: 'Objetivo fictício', summary: 'Resumo fictício', status: 'proposed' as const, createdAt: occurredAt,
+      specialists: tasks.map((task) => ({ key: `dev-${task.key}`, name: `Dev ${task.key}`, role: 'developer' as const, mission: 'Implementar.', provider: 'codex-cli' as const })),
+      tasks: tasks.map((task) => ({ ...task, title: `Tarefa ${task.key}`, objective: 'Fazer', scope: 'src', acceptanceCriteria: ['pronto'], assigneeKey: `dev-${task.key}` }))
+    }
+    await bus.publish({ id: 'plano-ficticio-evento', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: 'plano', occurredAt, payload: { executionId: 'execucao-ficticia', plan } } as never)
+    return { bus, planId: plan.id }
+  }
+
+  it('aprovar o plano começa as tarefas livres, mesmo pedindo aprovação', async () => {
+    const { bus, planId } = await planBus([{ key: 'a', dependencyKeys: [] }, { key: 'b', dependencyKeys: ['a'] }], 'ask')
+    const service = registerOrchestrationService(bus, '/fallback')
+    await expect(service.startPlan(planId)).rejects.toThrow('Aprove o plano')
+    await decidePlanProposal(bus, { planId, approved: true })
+    expect(await service.startPlan(planId)).toEqual({ started: [`plan-task:${planId}:a`], waiting: [{ taskId: `plan-task:${planId}:b`, title: expect.any(String), reason: expect.stringMatching(/^Começa depois de “.+”\.$/) }] })
+    expect(runtimeInstances[0].starts).toHaveLength(1)
+    expect(projectEvents(await bus.list(projectId)).tasks[`plan-task:${planId}:b`].status).toBe('draft')
+    await service.shutdown()
+  })
+
+  it('o que passa do limite fica na fila com o motivo', async () => {
+    const { bus, planId } = await planBus([{ key: 'a', dependencyKeys: [] }, { key: 'b', dependencyKeys: [] }], 'ask', { maxConcurrentExecutions: 1 })
+    const service = registerOrchestrationService(bus, '/fallback')
+    await decidePlanProposal(bus, { planId, approved: true })
+    const result = await service.startPlan(planId)
+    expect(result.started).toHaveLength(1)
+    expect(result.waiting).toHaveLength(1)
+    expect(result.waiting[0].reason.length).toBeGreaterThan(10)
+    expect(projectEvents(await bus.list(projectId)).tasks[result.waiting[0].taskId].status).toBe('queued')
+    await service.shutdown()
+  })
+
+  it('no modo que age sozinho, não começa a mesma tarefa duas vezes', async () => {
+    const { bus, planId } = await planBus([{ key: 'a', dependencyKeys: [] }], 'allow')
+    const service = registerOrchestrationService(bus, '/fallback')
+    await decidePlanProposal(bus, { planId, approved: true })
+    expect((await service.startPlan(planId)).started).toEqual([`plan-task:${planId}:a`])
+    expect(runtimeInstances[0].starts).toHaveLength(1)
+    await service.shutdown()
   })
 
   it('coordinates queued missions automatically only when implementation policy is allow', async () => {

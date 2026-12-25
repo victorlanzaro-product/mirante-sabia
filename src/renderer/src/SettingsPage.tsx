@@ -63,7 +63,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
     || trimmedInstructions !== (project?.instructions ?? '').trim()
     || reviewPreference !== project?.reviewPreference
 
-  const canSave = !busy && Boolean(project) && Boolean(trimmedName) && Boolean(trimmedGoal) && !shortCodeError && dirty
+  const canSave = !busy && Boolean(project) && Boolean(trimmedName) && !shortCodeError && dirty
   const previewBg = projectColor(project?.id ?? 'preview', badgeColor || undefined)
   const previewInk = projectMarkInk(badgeColor || undefined)
   const previewMark = projectMarkText(trimmedName || project?.name || 'Projeto', normalizedShortCode || undefined)
@@ -79,7 +79,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
 
   return <>
     <Panel labelledBy="settings-project-identity-title">
-      <PanelHeader id="settings-project-identity-title" title="Identidade e contexto do projeto" meta="Visível na faixa e enviado ao squad" />
+      <PanelHeader id="settings-project-identity-title" title="Identidade e contexto do projeto" meta="Visível na faixa e enviado ao time" />
       <div className="settings-panel-body">
         <div className="settings-project-preview" aria-label="Prévia do projeto na faixa">
           <div className="settings-project-preview-chip">
@@ -151,7 +151,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             control="textarea"
             className="is-full"
             rows={2}
-            label="Objetivo do projeto"
+            label="Objetivo do projeto (opcional)"
             hint="Resumo de alto nível usado pelo Mirante ao planejar."
             value={goal}
             disabled={busy || !project}
@@ -164,7 +164,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             control="textarea"
             className="is-full"
             rows={4}
-            label="Instruções permanentes para o squad (opcional)"
+            label="Instruções permanentes para o time (opcional)"
             hint="Regras de arquitetura, estilo ou restrições enviadas no contexto de cada execução."
             value={instructions}
             disabled={busy || !project}
@@ -232,7 +232,7 @@ function ProjectSection({ data, busy }: { data: SettingsSessionData; busy: boole
             <small>
               {data.projectInspection?.hasGit
                 ? `Git ativo · branch ${data.projectInspection.branch ?? 'desconhecida'}${data.projectInspection.localChangesCount !== undefined ? ` · ${data.projectInspection.localChangesCount} alteração(ões) local(is)` : ''}`
-                : data.workspacePath ? 'Pasta sem repositório Git detectado.' : 'Selecione a raiz de um repositório Git para executar o squad.'}
+                : data.workspacePath ? 'Pasta sem repositório Git detectado.' : 'Selecione a raiz de um repositório Git para executar o time.'}
             </small>
           </div>
           <Button variant="secondary" size="sm" disabled={busy} onClick={data.onChooseWorkspace}>
@@ -383,7 +383,7 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
     <Panel labelledBy="role-presets-title" className="role-presets-panel">
       <PanelHeader
         id="role-presets-title"
-        title="Troca rápida de ferramenta no squad"
+        title="Troca rápida de ferramenta no time"
         meta={`${operationalAgents.length} agente(s) · ${data.connectionsCount} conexão(ões)`}
       />
       <div className="settings-panel-body">
@@ -433,10 +433,10 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
                 <div key={dev.id} className="settings-policy-row">
                   <div className="settings-policy-info">
                     <strong>{dev.name}</strong>
-                    <small>{dev.mission ?? 'Desenvolvedor do squad'}</small>
+                    <small>{dev.mission ?? 'Desenvolvedor do time'}</small>
                   </div>
                   <select
-                    aria-label={`Reviewer de ${dev.name}`}
+                    aria-label={`Revisor de ${dev.name}`}
                     className="ui-field-control"
                     value={route?.targetId ?? ''}
                     disabled={busy}
@@ -444,7 +444,7 @@ function SquadSection({ data, busy }: { data: SettingsSessionData; busy: boolean
                       if (event.target.value) data.onSetReviewRoute(dev.id, event.target.value)
                     }}
                   >
-                    {!route && <option value="">Escolher Reviewer…</option>}
+                    {!route && <option value="">Escolher Revisor…</option>}
                     {reviewers.map((reviewer) => (
                       <option key={reviewer.id} value={reviewer.id}>{reviewer.name}</option>
                     ))}
@@ -481,7 +481,7 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
     || limits.maxConcurrentExecutions !== savedLimits.maxConcurrentExecutions
     || limits.consecutiveFailureLimit !== savedLimits.consecutiveFailureLimit
 
-  const breakerOpen = data.policyDecisions.some((decision) => !decision.allowed && decision.reason.includes('Circuit breaker'))
+  const breakerOpen = data.policyDecisions.some((decision) => !decision.allowed && /circuit breaker/i.test(decision.reason))
 
   const chooseAutonomy = (mode: AutonomyMode) => {
     setAutonomy(mode)
@@ -554,7 +554,7 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
         <div className="settings-limits-grid">
           <Field
             id="settings-limit-timeout"
-            label="Timeout (minutos)"
+            label="Tempo máximo (minutos)"
             hint="Entre 1 e 240 min."
             type="number"
             min={1}
@@ -576,7 +576,7 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
           />
           <Field
             id="settings-limit-breaker"
-            label="Falhas para circuit breaker"
+            label="Pausar após quantas falhas seguidas"
             hint="Entre 1 e 20 falhas seguidas."
             type="number"
             min={1}
@@ -588,7 +588,7 @@ function GovernanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
         </div>
 
         {breakerOpen && (
-          <Notice tone="warning" title="Circuit breaker aberto">
+          <Notice tone="warning" title="Pausado após falhas seguidas">
             Corrija a causa das falhas consecutivas antes de aumentar o limite.
           </Notice>
         )}
@@ -1047,6 +1047,10 @@ function AppearanceSection({ data, busy }: { data: SettingsSessionData; busy: bo
         </label>
       </div>
     </Panel>
+    {data.onReviewOnboarding && <Panel labelledBy="settings-onboarding-title">
+      <PanelHeader id="settings-onboarding-title" title="Apresentação" meta="Como o Mirante trabalha, passo a passo"
+        actions={<Button size="sm" disabled={busy} onClick={data.onReviewOnboarding}>Rever apresentação</Button>} />
+    </Panel>}
   </>
 }
 
@@ -1159,7 +1163,7 @@ function AuditSection({ data, busy, onExport }: { data: SettingsSessionData; bus
       <PanelHeader
         id="settings-audit-summary-title"
         title="Registro de auditoria"
-        meta="Event Log local em SQLite"
+        meta="Guardado só neste computador"
         actions={<Button variant="primary" size="sm" disabled={busy} onClick={onExport}>Exportar auditoria</Button>}
       />
       <div className="settings-panel-body">

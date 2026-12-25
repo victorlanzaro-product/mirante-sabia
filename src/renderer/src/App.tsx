@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { sendQuick } from './quick-mode-model'
+import { noticeText, sendQuick, type TaskNotice } from './quick-mode-model'
 import { buildTaskPrompt, runWithCodex } from './actions'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MiranteCommandCenter } from './MiranteCommandCenter'
@@ -45,7 +45,11 @@ import { collaborationVisits, deskFatigue, deskLine, deskScreen } from './cerrad
 import { projectEvents } from '../../core/projector'
 import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
-import { PrepareProjectCard } from './cerrado/PrepareProjectCard'
+import { PrepareProjectCard, type PrepareProjectCardProps } from './cerrado/PrepareProjectCard'
+import { Onboarding, type ReviewPreference } from './cerrado/Onboarding'
+import { onboardingKind, onboardingStep, readSkipped, writeSkipped, type OnboardingStep } from './onboarding-model'
+import { autoPlanGoal } from './auto-plan-model'
+import { CloneProjectCard } from './CloneProjectCard'
 import { readPrepareEdits, savePrepareEdits, buildPrepareInput, declaredToolProfilesForProject, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
@@ -93,7 +97,7 @@ export function App() {
   const [workspace, setWorkspace] = useState<string | null>(null)
   const [contextDraft, setContextDraft] = useState('')
   const [quick, setQuick] = useState(false)
-  const [quickNotice, setQuickNotice] = useState('')
+  const [quickNotice, setQuickNotice] = useState<TaskNotice | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [instructionNotice, setInstructionNotice] = useState<{ agentName: string; impacts: string[] } | null>(null)
   /** Resposta do Mirante sendo escrita agora (desktop pela ponte; demonstração por roteiro). */
@@ -168,6 +172,18 @@ export function App() {
   const [checkingTools, setCheckingTools] = useState(false)
   /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
+  const [skippedOnboarding, setSkippedOnboarding] = useState<string[]>(() => typeof window === 'undefined' ? [] : readSkipped())
+  const [confirmedSteps, setConfirmedSteps] = useState<OnboardingStep[]>([])
+  const [reviewingOnboarding, setReviewingOnboarding] = useState(false)
+  const [onboardedProjects, setOnboardedProjects] = useState<string[]>([])
+  const [firstRequest, setFirstRequest] = useState('')
+  /** Resposta cujo plano já foi pedido pelo app: o botão repetido some. */
+  const [autoPlannedReply, setAutoPlannedReply] = useState('')
+  const [firstReviewPreference, setFirstReviewPreference] = useState<ReviewPreference>('as-needed')
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [cloneBusy, setCloneBusy] = useState(false)
+  /** Passeio fictício do primeiro uso: a demonstração avança sem ferramenta, pasta nem IA de verdade. */
+  const [tour, setTour] = useState({ tool: false, project: false, team: false })
   const [welcomeProjectIssue, setWelcomeProjectIssue] = useState<'not_git' | null>(null)
   const [terminalPrefill, setTerminalPrefill] = useState<TerminalPrefill | undefined>(undefined)
   const [sessionOpenRequest, setSessionOpenRequest] = useState(0)
@@ -887,9 +903,16 @@ export function App() {
   })
   const decidePlan = (approved: boolean, reason?: string) => pendingPlan && execute(async () => {
     if (!window.mirante) throw new Error('A decisão do plano requer o app Electron.')
-    await window.mirante.commands.decidePlan({ planId: pendingPlan.id, approved, reason: approved ? undefined : reason?.trim() })
+    const planId = pendingPlan.id
+    await window.mirante.commands.decidePlan({ planId, approved, reason: approved ? undefined : reason?.trim() })
     // Fecha após decidir: senão o próximo plano pendente apareceria sob o mesmo botão.
     setDrawer(null); setSelectedPlanId(null)
+    if (!approved) return
+    // O time e as tarefas já existem: se o início falhar, ficam na fila com o motivo.
+    const { started, waiting } = await window.mirante.codex.startPlan(planId)
+    const detail = waiting.map((item) => `${item.title}: ${item.reason}`).join(' · ')
+    if (!started.length && waiting.length) throw new Error(`O time está pronto, mas o trabalho não começou. ${detail}`)
+    if (waiting.length) setQuickNotice({ text: `Na fila: ${detail}`, taskId: waiting[0].taskId, while: ['draft', 'queued'] })
   })
   const editPlan = (draft: PlanProposal) => execute(async () => {
     if (!window.mirante) throw new Error('A edição do plano requer o app Electron.')
@@ -920,7 +943,7 @@ export function App() {
     if (!result.cancelled) setExportStatus(`${result.eventCount ?? 0} eventos exportados para ${result.path}`)
   })
   const consultSquad = () => task && execute(async () => {
-    if (!window.mirante) throw new Error('A consulta ao squad requer o app Electron.')
+    if (!window.mirante) throw new Error('A consulta ao time requer o app Electron.')
     await window.mirante.codex.consult(task.id, consultantIds)
   })
   const toggleConsultant = (agentId: string) => setConsultantIds((current) => current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId])
@@ -985,7 +1008,7 @@ export function App() {
   const projectName = project?.name ?? 'Mirante Sabiá'
   const projectGoal = project?.goal ?? 'Projeto local · aguardando missão'
   const taskStatus = task ? taskStatusLabel(task.status, operational.awaitingIntegrationTaskIds.includes(task.id)) : 'sincronizando'
-  const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? `Dev ${stageInSentence('doing')}` : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : `Reviewer ${stageInSentence('review')}`) : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
+  const statusText = !task ? 'Sincronizando eventos' : task.status === 'queued' ? 'Pronto para executar' : task.status === 'in_progress' ? `Dev ${stageInSentence('doing')}` : task.status === 'in_review' ? (reviewExecution?.status === 'succeeded' ? 'Revisão concluída' : `Revisor ${stageInSentence('review')}`) : task.status === 'awaiting_human' ? 'Sua aprovação é necessária' : task.status === 'completed' ? 'Entrega aprovada' : 'Execução encerrada — tente novamente'
   const workspacePath = workspace ?? project?.workspacePath
   const setupAction = nextOperatorAction({
     hasBridge: Boolean(window.mirante),
@@ -1049,7 +1072,7 @@ export function App() {
     }, 60)
   }
   const submitMirante = (text: string, clear: () => void) => {
-    setQuickNotice('')
+    setQuickNotice(null)
     if (quick && hasDeveloper && !isDemo) {
       void execute(async () => {
         setQuickNotice(await sendQuick(() => window.mirante!.commands.startQuickTask({ body: text, projectId: project?.id }), () => {
@@ -1062,6 +1085,7 @@ export function App() {
     sendToMirante(text)
     clear()
   }
+  const miranteSent = useRef<{ projectId: string; at: number } | undefined>(undefined)
   const sendToMirante = (text: string) => {
     const body = text.trim()
     if (!body || miranteLive) return
@@ -1078,6 +1102,7 @@ export function App() {
       setMiranteAnnounce(miranteAnnouncement('succeeded', reply))
       return
     }
+    miranteSent.current = project ? { projectId: project.id, at: Date.now() } : undefined
     void execute(async () => { await window.mirante!.chat.send({ body }) })
   }
   const stopMirante = () => {
@@ -1101,6 +1126,10 @@ export function App() {
       case 'open_office': openOffice(); return
       case 'open_settings': navigate('settings'); return
       case 'create_agent': setAgentCreator(action.suggestion ? { suggestionId: action.suggestion } : {}); return
+      case 'quick_task':
+        if (isDemo || !window.mirante) return
+        void execute(async () => { setQuickNotice(await sendQuick(() => window.mirante!.commands.startQuickTask({ body: action.goal, projectId: project?.id }), () => undefined)) })
+        return
       case 'propose_plan':
         if (isDemo || !window.mirante) { openDrawer('mirante'); return }
         if (!workspacePath) { setLaunchError('Abra a pasta de um projeto para o Mirante propor um plano.'); return }
@@ -1118,7 +1147,9 @@ export function App() {
   const welcomeModel = isFirstUsePreview
     ? buildWelcome({
         detections: [
-          { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
+          tour.tool
+            ? { provider: 'claude-code', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
+            : { provider: 'claude-code', state: 'missing', checkedAt: DEMO_NOW, nextAction: 'Instale o Claude Code para continuar.' },
           { provider: 'codex-cli', state: 'signed_out', checkedAt: DEMO_NOW, nextAction: 'Entre na sua conta para continuar.' },
           isCursorOnlyPreview
             ? { provider: 'cursor-agent', state: 'ready', version: 'simulada', checkedAt: DEMO_NOW, nextAction: 'Nada a fazer: pronto para usar.' }
@@ -1138,11 +1169,6 @@ export function App() {
     setWelcomeStage(stage)
     writeWelcomeStage(stage)
   }, [isDemo, welcomeStage, welcomeDataReady, projects, tasks.length, messages])
-  useEffect(() => {
-    if (!welcomeStage) return
-    const next = nextWelcomeStage(welcomeStage, welcomeModel.setupComplete)
-    if (next !== welcomeStage) { setWelcomeStage(next); writeWelcomeStage(next) }
-  }, [welcomeStage, welcomeModel.setupComplete])
   const chooseProjectFolder = () => void execute(async () => {
     if (!window.mirante) throw new Error('Escolher a pasta do projeto requer o app desktop.')
     setWelcomeProjectIssue(null)
@@ -1186,38 +1212,116 @@ export function App() {
   const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
   const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
   const activeEdits = useMemo(() => project && (prepareEdits[project.id] ?? readPrepareEdits(project.id)), [project?.id, prepareEdits])
-  const prepareCard = project && unprepared
-    ? <PrepareProjectCard
-        draft={resolvePrepareDraft(activeEdits, prepareDefaults)}
-        readyTools={(toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider)}
-        checkingTools={availability === 'checking'}
-        hasTestSuggestion={Boolean(projectInspection?.suggestedVerificationCommand)}
-        notGit={projectInspection?.hasGit === false}
-        onChooseOtherFolder={chooseProjectFolder}
-        busy={busy}
-        error={prepareErrors[project.id]}
-        onChange={(next) => {
-          const previous = resolvePrepareDraft(activeEdits, prepareDefaults)
-          const edits = recordPrepareEdit(activeEdits, previous, next)
-          savePrepareEdits(project.id, edits)
-          setPrepareEdits((current) => withProjectEntry(current, project.id, edits))
-          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
-        }}
-        onSubmit={() => {
-          const input = buildPrepareInput(resolvePrepareDraft(activeEdits, prepareDefaults), project.id)
-          if (!input || !window.mirante || busy) return
-          setPrepareErrors((current) => withoutProjectEntry(current, project.id))
-          setBusy(true)
-          window.mirante.commands.prepareProject(input)
-            .then(() => {
-              savePrepareEdits(project.id)
-              setPrepareEdits((current) => withoutProjectEntry(current, project.id))
-            })
-            .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
-            .finally(() => setBusy(false))
-        }}
-      />
-    : null
+  const prepareDraft = resolvePrepareDraft(activeEdits, prepareDefaults)
+  const submitPrepare = (reviewPreference?: ReviewPreference) => {
+    if (!project) return
+    const input = buildPrepareInput(prepareDraft, project.id)
+    if (!input || !window.mirante || busy) return
+    setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+    setBusy(true)
+    window.mirante.commands.prepareProject({ ...input, ...(reviewPreference ? { reviewPreference } : {}) })
+      .then(() => {
+        savePrepareEdits(project.id)
+        setPrepareEdits((current) => withoutProjectEntry(current, project.id))
+      })
+      .catch((error: unknown) => { const raw = error instanceof Error ? error.message : String(error); setPrepareErrors((current) => withProjectEntry(current, project.id, formatFailureReason(raw) ?? raw)) })
+      .finally(() => setBusy(false))
+  }
+  const prepareProps: PrepareProjectCardProps = {
+    draft: prepareDraft,
+    readyTools: (toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider),
+    checkingTools: availability === 'checking',
+    hasTestSuggestion: Boolean(projectInspection?.suggestedVerificationCommand),
+    notGit: projectInspection?.hasGit === false,
+    onChooseOtherFolder: chooseProjectFolder,
+    busy,
+    error: project && prepareErrors[project.id],
+    onChange: (next) => {
+      if (!project) return
+      const edits = recordPrepareEdit(activeEdits, prepareDraft, next)
+      savePrepareEdits(project.id, edits)
+      setPrepareEdits((current) => withProjectEntry(current, project.id, edits))
+      setPrepareErrors((current) => withoutProjectEntry(current, project.id))
+    },
+    onSubmit: () => submitPrepare()
+  }
+  const prepareCard = project && unprepared ? <PrepareProjectCard {...prepareProps} /> : null
+
+  const hasProjectFolder = isFirstUsePreview ? tour.project : Boolean(workspacePath)
+  const prepared = isFirstUsePreview ? tour.team : hasProjectFolder && Boolean(project) && !unprepared
+  const asked = tasks.length > 0 || miranteLog.some((message) => message.from === 'human')
+  useEffect(() => {
+    if (!welcomeStage) return
+    const next = nextWelcomeStage(welcomeStage, prepared && asked)
+    if (next !== welcomeStage) { setWelcomeStage(next); writeWelcomeStage(next) }
+  }, [welcomeStage, prepared, asked])
+  const skipId = welcomeStage === 'open' ? 'first' : project?.id ?? 'first'
+  const setupSkipped = skippedOnboarding.includes(skipId)
+  // Enquanto a verificação não termina, quem já tem projeto não volta à primeira etapa.
+  const canUseTool = isFirstUsePreview
+    ? tour.tool
+    : availability === 'checking' ? hasProjectFolder : (toolDetections ?? []).some((item) => item.state === 'ready' && providerCanImplement(item.provider))
+  const onboarding = isDemo
+    ? (isFirstUsePreview && !isCursorOnlyPreview && !setupSkipped ? 'first' as const : null)
+    : !desktop ? null : onboardingKind({ stage: welcomeStage, hasProject: hasProjectFolder, prepared, asked, skipped: setupSkipped, started: Boolean(project && onboardedProjects.includes(project.id)), review: reviewingOnboarding })
+  const stepNow = onboardingStep({ toolReady: canUseTool, hasProject: hasProjectFolder, prepared, confirmed: confirmedSteps, review: reviewingOnboarding })
+  useEffect(() => { miranteSent.current = undefined }, [project?.id])
+  useEffect(() => {
+    const goal = autoPlanGoal({ sent: miranteSent.current, projectId: project?.id, reply: lastMiranteReply, prepared, planOpen: Boolean(pendingPlan || planningExecution) })
+    if (!lastMiranteReply || !miranteSent.current || Date.parse(lastMiranteReply.occurredAt) < miranteSent.current.at) return
+    miranteSent.current = undefined
+    if (!goal) return
+    setAutoPlannedReply(lastMiranteReply.id)
+    void proposePlanFor(goal).then(() => openDrawer('mirante'))
+  }, [lastMiranteReply?.id])
+  const closeOnboarding = () => {
+    if (reviewingOnboarding) { setReviewingOnboarding(false); setConfirmedSteps([]); return }
+    const next = [...new Set([...skippedOnboarding, skipId])]
+    setSkippedOnboarding(next)
+    if (!isDemo) writeSkipped(next)
+  }
+  const resumeOnboarding = () => {
+    const next = skippedOnboarding.filter((id) => id !== skipId)
+    setSkippedOnboarding(next)
+    if (!isDemo) writeSkipped(next)
+  }
+  const demoPrepare: Partial<PrepareProjectCardProps> = isFirstUsePreview ? {
+    draft: { provider: 'claude-code', model: '', verificationCommand: 'npm test', autonomy: 'approval' }, readyTools: ['claude-code'], checkingTools: false, notGit: false, onChange: () => undefined
+  } : {}
+  const onboardingScreen = onboarding && <Onboarding
+    kind={onboarding}
+    step={stepNow}
+    onContinue={(step) => setConfirmedSteps((current) => [...current, step])}
+    onSkip={closeOnboarding}
+    tools={{ model: welcomeModel, checking: checkingTools, onRecheck: isFirstUsePreview ? () => setTour((current) => ({ ...current, tool: true })) : recheckTools, ...(isFirstUsePreview ? {} : { demoHref: '?demo=ipe' }) }}
+    project={{
+      name: isFirstUsePreview ? 'lista-de-compras (fictício)' : project?.name, ready: hasProjectFolder, issue: welcomeProjectIssue ?? undefined, busy: busy || cloneBusy,
+      onChoose: isFirstUsePreview ? () => setTour((current) => ({ ...current, project: true })) : chooseProjectFolder,
+      clone: isDemo ? undefined : cloneOpen
+        ? <CloneProjectCard onClose={() => setCloneOpen(false)} onBusyChange={setCloneBusy} />
+        : <button type="button" className="ob-skip is-quiet" onClick={() => setCloneOpen(true)}>Baixar um projeto do GitHub</button>
+    }}
+    prepare={{
+      ...prepareProps, ...demoPrepare, done: prepared, reviewPreference: firstReviewPreference, onReviewPreference: setFirstReviewPreference,
+      onSubmit: () => {
+        if (isFirstUsePreview) { setTour((current) => ({ ...current, team: true })); return }
+        if (project) setOnboardedProjects((current) => [...current, project.id])
+        submitPrepare(firstReviewPreference)
+      }
+    }}
+    request={{
+      text: firstRequest, busy: busy || Boolean(miranteLive), onChange: setFirstRequest,
+      onSend: () => {
+        // O passeio fictício termina num projeto fictício já em andamento.
+        if (isFirstUsePreview) { window.location.search = '?demo=ipe'; return }
+        const text = firstRequest
+        setFirstRequest('')
+        if (reviewingOnboarding) closeOnboarding()
+        startMiranteConversation()
+        sendToMirante(text)
+      }
+    }}
+  />
 
   const miranteIntro = (fillDraft: (text: string) => void) => {
     const projectIntro = project && (isDemo || (workspacePath && miranteLog.length === 0))
@@ -1230,25 +1334,25 @@ export function App() {
     if (isDemo) return <>{isFirstUsePreview
       ? <MiranteWelcome display="open" {...welcomeProps} />
       : <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>}</>
-    if (welcomeStage === 'open') return <MiranteWelcome display="open" {...welcomeProps} />
-    if (welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
+    if (welcomeStage === 'open' && !welcomeModel.setupComplete) return <MiranteWelcome display="open" {...welcomeProps} />
+    if (welcomeStage === 'open' || welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
     return <>{projectIntro}{nextStep}</>
   }
 
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
     <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando a pasta do projeto' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="mirante-prompt"><p>{planningExecution ? 'O Mirante está lendo o projeto. A proposta vai aparecer aqui para você revisar.' : 'Conte ao Mirante o que quer construir na conversa. Ele vai sugerir um time e explicar a missão de cada pessoa antes de começar.'}</p><button className="is-primary" disabled={busy || Boolean(planningExecution)} onClick={() => startMiranteConversation(miranteAgentId)}>{planningExecution ? 'Aguardando proposta…' : 'Conversar com o Mirante'}</button></div>}
-    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel models={project?.models} plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
 
-  const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do squad</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button onClick={() => setShowProjectForm(false)}>Cancelar</button><button className="is-primary" disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
+  const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do time</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button onClick={() => setShowProjectForm(false)}>Cancelar</button><button className="is-primary" disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
 
   const policyConfiguration = showPolicy && <section className="policy-panel panel">
     <div className="panel-title"><span>Governança do projeto</span><small>{policyDecisions.length} decisões auditadas</small></div>
     <div className="autonomy-setting"><label htmlFor="autonomy-mode"><span>Modo de autonomia do Mirante</span><select id="autonomy-mode" value={autonomyDraft} onChange={(event) => { const mode = event.target.value as AutonomyMode; setAutonomyDraft(mode); setPolicyDraft((current) => ({ ...current, ...autonomyRules(mode) })) }}><option value="autonomous">Executar sozinho</option><option value="approval">Sempre pedir minha aprovação</option></select></label><p>{autonomyDraft === 'autonomous' ? 'O Mirante pode planejar, delegar e integrar sem interromper o fluxo.' : 'O Mirante prepara cada avanço e aguarda sua confirmação antes de executar.'}</p></div>
     <div className="policy-grid">{([['planning', 'Planejamento do Mirante'], ['consultation', 'Consultas somente leitura'], ['implementation', 'Implementação individual'], ['batch_dispatch', 'Várias tarefas de uma vez'], ['integration', 'Integração no projeto'], ['plan_apply', 'Aplicação de plano']] as Array<[PolicyAction, string]>).map(([action, label]) => <label key={action}><span>{label}</span><select value={policyDraft[action]} onChange={(event) => { const effect = event.target.value as PolicyEffect; setPolicyDraft((current) => ({ ...current, [action]: effect })); if (action === 'implementation') setAutonomyDraft(effect === 'allow' ? 'autonomous' : 'approval') }}><option value="allow">Permitir</option><option value="ask">Pedir confirmação</option><option value="deny">Bloquear</option></select></label>)}</div>
-    <div className="resource-limits"><div><span>Limites de execução</span><small>aplicados antes de iniciar agentes</small></div><label>Timeout (min)<input type="number" min="1" max="240" value={limitsDraft.timeoutMinutes} onChange={(event) => setLimitsDraft((current) => ({ ...current, timeoutMinutes: Number(event.target.value) }))} /></label><label>Execuções simultâneas<input type="number" min="1" max="20" value={limitsDraft.maxConcurrentExecutions} onChange={(event) => setLimitsDraft((current) => ({ ...current, maxConcurrentExecutions: Number(event.target.value) }))} /></label><label>Falhas para abrir breaker<input type="number" min="1" max="20" value={limitsDraft.consecutiveFailureLimit} onChange={(event) => setLimitsDraft((current) => ({ ...current, consecutiveFailureLimit: Number(event.target.value) }))} /></label></div>
-    {policyDecisions.some((decision) => !decision.allowed && decision.reason.includes('Circuit breaker')) && <p className="breaker-status">Circuit breaker aberto — corrija a causa antes de aumentar o limite.</p>}
+    <div className="resource-limits"><div><span>Limites de execução</span><small>aplicados antes de iniciar agentes</small></div><label>Tempo máximo (min)<input type="number" min="1" max="240" value={limitsDraft.timeoutMinutes} onChange={(event) => setLimitsDraft((current) => ({ ...current, timeoutMinutes: Number(event.target.value) }))} /></label><label>Execuções simultâneas<input type="number" min="1" max="20" value={limitsDraft.maxConcurrentExecutions} onChange={(event) => setLimitsDraft((current) => ({ ...current, maxConcurrentExecutions: Number(event.target.value) }))} /></label><label>Falhas para abrir breaker<input type="number" min="1" max="20" value={limitsDraft.consecutiveFailureLimit} onChange={(event) => setLimitsDraft((current) => ({ ...current, consecutiveFailureLimit: Number(event.target.value) }))} /></label></div>
+    {policyDecisions.some((decision) => !decision.allowed && /circuit breaker/i.test(decision.reason)) && <p className="breaker-status">Trabalho pausado após falhas seguidas. Corrija a causa antes de aumentar o limite.</p>}
     <div className="plan-actions"><button onClick={() => setShowPolicy(false)}>Fechar</button><button className="is-primary" disabled={busy} onClick={() => void savePolicy()}>Salvar política</button></div>
   </section>
 
@@ -1307,12 +1411,12 @@ export function App() {
   </>
   const agentTools = <>
       {instructionNotice && <div className="instruction-impact-notice" role="status"><strong>Grito registrado para {instructionNotice.agentName}</strong><ul>{instructionNotice.impacts.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}
-      {task && <details className="office-context"><summary>Contexto e consulta</summary><div className="context-composer"><div className="context-heading"><label htmlFor="shared-context">Contexto para o squad</label><button className="text-action is-quiet" disabled={busy} onClick={() => void compactMemory()}>Condensar memória</button></div><textarea id="shared-context" value={contextDraft} onChange={(event) => setContextDraft(event.target.value)} placeholder="Decisões e restrições verificáveis" rows={3} /><button disabled={busy || !contextDraft.trim()} onClick={() => void shareContext()}>Compartilhar contexto</button></div>{consultants.length > 0 && (task.status === 'queued' || task.status === 'failed') && <div className="consultation-composer"><div><strong>Consultar squad</strong><small>{activeConsultations.length ? activeConsultations.length + ' em andamento' : 'somente leitura'}</small></div><div className="consultant-picker">{consultants.map((agent) => <label key={agent.id} className={consultantIds.includes(agent.id) ? 'selected' : ''}><input type="checkbox" checked={consultantIds.includes(agent.id)} onChange={() => toggleConsultant(agent.id)} /><span>{agent.name}</span><small>{agent.role}</small></label>)}</div><button disabled={busy || !workspacePath || !consultantIds.length || Boolean(activeConsultations.length)} onClick={() => void consultSquad()}>Consultar especialistas</button></div>}</details>}
+      {task && <details className="office-context"><summary>Contexto e consulta</summary><div className="context-composer"><div className="context-heading"><label htmlFor="shared-context">Contexto para o time</label><button className="text-action is-quiet" disabled={busy} onClick={() => void compactMemory()}>Condensar memória</button></div><textarea id="shared-context" value={contextDraft} onChange={(event) => setContextDraft(event.target.value)} placeholder="Decisões e restrições verificáveis" rows={3} /><button disabled={busy || !contextDraft.trim()} onClick={() => void shareContext()}>Compartilhar contexto</button></div>{consultants.length > 0 && (task.status === 'queued' || task.status === 'failed') && <div className="consultation-composer"><div><strong>Consultar o time</strong><small>{activeConsultations.length ? activeConsultations.length + ' em andamento' : 'somente leitura'}</small></div><div className="consultant-picker">{consultants.map((agent) => <label key={agent.id} className={consultantIds.includes(agent.id) ? 'selected' : ''}><input type="checkbox" checked={consultantIds.includes(agent.id)} onChange={() => toggleConsultant(agent.id)} /><span>{agent.name}</span><small>{agent.role}</small></label>)}</div><button disabled={busy || !workspacePath || !consultantIds.length || Boolean(activeConsultations.length)} onClick={() => void consultSquad()}>Consultar especialistas</button></div>}</details>}
     {selectedAgent && selectedAgent.runtime !== 'human' && <details className="office-context"><summary>Detalhes do agente</summary><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></details>}
   </>
 
   const operationsBoard = <Operations awaitingYou={operational.counters.awaitingYou} selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds} />
-  const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Activity / Event Log</span><small>{events.length} eventos persistidos</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos persistidos do Main.</li>}</ol></section>
+  const activityTimeline = <section className="activity-timeline panel"><div className="panel-title"><span>Histórico de atividades</span><small>{events.length} eventos guardados</small></div><ol>{events.length ? [...events].reverse().map((event) => <li key={event.id}><span className="event-signal" /><div><b>{labels[event.type] ?? event.type}</b><small>{new Date(event.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {event.actorId}</small></div><code>{event.correlationId}</code></li>) : <li className="empty">Aguardando eventos guardados do Main.</li>}</ol></section>
   const settingsSummary = <>
     <ToolsSettingsPanel
       detections={toolDetections}
@@ -1325,7 +1429,7 @@ export function App() {
       onDeclareProfile={declarePersonalProfile}
     />
     <Panel labelledBy="role-presets-title" className="role-presets-panel">
-      <PanelHeader id="role-presets-title" title="Papéis do squad" meta="Mirante, Dev e Reviewer" />
+      <PanelHeader id="role-presets-title" title="Papéis do time" meta="Mirante, Desenvolvedor e Revisor" />
       <RolePresetActions
         agents={agents}
         detections={toolDetections}
@@ -1346,7 +1450,7 @@ export function App() {
     </Panel>
     <section className="settings-summary panel">
       <div><span>Pasta do projeto</span><strong>{workspacePath ?? 'Nenhuma pasta escolhida'}</strong><button className="text-action is-quiet" onClick={() => void chooseWorkspace()}>Escolher pasta</button></div>
-      <div><span>Squad</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div>
+      <div><span>Time</span><strong>{agents.filter((agent) => agent.role !== 'human').length} agentes operacionais</strong><small>{connections.length} conexões · {specialists.length} versões registradas</small></div>
       <div><span>Auditoria</span><strong>{events.length} eventos</strong><small>{exportStatus ?? 'Pronta para exportação'}</small></div>
     </section>
   </>
@@ -1403,6 +1507,7 @@ export function App() {
       onResetAppPreferences: resetAppPreferences,
       onUpdateNotificationPreferences: updateNotificationPreferences,
       onRecheckTools: recheckTools,
+      ...(isDemo ? {} : { onReviewOnboarding: () => { setConfirmedSteps([]); setReviewingOnboarding(true); navigate('ade') } }),
       onDeclarePersonalProfile: declarePersonalProfile
     },
     showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
@@ -1456,13 +1561,14 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
-      <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })}
+      {workMode === 'ade' && !onboarding && !isDemo && setupSkipped && !prepared && <p className="ob-resume">Falta terminar a configuração. <button type="button" onClick={resumeOnboarding}>Continuar configuração</button></p>}
+      {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation} officeCity={appPreferences.officeCity} onChangeOfficeCity={(officeCity) => updateAppPreferences({ officeCity })}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest}
         requestPosition={visitPosition >= 0 && currentVisit?.agentId === selectedAgentId ? `${visitPosition + 1} de ${requestItems.length}` : undefined}
         nextRequestControl={<button type="button" id="next-request" className="cz-f8" aria-label="Próximo pedido" aria-keyshortcuts={appPreferences.nextRequestShortcut} onClick={goNextRequest}>{appPreferences.nextRequestShortcut}</button>}
-        timeline={timeline} files={files} projection={operational} miranteMessages={miranteLog}
+        timeline={timeline} files={files} projection={operational} miranteMessages={autoPlannedReply ? miranteLog.map((message) => message.id === autoPlannedReply ? { ...message, actions: message.actions?.filter((action) => action.type !== 'propose_plan') } : message) : miranteLog}
         miranteLive={miranteLive ? { text: liveText(miranteLive) } : undefined} miranteAnnouncement={miranteAnnounce} miranteControls={miranteControls}
         miranteIntro={miranteIntro} unprepared={unprepared} prepareCard={prepareCard} terminalRequest={terminalPrefill?.id} onCreateAgent={(seat) => setAgentCreator(seat !== undefined ? { seat } : {})}
         terminal={<TerminalPanel bridge={typeof window === 'undefined' ? undefined : window.mirante?.terminal} events={typeof window === 'undefined' ? undefined : window.mirante?.events} demo={isDemo} prefill={terminalPrefill} selectSessionId={terminalSessionToSelect}
@@ -1470,7 +1576,7 @@ export function App() {
         draft={messageDraft} onDraft={setMessageDraft} busy={busy} sendHint={sendHint}
         canSend={isMirante || Boolean(window.mirante && selectedAgent && agentHasTask)}
         onSend={() => { if (isMirante) { submitMirante(messageDraft, () => setMessageDraft('')) } else void sendMessage() }}
-        quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: quickNotice }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />
+        quick={{ enabled: quick, toggle: () => setQuick(!quick), notice: noticeText(quickNotice, tasks) }} hasDeveloper={hasDeveloper} onMiranteSend={submitMirante} onDrawer={openDrawer} usage={usage} />}
     </div>
     {activeView === 'activity' && <ActivityPage />}
     {activeView === 'settings' && <SettingsPage initialSection={settingsInitialSection} />}

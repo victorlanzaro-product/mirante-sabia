@@ -48,7 +48,7 @@ export function getRecoverySummary(
     title: execution?.status === 'timed_out' ? 'A execução excedeu o tempo' : execution?.status === 'cancelled' ? 'A execução foi cancelada' : 'A missão precisa de atenção',
     reason,
     ...(refusalReason ? { refusalReason } : {}),
-    detail: hasWorkspace ? 'Você pode ajustar o contexto e tentar novamente. O próximo Dev receberá a memória e os handoffs anteriores.' : 'Escolha uma pasta antes de tentar novamente.',
+    detail: hasWorkspace ? 'Você pode ajustar o contexto e tentar novamente. O próximo Dev receberá a memória e as passagens anteriores.' : 'Escolha uma pasta antes de tentar novamente.',
     preserved,
     actionLabel: !hasWorkspace ? 'Escolher pasta' : refusalReason ? 'Iniciar nova tentativa' : canResume ? 'Retomar sessão' : 'Tentar missão novamente',
     canResume

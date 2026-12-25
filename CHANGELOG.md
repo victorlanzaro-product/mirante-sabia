@@ -23,8 +23,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - CI no GitHub Actions: typecheck, testes e `git diff --check`.
 - Revisão automática dos PRs por IA, em um único comentário do app Mirante Sabiá. Só comenta: não altera código, não aprova e não integra.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, modelos de issue e de PR, e Dependabot.
+- Apresentação animada do Mirante no primeiro uso, com uma decisão por etapa. Dá para pular, retomar e rever em Configurações.
+- Pedido feito pela apresentação ou pela conversa vira plano, e aprovar o plano já começa as tarefas livres. O que ficar esperando mostra o motivo.
+- Ferramenta e modelo de cada agente aparecem no plano antes de ele começar.
+
+### Alterado
+
+- Textos da interface sem termos internos: "squad" virou "time", "Reviewer" virou "Revisor", e as telas de Atividade e Configurações usam palavras comuns. Um teste impede a volta desses termos.
+- Objetivo do projeto é opcional.
 
 ### Corrigido
+
+- Terminal abre a ferramenta com o modelo escolhido para o agente. Antes, usava sempre o modelo padrão da ferramenta.
+- O texto de exemplo do objetivo do projeto não é mais enviado aos agentes.
+- Aviso de tarefa criada some quando deixa de ser verdade.
 
 - Redação de variáveis sensíveis e auditoria única de redação.
 - Histórico mais fiel ao que de fato aconteceu.

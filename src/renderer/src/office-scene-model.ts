@@ -170,11 +170,11 @@ function commandsFor(agent: Agent, activeExecution: Execution | undefined, polic
     },
     {
       kind: 'assign_task', label: 'Atribuir tarefa', enabled: isRuntimeAgent && agent.role === 'developer',
-      reason: agent.role === 'maestro' ? 'O orquestrador recebe objetivos, nao tarefas do squad.' : agent.role !== 'developer' ? 'Atribuicao direta exige um agente developer.' : isRuntimeAgent ? undefined : 'Este membro nao executa tarefas.'
+      reason: agent.role === 'maestro' ? 'O orquestrador recebe objetivos, nao tarefas do time.' : agent.role !== 'developer' ? 'Atribuicao direta exige um agente developer.' : isRuntimeAgent ? undefined : 'Este membro nao executa tarefas.'
     },
     {
       kind: 'consult_agent', label: 'Consultar agente', enabled: isRuntimeAgent && agent.role !== 'maestro' && !consultationDenied,
-      reason: consultationDenied ? 'Consultas estao bloqueadas pela policy.' : agent.role === 'maestro' ? 'Consulte especialistas do squad.' : isRuntimeAgent ? undefined : 'Este membro nao aceita consultas.'
+      reason: consultationDenied ? 'Consultas estao bloqueadas pela policy.' : agent.role === 'maestro' ? 'Consulte especialistas do time.' : isRuntimeAgent ? undefined : 'Este membro nao aceita consultas.'
     },
     {
       kind: 'cancel_execution', label: 'Cancelar execucao', enabled: Boolean(activeExecution),

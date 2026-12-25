@@ -46,7 +46,7 @@ describe('gaveta Novo agente', () => {
   it('aberta com uma sugestão, vem preenchida e editável, sem perguntar papel', () => {
     const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: [ready('codex-cli')], busy: false, initialSuggestionId: 'revisor', onSubmit: noop, onCancel: noop }))
     expect(html).toContain('value="Revisor de código"')
-    expect(html).toContain('Você é o revisor de código do squad.')
+    expect(html).toContain('Você é o revisor de código do time.')
     expect(html).toContain('aria-checked="true" class="is-selected" title="Coruja"')
     expect(html).toMatch(/<option value="codex-cli" selected="">Codex<\/option>/)
     expect(html).not.toContain('Claude Code')

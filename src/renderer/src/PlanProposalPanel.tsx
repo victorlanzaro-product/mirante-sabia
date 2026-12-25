@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Agent, PlanProposal } from '../../shared/domain'
+import type { Agent, PlanProposal, ProviderId } from '../../shared/domain'
 import { resolvePlanSpecialistAgents } from '../../shared/plan-agents'
+import { isToolProvider } from '../../shared/mirante-chat'
+import { modelForWork, type ProjectModels } from '../../shared/work-models'
+import { modelLabel } from './onboarding-model'
 import { providerLabel } from './runtime-provider-view'
 
 /** Seleciona o plano do pedido clicado quando ainda está pendente; aberto sem pedido, mantém o último proposto. */
@@ -17,12 +20,22 @@ export interface PlanProposalPanelProps {
   busy: boolean
   agents?: readonly Agent[]
   reviewPreference?: 'always' | 'as-needed'
+  /** Modelos por tipo de trabalho, que valem mais que os do agente. */
+  models?: ProjectModels
   onEdit: () => void
   onDecide: (approved: boolean, reason?: string) => void
 }
 
-export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, onEdit, onDecide }: PlanProposalPanelProps) {
+export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, models, onEdit, onDecide }: PlanProposalPanelProps) {
   const executors = resolvePlanSpecialistAgents(plan.specialists, agents)
+  // Quem já está no time roda com a própria ferramenta e o próprio modelo, não com os da proposta.
+  const runsOn = (specialist: PlanProposal['specialists'][number]) => {
+    const member = executors.get(specialist.key)
+    const provider = member?.runtime ?? specialist.provider
+    if (!provider) return 'Ferramenta conforme o projeto'
+    const model = modelForWork({ models, agent: { runtime: provider, model: member ? member.model : specialist.model }, work: specialist.role === 'reviewer' ? 'review' : 'standard' })
+    return isToolProvider(provider) ? modelLabel(provider, model) : providerLabel(provider as ProviderId)
+  }
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const reasonField = useRef<HTMLTextAreaElement>(null)
@@ -44,7 +57,7 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, o
 
   return <div className="plan-proposal">
     <div className="plan-summary">
-      <span>Proposta persistida</span>
+      <span>Plano para você aprovar</span>
       <h3 id="plan-proposal-title" className="plan-proposal-title" tabIndex={-1}>{plan.summary}</h3>
       <p>{plan.goal}</p>
       {plan.impactSummary && <div className="plan-impact-warning">
@@ -55,22 +68,22 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, o
     </div>
     <div className="plan-columns">
       <div>
-        <h4>Especialistas ({plan.specialists.length})</h4>
+        <h4>Quem faz ({plan.specialists.length})</h4>
         {plan.specialists.map((specialist) => <article key={specialist.key}>
           <strong>{specialist.name}</strong>
-          <small>{executors.get(specialist.key) ? `Já no squad · ${executors.get(specialist.key)!.name}` : 'Novo especialista'}</small>
+          <small>{executors.get(specialist.key) ? `Já no time · ${executors.get(specialist.key)!.name}` : 'Entra no time'}</small>
           <p>{specialist.mission}</p>
-          <small>{specialist.provider ? `${providerLabel(specialist.provider)}${specialist.model ? ` · ${specialist.model}` : ''}` : 'Provedor conforme o projeto'}</small>
+          <small>{runsOn(specialist)}</small>
         </article>)}
       </div>
       <div>
-        <h4>DAG ({plan.tasks.length} tarefas)</h4>
+        <h4>Ordem das tarefas ({plan.tasks.length})</h4>
         {plan.tasks.map((proposed) => <article key={proposed.key}>
           <strong>{proposed.title}</strong>
           <small>Responsável: {plan.specialists.find((item) => item.key === (proposed.assigneeKey || proposed.developerKey))?.name ?? 'a definir'}</small>
           <p>{proposed.objective}</p>
           <small>{proposed.reviewerKey ? `Revisão: ${plan.specialists.find((item) => item.key === proposed.reviewerKey)?.name ?? 'outro especialista'}` : 'Sem revisor · você aprova a entrega'}</small>
-          {proposed.dependencyKeys.length > 0 && <small>Depois de: {proposed.dependencyKeys.join(', ')}</small>}
+          {proposed.dependencyKeys.length > 0 && <small>Depois de: {proposed.dependencyKeys.map((key) => plan.tasks.find((item) => item.key === key)?.title ?? key).join(', ')}</small>}
         </article>)}
       </div>
     </div>

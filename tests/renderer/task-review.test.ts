@@ -169,7 +169,7 @@ describe('G2 · estados e evidência da mesma execução', () => {
     expect(view.verifications).toHaveLength(1)
     expect(view.reviewerVerdict).toMatchObject({ approved: true, notes: 'Critérios verificados com testes verdes.' })
     const markup = html(view)
-    expect(markup).toContain('Parecer do Reviewer: Aprovado')
+    expect(markup).toContain('Parecer do Revisor: Aprovado')
     expect(markup).toContain('Critérios verificados com testes verdes.')
     expect(markup).toContain('Verificações registradas (1)')
     expect(markup).toContain('npm test')

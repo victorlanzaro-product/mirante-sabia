@@ -87,7 +87,7 @@ export const FONT_SCALE_OPTIONS: ReadonlyArray<{ id: AppFontScale; label: string
 
 export const DEFAULT_VIEW_OPTIONS: ReadonlyArray<{ id: DefaultWorkView; label: string; hint: string }> = [
   { id: 'ade', label: 'Trabalho', hint: 'Arquivos, agentes, conversa e terminal' },
-  { id: 'office', label: 'Escritório', hint: 'Squad em pixel art do Cerrado' }
+  { id: 'office', label: 'Escritório', hint: 'Time em pixel art do Cerrado' }
 ]
 
 export function normalizeAppPreferences(raw: unknown): AppPreferences {

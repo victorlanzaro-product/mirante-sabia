@@ -9,7 +9,7 @@ import { agentSuggestion } from '../renderer/src/agent-suggestions'
 import { ipcScoped } from './active-project'
 import { projectScope } from './project-context'
 import { configurePolicy } from './policy-service'
-import { configureAgent, createAgent, optionalModel, selectRuntimePersonalProfile, setVerificationCommand } from './command-service'
+import { configureAgent, configureProject, createAgent, optionalModel, selectRuntimePersonalProfile, setVerificationCommand } from './command-service'
 import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../shared/provider-capabilities'
 
 const PROVIDERS = ['claude-code', 'codex-cli', 'cursor-agent'] as const
@@ -42,6 +42,7 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
     const command = raw.verificationCommand.trim()
     if (command && !isVerificationCommand(command)) throw new Error('Informe um comando único, sem encadear, redirecionar ou usar curinga. Exemplo: npm test.')
     if (raw.autonomy !== 'autonomous' && raw.autonomy !== 'approval') throw new Error('Escolha se o Mirante age sozinho ou pede sua aprovação.')
+    if (raw.reviewPreference !== undefined && raw.reviewPreference !== 'always' && raw.reviewPreference !== 'as-needed') throw new Error('Escolha quando o Revisor confere as entregas.')
     const dev = agentSuggestion('desenvolvedor')
     const reviewer = agentSuggestion('revisor')
     if (!dev || !reviewer) throw new Error('Sugestões de agentes indisponíveis.')
@@ -62,6 +63,8 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
     // Política que a pessoa já ajustou (por exemplo, integração pedindo confirmação) só muda se ela escolher outro modo.
     const currentPolicy = state.policies[`policy:${projectId}`]
     if (!currentPolicy || autonomyModeForPolicy(currentPolicy) !== raw.autonomy) await configurePolicy(bus, autonomyRules(raw.autonomy), undefined, projectId)
+
+    if (raw.reviewPreference && project.reviewPreference !== raw.reviewPreference) await configureProject(bus, { projectId, name: project.name, goal: project.goal, reviewPreference: raw.reviewPreference })
 
     const createdAgentIds: string[] = []
     const agents = Object.values(state.agents)

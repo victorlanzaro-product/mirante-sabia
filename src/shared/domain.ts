@@ -402,7 +402,8 @@ export type PermissionDecision = 'allow_once' | 'allow_always' | 'deny'
 export type SessionAgent = 'claude-code' | 'codex-cli' | 'cursor-agent'
 export type TerminalOpenRequest =
   | { worktreeId: string }
-  | { worktreeId: string; agent: SessionAgent }
+  /** `agentId`: quem está aberto na tela; o Main lê o modelo dele no log, nunca do renderer. */
+  | { worktreeId: string; agent: SessionAgent; agentId?: Id }
   | { resumeSessionId: string }
   | { executionId: Id }
 export interface AgentSessionItem {

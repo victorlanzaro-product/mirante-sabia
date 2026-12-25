@@ -28,17 +28,18 @@ const AUTONOMY_OPTIONS: ReadonlyArray<{ mode: AutonomyMode; label: string }> = [
   { mode: 'autonomous', label: 'Executar sozinho' }
 ]
 
-/** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
-export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, notGit = false, onChooseOtherFolder, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
-  const base = useId()
+type PrepareFieldsProps = Pick<PrepareProjectCardProps, 'draft' | 'readyTools' | 'checkingTools' | 'hasTestSuggestion' | 'busy' | 'onChange'> & { base: string }
+
+export const canPrepare = ({ draft, readyTools, checkingTools = false, busy }: Pick<PrepareProjectCardProps, 'draft' | 'readyTools' | 'checkingTools' | 'busy'>): boolean =>
+  !busy && !checkingTools && readyTools.some(providerCanImplement) && Boolean(draft.provider && providerCanImplement(draft.provider)) && verificationFieldState(draft.verificationCommand).valid
+
+/** Campos do preparo, iguais no cartão da conversa e em "Ajustar" do onboarding. */
+export function PrepareProjectFields({ base, draft, readyTools, checkingTools = false, hasTestSuggestion, busy, onChange }: PrepareFieldsProps) {
   const test = verificationFieldState(draft.verificationCommand)
   const preparationTools = readyTools.filter(providerCanImplement)
   const noTool = preparationTools.length === 0 && !checkingTools
-  const canSubmit = !busy && !checkingTools && !noTool && Boolean(draft.provider && providerCanImplement(draft.provider)) && test.valid
   const update = (patch: Partial<PrepareProjectDraft>) => onChange({ ...draft, ...patch })
-  return <form className="cz-welcome cz-prepare" aria-labelledby={`${base}-title`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit() }}>
-    <strong id={`${base}-title`}>Preparar projeto</strong>
-    <p>Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.</p>
+  return <>
     <Field id={`${base}-tool`} control="select" label="Ferramenta" value={draft.provider ?? ''} disabled={busy || checkingTools || noTool} onChange={(event) => update({ provider: event.target.value as ToolProvider })}>
       {checkingTools && readyTools.length === 0 && <option value="">Verificando…</option>}
       {noTool && <option value="">Nenhuma conectada</option>}
@@ -51,11 +52,6 @@ export function PrepareProjectCard({ draft, readyTools, checkingTools = false, h
       error={test.valid ? undefined : test.error}
       onChange={(event) => update({ verificationCommand: event.target.value })}
     />
-    {test.effectiveValue === '' && <p className="cz-prepare-warning">Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.</p>}
-    {notGit && <div className="cz-prepare-warning" role="alert">
-      <p>Esta pasta não tem Git. O comando de teste não roda antes da revisão. Escolha a raiz de um projeto Git existente; o Mirante não inicia o Git automaticamente.</p>
-      {onChooseOtherFolder && <button type="button" disabled={busy} onClick={onChooseOtherFolder}>Conferir de novo</button>}
-    </div>}
     <fieldset className="cz-prepare-autonomy" disabled={busy}>
       <legend>Como o Mirante deve agir</legend>
       {AUTONOMY_OPTIONS.map((option) => <label key={option.mode}>
@@ -63,6 +59,27 @@ export function PrepareProjectCard({ draft, readyTools, checkingTools = false, h
         <span>{option.label}</span>
       </label>)}
     </fieldset>
+  </>
+}
+
+export const NO_TEST_WARNING = 'Sem um comando de teste, o Revisor recebe a entrega sem prova de que ela funciona.'
+
+/** Reúne conta, agentes, comando de teste e autonomia num único passo para um projeto novo. */
+export function PrepareProjectCard({ draft, readyTools, checkingTools = false, hasTestSuggestion, notGit = false, onChooseOtherFolder, busy, error, onChange, onSubmit }: PrepareProjectCardProps) {
+  const base = useId()
+  const test = verificationFieldState(draft.verificationCommand)
+  const preparationTools = readyTools.filter(providerCanImplement)
+  const noTool = preparationTools.length === 0 && !checkingTools
+  const canSubmit = canPrepare({ draft, readyTools, checkingTools, busy })
+  return <form className="cz-welcome cz-prepare" aria-labelledby={`${base}-title`} onSubmit={(event) => { event.preventDefault(); if (canSubmit) onSubmit() }}>
+    <strong id={`${base}-title`}>Preparar projeto</strong>
+    <p>Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.</p>
+    <PrepareProjectFields {...{ base, draft, readyTools, checkingTools, hasTestSuggestion, busy, onChange }} />
+    {test.effectiveValue === '' && <p className="cz-prepare-warning">{NO_TEST_WARNING}</p>}
+    {notGit && <div className="cz-prepare-warning" role="alert">
+      <p>Esta pasta não tem Git. O comando de teste não roda antes da revisão. Escolha a raiz de um projeto Git existente; o Mirante não inicia o Git automaticamente.</p>
+      {onChooseOtherFolder && <button type="button" disabled={busy} onClick={onChooseOtherFolder}>Conferir de novo</button>}
+    </div>}
     {checkingTools && readyTools.length === 0 && <p className="cz-prepare-warning" role="status">Verificando as ferramentas…</p>}
     {noTool && readyTools.includes('cursor-agent')
       ? <p className="cz-prepare-warning">Cursor só conversa e lê. Para escolher quem pode editar, conecte Claude ou Codex.</p>

@@ -90,7 +90,7 @@ export function KanbanBoard(props: KanbanBoardProps) {
     }
   }
 
-  return <section className="kanban-shell" aria-label="Quadro Kanban do squad">
+  return <section className="kanban-shell" aria-label="Quadro Kanban do time">
     <div className="kanban-toolbar">
       <p className="kanban-summary" aria-label="Resumo do quadro">
         <span>
