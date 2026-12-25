@@ -217,6 +217,18 @@ async function waitUntil(label, read, predicate, timeoutMs = 45_000) {
   throw new Error(`Timeout aguardando ${label}: ${JSON.stringify(latest).slice(0, 1200)}`)
 }
 
+/** A janela aparece no CDP ainda em branco: a ponte só existe depois que o index.html e o preload carregam. */
+async function waitForBridge() {
+  await waitUntil('a janela carregar com a ponte do app', async () => {
+    try {
+      return await cdp.evaluate('return { href: location.href, readyState: document.readyState, ponte: typeof window.mirante }')
+    } catch (error) {
+      // Trocar a página em branco pelo index.html derruba a leitura em curso; a próxima já vê a página nova.
+      return { erro: error.message }
+    }
+  }, (page) => page.readyState === 'complete' && page.ponte === 'object')
+}
+
 async function events() { return cdp.evaluate(`return await window.mirante.events.list(${JSON.stringify(projectId)})`) }
 async function taskEvents(taskId) { return (await events()).filter((event) => event.payload?.task?.id === taskId || event.payload?.execution?.taskId === taskId || event.payload?.taskId === taskId || event.payload?.approval?.taskId === taskId) }
 async function waitForApproval(taskId) {
@@ -278,6 +290,7 @@ async function main() {
   appProcess.stderr.on('data', (chunk) => { appOutput = (appOutput + chunk.toString()).slice(-4000) })
   cdp = new DevTools(await waitForDebugger())
   await cdp.ready()
+  await waitForBridge()
   const listed = await cdp.evaluate('return await window.mirante.projects.list()')
   assert.equal(listed.active.id, projectId, 'o projeto Git temporário deve abrir como projeto ativo')
   await cdp.evaluate(`return await window.mirante.projects.resume(${JSON.stringify(projectId)})`)
