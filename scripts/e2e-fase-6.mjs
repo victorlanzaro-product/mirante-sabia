@@ -18,6 +18,7 @@ const fakeBin = join(tempRoot, 'bin')
 const projectId = `project-e2e-${process.pid}`
 const port = await freePort()
 let appProcess
+let appOutput = ''
 let cdp
 
 function run(command, args, cwd, extraEnv = {}) {
@@ -144,6 +145,8 @@ main().catch((error) => { process.stderr.write(String(error)); process.exitCode 
   const binary = join(fakeBin, 'codex')
   await writeFile(binary, fake)
   await chmod(binary, 0o755)
+  // No Mac o app põe o PATH do shell de login na frente: o zsh do teste começa pelo Codex simulado, mesmo com um Codex real instalado.
+  await writeFile(join(fakeBin, '.zprofile'), `export PATH="${fakeBin}:$PATH"\n`)
 }
 
 async function waitForDebugger() {
@@ -214,6 +217,18 @@ async function waitUntil(label, read, predicate, timeoutMs = 45_000) {
   throw new Error(`Timeout aguardando ${label}: ${JSON.stringify(latest).slice(0, 1200)}`)
 }
 
+/** A janela aparece no CDP ainda em branco: a ponte só existe depois que o index.html e o preload carregam. */
+async function waitForBridge() {
+  await waitUntil('a janela carregar com a ponte do app', async () => {
+    try {
+      return await cdp.evaluate('return { href: location.href, readyState: document.readyState, ponte: typeof window.mirante }')
+    } catch (error) {
+      // Trocar a página em branco pelo index.html derruba a leitura em curso; a próxima já vê a página nova.
+      return { erro: error.message }
+    }
+  }, (page) => page.readyState === 'complete' && page.ponte === 'object')
+}
+
 async function events() { return cdp.evaluate(`return await window.mirante.events.list(${JSON.stringify(projectId)})`) }
 async function taskEvents(taskId) { return (await events()).filter((event) => event.payload?.task?.id === taskId || event.payload?.execution?.taskId === taskId || event.payload?.taskId === taskId || event.payload?.approval?.taskId === taskId) }
 async function waitForApproval(taskId) {
@@ -260,20 +275,22 @@ async function verifyClean(cwd) {
 }
 
 async function main() {
-  assert.equal(process.platform, 'linux', 'Este E2E deve rodar sob xvfb-run no Linux CI.')
+  assert.ok(['linux', 'darwin'].includes(process.platform), 'Este E2E roda no macOS ou no Linux com xvfb-run.')
   await seedProject()
   await createFakeCodex()
-  appProcess = spawn(electron, [root, `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`, '--no-sandbox', '--disable-gpu'], {
+  const mac = process.platform === 'darwin'
+  // O Keychain simulado evita uma janela de senha do macOS, que travaria o teste.
+  const platformArgs = mac ? ['--use-mock-keychain'] : ['--no-sandbox', '--disable-gpu']
+  appProcess = spawn(electron, [root, `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`, ...platformArgs], {
     cwd: root,
-    env: { ...process.env, PATH: `${fakeBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}`, MIRANTE_E2E_CONTROL: controlPath },
+    env: { ...process.env, PATH: `${fakeBin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}`, MIRANTE_E2E_CONTROL: controlPath, ...(mac ? { SHELL: '/bin/zsh', ZDOTDIR: fakeBin } : {}) },
     stdio: ['ignore', 'pipe', 'pipe']
   })
-  let stdout = ''
-  let stderr = ''
-  appProcess.stdout.on('data', (chunk) => { stdout = (stdout + chunk.toString()).slice(-4000) })
-  appProcess.stderr.on('data', (chunk) => { stderr = (stderr + chunk.toString()).slice(-4000) })
+  appProcess.stdout.on('data', (chunk) => { appOutput = (appOutput + chunk.toString()).slice(-4000) })
+  appProcess.stderr.on('data', (chunk) => { appOutput = (appOutput + chunk.toString()).slice(-4000) })
   cdp = new DevTools(await waitForDebugger())
   await cdp.ready()
+  await waitForBridge()
   const listed = await cdp.evaluate('return await window.mirante.projects.list()')
   assert.equal(listed.active.id, projectId, 'o projeto Git temporário deve abrir como projeto ativo')
   await cdp.evaluate(`return await window.mirante.projects.resume(${JSON.stringify(projectId)})`)
@@ -380,7 +397,7 @@ try {
 } catch (error) {
   process.stderr.write(`FAIL: ${error instanceof Error ? error.stack : String(error)}\n`)
   if (appProcess) {
-    process.stderr.write(`Electron stdout: ${appProcess.exitCode === null ? 'ainda em execução' : appProcess.exitCode}\n`)
+    process.stderr.write(`Electron: ${appProcess.exitCode === null ? 'ainda em execução' : `saiu com ${appProcess.exitCode}`}\n${appOutput}\n`)
   }
   process.exitCode = 1
 } finally {

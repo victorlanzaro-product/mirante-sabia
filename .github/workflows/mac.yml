@@ -1,0 +1,50 @@
+name: Mac
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    # Executor padrão com Apple Silicon, gratuito em repositório público. Os maiores (-large, -xlarge) são pagos.
+    # https://docs.github.com/en/billing/concepts/product-billing/github-actions
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar como no README
+        run: npm run setup
+      - name: Build
+        run: npm run build
+      - name: Terminal
+        run: npm run test:pty
+      - name: Ciclo completo no app
+        run: npm run test:e2e:fase-6
+      # O .dmg some com a máquina do teste: nada de artifact, cache ou release, que deixariam o app para baixar.
+      - name: Gerar o .dmg
+        run: npm run dist:mac -- --publish never
+        env:
+          # Em PR o electron-builder pula a assinatura, e o teste conferiria um app diferente do que a pessoa instala.
+          # A assinatura é local ("identity": "-"): não há certificado nem segredo para um PR de fora alcançar.
+          CSC_FOR_PULL_REQUEST: 'true'
+      - name: Conferir o .dmg
+        run: |
+          ponto="$RUNNER_TEMP/dmg"
+          hdiutil attach release/*.dmg -nobrowse -readonly -mountpoint "$ponto"
+          codesign --verify --deep --strict "$ponto/Mirante Sabia.app"
+          lipo -archs "$ponto/Mirante Sabia.app/Contents/MacOS/Mirante Sabia" | grep -qx arm64
+          hdiutil detach "$ponto"
