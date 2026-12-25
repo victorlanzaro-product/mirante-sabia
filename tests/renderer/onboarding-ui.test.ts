@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { Onboarding, type OnboardingProps } from '../../src/renderer/src/cerrado/Onboarding'
 import type { OnboardingStep } from '../../src/renderer/src/onboarding-model'
 import { TEXTS } from '../../src/renderer/src/idiomas/textos'
+import { LanguageContext } from '../../src/renderer/src/idiomas/useTexts'
 import { buildWelcome } from '../../src/renderer/src/welcome-model'
 
 const nothing = () => undefined
@@ -34,9 +35,20 @@ describe('tela do onboarding', () => {
 
   it('sem ferramenta, mostra o comando, conferir de novo e a demonstração', () => {
     const html = render(props('tool', { tools: { model: model('missing'), checking: false, onRecheck: nothing, demoHref: '?demo=ipe' } }))
-    expect(html).toContain('<code>npm install -g')
+    expect(html).toContain('<code>curl -fsSL https://claude.ai/install.sh | bash</code>')
     expect(primaries(html)[0]).toContain('Conferir de novo')
     expect(html).toContain('href="?demo=ipe"')
+  })
+
+  it('sem o Git no computador, pede para instalar e conferir, em vez de outra pasta', () => {
+    for (const [language, text] of [['pt-BR', 'Falta o Git neste computador'], ['en', 'Git is missing on this computer']] as const) {
+      const step = createElement(Onboarding, props('project', { project: { ready: false, issue: 'git_missing', onGitFound: nothing, busy: false, onChoose: nothing } }))
+      const html = renderToStaticMarkup(createElement(LanguageContext.Provider, { value: language }, step))
+      expect(html).toMatch(new RegExp(`role="alert"[^>]*>${text}`))
+      expect(html).toContain('<code>xcode-select --install</code>')
+      expect(primaries(html)).toHaveLength(1)
+      expect(primaries(html)[0]).toContain(language === 'en' ? 'Check again' : 'Conferir de novo')
+    }
   })
 
   it('pasta sem Git explica e pede outra', () => {

@@ -26,6 +26,29 @@ const pt = {
     meta: 'Vale para este computador e fica salvo',
     note: 'A tradução para o inglês está em andamento: algumas telas ainda aparecem em português. O idioma do Mirante não muda o seu código.'
   },
+  tools: {
+    ready: (version?: string) => version ? `pronto (${version})` : 'pronto',
+    simulated: 'pronto (simulado)',
+    missing: 'não encontrei no computador. Para instalar:',
+    signedOut: 'falta entrar com a sua conta:',
+    outdated: (path?: string) => path ? `versão antiga. O Mirante usa a cópia em ${path}. Para atualizar essa cópia:` : 'versão antiga. Para atualizar:',
+    failed: 'não consegui verificar. Confira de novo; se continuar, abra a ferramenta no terminal para ver o que acontece.',
+    checking: 'verificando…',
+    unchecked: 'ainda não verificado',
+    desktopOnly: 'dá para verificar no app desktop',
+    readOnly: 'Só conversa e leitura por enquanto.',
+    marks: { ready: 'pronto', todo: 'precisa de ação', failed: 'com erro', checking: 'verificando', desktopOnly: 'só no app desktop' },
+    copy: 'Copiar',
+    copied: 'Copiado',
+    openInTerminal: 'Abrir no terminal'
+  },
+  git: {
+    missing: 'Falta o Git neste computador. É ele que guarda cada versão do projeto e separa o trabalho dos agentes da sua pasta. Rode este comando no Terminal do Mac:',
+    after: 'Uma janela da Apple vai pedir para instalar. Quando ela terminar, volte aqui. Não precisa reabrir o Mirante.',
+    recheck: 'Conferir de novo',
+    checking: 'Conferindo…',
+    still: 'Ainda não encontrei o Git. Se a instalação estiver em andamento, espere terminar e confira de novo.'
+  },
   review: {
     adjustNotice: 'Ao pedir ajustes, o agente volta a trabalhar na hora e usa a sua conta de IA.'
   },

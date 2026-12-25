@@ -1,0 +1,6 @@
+.git-missing { display: grid; justify-items: start; gap: 8px; }
+.git-missing p { margin: 0; }
+.git-missing p:empty { display: none; }
+.git-missing .cz-welcome-command { margin-left: 0; }
+.git-missing .cz-welcome-command button { min-height: 28px; }
+.git-missing.git-missing > button.ui-button { min-height: 44px; padding: 10px 24px; font-size: 16px; }

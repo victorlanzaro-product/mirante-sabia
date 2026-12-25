@@ -1,19 +1,17 @@
-import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { existsSync } from 'node:fs'
 import { lstat, readFile, readlink, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
-import { promisify } from 'node:util'
 import type { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
 import type { Execution } from '../shared/domain'
 import type { WorkFolder } from '../shared/bridge'
+import { runGit } from './git-check'
 import { projectScope } from './project-context'
 import { guardWorktreeHead, parseWorktreeInclude, pruneWorktreeRegistrations, removeWriterWorkspace, repositoryFolder, worktreeRootPath } from './git-workspace'
 import { stageInSentence } from '../renderer/src/stage-names'
 
-const runFile = promisify(execFile)
 const ACTIVE = new Set<Execution['status']>(['queued', 'starting', 'running'])
 const FAILED = new Set<Execution['status']>(['failed', 'cancelled', 'timed_out'])
 const INCLUDED_RECORD = 'mirante-materialized'
@@ -28,7 +26,7 @@ export interface WorkspaceCleanupOptions {
 }
 
 const defaultGit = async (cwd: string, args: string[]) => {
-  const result = await runFile('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 15_000, maxBuffer: 16 * 1024 * 1024 })
+  const result = await runGit(['-C', cwd, ...args], { timeout: 15_000, maxBuffer: 16 * 1024 * 1024 })
   return result.stdout
 }
 

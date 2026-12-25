@@ -6,6 +6,7 @@ import { projectError } from '../../src/renderer/src/ProjectPicker'
 import { ProjectPicker } from '../../src/renderer/src/ProjectPicker'
 import { useAppStore } from '../../src/renderer/src/store'
 import { LEGACY_PROJECT_ID, type DomainEvent } from '../../src/shared/domain'
+import { GIT_MISSING_REASON } from '../../src/shared/git-missing'
 import { MiniDocument, MiniEvent, type MiniElement } from './support/mini-dom'
 
 describe('Projetos locais fictícios', () => {
@@ -51,6 +52,40 @@ describe('Projetos locais fictícios', () => {
       await act(async () => { button('Conferir de novo').dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve(); await Promise.resolve() })
       expect(choose).toHaveBeenCalledTimes(2)
       expect(button('Abrir pasta')).toBeTruthy()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('sem o Git no computador, mostra o comando e Conferir de novo reconhece quando ele chega', async () => {
+    // O erro chega embrulhado pela ponte, como no app.
+    const choose = vi.fn().mockRejectedValue(new Error(`Error invoking remote method 'mirante:projects:choose': Error: ${GIT_MISSING_REASON}`))
+    const inspect = vi.fn().mockResolvedValueOnce({ hasGit: false, gitMissing: true }).mockResolvedValueOnce({ hasGit: false })
+    const doc = new MiniDocument()
+    const view = { document: doc, HTMLIFrameElement: class {}, event: undefined, addEventListener: () => {}, removeEventListener: () => {} }
+    doc.defaultView = view
+    vi.stubGlobal('window', { ...view, mirante: { projects: { list: async () => ({ recent: [] }), choose, inspect } } })
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const { createRoot } = await import('react-dom/client')
+    const container = doc.createElement('div')
+    doc.body.appendChild(container)
+    const root = createRoot(container as unknown as Element)
+    const click = (label: string) => act(async () => {
+      container.querySelectorAll('button').find((item: MiniElement) => item.textContent === label)!.dispatchEvent(new MiniEvent('click', { button: 0 }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    try {
+      act(() => root.render(createElement(ProjectPicker, { activeId: 'ativo', busy: false })))
+      await click('Abrir pasta')
+      expect(container.textContent).toContain('xcode-select --install')
+      expect(container.textContent).not.toContain('Escolha a raiz')
+      await click('Conferir de novo')
+      expect(container.textContent).toContain('Ainda não encontrei o Git')
+      await click('Conferir de novo')
+      expect(container.textContent).not.toContain('xcode-select')
+      expect(choose).toHaveBeenCalledTimes(1)
     } finally {
       act(() => root.unmount())
       vi.unstubAllGlobals()

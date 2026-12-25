@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { TOOL_SPECS, defaultExec, detectTool, detectTools, hydrateUserPath, readLoginShellPath, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
+import { defaultExec, hydrateUserPath, readLoginShellPath, refreshUserPath, type ExecOutcome, type ToolExec } from '../../src/main/executables'
+import { resolveInstalledTool, updateCommandFor, TOOL_SPECS, detectTool, detectTools, registerToolDetectionIpc } from '../../src/main/tool-detection'
 import { CLAUDE_REQUIRED_FLAGS } from '../../src/runtimes/claude/runtime'
 import { CODEX_REQUIRED_FLAGS } from '../../src/runtimes/codex/runtime'
 import { CURSOR_REQUIRED_FLAGS } from '../../src/runtimes/cursor/runtime'
 
+import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
+import { registerTerminalService } from '../../src/main/terminal/terminal-service'
 // Executores falsos: nenhum teste chama `codex` nem `claude` de verdade.
 const codex = TOOL_SPECS.find((s) => s.provider === 'codex-cli')!
 const claude = TOOL_SPECS.find((s) => s.provider === 'claude-code')!
@@ -66,7 +69,7 @@ describe('detecção de ferramentas', () => {
     const f = fake({})
     const r = await detectTool(claude, { ...f.options, resolveExecutable: () => undefined })
     expect(r.state).toBe('missing')
-    expect(r.nextAction).toBe('Instale o Claude Code, deixe-o no PATH e verifique de novo.')
+    expect(r.nextAction).toBe('Instale o Claude Code pelo terminal (curl -fsSL https://claude.ai/install.sh | bash) e verifique de novo.')
     expect(f.calls).toEqual([])
   })
   it('ausente: ENOENT na execução', async () => {
@@ -118,6 +121,88 @@ describe('detecção de ferramentas', () => {
       expect(call.args.every((a) => /^[a-z-]+$/.test(a))).toBe(true)
     }
   })
+})
+
+describe('atualizar a cópia em uso', () => {
+  const home = '/Users/ficticio'
+  it.each([
+    ['instalador oficial', 'claude-code', `${home}/.local/bin/claude`, `${home}/.local/share/claude/versions/2.1.0`, 'curl -fsSL https://claude.ai/install.sh | bash'],
+    ['npm', 'claude-code', '/usr/local/bin/claude', '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js', 'npm install -g @anthropic-ai/claude-code@latest'],
+    ['npm no Node do Homebrew', 'codex-cli', '/opt/homebrew/bin/codex', '/opt/homebrew/Cellar/node@22/22.1.0/lib/node_modules/@openai/codex/bin/codex.js', 'npm install -g @openai/codex@latest'],
+    ['Homebrew', 'codex-cli', '/opt/homebrew/bin/codex', '/opt/homebrew/Caskroom/codex/1.0.0/codex', 'brew upgrade codex'],
+    ['Homebrew, canal latest', 'claude-code', '/opt/homebrew/bin/claude', '/opt/homebrew/Caskroom/claude-code@latest/2.1.0/claude', 'brew upgrade claude-code@latest'],
+    ['Bun', 'codex-cli', `${home}/.bun/bin/codex`, `${home}/.bun/install/global/node_modules/@openai/codex/bin/codex.js`, 'bun add -g @openai/codex@latest'],
+    ['pnpm', 'codex-cli', `${home}/Library/pnpm/codex`, `${home}/Library/pnpm/codex`, 'pnpm add -g @openai/codex@latest'],
+    ['Volta do Homebrew', 'codex-cli', `${home}/.volta/bin/codex`, '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', 'npm install -g @openai/codex@latest'],
+    ['mise do Homebrew', 'codex-cli', `${home}/.local/share/mise/shims/codex`, '/opt/homebrew/Cellar/mise/2026.1.0/bin/mise', 'npm install -g @openai/codex@latest'],
+    ['Cursor', 'cursor-agent', `${home}/.local/bin/agent`, `${home}/.local/share/cursor-agent/versions/1/cursor-agent`, 'curl https://cursor.com/install -fsSL | bash']
+  ] as const)('%s', (_name, provider, path, real, command) => {
+    expect(updateCommandFor(provider, path, () => real)).toBe(command)
+  })
+
+  it('versão antiga leva o comando e diz qual cópia está em uso', async () => {
+    const r = await detectTool(codex, fake({ help: ok('--json') }).options)
+    expect(r).toMatchObject({ state: 'incompatible', executablePath: '/fake/bin/codex', updateCommand: codexInstall })
+    expect(r.nextAction).toContain(codexInstall)
+  })
+})
+const codexInstall = 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+
+describe('ferramenta instalada com o app aberto', () => {
+  it('Conferir de novo acha a ferramenta, sem travar o app, e o terminal abre com ela', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mirante-casa-'))
+    const home = join(root, 'casa')
+    const bin = join(root, 'bin')
+    const repo = join(root, 'projeto')
+    for (const dir of [home, bin, repo]) mkdirSync(dir)
+    symlinkSync(spawnSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), join(bin, 'git'))
+    for (const args of [['init', '-q'], ['-c', 'user.name=Ficticio', '-c', 'user.email=ficticio@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'init']]) spawnSync('git', args, { cwd: repo })
+    // Shell de login lento, como um perfil carregado: enquanto ele responde, o app tem de continuar vivo.
+    const shell = join(root, 'shell')
+    writeFileSync(shell, `#!/bin/sh\n/bin/sleep 0.4\nprintf '%s%s' '__MIRANTE_LOGIN_PATH__' "$PATH"\n`, { mode: 0o755 })
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('PATH', bin)
+    vi.stubEnv('SHELL', shell)
+    const path = { platform: 'darwin' as const, home, exists: (dir: string) => dir.startsWith(home) && existsSync(dir) }
+    try {
+      const handlers = new Map<string, (...args: any[]) => any>()
+      const ipc = { handle: (channel: string, handler: (...args: any[]) => any) => void handlers.set(channel, handler) }
+      registerToolDetectionIpc(ipc, { refreshPath: () => refreshUserPath(path) })
+      const spawned: Array<{ command: string; env: Record<string, string> }> = []
+      registerTerminalService({
+        bus: new EventBus(new MemoryEventRepository()), projectId: 'ficticio', workspace: async () => repo, ipc: ipc as never,
+        spawn: (options) => { spawned.push(options); return { pid: 0, onData: () => {}, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => {} } as never },
+        resolveAgentExecutable: (agent) => resolveInstalledTool(agent, path)
+      })
+      const claudeState = async (channel: string) => ((await handlers.get(channel)!()) as Array<{ provider: string }>).find((item) => item.provider === 'claude-code')
+      const [worktree] = await handlers.get('mirante:terminal:worktrees')!({})
+      const open = () => handlers.get('mirante:terminal:open')!({}, { worktreeId: worktree.id, agent: 'claude-code' })
+
+      expect(await claudeState('mirante:runtime:detect-tools')).toMatchObject({ state: 'missing' })
+      await Promise.resolve(open()).catch(() => undefined)
+      expect(spawned).toEqual([])
+
+      const local = join(home, '.local', 'bin')
+      mkdirSync(local, { recursive: true })
+      writeFileSync(join(local, 'claude'), `#!/bin/sh
+case "$1" in --version) echo 2.1.0;; --help) echo "${CLAUDE_REQUIRED_FLAGS.join(' ')}";; auth) exit 1;; esac`, { mode: 0o755 })
+
+      let ticks = 0
+      const heart = setInterval(() => { ticks++ }, 20)
+      const found = await claudeState('mirante:runtime:recheck-tools')
+      clearInterval(heart)
+      expect(found).toMatchObject({ state: 'signed_out', executablePath: join(local, 'claude'), loginCommand: '~/.local/bin/claude auth login' })
+      expect(ticks).toBeGreaterThan(5)
+
+      await open()
+      expect(spawned).toHaveLength(1)
+      expect(spawned[0]).toMatchObject({ command: join(local, 'claude') })
+      expect(spawned[0].env.PATH.split(':')).toContain(local)
+    } finally {
+      vi.unstubAllEnvs()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 15_000)
 })
 
 describe('IPC de detecção', () => {
