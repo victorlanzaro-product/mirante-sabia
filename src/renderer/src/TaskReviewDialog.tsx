@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { taskStatusLabel } from './ade-model'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
+import { formatFailureReason } from './failure-message'
+import { deliveryConclusion, summaryParts } from './delivery-conclusion-model'
 import { integrationFeedback } from './integration-feedback'
 import { paletteCssVariables } from './palette'
 import { STAGE_NAMES } from './stage-names'
@@ -103,7 +105,17 @@ function StateBody({
 }
 
 /** Só existe com uma aprovação pendente da execução exibida; sem ela o painel é somente leitura. */
-export interface ReviewDecision { busy: boolean; adjust?: boolean; error?: string; onDecide: (approved: boolean, reason?: string) => void }
+export interface ReviewDecision {
+  busy: boolean; adjust?: boolean; error?: string
+  onDecide: (approved: boolean, reason?: string) => void
+  /** Conferência do destino antes da decisão. Ausente em projeto sem Git. */
+  integration?: { loading: boolean; preview?: IntegrationPreview; error?: string; projectName?: string; onApproveAndIntegrate: (input: ConfirmedIntegration) => void }
+}
+/** Exatamente o que a tela mostrou: se algo mudar até o clique valer, o app recusa. */
+export interface ConfirmedIntegration { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }
+const confirmedInput = (preview: IntegrationPreview): ConfirmedIntegration => ({
+  targetBranch: preview.targetBranch, sourceCommitSha: preview.sourceCommitSha, targetHeadSha: preview.targetHeadSha, humanConfirmed: true
+})
 
 function PublishButton({ publish, label, blocked }: { publish: PublishActions; label: string; blocked?: boolean }) {
   const [confirmed, setConfirmed] = useState(false)
@@ -152,10 +164,18 @@ function DecisionForm({ publish, primary, decision, review, comments }: {
   const field = useRef<HTMLTextAreaElement>(null)
   const approval = review.approvalDiff
   const viaPullRequest = primary.id === 'open_pr'
+  const checked = decision.integration?.preview
+  const checking = primary.id === 'approve' && Boolean(decision.integration?.loading)
+  const canIntegrate = Boolean(checked?.canIntegrate)
+  const blocked = decision.busy || publish?.opening || !approval.allowed
   useEffect(() => { if (decision.adjust) field.current?.focus() }, [decision.adjust])
   const approve = () => {
     if (!approval.allowed) return
     decision.onDecide(true)
+  }
+  const approveAndIntegrate = () => {
+    if (blocked || !checked?.canIntegrate) return
+    decision.integration!.onApproveAndIntegrate(confirmedInput(checked))
   }
   const adjust = () => {
     const compiled = compileAdjustmentReason(reason, comments)
@@ -169,13 +189,18 @@ function DecisionForm({ publish, primary, decision, review, comments }: {
     {approval.allowed && !approval.hasDiff && <p className="task-review-warning" role="note">{approval.warning}</p>}
     {missing && <p role="alert">Escreva o que precisa mudar ou adicione um comentário no diff.</p>}
     {decision.error && <p role="alert">{decision.error}</p>}
+    {checked?.blockReason && !viaPullRequest && <p className="task-review-warning" role="note">Dá para aprovar agora e integrar depois. {formatFailureReason(checked.blockReason)}</p>}
+    {decision.integration?.error && !checked && !viaPullRequest && <p className="task-review-warning" role="note">Não foi possível conferir o projeto agora. Dá para aprovar e integrar depois. {formatFailureReason(decision.integration.error)}</p>}
+    {canIntegrate && <Destination preview={checked!} projectName={decision.integration!.projectName} />}
     <div className="task-review-buttons">
       {publish && viaPullRequest && <PublishButton publish={publish} label={primary.label} blocked={!approval.allowed} />}
-      <button type="button" className={viaPullRequest ? undefined : 'is-primary'} disabled={decision.busy || publish?.opening || !approval.allowed} onClick={approve}>{publish?.preview?.hasGitHub ? 'Só aprovar' : 'Aprovar entrega'}</button>
+      {canIntegrate && <button type="button" className={viaPullRequest ? undefined : 'is-primary'} disabled={blocked} onClick={approveAndIntegrate}>Aprovar e integrar em {checked!.targetBranch}</button>}
+      <button type="button" className={viaPullRequest || canIntegrate ? undefined : 'is-primary'} disabled={blocked || checking} onClick={approve}>{publish?.preview?.hasGitHub || canIntegrate ? 'Só aprovar' : primary.label}</button>
       <button type="button" disabled={decision.busy || publish?.opening} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
     <small>{publish?.preview?.hasGitHub ? 'Só aprovar registra sua decisão sem enviar nada ao GitHub.' : review.execution?.isolation === 'shared'
       ? 'Projeto sem Git: aprovar conclui a tarefa sem alteração no Git.'
-      : 'Aprovar registra sua decisão sem alterar o Git. Depois você confirma a integração na branch local em uma ação separada.'}</small>
+      : canIntegrate ? 'Só aprovar registra sua decisão sem alterar o Git. Você pode integrar depois.'
+      : 'Aprovar registra sua decisão sem alterar o Git. Depois você integra em uma ação separada.'}</small>
   </section>
 }
 
@@ -186,7 +211,7 @@ export interface ReviewIntegration {
   projectName?: string
   preview?: IntegrationPreview
   error?: string
-  onIntegrate: (input: { targetBranch: string; sourceCommitSha: string; targetHeadSha: string; humanConfirmed: true }) => void
+  onIntegrate: (input: ConfirmedIntegration) => void
   onRefresh?: () => void
 }
 
@@ -227,13 +252,13 @@ function FolderActions({ folder }: { folder: ReviewFolderActions }) {
 
 function IntegrationDetails({ integration }: { integration: ReviewIntegration }) {
   const preview = integration.preview
-  const feedback = integrationFeedback(integration.error)
+  const feedback = formatFailureReason(integrationFeedback(integration.error))
   return <>
-    <h3>Integrar entrega aprovada</h3>
+    <h3>{feedback ? 'Aprovada, ainda não integrada' : 'Integrar entrega aprovada'}</h3>
     {integration.loading && <p className="task-review-note">Conferindo a entrega no Git…</p>}
     {feedback && <p className="task-review-warning" role="alert">{feedback}</p>}
     {preview && <>
-      {preview.blockReason && <p className="task-review-warning" role="alert">{preview.blockReason}</p>}
+      {preview.blockReason && <p className="task-review-warning" role="alert">{formatFailureReason(preview.blockReason)}</p>}
       <p className="task-review-path"><span>Projeto de destino</span><strong>{integration.projectName || 'Projeto atual'}</strong><code title={preview.targetWorkspacePath}>{preview.targetWorkspacePath}</code></p>
       <p className="task-review-path"><span>Branch de destino</span><strong><code>{preview.targetBranch || 'escolhida'}</code></strong></p>
       {preview.summary && <details className="task-review-summary"><summary>Resumo da entrega</summary><div>{renderInlineMarkdown(preview.summary)}</div></details>}
@@ -250,33 +275,20 @@ function IntegrationDetails({ integration }: { integration: ReviewIntegration })
   </>
 }
 
-function IntegrationActions({ integration, primary = true }: { integration: ReviewIntegration; primary?: boolean }) {
+function Destination({ preview, projectName }: { preview: IntegrationPreview; projectName?: string }) {
+  return <p className="task-review-destination">Vai para o projeto <strong>{projectName || 'atual'}</strong>, branch <code>{preview.targetBranch || 'não informada'}</code>. Nada é enviado ao GitHub.</p>
+}
+
+function IntegrationActions({ integration, label, primary = true }: { integration: ReviewIntegration; label: string; primary?: boolean }) {
   const preview = integration.preview
-  const [confirmed, setConfirmed] = useState(false)
-  useEffect(() => { setConfirmed(false) }, [preview?.executionId, preview?.targetBranch, preview?.sourceCommitSha, preview?.targetHeadSha])
   if (!preview) return null
-  const submit = () => {
-    if (!preview.canIntegrate || !confirmed || integration.busy) return
-    integration.onIntegrate({
-      targetBranch: preview.targetBranch,
-      sourceCommitSha: preview.sourceCommitSha,
-      targetHeadSha: preview.targetHeadSha,
-      humanConfirmed: true
-    })
-  }
-  return <div className="task-review-buttons">
-    <label>
-      <input
-        type="checkbox"
-        checked={confirmed}
-        disabled={integration.busy || !preview.canIntegrate}
-        onChange={(event) => setConfirmed(event.target.checked)}
-      />{' '}
-      Confirmo aplicar a entrega no projeto <strong>{integration.projectName || 'atual'}</strong>, branch <code>{preview.targetBranch || 'escolhida'}</code> (sem envio ao GitHub).
-    </label>
-    <button type="button" className={primary ? 'is-primary' : undefined} disabled={integration.busy || !preview.canIntegrate || !confirmed} onClick={submit}>Integrar na branch local</button>
-    {integration.onRefresh && <button type="button" disabled={integration.busy || integration.loading} onClick={integration.onRefresh}>Atualizar estado Git</button>}
-  </div>
+  return <>
+    <Destination preview={preview} projectName={integration.projectName} />
+    <div className="task-review-buttons">
+      <button type="button" className={primary ? 'is-primary' : undefined} disabled={integration.busy || integration.loading || !preview.canIntegrate} onClick={() => integration.onIntegrate(confirmedInput(preview))}>{label}</button>
+      {integration.onRefresh && <button type="button" disabled={integration.busy || integration.loading} onClick={integration.onRefresh}>Atualizar estado Git</button>}
+    </div>
+  </>
 }
 
 function VerificationGroup({ title, items }: { title: string; items: ReviewVerification[] }) {
@@ -300,7 +312,7 @@ function VerificationGroup({ title, items }: { title: string; items: ReviewVerif
   </>
 }
 
-export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder, ciFix, pauseNotice }: { publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions; ciFix?: ReviewCiFixAction; pauseNotice?: string }) {
+export function TaskReviewDialog({ review, onClose, decision, integration, publish, continuation, folder, ciFix, pauseNotice, next }: { next?: { label: string; detail?: string; busy?: boolean; onNext: () => void }; publish?: PublishActions; review: TaskReview; onClose: () => void; decision?: ReviewDecision; integration?: ReviewIntegration; continuation?: ReviewTerminalContinuation; folder?: ReviewFolderActions; ciFix?: ReviewCiFixAction; pauseNotice?: string }) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const [comments, setComments] = useState<DiffComment[]>([])
@@ -314,10 +326,21 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
   const diffState = review.state.kind === 'diff' ? review.state : null
   const pr = execution?.pullRequest
   const published = pr && pr.state !== 'closed'
-  const { primary, close } = reviewActions(review, {
+  const { lead, full } = summaryParts(review.execution?.result?.summary)
+  const conclusion = decision || integration ? undefined : deliveryConclusion(review)
+  const wasConcluded = useRef(Boolean(conclusion))
+  useEffect(() => {
+    if (conclusion && !wasConcluded.current) titleRef.current?.focus()
+    wasConcluded.current = Boolean(conclusion)
+  }, [Boolean(conclusion)])
+  const { primary, secondary, close } = reviewActions(review, {
     pending: Boolean(decision),
     approved: Boolean(integration),
-    integrationReady: Boolean(integration?.preview),
+    integrationReady: Boolean(integration?.preview ?? decision?.integration?.preview),
+    checking: Boolean(decision?.integration?.loading),
+    integrableBranch: decision ? decision.integration?.preview?.canIntegrate ? decision.integration.preview.targetBranch : undefined : integration?.preview?.targetBranch,
+    integrationFailed: Boolean(integration?.error),
+    nextLabel: conclusion && next?.label,
     publish,
     commentCount: comments.length,
     canContinue: continuation?.allowed,
@@ -372,27 +395,17 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
   return <div className="task-review-backdrop" style={paletteCssVariables}>
     <div ref={dialogRef} className="task-review" role="dialog" aria-modal="true" aria-labelledby="task-review-title" onKeyDown={onKeyDown}>
       <header>
-        <h2 id="task-review-title" ref={titleRef} tabIndex={-1}>Revisar tarefa · {review.taskTitle}</h2>
+        <h2 id="task-review-title" ref={titleRef} tabIndex={-1}>{conclusion ? conclusion.title : 'Revisar tarefa'} · {review.taskTitle}</h2>
         <button type="button" className="is-quiet" aria-label="Fechar a revisão" disabled={publish?.opening} onClick={onClose}>{close.label}</button>
       </header>
       <div className="task-review-body">
         <p className="sr-only" role="status">{reviewAnnouncement(review)}</p>
         {pauseNotice && <p className="task-review-warning" role="status">{pauseNotice}</p>}
         {review.newerAttempt && <p className="task-review-warning" role="note">Há uma tentativa mais nova desta tarefa. Feche e reabra para vê-la.</p>}
-        <dl className="task-review-facts">
-          <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
-          {review.costLabel && <div><dt>Custo da tarefa</dt><dd>{review.costLabel}</dd></div>}
-          {execution && <>
-            <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
-            <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
-            <div><dt>Pasta de trabalho</dt><dd>{review.workspaceMode}</dd></div>
-            <Sha label="Base" value={execution.isolationBaseSha} missing="Base indisponível" />
-            <Sha label="Commit" value={execution.commitSha} missing="Sem commit registrado" />
-            {execution.integratedAt && <div><dt>Integração</dt><dd>Integrada{execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}{execution.integratedHeadSha ? ` (${shortSha(execution.integratedHeadSha)})` : ''}</dd></div>}
-            {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
-          </>}
-        </dl>
-        {folder && execution && <FolderActions key={execution.id} folder={folder} />}
+        {conclusion && <section className="task-review-conclusion" aria-label="Resumo da entrega">
+          <dl>{conclusion.facts.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{renderInlineMarkdown(fact.value)}</dd></div>)}</dl>
+          {conclusion.full && <details className="task-review-summary"><summary>Ver a explicação completa</summary><div>{renderInlineMarkdown(conclusion.full)}</div></details>}
+        </section>}
         {continuation?.allowed && execution && <section className="task-review-section" aria-label="Continuar tarefa no terminal">
           <button type="button" disabled={continuation.busy} onClick={continuation.onContinue}>{continuation.busy ? 'Abrindo terminal…' : 'Continuar no terminal'}</button>
           {continuation.error && <p role="alert">{continuation.error}</p>}
@@ -417,22 +430,26 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           {execution?.lastPullRequestError && <p role="alert">{execution.lastPullRequestError.reason}</p>}
           {!viaPullRequest && <section className="task-review-section" aria-label="Integrar entrega aprovada"><IntegrationDetails integration={integration} /></section>}
         </>}
-        {review.quick && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
+        {decision && lead && <section className="task-review-lead" aria-label="O que mudou">
+          <strong>O que mudou</strong>
+          <div>{renderInlineMarkdown(lead)}</div>
+          {full && <details className="task-review-summary"><summary>Ver a explicação completa</summary><div>{renderInlineMarkdown(full)}</div></details>}
+        </section>}
+        {review.quick && !conclusion && <p>Modo Rápido: sem revisão de IA. Confira o diff antes de aprovar.</p>}
         {review.quick && review.noTest && <p>Este projeto não tem teste automático.</p>}
         {review.reviewerVerdict && (
           <section className="task-review-verdict" aria-label="Parecer do Revisor">
             <strong>{review.reviewerVerdict.approved ? 'Parecer do Revisor: Aprovado' : 'Parecer do Revisor: Reprovado'}</strong>
-            {review.reviewerVerdict.notes && <p>{review.reviewerVerdict.notes}</p>}
+            {review.reviewerVerdict.notes && (review.reviewerVerdict.approved
+              ? <details className="task-review-summary"><summary>Ver o parecer</summary><div>{renderInlineMarkdown(review.reviewerVerdict.notes)}</div></details>
+              : <div>{renderInlineMarkdown(review.reviewerVerdict.notes)}</div>)}
           </section>
         )}
         {review.verificationNotRun && <p className="task-review-empty" role="status">O app não rodou o teste nesta entrega.</p>}
         {review.verifications.length > 0 && (
           <section className="task-review-verifications" aria-label="Verificações executadas">
             {review.verifications.some((item) => item.source === 'app')
-              ? <>
-                  <VerificationGroup title="Teste do projeto, rodado pelo app" items={review.verifications.filter((item) => item.source === 'app')} />
-                  <VerificationGroup title="Comandos do agente" items={review.verifications.filter((item) => item.source === 'agent')} />
-                </>
+              ? <VerificationGroup title="Teste do projeto, rodado pelo app" items={review.verifications.filter((item) => item.source === 'app')} />
               : <VerificationGroup title={`Verificações registradas (${review.verifications.length})`} items={review.verifications} />}
           </section>
         )}
@@ -443,6 +460,25 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
           commentedLines={commentedLines}
           onSelectLine={(index) => { setSelectedLineIndex(index); setCommentDraft('') }}
         />
+        {review.verifications.some((item) => item.source === 'app') && review.verifications.some((item) => item.source === 'agent') && <details className="task-review-summary"><summary>Comandos que o agente rodou</summary>
+          <VerificationGroup title="Comandos do agente" items={review.verifications.filter((item) => item.source === 'agent')} />
+        </details>}
+        <details className="task-review-summary"><summary>Detalhes técnicos</summary>
+          <dl className="task-review-facts">
+            <div><dt>Tarefa</dt><dd>{taskStatusLabel(review.taskStatus, Boolean(integration))}</dd></div>
+            {review.costLabel && <div><dt>Custo da tarefa</dt><dd>{review.costLabel}</dd></div>}
+            {execution && <>
+              <div><dt>Execução</dt><dd>{STATUS_LABEL[execution.status]} · tentativa {execution.attempt}</dd></div>
+              <div><dt>Agente</dt><dd>{review.agentName ?? 'Não informado'} · {PROVIDER_LABEL[execution.provider] ?? execution.provider}{execution.model ? ` · ${execution.model}` : ''}</dd></div>
+              <div><dt>Pasta de trabalho</dt><dd>{review.workspaceMode}</dd></div>
+              <Sha label="Base" value={execution.isolationBaseSha} missing="Base indisponível" />
+              <Sha label="Commit" value={execution.commitSha} missing="Sem commit registrado" />
+              {execution.integratedAt && <div><dt>Integração</dt><dd>Integrada{execution.integratedBranch ? ` em ${execution.integratedBranch}` : ''}{execution.integratedHeadSha ? ` (${shortSha(execution.integratedHeadSha)})` : ''}</dd></div>}
+              {review.activity && <div><dt>Atividade</dt><dd>{review.activity.tool} · {review.activity.target}</dd></div>}
+            </>}
+          </dl>
+          {folder && execution && <FolderActions key={execution.id} folder={folder} />}
+        </details>
         {canComment && selectedLineIndex !== null && selectedLine && (
           <div key={selectedLineIndex} className="task-review-line-composer" role="region" aria-label="Novo comentário no diff">
             <div className="task-review-line-composer-head">
@@ -465,6 +501,7 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
         )}
         {decision && <CommentList comments={comments} disabled={publish?.opening} onRemove={(id) => setComments((current) => current.filter((item) => item.id !== id))} />}
       </div>
+      {!primary && !published && integration?.onRefresh && !integration.loading && !integration.preview && <footer className="task-review-actions"><div className="task-review-buttons"><button type="button" disabled={integration.busy} onClick={integration.onRefresh}>Conferir de novo</button></div></footer>}
       {primary && <footer className="task-review-actions">
         {decision
           ? <DecisionForm publish={publish} primary={primary} decision={decision} review={review} comments={comments} />
@@ -474,11 +511,15 @@ export function TaskReviewDialog({ review, onClose, decision, integration, publi
                 {integration && <details className="task-review-summary"><summary>Outras opções</summary>
                   <section className="task-review-section" aria-label="Integrar entrega aprovada">
                     <IntegrationDetails integration={integration} />
-                    <IntegrationActions primary={false} integration={{ ...integration, busy: integration.busy || publish.opening }} />
+                    <IntegrationActions primary={false} label={secondary.find((item) => item.id === 'integrate')?.label ?? 'Integrar'} integration={{ ...integration, busy: integration.busy || publish.opening }} />
                   </section>
                 </details>}
               </>
-            : integration && <IntegrationActions integration={integration} />}
+            : integration ? <IntegrationActions integration={integration} label={primary.label} />
+              : primary.id === 'next' && next && <>
+                {next.detail && <p className="task-review-destination">{next.detail}</p>}
+                <div className="task-review-buttons"><button type="button" className="is-primary" disabled={next.busy} onClick={next.onNext}>{primary.label}</button></div>
+              </>}
       </footer>}
     </div>
   </div>

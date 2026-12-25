@@ -3,6 +3,7 @@ import type { Agent, PlanProposal, ProviderId } from '../../shared/domain'
 import { resolvePlanSpecialistAgents } from '../../shared/plan-agents'
 import { isToolProvider } from '../../shared/mirante-chat'
 import { modelForWork, type ProjectModels } from '../../shared/work-models'
+import { renderInlineMarkdown } from './inline-markdown'
 import { modelLabel } from './onboarding-model'
 import { providerLabel } from './runtime-provider-view'
 
@@ -36,6 +37,10 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
     const model = modelForWork({ models, agent: { runtime: provider, model: member ? member.model : specialist.model }, work: specialist.role === 'reviewer' ? 'review' : 'standard' })
     return isToolProvider(provider) ? modelLabel(provider, model) : providerLabel(provider as ProviderId)
   }
+  const memberNote = (specialist: PlanProposal['specialists'][number]) => {
+    const member = executors.get(specialist.key)
+    return !member ? 'Entra no time' : member.name === specialist.name ? 'Já no time' : `Já no time · ${member.name}`
+  }
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const reasonField = useRef<HTMLTextAreaElement>(null)
@@ -68,15 +73,6 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
     </div>
     <div className="plan-columns">
       <div>
-        <h4>Quem faz ({plan.specialists.length})</h4>
-        {plan.specialists.map((specialist) => <article key={specialist.key}>
-          <strong>{specialist.name}</strong>
-          <small>{executors.get(specialist.key) ? `Já no time · ${executors.get(specialist.key)!.name}` : 'Entra no time'}</small>
-          <p>{specialist.mission}</p>
-          <small>{runsOn(specialist)}</small>
-        </article>)}
-      </div>
-      <div>
         <h4>Ordem das tarefas ({plan.tasks.length})</h4>
         {plan.tasks.map((proposed) => <article key={proposed.key}>
           <strong>{proposed.title}</strong>
@@ -84,6 +80,15 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
           <p>{proposed.objective}</p>
           <small>{proposed.reviewerKey ? `Revisão: ${plan.specialists.find((item) => item.key === proposed.reviewerKey)?.name ?? 'outro especialista'}` : 'Sem revisor · você aprova a entrega'}</small>
           {proposed.dependencyKeys.length > 0 && <small>Depois de: {proposed.dependencyKeys.map((key) => plan.tasks.find((item) => item.key === key)?.title ?? key).join(', ')}</small>}
+        </article>)}
+      </div>
+      <div>
+        <h4>Quem faz ({plan.specialists.length})</h4>
+        {plan.specialists.map((specialist) => <article key={specialist.key}>
+          <strong>{specialist.name}</strong>
+          <small>{memberNote(specialist)}</small>
+          <p>{runsOn(specialist)}</p>
+          <details><summary>Instruções</summary><div>{renderInlineMarkdown(specialist.mission)}</div></details>
         </article>)}
       </div>
     </div>

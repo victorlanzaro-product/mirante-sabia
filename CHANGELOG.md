@@ -26,14 +26,24 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Apresentação animada do Mirante no primeiro uso, com uma decisão por etapa. Dá para pular, retomar e rever em Configurações.
 - Pedido feito pela apresentação ou pela conversa vira plano, e aprovar o plano já começa as tarefas livres. O que ficar esperando mostra o motivo.
 - Ferramenta e modelo de cada agente aparecem no plano antes de ele começar.
+- **Aprovar e integrar** em um clique, com projeto e branch à vista. O app confere o projeto antes da decisão e, se algo impedir, explica e oferece **Só aprovar**.
+- Resumo ao concluir uma entrega: o que mudou, teste, parecer, branch, commit, modelo e custo quando a ferramenta informa, com o próximo passo.
+- Faixa **Agora, Próximo e Você** no alto da conversa.
 
 ### Alterado
 
 - Textos da interface sem termos internos: "squad" virou "time", "Reviewer" virou "Revisor", e as telas de Atividade e Configurações usam palavras comuns. Um teste impede a volta desses termos.
 - Objetivo do projeto é opcional.
+- Uma falha mostra o que houve, o que fazer e **Tentar de novo** no próprio pedido, com o texto original em Detalhes técnicos.
+- Agentes são orientados a escrever em português do Brasil, e as respostas mostram títulos, listas numeradas e blocos de código formatados.
 
 ### Corrigido
 
+- O Revisor e o Desenvolvedor recebem os ajustes que a pessoa pediu, e o mais novo vale sobre o plano. Antes, a revisão podia devolver exatamente o que a pessoa tinha mandado mudar.
+- **Pedir ajustes** recomeça a tarefa sem um segundo clique, e uma tarefa devolvida diz por quê.
+- A pasta escolhida na apresentação passa a ser o projeto aberto.
+- Pedido de permissão fica no alto da conversa, com os botões sempre à vista.
+- A janela não rola mais sozinha escondendo o cabeçalho.
 - Terminal abre a ferramenta com o modelo escolhido para o agente. Antes, usava sempre o modelo padrão da ferramenta.
 - O texto de exemplo do objetivo do projeto não é mais enviado aos agentes.
 - Aviso de tarefa criada some quando deixa de ser verdade.

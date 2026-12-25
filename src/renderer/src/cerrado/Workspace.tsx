@@ -7,7 +7,9 @@ import { agentGroups, boardNumbers } from '../agent-groups-model'
 import type { OperationalProjection, OperationalRequest } from '../operational-projection'
 import { renderInlineMarkdown } from '../inline-markdown'
 import { motionProps } from '../agent-motion'
-import { CurrentRequest } from './CurrentRequest'
+import type { ProgressStrip as ProgressStripData } from '../progress-strip-model'
+import { CurrentRequest, type FailureInfo } from './CurrentRequest'
+import { ProgressStrip } from './ProgressStrip'
 import { miranteSprite, type CastMember } from './cast'
 import { Icon, type IconName } from './icons'
 import { OfficeScene, type SceneDelegation, type SceneSeat } from './OfficeScene'
@@ -69,6 +71,10 @@ export interface WorkspaceProps {
   delegation?: SceneDelegation
   requests: OperationalRequest[]
   requestPosition?: string
+  /** Agora, Próximo e Você, no alto da conversa. */
+  strip?: ProgressStripData
+  /** Texto original e ação possível de uma falha. */
+  failureInfo?: (request: OperationalRequest) => FailureInfo
   /** Só navega: abre a revisão, o plano ou a tela que explica o pedido. Nunca decide. */
   onOpenRequest: (request: OperationalRequest, adjust?: boolean) => void
   nextRequestControl: ReactNode
@@ -144,7 +150,7 @@ function IconButton({ icon, label, onClick }: { icon: IconName; label: string; o
   return <button type="button" className="cz-icon-button" aria-label={label} title={label} onClick={onClick}><Icon name={icon} /></button>
 }
 
-const requestAction: Record<OperationalRequest['kind'], string> = { permission: 'Ver pedido', delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar ou abrir PR', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Executar Dev', ci_fix: 'Ver CI do PR', session: 'Abrir sessão' }
+const requestAction: Record<OperationalRequest['kind'], string> = { permission: 'Ver pedido', delivery_approval: 'Revisar entrega', delivery_integration: 'Integrar ou abrir PR', plan: 'Revisar plano', failure: 'Ver erro', block: 'Ver bloqueio', start_task: 'Começar tarefa', ci_fix: 'Ver CI do PR', session: 'Abrir sessão' }
 const requestText = (request: OperationalRequest) => request.kind === 'delivery_approval' ? 'Entrega pronta' : request.kind === 'delivery_integration' ? 'Pronta para integrar' : request.kind === 'plan' ? 'Plano pendente' : request.kind === 'failure' ? (request.detail ?? request.label) : request.label
 
 const extension = (name: string) => {
@@ -197,10 +203,6 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
   const reviewChoicePending = Boolean(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference)
   return <div className="cz-timeline">
     {reviewChoicePending && <ReviewPreferenceChoice onChoose={props.onChooseReviewPreference} />}
-    {Object.values(props.permissions ?? {}).filter(r => r.agentId === agent.id && r.status === 'pending')
-      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).map(r =>
-        <PermissionCard key={r.id} request={r} name={agent.name} decide={decision =>
-          props.onPermission!(r.id, decision)} />)}
     {showPrepare && !reviewChoicePending && <div className="cz-turn cz-turn-intro">
       <Avatar src={agent.member.sprite} size="sm" />
       <div><strong>Mirante</strong>{introContent}{props.prepareCard}</div>
@@ -389,11 +391,18 @@ export function Workspace(props: WorkspaceProps) {
   const center = <section className="cz-center" aria-label="Sessão do agente" hidden={isOffice} inert={isOffice || undefined} aria-hidden={isOffice || undefined} style={isOffice ? { display: 'none' } : undefined}>
     <div className="cz-center-tabs"><div role="tablist" aria-label="Sessão">{centerTabs.map((item, index) => <button key={item.id} id={`cz-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls="cz-tab-panel" tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={(event) => moveTab(event, index)}><Icon name={item.icon} />{item.label}</button>)}</div>
       <IconButton icon="more" label="Detalhes do agente" onClick={() => props.onDrawer('agent')} /></div>
+    {agent && tab === 'chat' && <div className="cz-pinned">
+      {props.strip && !entry.card && <ProgressStrip strip={props.strip} />}
+      {!(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
+      {Object.values(props.permissions ?? {}).filter(r => r.agentId === agent.id && r.status === 'pending')
+      .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).map(r =>
+        <PermissionCard key={r.id} request={r} name={agent.name} decide={decision =>
+          props.onPermission!(r.id, decision)} />)}
+    </div>}
     <div ref={scroll} id="cz-tab-panel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-center-scroll" tabIndex={-1}>
       {props.firstRunWelcome && !agent
         ? <div className="cz-turn cz-turn-intro"><div><strong>Mirante</strong>{props.miranteIntro?.(setMiranteDraft)}</div></div>
         : agent ? <header className="cz-session-head"><Avatar src={agent.member.sprite} size="lg" agentId={agent.id} state={agent.state} /><div><h2 id="ade-session-title" tabIndex={-1}>{agent.name}</h2><StateText state={agent.state} /></div></header> : <p className="cz-empty">Selecione um agente.</p>}
-      {agent && tab === 'chat' && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
       {agent && tab === 'chat' && agentWithoutTask && <section className="cz-empty" role="status">
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma, ou use o terminal diretamente.</p>
         <div className="cz-actions">
@@ -423,7 +432,9 @@ export function Workspace(props: WorkspaceProps) {
   </section>
 
   // Os pedidos do agente aberto já estão no centro; aqui fica só o que vem depois dele.
-  const after = requests.filter((request) => !agent?.requests.some((item) => item.id === request.id))
+  // Sem pedido próprio, o centro mostra o primeiro da fila: ele também não se repete.
+  const shownId = tab === 'chat' && agent && !agent.requests.length && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) ? requests[0]?.id : undefined
+  const after = requests.filter((request) => request.id !== shownId && !agent?.requests.some((item) => item.id === request.id))
   const queue = after.length ? <section className="cz-panel cz-after" aria-labelledby="cz-after-title">
     <header><h2 id="cz-after-title">Depois deste <span>{after.length}</span></h2>{props.nextRequestControl}</header>
     <ul className="cz-scroll">{after.map((request) => {
@@ -433,7 +444,7 @@ export function Workspace(props: WorkspaceProps) {
   </section> : null
 
   const columnCount = (id: string) => projection.board.find((column) => column.id === id)?.tasks.length ?? 0
-  const numbers = boardNumbers({ queued: columnCount('ideas'), running: columnCount('doing'), reviewing: columnCount('review'), awaitingYou: projection.counters.awaitingYou, done: columnCount('done') })
+  const numbers = boardNumbers({ queued: columnCount('ideas'), running: projection.board.find((column) => column.id === 'doing')?.tasks.filter((item) => item.status !== 'failed').length ?? 0, reviewing: columnCount('review'), awaitingYou: projection.counters.awaitingYou, done: columnCount('done') })
   const board = <section className="cz-panel cz-board" aria-labelledby="cz-board-title">
     <header><h2 id="cz-board-title">Quadro</h2><IconButton icon="more" label="Abrir quadro completo" onClick={() => props.onDrawer('tasks')} /></header>
     <ul>{numbers.map((item) => <li key={item.id}><button type="button" data-stage={item.id} onClick={() => props.onDrawer('tasks')}><b>{item.count}</b><span>{item.label}</span></button></li>)}</ul>

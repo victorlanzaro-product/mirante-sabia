@@ -7,13 +7,13 @@ const html = (text: string) => renderToStaticMarkup(createElement('div', null, r
 
 describe('renderInlineMarkdown', () => {
   it('negrito e código em linha viram elementos, sem os marcadores', () => {
-    expect(html('**Alterações:** `soma.js` mudou')).toBe('<div><strong>Alterações:</strong> <code>soma.js</code> mudou</div>')
+    expect(html('**Alterações:** `soma.js` mudou')).toBe('<div><span class="md-text"><strong>Alterações:</strong> <code>soma.js</code> mudou</span></div>')
   })
   it('lista simples e quebras de linha', () => {
-    expect(html('Antes\n- um\n- dois\ndepois\nlinha')).toBe('<div>Antes<ul><li>um</li><li>dois</li></ul>depois<br/>linha</div>')
+    expect(html('Antes\n- um\n- dois\ndepois\nlinha')).toBe('<div><span class="md-text">Antes</span><ul><li>um</li><li>dois</li></ul><span class="md-text">depois<br/>linha</span></div>')
   })
   it('marcadores sem par ficam como texto', () => {
-    expect(html('a ** b ` c')).toBe('<div>a ** b ` c</div>')
+    expect(html('a ** b ` c')).toBe('<div><span class="md-text">a ** b ` c</span></div>')
   })
   it('HTML bruto e links nunca viram elementos', () => {
     const out = html('<img src=x onerror="alert(1)"> **<b>x</b>** `<script>` [clique](javascript:alert(1)) https://exemplo.test <a href="https://x">y</a>')
@@ -26,4 +26,9 @@ describe('renderInlineMarkdown', () => {
   it('texto vazio não gera nada', () => {
     expect(html('')).toBe('<div></div>')
   })
+})
+
+it('parágrafos não se colam e código dentro de negrito aparece formatado', () => {
+  const markup = renderToStaticMarkup(createElement('div', null, renderInlineMarkdown('Um.\n\n**`lista.js`** mudou.')))
+  expect(markup).toBe('<div><span class="md-text">Um.</span><span class="md-text"><strong><code>lista.js</code></strong> mudou.</span></div>')
 })

@@ -224,7 +224,14 @@ export async function removeNewUntracked(workspace: PreparedWorkspace, before: R
   return removed
 }
 
-export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string, commitPrefix = 'mirante'): Promise<string | undefined> {
+/** Um título cortado na tela não pode ser tudo o que fica no histórico: a frase inteira vai no corpo. */
+export function commitMessageArgs(prefix: string, title: string, objective = ''): string[] {
+  const subject = `${prefix}: ${title}`
+  const firstLine = objective.split(/\r?\n/).find((line) => line.trim())?.trim().replace(/\s+/g, ' ')
+  return title.endsWith('…') && firstLine ? ['-m', subject, '-m', redact(firstLine)] : ['-m', subject]
+}
+
+export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTitle: string, commitPrefix = 'mirante', objective?: string): Promise<string | undefined> {
   if (workspace.isolation !== 'git_worktree') return undefined
   const excludes = await deliveryExcludes(workspace)
   const excludeArgs = excludes.length ? ['--', '.', ...excludes] : []
@@ -244,8 +251,8 @@ export async function commitWriterWorkspace(workspace: PreparedWorkspace, taskTi
   if (aheadCount !== 1 && !(await git(workspace.path, ['diff', '--cached', '--name-only']))) return undefined
   const prefix = commitPrefix.trim().replace(/[\r\n]+/g, '') || 'mirante'
   const commitArgs = aheadCount === 1
-    ? ['commit', '--amend', '-m', `${prefix}: ${taskTitle}`]
-    : ['commit', '-m', `${prefix}: ${taskTitle}`]
+    ? ['commit', '--amend', ...commitMessageArgs(prefix, taskTitle, objective)]
+    : ['commit', ...commitMessageArgs(prefix, taskTitle, objective)]
   const identityArgs = await gitIdentityArgs(workspace.basePath)
   await git(workspace.path, [...identityArgs, ...commitArgs])
   return git(workspace.path, ['rev-parse', 'HEAD'])

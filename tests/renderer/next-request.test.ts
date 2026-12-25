@@ -235,7 +235,7 @@ describe('G5 · botão, cabeçalhos de foco no Workspace e contraste', () => {
     const f8Focus = app.slice(app.indexOf('if (!requestFocus) return'), app.indexOf('const redirectPending ='))
     expect(closeReview).toContain("document.getElementById('ade-request-title')")
     expect(closeReview).toContain("document.getElementById('ade-session-title')")
-    expect(closeReview).toContain('?.focus()')
+    expect(closeReview).toContain('?.focus({ preventScroll: true })')
     expect(f8Focus).toContain("document.getElementById('ade-request-title')")
     expect(f8Focus).toContain("document.getElementById('ade-session-title')")
     expect(f8Focus).toContain('?.focus()')

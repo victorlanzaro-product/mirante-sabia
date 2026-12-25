@@ -17,6 +17,7 @@ export interface TerminalPanelProps {
   events?: MiranteBridge['events']
   demo?: boolean
   agentId?: string
+  member?: { runtime: string; model?: string }
   agentName?: string
   projectId?: string
   executions: Execution[]
@@ -159,7 +160,7 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
   else if (!target) body = <p className="ade-empty">Carregando pastas de trabalho…</p>
   else if (target.kind === 'none') body = <p className="ade-empty">Escolha uma pasta para abrir o terminal.</p>
   else if (target.kind === 'missing') body = <p className="ade-empty" role="alert">Pasta de trabalho não encontrada.</p>
-  else body = <TerminalView key={target.worktree.id} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} preferences={props.preferences} prefill={props.prefill} onSessionOpened={() => { void refreshWorktrees() }} />
+  else body = <TerminalView key={target.worktree.id} secondary={newSessionOpen} bridge={props.bridge} worktree={target.worktree} agentName={props.agentName} preferences={props.preferences} prefill={props.prefill} onSessionOpened={() => { void refreshWorktrees() }} />
 
   const activeLive = Boolean(selectedSession && selectedSession.state === 'running')
   const currentTabId = activeLive ? `terminal-tab-${selectedSessionId}` : 'terminal-tab-shell'
@@ -176,13 +177,13 @@ function DesktopTerminal(props: TerminalPanelProps & { bridge: TerminalBridge })
       </div>
       {!props.demo && <button type="button" className="cz-outline" aria-expanded={newSessionOpen} aria-controls={newSessionOpen ? 'cz-new-session' : undefined} onClick={toggleNewSession}>Nova sessão</button>}
     </div>
-    {!props.demo && <SessionList items={sessions} worktrees={worktrees} selectedWorktreeId={selectedWorktreeId} agent={agent} newSessionOpen={newSessionOpen} projectPath={props.projectPath} starting={starting} startError={sessionError} demo={false} showNewSessionButton={false} onSelectWorktree={setSelectedWorktreeId} onSelectAgent={changeAgent} onNewSession={toggleNewSession} onStart={() => void startAgentSession()} onOpenSession={(id) => void resumeSession(id)} />}
+    {!props.demo && <SessionList items={sessions} worktrees={worktrees} selectedWorktreeId={selectedWorktreeId} agent={agent} newSessionOpen={newSessionOpen} member={props.member} projectPath={props.projectPath} starting={starting} startError={sessionError} demo={false} showNewSessionButton={false} onSelectWorktree={setSelectedWorktreeId} onSelectAgent={changeAgent} onNewSession={toggleNewSession} onStart={() => void startAgentSession()} onOpenSession={(id) => void resumeSession(id)} />}
     {sessionError && !newSessionOpen && <p className="ade-terminal-note" role="alert">{sessionError}</p>}
     <div id="terminal-session-panel" role="tabpanel" aria-labelledby={currentTabId} className="ade-terminal-session-panel">{body}</div>
   </section>
 }
 
-function TerminalView({ bridge, worktree, agentName, preferences, prefill, sessionId, agentSession, onResume, onNewSession, onSessionClosed, onSessionOpened }: { bridge: TerminalBridge; worktree: KnownWorktree; agentName?: string; preferences?: TerminalPreferences; prefill?: TerminalPrefill; sessionId?: string; agentSession?: AgentSessionItem; onResume?: () => void; onNewSession?: () => void; onSessionClosed?: () => void; onSessionOpened?: () => void }) {
+function TerminalView({ bridge, worktree, agentName, preferences, prefill, sessionId, agentSession, onResume, onNewSession, onSessionClosed, onSessionOpened, secondary }: { /** Outra ação já é a principal nesta tela. */ secondary?: boolean; bridge: TerminalBridge; worktree: KnownWorktree; agentName?: string; preferences?: TerminalPreferences; prefill?: TerminalPrefill; sessionId?: string; agentSession?: AgentSessionItem; onResume?: () => void; onNewSession?: () => void; onSessionClosed?: () => void; onSessionOpened?: () => void }) {
   const host = useRef<HTMLDivElement>(null)
   const controller = useRef<TerminalController | null>(null)
   const term = useRef<Terminal | null>(null)
@@ -292,7 +293,7 @@ function TerminalView({ bridge, worktree, agentName, preferences, prefill, sessi
         ? <button type="button" onClick={() => void controller.current?.close()}>Encerrar sessão</button>
         : agentSession
           ? <><button type="button" className="is-primary" disabled={phase.phase === 'opening'} onClick={onResume}>Retomar</button><button type="button" onClick={onNewSession}>Nova sessão</button></>
-        : <button type="button" className="is-primary" disabled={phase.phase === 'opening'} onClick={open} aria-keyshortcuts="Control+`">
+        : <button type="button" className={secondary ? 'cz-outline' : 'is-primary'} disabled={phase.phase === 'opening'} onClick={open} aria-keyshortcuts="Control+`">
           {phase.phase === 'closed' || phase.phase === 'error' ? 'Abrir de novo' : 'Abrir terminal'} <kbd>Ctrl+`</kbd></button>}
     </div>
     {phase.phase === 'closed' && <p className="ade-terminal-note" role="status">{phase.message}</p>}

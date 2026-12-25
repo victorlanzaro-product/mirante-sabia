@@ -23,9 +23,9 @@ export interface PrepareProjectCardProps {
   onSubmit: () => void
 }
 
-const AUTONOMY_OPTIONS: ReadonlyArray<{ mode: AutonomyMode; label: string }> = [
-  { mode: 'approval', label: 'Sempre pedir minha aprovação' },
-  { mode: 'autonomous', label: 'Executar sozinho' }
+const AUTONOMY_OPTIONS: ReadonlyArray<{ mode: AutonomyMode; label: string; detail: string }> = [
+  { mode: 'approval', label: 'Sempre pedir minha aprovação', detail: 'Nada começa sem você aprovar o plano ou a tarefa.' },
+  { mode: 'autonomous', label: 'Executar sozinho', detail: 'As tarefas começam sem perguntar. Aprovar a entrega continua com você.' }
 ]
 
 type PrepareFieldsProps = Pick<PrepareProjectCardProps, 'draft' | 'readyTools' | 'checkingTools' | 'hasTestSuggestion' | 'busy' | 'onChange'> & { base: string }
@@ -45,7 +45,7 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
       {noTool && <option value="">Nenhuma conectada</option>}
       {TOOL_CATALOG.filter((tool) => preparationTools.includes(tool.provider)).map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}</option>)}
     </Field>
-    <Field id={`${base}-model`} label="Modelo (opcional)" value={draft.model} disabled={busy} maxLength={80} autoComplete="off" hint="Vazio usa o modelo padrão da ferramenta." onChange={(event) => update({ model: event.target.value })} />
+    <Field id={`${base}-model`} label="Modelo para o time (opcional)" value={draft.model} disabled={busy} maxLength={80} autoComplete="off" hint="Vale para todos os agentes. Vazio usa o modelo padrão da ferramenta. Dá para trocar um a um depois, em Configurações." onChange={(event) => update({ model: event.target.value })} />
     <Field
       id={`${base}-test`} label="Comando de teste" value={draft.verificationCommand} disabled={busy} autoComplete="off" spellCheck={false}
       hint={<>O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.{hasTestSuggestion && ' Sugerido a partir do projeto.'}</>}
@@ -56,7 +56,7 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
       <legend>Como o Mirante deve agir</legend>
       {AUTONOMY_OPTIONS.map((option) => <label key={option.mode}>
         <input type="radio" name={`${base}-autonomy`} value={option.mode} checked={draft.autonomy === option.mode} onChange={() => update({ autonomy: option.mode })} />
-        <span>{option.label}</span>
+        <span>{option.label}<small>{option.detail}</small></span>
       </label>)}
     </fieldset>
   </>

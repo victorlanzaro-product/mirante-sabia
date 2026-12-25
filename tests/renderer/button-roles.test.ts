@@ -62,7 +62,7 @@ describe('papéis visuais de botão', () => {
     ['pendente, com GitHub', { decision: true, publish: { hasGitHub: true } }, ['Aprovar e abrir PR']],
     ['pendente, enquanto o PR abre', { decision: true, opening: true }, ['Abrindo PR…']],
     ['pendente, com tarefa retomável no terminal', { decision: true, continuation: true }, ['Aprovar entrega']],
-    ['aprovada, sem GitHub', { integration: true }, ['Integrar na branch local']],
+    ['aprovada, sem GitHub', { integration: true }, ['Integrar em main']],
     ['aprovada, com GitHub', { integration: true, publish: { hasGitHub: true } }, ['Abrir PR']],
     ['com PR aberto', { integration: true, publish: { hasGitHub: true }, pr: true }, []],
     ['devolvida ou reprovada', { continuation: true }, []]

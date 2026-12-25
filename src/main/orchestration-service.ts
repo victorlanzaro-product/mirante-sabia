@@ -119,6 +119,9 @@ export interface OrchestrationOptions {
 /** Margem para o teste encerrar antes do fim do `shutdown`, que espera cerca de 2 s. */
 const VERIFICATION_KILL_GRACE_MS = 500
 
+/** Vale para o que a pessoa lê. O código segue o idioma do projeto. */
+const ANSWER_LANGUAGE = 'Escreva para a pessoa (resumo, parecer e explicações) em português do Brasil, em linguagem simples. Comece o resumo com uma ou duas frases sobre o resultado. Não fale de worktree nem de commit: o app cuida disso. Altere arquivos com a ferramenta de edição, não pelo terminal, e descreva cada comando em português. No código, siga o idioma que o projeto já usa.'
+
 export function createOrchestrationService(bus: EventBus, defaultWorkspace: string, runtimeRegistry = createDefaultRuntimeRegistry(), projectId = LEGACY_PROJECT_ID, options: OrchestrationOptions = {}): OrchestrationService {
   const closePermissions = (id: string) => {
     options.gateway?.close(id)
@@ -362,8 +365,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       }
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, taskId, kind, agentId)
       const verificationCommand = kind === 'implementation' ? state.projects[projectId]?.verificationCommand : undefined
-      const assembledPrompt = await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)
-      const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim antes de concluir e informe o resultado real.` : assembledPrompt
+      const assembledPrompt = `${await assembleAgentPrompt(bus, projectId, taskId, agentId, prompt)}\n\n${ANSWER_LANGUAGE}`
+      const effectivePrompt = verificationCommand ? `${assembledPrompt}\n\nCOMANDO DE VERIFICAÇÃO LIBERADO: ${verificationCommand}\nRode exatamente assim, sozinho, sem redirecionar a saída nem juntar outros comandos: assim ele roda sem interromper a pessoa. Informe o resultado real.` : assembledPrompt
       const limits = await getResourceLimits(bus, projectId)
       if (humanCancelledRuns.has(executionId) || closed) return await abortPreparedExecution(executionId, taskId, kind, agentId)
       const spec: RunSpec = {
@@ -629,7 +632,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         if (kind === 'implementation' && run) {
           try {
             const projected = projectEvents(await bus.list(projectId))
-            const commitSha = await commitWriterWorkspace(run.workspace, projected.tasks[taskId]?.title ?? taskId, projected.projects[projectId]?.commitPrefix)
+            const commitSha = await commitWriterWorkspace(run.workspace, projected.tasks[taskId]?.title ?? taskId, projected.projects[projectId]?.commitPrefix, projected.tasks[taskId]?.objective)
             if (commitSha && run.workspace.isolation === 'git_worktree') {
               await emitForRun(exit.runId, 'execution.commit.created', agentId, { taskId, commitSha })
               const diff = await inspectWriterCommit(run.workspace, commitSha)
@@ -1301,6 +1304,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         `Projeto: ${project?.name ?? projectId}`,
         ...(project?.goal ? [`Objetivo do projeto: ${project.goal}`] : []),
         `Objetivo desta operação: ${goal}`,
+        'Escreva resumo, títulos, objetivos e critérios em português do Brasil, em linguagem simples.',
         'Responda APENAS JSON válido neste formato:',
         `{"summary":"...","specialists":[{"key":"especialista","role":"developer","name":"...","mission":"...","provider":"${planProvider}","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}`,
         ...planningRules({ project, agents: Object.values(state.agents).filter((agent) => agent.projectId === projectId), readyProviders: readyProvidersOf(state) }),

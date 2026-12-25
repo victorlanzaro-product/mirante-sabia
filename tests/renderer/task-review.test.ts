@@ -377,7 +377,7 @@ describe('reviewActions · uma ação principal por estado', () => {
   })
 
   it('aprovada e não integrada: integrar, ou abrir PR quando há GitHub', () => {
-    expect(reviewActions(run(), { approved: true, integrationReady: true }).primary).toEqual({ id: 'integrate', label: 'Integrar na branch local' })
+    expect(reviewActions(run(), { approved: true, integrationReady: true, integrableBranch: 'main' }).primary).toEqual({ id: 'integrate', label: 'Integrar em main' })
     expect(reviewActions(run(), { approved: true, integrationReady: true, publish: github }).primary).toEqual({ id: 'open_pr', label: 'Abrir PR' })
     expect(reviewActions(run(), { approved: true }).primary).toBeUndefined()
   })
