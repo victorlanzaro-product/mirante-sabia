@@ -56,8 +56,10 @@ export function parsePlanProposal(output: string, input: { id: string; projectId
     const acceptanceCriteria = Array.isArray(source.acceptanceCriteria) ? source.acceptanceCriteria.map((criterion) => required(criterion, `tasks[${index}].acceptanceCriteria`, 500)) : []
     if (!acceptanceCriteria.length) throw new Error(`Plano inválido: tasks[${index}] precisa de critérios de aceite.`)
     const dependencyKeys = Array.isArray(source.dependencyKeys) ? [...new Set(source.dependencyKeys.map((dependency) => key(dependency, `tasks[${index}].dependencyKeys`)))] : []
-    const assigneeKey = key(source.assigneeKey ?? source.developerKey, `tasks[${index}].assigneeKey`)
     const reviewerKey = typeof source.reviewerKey === 'string' && source.reviewerKey.trim() ? key(source.reviewerKey, `tasks[${index}].reviewerKey`) : undefined
+    // O modelo às vezes omite o responsável. Só completa quando existe um único candidato possível.
+    const candidates = specialists.filter((item) => item.role !== 'reviewer' && item.key !== reviewerKey)
+    const assigneeKey = key(source.assigneeKey ?? source.developerKey ?? (candidates.length === 1 ? candidates[0].key : undefined), `tasks[${index}].assigneeKey`)
     return {
       key: key(source.key, `tasks[${index}].key`), title: required(source.title, `tasks[${index}].title`, 160), objective: required(source.objective, `tasks[${index}].objective`),
       ...(typeof source.scope === 'string' && source.scope.trim() ? { scope: source.scope.trim().slice(0, 1_000) } : {}), acceptanceCriteria,

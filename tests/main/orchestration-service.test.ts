@@ -522,12 +522,13 @@ describe('Dev -> Reviewer orchestration', () => {
     const runtime = runtimeInstances[0]
     expect(runtime.starts[0].mode).toBe('read-only')
     expect(runtime.starts[0].prompt).toContain('Objetivo desta operação: Criar um portal acessível')
-    expect(runtime.starts[0].prompt).toContain('codex-cli, claude-code ou cursor-agent')
-    expect(runtime.starts[0].prompt).toContain('Cursor só conversa e lê: nunca o atribua como responsável por tarefa de edição')
+    expect(runtime.starts[0].prompt).toContain('Ferramentas preparadas neste projeto: codex-cli.')
+    expect(runtime.starts[0].prompt).not.toMatch(/claude-code|cursor-agent/)
+    expect(runtime.starts[0].prompt).toContain('Time que já existe')
     runtime.options.onExit?.({ runId: handle.id, taskId: handle.taskId, code: 0, status: 'succeeded', finalMessage: JSON.stringify({
       summary: 'Portal dividido em uma tarefa.',
       specialists: [
-        { key: 'frontend', name: 'Frontend', role: 'developer', mission: 'Construir a interface.' },
+        { key: 'frontend', name: 'Frontend', role: 'developer', mission: 'Construir a interface.', provider: 'claude-code', model: 'modelo-nao-preparado' },
         { key: 'frontend_review', name: 'Frontend Reviewer', role: 'reviewer', mission: 'Revisar acessibilidade.' }
       ],
       tasks: [{ key: 'portal', title: 'Criar portal', objective: 'Entregar portal', acceptanceCriteria: ['Portal acessível'], developerKey: 'frontend', reviewerKey: 'frontend_review', dependencyKeys: [] }]
@@ -535,6 +536,9 @@ describe('Dev -> Reviewer orchestration', () => {
     await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).plans)).toContainEqual(expect.objectContaining({ status: 'proposed' })))
     const state = projectEvents(await bus.list(projectId))
     expect(Object.values(state.plans)).toContainEqual(expect.objectContaining({ status: 'proposed', goal: 'Criar um portal acessível' }))
+    // A ferramenta que o projeto não preparou não chega à proposta.
+    expect(Object.values(state.plans)[0].specialists[0].provider).toBe('codex-cli')
+    expect(Object.values(state.plans)[0].specialists[0].model).not.toBe('modelo-nao-preparado')
     expect(Object.values(state.tasks)).toHaveLength(0)
     expect(Object.values(state.agents)).toHaveLength(4)
     expect(state.agents.maestro.status).toBe('waiting')

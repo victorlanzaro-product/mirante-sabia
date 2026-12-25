@@ -13,7 +13,7 @@ export const requestHeadline = (request: OperationalRequest) => request.kind ===
   : request.detail ?? request.label
 
 /** O pedido que espera você no alto da Conversa: uma ação principal, o resto neutro. Só navega, nunca decide. */
-export function CurrentRequest({ requests, focus, agents, requestAction, requestPosition, workingCount, onOpenRequest }: {
+export function CurrentRequest({ requests: allRequests, focus, agents, requestAction, requestPosition, workingCount, onOpenRequest }: {
   requests: OperationalRequest[]
   focus: CurrentRequestAgent
   agents: CurrentRequestAgent[]
@@ -22,20 +22,24 @@ export function CurrentRequest({ requests, focus, agents, requestAction, request
   workingCount: number
   onOpenRequest: (request: OperationalRequest, adjust?: boolean) => void
 }) {
+  // A permissão do agente em foco já tem cartão próprio na conversa, com os botões de decidir.
+  const requests = allRequests.filter((request) => request.kind !== 'permission' || request.agentId !== focus.id)
+  const decidedBelow = !requests.length && allRequests.length > 0
   const active = focus.state === 'running' || focus.state === 'reviewing'
   const view = currentRequestView({
     requests, focusAgentId: focus.id, requestAction, workingAgentCount: workingCount,
     ...(active ? { activeAgent: { id: focus.id, name: focus.name, state: focus.state as 'running' | 'reviewing', liveActivity: focus.activity ?? '' } } : {})
   })
-  const announced = useRef(new Set(requests.map((request) => request.id)))
+  const announced = useRef(new Set(allRequests.map((request) => request.id)))
   const [news, setNews] = useState('')
   useEffect(() => {
-    const fresh = requests.find((request) => !announced.current.has(request.id))
-    for (const request of requests) announced.current.add(request.id)
+    const fresh = allRequests.find((request) => !announced.current.has(request.id))
+    for (const request of allRequests) announced.current.add(request.id)
     if (fresh) setNews(`Novo pedido: ${requestHeadline(fresh)}`)
-  }, [requests])
+  }, [allRequests])
   const status = <span className="sr-only" role="status" aria-live="polite">{news}</span>
 
+  if (decidedBelow) return status
   if (view.kind !== 'request') return <section className="cz-current is-quiet" aria-labelledby="cz-current-title">
     {view.kind === 'active' && <span className="cz-avatar is-current" aria-hidden="true"><img src={focus.sprite} alt="" draggable={false} /></span>}
     <div><h3 id="cz-current-title">{view.title}</h3>{view.detail && <p>{view.detail}</p>}</div>

@@ -101,6 +101,20 @@ describe('command service', () => {
     await expect(createConnection(bus, { sourceId: 'maestro', targetId: frontend.agentId, kind: 'delegates' })).resolves.toEqual({ connectionId: delegation.connectionId })
   })
 
+  it('não entrega implementação ao revisor, mesmo quando ele foi o último ligado ao Mirante', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const developer = await createAgent(bus, { name: 'Dev fictício', role: 'developer', mission: 'Implementar.' })
+    const reviewer = await createAgent(bus, { name: 'Revisor fictício', role: 'reviewer', mission: 'Revisar.' })
+    const checker = await createAgent(bus, { name: 'Conferente fictício', role: 'specialist', mission: 'Conferir.' })
+    await createConnection(bus, { sourceId: 'maestro', targetId: developer.agentId, kind: 'delegates' })
+    await createConnection(bus, { sourceId: 'maestro', targetId: reviewer.agentId, kind: 'delegates' })
+    await createConnection(bus, { sourceId: 'maestro', targetId: checker.agentId, kind: 'delegates' })
+    await createConnection(bus, { sourceId: developer.agentId, targetId: checker.agentId, kind: 'reviews' })
+    const { taskId: created } = await createTask(bus, { title: 'Pedido rápido', objective: 'Implementar', acceptanceCriteria: ['Pronto'] })
+    expect(projectEvents(await bus.list(projectId)).tasks[created].assigneeId).toBe(developer.agentId)
+  })
+
   it('lets the Mirante delegation choose the developer when a task has no explicit assignee', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { squad: 'example' })

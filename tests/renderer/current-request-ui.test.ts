@@ -34,6 +34,19 @@ describe('bloco do pedido atual', () => {
     expect(html).not.toContain('is-primary')
   })
 
+  it('com só a permissão do agente em foco, não diz que nada espera: o cartão de permissão fica logo abaixo', () => {
+    const html = render([request('r1', 'permission', 'a')], agent('a', 'needs_you'))
+    expect(html).not.toContain('Nada espera por você')
+    expect(html).not.toContain('is-primary')
+    expect(html).toContain('role="status"')
+  })
+
+  it('com a permissão do agente em foco e outro pedido, mostra o outro pedido', () => {
+    const html = render([request('r1', 'permission', 'a'), request('r2', 'plan', 'b')], agent('a', 'needs_you'))
+    expect(html).toContain('Pedido de Bicho b')
+    expect(html).toContain('>Revisar plano</button>')
+  })
+
   it('com o agente em foco trabalhando, diz o que ele faz sem botão principal', () => {
     const html = render([], { ...agent('a', 'running'), activity: 'Editando login.ts' })
     expect(html).toContain('Bicho a está trabalhando')

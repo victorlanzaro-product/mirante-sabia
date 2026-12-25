@@ -14,6 +14,7 @@ import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, listUntrackedFiles, prepareWriterWorkspace, readBaseSha, readWorktreeHead, removeNewUntracked, restoreIsolatedHead, type PreparedWorkspace } from './git-workspace'
 import { parsePlanProposal } from './plan'
+import { keepPlanOnReadyProviders, planningRules } from './plan-context'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
 import { defaultPolicyRules, enforceResourceLimits, evaluatePolicy, getResourceLimits } from './policy-service'
 import { redactBounded, text } from './redaction'
@@ -602,7 +603,12 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         const summary = redactBounded(text(exit.finalMessage, kind === 'review' ? 'Reviewer concluiu sem mensagem final.' : 'Execução concluída sem mensagem final.'))
         if (kind === 'planning' && run?.planId && run.planGoal) {
           try {
-            const plan = parsePlanProposal(summary, { id: run.planId, projectId, goal: run.planGoal, createdAt: finishedAt })
+            const planState = projectEvents(await bus.list(projectId))
+            const maestroModel = planState.agents.maestro?.model
+            const plan = keepPlanOnReadyProviders(
+              parsePlanProposal(summary, { id: run.planId, projectId, goal: run.planGoal, createdAt: finishedAt }),
+              { readyProviders: readyProvidersOf(planState), maestro: { provider: run.provider, ...(maestroModel ? { model: maestroModel } : {}) } }
+            )
             const evidenceId = `evidence:${exit.runId}:plan`
             await emitForRun(exit.runId, 'evidence.recorded', agentId, { evidence: { id: evidenceId, projectId, taskId: `plan:${plan.id}`, executionId: exit.runId, kind: 'summary', label: 'Proposta do Mirante', content: summary, createdAt: finishedAt } })
             await emitForRun(exit.runId, 'execution.succeeded', agentId, { taskId: `plan:${plan.id}`, summary: plan.summary, evidenceIds: [evidenceId], finishedAt, ...telemetry })
@@ -831,6 +837,11 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     return declared
   }
   const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> } | undefined> }): RuntimeProfileId => selectedProfileFor(provider, state.projects[projectId])
+  /** Ferramentas com perfil declarado no projeto: as únicas em que uma execução não seria recusada. */
+  const readyProvidersOf = (state: Parameters<typeof profileFor>[1]): ProviderId[] =>
+    (['claude-code', 'codex-cli', 'cursor-agent'] as const).filter((provider) => {
+      try { profileFor(provider, state); return true } catch { return false }
+    })
   /**
    * A directed Mirante instruction is a real flow intervention. If the target
    * is already running, stop that provider run so the next safe start/resume
@@ -1255,8 +1266,9 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
         `Objetivo do projeto: ${project?.goal ?? ''}`,
         `Objetivo desta operação: ${goal}`,
         'Responda APENAS JSON válido neste formato:',
-        '{"summary":"...","specialists":[{"key":"especialista","name":"Nome escolhido","mission":"...","provider":"codex-cli","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}',
-        'Regras: proponha de 1 a 3 especialistas com nome e missão que façam sentido, sem papéis fixos. Provedor é opcional e pode ser codex-cli, claude-code ou cursor-agent; modelo é opcional. Cursor só conversa e lê: nunca o atribua como responsável por tarefa de edição; pode ser consultor ou revisor. Cada tarefa escolhe um especialista e pode escolher outro para revisar. Siga a preferência de revisão salva no projeto; se ela for always, todas as tarefas precisam de revisor. Chaves em minúsculas, 1-20 tarefas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
+        `{"summary":"...","specialists":[{"key":"especialista","role":"developer","name":"...","mission":"...","provider":"${planProvider}","model":"opcional"}],"tasks":[{"key":"task_a","title":"...","objective":"...","scope":"...","acceptanceCriteria":["..."],"assigneeKey":"especialista","reviewerKey":"opcional: outra chave ou omitir","dependencyKeys":[]}]}`,
+        ...planningRules({ project, agents: Object.values(state.agents).filter((agent) => agent.projectId === projectId), readyProviders: readyProvidersOf(state) }),
+        'Regras: de 1 a 3 especialistas e de 1 a 20 tarefas; role é developer, reviewer ou specialist. Use o menor número de tarefas que resolve o pedido: código e o teste dele ficam na mesma tarefa. Modelo é opcional. Toda tarefa precisa de assigneeKey, a chave de quem executa; reviewerKey é outra pessoa do time, que só revisa. Chaves em minúsculas, dependências sem ciclos. Não altere arquivos nem tente gravar arquivo de plano.',
         'Modelo do Mirante: o Dev trabalha em worktree Git isolada (detached HEAD), o próprio Mirante cria o commit isolado e o diff, e o humano integra na branch local após revisão — não inclua "criar branch", "fazer commit" ou "atualizar branch" nos acceptanceCriteria.'
       ].join('\n\n')
       const limits = await getResourceLimits(bus, projectId)
