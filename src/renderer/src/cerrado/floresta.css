@@ -51,6 +51,12 @@
 .cz.cz .cz-floresta :is(.cz-pod, .cz-mirante-pod):hover .cz-pod-plate { border-color: var(--cz-tone, var(--color-border-strong)); background: var(--color-surface-raised); }
 .cz.cz .cz-floresta :is(.cz-pod, .cz-mirante-pod).is-selected .cz-pod-plate { border-color: var(--color-state-running); background: var(--color-surface-raised); box-shadow: 0 0 0 2px var(--color-state-running); }
 
+/* Fora do filtro: o bicho e a mesa apagam, mas a placa continua opaca, porque texto transparente some na mata. */
+.cz-floresta .is-dimmed > :is(.cz-workstation, .cz-mirante-stage) { opacity: 0.3; }
+.cz-floresta .is-dimmed > .cz-pod-bubble { visibility: hidden; }
+.cz.cz .cz-floresta button.is-dimmed:not(.is-selected) > .cz-pod-plate { border-color: transparent; }
+.cz.cz .cz-floresta .is-dimmed .cz-pod-plate :is(strong, small, svg) { color: var(--color-text-muted); }
+
 /* Lugar livre: o nome ganha etiqueta, porque a terra e a mata têm tons próximos do texto. */
 .cz.cz .cz-floresta .cz-pod-empty { opacity: 1; text-align: center; }
 .cz.cz .cz-floresta .cz-pod-empty .cz-workstation { opacity: 0.6; }

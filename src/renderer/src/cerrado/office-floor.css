@@ -74,7 +74,7 @@
 }
 
 .cz.cz button.cz-office-filter {
-  min-height: 26px;
+  min-height: 28px;
   padding: 3px 10px;
   border: 0;
   border-radius: 4px;
@@ -221,12 +221,8 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-state-running) 25%, transparent);
 }
 
-.cz.cz button.cz-pod.is-dimmed,
-.cz.cz button.cz-mirante-pod.is-dimmed {
-  opacity: 0.25;
-}
-
-.cz.cz button.cz-pod:is(.ui-state--needs-you, .ui-state--blocked) .cz-pod-plate {
+.cz.cz button.cz-pod:is(.ui-state--needs-you, .ui-state--blocked) .cz-pod-plate,
+.cz.cz button.cz-mirante-pod.ui-state--needs-you .cz-pod-plate {
   border-color: var(--cz-tone);
 }
 
@@ -602,4 +598,7 @@
   overflow: auto;
 }
 .cz-office-stage:has(> .cz-prepare-cta) .cz-desk-card.is-panel { bottom: 76px; }
+/* A coluna do painel segue o tema, em vez de mostrar o fundo da cena. */
+.cz-office-stage.has-desk-panel { background: var(--color-surface); }
+.cz-desk-card.is-panel > .cz-desk-session { box-shadow: none; }
 .cz-office-stage.has-desk-panel > .cz-office-floor { margin-right: calc(min(380px, 40%) + 24px); }

@@ -388,12 +388,13 @@ describe('HUD e filtros do Escritório', () => {
     expect(scene.dimmed()).toEqual([])
   })
 
-  it('o CSS esmaece tanto as mesas quanto o Mirante quando recebem is-dimmed', () => {
-    const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
+  it('o CSS esmaece tanto as mesas quanto o Mirante quando recebem is-dimmed, sem apagar a placa', () => {
+    const css = readFileSync('src/renderer/src/cerrado/floresta.css', 'utf8')
     const dimmedRules = [...css.matchAll(/([^{}]*\.is-dimmed[^{}]*)\{([^}]*)\}/g)].filter((rule) => /opacity:\s*0?\.\d+/.test(rule[2]))
     const selectors = dimmedRules.map((rule) => rule[1]).join(',')
-    expect(selectors).toContain('button.cz-pod.is-dimmed')
-    expect(selectors).toContain('button.cz-mirante-pod.is-dimmed')
+    expect(selectors).toContain('.cz-workstation')
+    expect(selectors).toContain('.cz-mirante-stage')
+    expect(selectors).not.toContain('.cz-pod-plate')
   })
 })
 
