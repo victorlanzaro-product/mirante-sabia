@@ -59,6 +59,7 @@ import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcome
 import { buildWelcome, demoWelcome } from './welcome-model'
 import { ProjectStrip } from './ProjectStrip'
 import { isGitMissingError } from '../../shared/git-missing'
+import { GitMissingNotice } from './cerrado/GitMissingNotice'
 import { isNonGitProjectError } from './ProjectPicker'
 import { demoProjectStrip } from './project-strip-model'
 import { progressStrip } from './progress-strip-model'
@@ -1634,7 +1635,8 @@ export function App() {
     <p className="sr-only" role="status">{requestStatus}</p>
 
     {projectError && <div className="global-error" role="alert">{projectError}</div>}
-    {launchError && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action is-quiet" onClick={() => setLaunchError(null)}>Fechar</button></div>}
+    {launchError && isGitMissingError(launchError) && <div className="global-error"><strong>Ação não concluída</strong><GitMissingNotice onFound={(inspection) => { gitFound(inspection); setLaunchError(null) }} /><button type="button" className="text-action is-quiet" onClick={() => setLaunchError(null)}>Fechar</button></div>}
+    {launchError && !isGitMissingError(launchError) && <div className="global-error" role="alert"><strong>Ação não concluída</strong><span>{launchError}</span><button type="button" className="text-action is-quiet" onClick={() => setLaunchError(null)}>Fechar</button></div>}
     <div
       hidden={!workMode}
       inert={modal || !workMode || undefined}

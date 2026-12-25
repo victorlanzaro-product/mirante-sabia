@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveInstalledTool, refreshUserPath, updateCommandFor, TOOL_SPECS, defaultExec, detectTool, detectTools, hydrateUserPath, readLoginShellPath, registerToolDetectionIpc, type ExecOutcome, type ToolExec } from '../../src/main/tool-detection'
+import { defaultExec, hydrateUserPath, readLoginShellPath, refreshUserPath, type ExecOutcome, type ToolExec } from '../../src/main/executables'
+import { resolveInstalledTool, updateCommandFor, TOOL_SPECS, detectTool, detectTools, registerToolDetectionIpc } from '../../src/main/tool-detection'
 import { CLAUDE_REQUIRED_FLAGS } from '../../src/runtimes/claude/runtime'
 import { CODEX_REQUIRED_FLAGS } from '../../src/runtimes/codex/runtime'
 import { CURSOR_REQUIRED_FLAGS } from '../../src/runtimes/cursor/runtime'
@@ -132,6 +133,8 @@ describe('atualizar a cópia em uso', () => {
     ['Homebrew, canal latest', 'claude-code', '/opt/homebrew/bin/claude', '/opt/homebrew/Caskroom/claude-code@latest/2.1.0/claude', 'brew upgrade claude-code@latest'],
     ['Bun', 'codex-cli', `${home}/.bun/bin/codex`, `${home}/.bun/install/global/node_modules/@openai/codex/bin/codex.js`, 'bun add -g @openai/codex@latest'],
     ['pnpm', 'codex-cli', `${home}/Library/pnpm/codex`, `${home}/Library/pnpm/codex`, 'pnpm add -g @openai/codex@latest'],
+    ['Volta do Homebrew', 'codex-cli', `${home}/.volta/bin/codex`, '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', 'npm install -g @openai/codex@latest'],
+    ['mise do Homebrew', 'codex-cli', `${home}/.local/share/mise/shims/codex`, '/opt/homebrew/Cellar/mise/2026.1.0/bin/mise', 'npm install -g @openai/codex@latest'],
     ['Cursor', 'cursor-agent', `${home}/.local/bin/agent`, `${home}/.local/share/cursor-agent/versions/1/cursor-agent`, 'curl https://cursor.com/install -fsSL | bash']
   ] as const)('%s', (_name, provider, path, real, command) => {
     expect(updateCommandFor(provider, path, () => real)).toBe(command)

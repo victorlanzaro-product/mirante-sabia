@@ -1,17 +1,13 @@
-import { execFile } from 'node:child_process'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
-import { promisify } from 'node:util'
 import { projectEvents } from '../core/projector'
 import { LEGACY_PROJECT_ID, type Project } from '../shared/domain'
 import type { EventBus } from '../core/event-bus'
 import type { ProjectInspection, ProjectList, ProjectSummary } from '../shared/bridge'
-import { assertGitAvailable, isGitAvailable } from './git-check'
+import { assertGitAvailable, isGitAvailable, runGit } from './git-check'
 import { activateProject, closedProjectIds, forgetProject, getActiveProjectId, isKnownProject, knownProjectIds } from './active-project'
 import { createProject, seedDefaultSquad } from './command-service'
 import { summarizeProject } from './project-summary'
-
-const runFile = promisify(execFile)
 
 export const rejectPath = (reason: string) => new Error(`project path rejected: ${reason}`)
 
@@ -44,13 +40,13 @@ export async function validateProjectFolder(candidate: string): Promise<string> 
   await assertGitAvailable()
   let top: string
   try {
-    top = (await runFile('git', ['-C', canonical, 'rev-parse', '--show-toplevel'], { timeout: 10_000 })).stdout.trim()
+    top = (await runGit(['-C', canonical, 'rev-parse', '--show-toplevel'], { timeout: 10_000 })).stdout.trim()
   } catch {
     throw rejectPath('não é um repositório Git')
   }
   if ((await realpath(top).catch(() => top)) !== canonical) throw rejectPath('escolha a raiz do repositório Git')
   try {
-    await runFile('git', ['-C', canonical, 'rev-parse', '--verify', '--quiet', 'HEAD'], { timeout: 10_000 })
+    await runGit(['-C', canonical, 'rev-parse', '--verify', '--quiet', 'HEAD'], { timeout: 10_000 })
   } catch {
     throw rejectPath('repositório Git sem commits')
   }
@@ -65,7 +61,7 @@ export async function inspectProjectFolder(workspacePath?: string): Promise<Proj
   if (!workspacePath) return { hasGit: false }
   let hasGit = false
   try {
-    const out = (await runFile('git', ['-C', workspacePath, 'rev-parse', '--is-inside-work-tree'], { timeout: 5_000 })).stdout.trim()
+    const out = (await runGit(['-C', workspacePath, 'rev-parse', '--is-inside-work-tree'], { timeout: 5_000 })).stdout.trim()
     hasGit = out === 'true'
   } catch {
     hasGit = false
@@ -81,13 +77,13 @@ export async function inspectProjectFolder(workspacePath?: string): Promise<Proj
 
   let branch: string | undefined
   try {
-    const rawBranch = (await runFile('git', ['-C', workspacePath, 'rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 5_000 })).stdout.trim()
+    const rawBranch = (await runGit(['-C', workspacePath, 'rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 5_000 })).stdout.trim()
     branch = rawBranch === 'HEAD' ? 'HEAD desanexado' : rawBranch || undefined
   } catch { /* repositório sem HEAD */ }
 
   let localChangesCount: number | undefined
   try {
-    const status = (await runFile('git', ['-C', workspacePath, 'status', '--porcelain'], { timeout: 5_000 })).stdout
+    const status = (await runGit(['-C', workspacePath, 'status', '--porcelain'], { timeout: 5_000 })).stdout
     localChangesCount = status.split('\n').map((line) => line.trim()).filter(Boolean).length
   } catch { /* falha de leitura de status */ }
 

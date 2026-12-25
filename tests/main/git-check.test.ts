@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { isGitAvailable } from '../../src/main/git-check'
 import { createProjectCloneService } from '../../src/main/project-clone'
 import { inspectProjectFolder, validateProjectFolder } from '../../src/main/project-service'
-import type { ExecOutcome } from '../../src/main/tool-detection'
+import type { ExecOutcome } from '../../src/main/executables'
 import { GIT_MISSING_REASON, isGitMissingError } from '../../src/shared/git-missing'
 
 const exit = (code: number): ExecOutcome => ({ kind: 'exit', code, stdout: '', stderr: '' })

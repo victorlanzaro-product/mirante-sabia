@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
 import { isAbsolute } from 'node:path'
+import { isGitMissingError } from '../shared/git-missing'
+import { requireGit } from './git-check'
 import { redactBounded } from './redaction'
 
 const unpublished = 'Há commits locais que ainda não estão no GitHub. Envie-os antes de abrir o PR, para não publicar trabalho sem querer.'
@@ -9,7 +11,9 @@ export function repositoryName(url: string) {
   return /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)?.[1]
 }
 
-function run(cwd: string, command: string, args: string[], input = '') {
+async function run(cwd: string, command: string, args: string[], input = '') {
+  // O `gh` também chama o Git por conta própria: os dois passam pela mesma checagem.
+  await requireGit()
   return new Promise<string>((resolve, reject) => {
     const child = execFile(command, args, {
       cwd, shell: false, timeout: 120_000, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8',
@@ -25,7 +29,7 @@ function run(cwd: string, command: string, args: string[], input = '') {
 export function createGitHub(cli = 'gh') {
   const git = async (cwd: string, ...args: string[]) => (await run(cwd, 'git', args)).trim()
   async function repository(cwd: string) {
-    const fetchUrl = await git(cwd, 'remote', 'get-url', 'origin').catch(() => '')
+    const fetchUrl = await git(cwd, 'remote', 'get-url', 'origin').catch((error) => { if (isGitMissingError(error)) throw error; return '' })
     const name = repositoryName(fetchUrl)
     if (!name) return undefined
     const pushUrl = await git(cwd, 'remote', 'get-url', '--push', '--all', 'origin')
@@ -115,6 +119,7 @@ export function createGitHub(cli = 'gh') {
     async auth(cwd: string) {
       try { await run(cwd, cli, ['auth', 'status', '--hostname', 'github.com']) }
       catch (e) {
+        if (isGitMissingError(e)) throw e
         throw Error((e as NodeJS.ErrnoException).code === 'ENOENT' ? 'Instale o GitHub CLI (gh) para abrir o PR.' : 'Entre no GitHub com "gh auth login".')
       }
     },

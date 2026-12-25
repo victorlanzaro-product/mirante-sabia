@@ -1,11 +1,11 @@
-import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, constants, existsSync, realpathSync } from 'node:fs'
-import { homedir, userInfo } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { signInHint, toolDescriptor, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
 import { CLAUDE_AUTH_ARGS, CLAUDE_COMMAND, CLAUDE_HELP_ARGS, CLAUDE_REQUIRED_FLAGS } from '../runtimes/claude/runtime'
 import { CODEX_AUTH_ARGS, CODEX_COMMAND, CODEX_HELP_ARGS, CODEX_REQUIRED_FLAGS } from '../runtimes/codex/runtime'
 import { CURSOR_AUTH_ARGS, CURSOR_COMMAND, CURSOR_HELP_ARGS, CURSOR_REQUIRED_FLAGS } from '../runtimes/cursor/runtime'
+import { defaultExec, defaultResolveExecutable, readdUserPath, type RefreshPathOptions, type ResolveExecutable, type ToolExec } from './executables'
 
 /**
  * Detecção de ferramentas (Main). Só consulta: `--version`, ajuda e status de login.
@@ -13,17 +13,6 @@ import { CURSOR_AUTH_ARGS, CURSOR_COMMAND, CURSOR_HELP_ARGS, CURSOR_REQUIRED_FLA
  * login nunca é lida, só o código de saída.
  */
 export const TOOL_PROBE_TIMEOUT_MS = 5_000
-export const TOOL_KILL_GRACE_MS = 500
-const MAX_BUFFER_BYTES = 1024 * 1024
-
-export type ExecOutcome =
-  | { kind: 'exit'; code: number; stdout: string; stderr: string }
-  | { kind: 'not_found' }
-  | { kind: 'timeout' }
-  | { kind: 'error'; message: string }
-
-export type ToolExec = (file: string, args: readonly string[], options: { timeoutMs: number }) => Promise<ExecOutcome>
-export type ResolveExecutable = (command: string) => string | undefined
 
 interface ToolSpec {
   provider: ToolProvider
@@ -41,196 +30,6 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
   { provider: 'claude-code', label: toolDescriptor('claude-code').label, command: CLAUDE_COMMAND, authArgs: CLAUDE_AUTH_ARGS, helpArgs: CLAUDE_HELP_ARGS, requiredFlags: CLAUDE_REQUIRED_FLAGS, signInHint: signInHint('claude-code') },
   { provider: 'cursor-agent', label: toolDescriptor('cursor-agent').label, command: CURSOR_COMMAND, authArgs: CURSOR_AUTH_ARGS, helpArgs: CURSOR_HELP_ARGS, requiredFlags: CURSOR_REQUIRED_FLAGS, signInHint: signInHint('cursor-agent') }
 ]
-
-export const defaultExec: ToolExec = (file, args, { timeoutMs }) => new Promise((resolve) => {
-  let settled = false
-  let timedOut = false
-  let timeoutTimer: ReturnType<typeof setTimeout> | undefined
-  let killTimer: ReturnType<typeof setTimeout> | undefined
-  let finalTimer: ReturnType<typeof setTimeout> | undefined
-
-  const clearTimers = () => {
-    if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = undefined }
-    if (killTimer) { clearTimeout(killTimer); killTimer = undefined }
-    if (finalTimer) { clearTimeout(finalTimer); finalTimer = undefined }
-  }
-
-  const finish = (outcome: ExecOutcome) => {
-    if (settled) return
-    settled = true
-    clearTimers()
-    resolve(outcome)
-  }
-
-  let child
-  try {
-    child = spawn(file, [...args], { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
-  } catch (error) {
-    return finish({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
-  }
-
-  let stdout = ''
-  let stderr = ''
-  let stdoutBytes = 0
-  let stderrBytes = 0
-
-  child.stdout?.on('data', (chunk: Buffer) => {
-    if (stdoutBytes >= MAX_BUFFER_BYTES) return
-    stdoutBytes += chunk.length
-    stdout += chunk.toString('utf8')
-  })
-  child.stderr?.on('data', (chunk: Buffer) => {
-    if (stderrBytes >= MAX_BUFFER_BYTES) return
-    stderrBytes += chunk.length
-    stderr += chunk.toString('utf8')
-  })
-
-  const killSafe = (signal: NodeJS.Signals) => {
-    try { child.kill(signal) } catch { /* processo já encerrado */ }
-  }
-
-  timeoutTimer = setTimeout(() => {
-    timedOut = true
-    killSafe('SIGTERM')
-    killTimer = setTimeout(() => {
-      killSafe('SIGKILL')
-      child.stdout?.destroy()
-      child.stderr?.destroy()
-      finalTimer = setTimeout(() => finish({ kind: 'timeout' }), 200)
-    }, TOOL_KILL_GRACE_MS)
-  }, timeoutMs)
-
-  child.on('error', (error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return finish({ kind: 'not_found' })
-    finish({ kind: 'error', message: error.message })
-  })
-
-  child.on('exit', () => {
-    if (!timedOut) return
-    child.stdout?.destroy()
-    child.stderr?.destroy()
-    finish({ kind: 'timeout' })
-  })
-
-  child.on('close', (code, signal) => {
-    if (timedOut) return finish({ kind: 'timeout' })
-    if (typeof code === 'number') return finish({ kind: 'exit', code, stdout, stderr })
-    finish({ kind: 'error', message: signal ? `Processo encerrado por sinal ${signal}.` : 'Processo encerrado sem código.' })
-  })
-})
-
-export type LoginShellRunner = (shell: string, args: readonly string[]) => { status: number | null; stdout: string }
-
-const LOGIN_PATH_MARKER = '__MIRANTE_LOGIN_PATH__'
-const LOGIN_PATH_TIMEOUT_MS = 3_000
-const LOGIN_PATH_ARGS = ['-lc', `printf '%s%s' '${LOGIN_PATH_MARKER}' "$PATH"`]
-
-function parseLoginPath(stdout: string): string | undefined {
-  const markerAt = stdout.lastIndexOf(LOGIN_PATH_MARKER)
-  if (markerAt < 0) return undefined
-  return stdout.slice(markerAt + LOGIN_PATH_MARKER.length).split(/\r?\n/, 1)[0] || undefined
-}
-
-function loginShell(env: NodeJS.ProcessEnv): string | undefined {
-  if (env.SHELL) return env.SHELL
-  try { return userInfo().shell || undefined } catch { return undefined }
-}
-
-/** Lê o PATH inicializado pelo shell de login, sem executar comandos fornecidos pelo usuário. */
-export function readLoginShellPath(
-  shell: string | undefined,
-  run: LoginShellRunner = (file, args) => {
-    const result = spawnSync(file, [...args], {
-      encoding: 'utf8',
-      timeout: LOGIN_PATH_TIMEOUT_MS,
-      maxBuffer: 64 * 1024,
-      windowsHide: true
-    })
-    return { status: result.status, stdout: result.stdout ?? '' }
-  }
-): string | undefined {
-  if (!shell) return undefined
-  try {
-    const result = run(shell, LOGIN_PATH_ARGS)
-    return result.status === 0 ? parseLoginPath(result.stdout) : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * Apps GUI no macOS podem iniciar com PATH mínimo, escondendo CLIs instaladas
- * pelo usuário. Prioriza o PATH do shell de login e mantém o PATH já herdado.
- */
-export function hydrateUserPath(
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform,
-  home: string = homedir(),
-  exists: (candidate: string) => boolean = existsSync,
-  loginPath: () => string | undefined = () => readLoginShellPath(loginShell(env))
-): string {
-  const current = (env.PATH ?? '').split(delimiter).filter(Boolean)
-  if (platform === 'win32') return current.join(delimiter)
-  const fromLoginShell = platform === 'darwin' ? (loginPath() ?? '').split(delimiter).filter(Boolean) : []
-  const extras = [
-    '/opt/homebrew/bin',
-    '/opt/homebrew/sbin',
-    '/usr/local/bin',
-    join(home, '.local', 'bin'),
-    join(home, '.npm-global', 'bin'),
-    join(home, '.volta', 'bin'),
-    join(home, '.asdf', 'shims'),
-    join(home, '.bun', 'bin'),
-    join(home, '.cargo', 'bin')
-  ]
-  const paths: string[] = []
-  const seen = new Set<string>()
-  const add = (dir: string, mustExist = false) => {
-    if (!dir || seen.has(dir) || (mustExist && !exists(dir))) return
-    paths.push(dir)
-    seen.add(dir)
-  }
-  for (const dir of fromLoginShell) add(dir)
-  for (const dir of current) add(dir)
-  for (const dir of extras) {
-    add(dir, true)
-  }
-  const merged = paths.join(delimiter)
-  env.PATH = merged
-  return merged
-}
-
-export interface RefreshPathOptions {
-  env?: NodeJS.ProcessEnv
-  platform?: NodeJS.Platform
-  home?: string
-  exists?: (candidate: string) => boolean
-  exec?: ToolExec
-}
-
-/** Inclui pastas de ferramentas criadas depois que o app abriu. Não abre shell: serve para cada uso. */
-export const readdUserPath = ({ env = process.env, platform = process.platform, home = homedir(), exists = existsSync }: RefreshPathOptions = {}): string =>
-  hydrateUserPath(env, platform, home, exists, () => undefined)
-
-/** Relê o PATH como `hydrateUserPath`, sem travar o app enquanto o shell de login responde. */
-export async function refreshUserPath(options: RefreshPathOptions = {}): Promise<string> {
-  const { env = process.env, platform = process.platform, home = homedir(), exists = existsSync, exec = defaultExec } = options
-  const shell = platform === 'darwin' ? loginShell(env) : undefined
-  const read = shell ? await exec(shell, LOGIN_PATH_ARGS, { timeoutMs: LOGIN_PATH_TIMEOUT_MS }) : undefined
-  const path = read?.kind === 'exit' && read.code === 0 ? parseLoginPath(read.stdout) : undefined
-  return hydrateUserPath(env, platform, home, exists, () => path)
-}
-
-/** Procura o executável no PATH sem shell. */
-export const defaultResolveExecutable: ResolveExecutable = (command) => {
-  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
-  const names = process.platform === 'win32' ? [command, ...(process.env.PATHEXT ?? '.EXE;.CMD').split(';').map((ext) => command + ext)] : [command]
-  for (const dir of dirs) for (const name of names) {
-    const candidate = join(dir, name)
-    try { accessSync(candidate, constants.X_OK); return candidate } catch { /* próximo */ }
-  }
-  return undefined
-}
 
 /** Ferramenta para abrir no terminal. Procura a cada vez: ela pode ter sido instalada ou trocada com o app aberto. */
 export function resolveInstalledTool(provider: ToolProvider, options: RefreshPathOptions = {}): string | undefined {
@@ -251,13 +50,13 @@ export function updateCommandFor(provider: ToolProvider, executablePath: string,
   const { installCommand, npmPackage } = toolDescriptor(provider)
   const real = realPath(executablePath)
   const brew = /\/(?:Caskroom|Cellar)\/([^/]+)\//.exec(real)?.[1]
-  // Pacote do npm dentro do Node do Homebrew: quem atualiza é o npm, não o `brew upgrade node`.
-  if (brew && !/^node(@|$)/.test(brew)) return `brew upgrade ${brew}`
+  // Node, Volta e mise do Homebrew só hospedam a ferramenta: atualizar um deles não a atualiza.
+  if (brew && !/^(?:node|volta|mise)(@|$)/.test(brew)) return `brew upgrade ${brew}`
   if (!npmPackage) return installCommand
   const from = `${executablePath}\n${real}`
   if (from.includes('/.bun/')) return `bun add -g ${npmPackage}@latest`
   if (/\/pnpm\//.test(from)) return `pnpm add -g ${npmPackage}@latest`
-  if (/\/(?:node_modules|\.volta|\.asdf)\//.test(from)) return `npm install -g ${npmPackage}@latest`
+  if (/\/(?:node_modules|\.volta|\.asdf|mise\/shims)\//.test(from)) return `npm install -g ${npmPackage}@latest`
   return installCommand
 }
 
