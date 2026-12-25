@@ -27,6 +27,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Pedido feito pela apresentação ou pela conversa vira plano, e aprovar o plano já começa as tarefas livres. O que ficar esperando mostra o motivo.
 - Ferramenta e modelo de cada agente aparecem no plano antes de ele começar.
 - **Aprovar e integrar** em um clique, com projeto e branch à vista. O app confere o projeto antes da decisão e, se algo impedir, explica e oferece **Só aprovar**.
+- A revisão avisa, antes de **Pedir ajustes**, que o agente recomeça na hora e usa a conta de IA da pessoa.
 - Base para português e inglês: o idioma se escolhe na apresentação ou em Configurações > Aparência e fica salvo. Por enquanto as abas e os botões do topo, a apresentação (menos a lista de ferramentas e os campos de Ajustar) e o seletor estão traduzidos; o resto segue em português.
 - Resumo ao concluir uma entrega: o que mudou, teste, parecer, branch, commit, modelo e custo quando a ferramenta informa, com o próximo passo.
 - Faixa **Agora, Próximo e Você** no alto da conversa.
