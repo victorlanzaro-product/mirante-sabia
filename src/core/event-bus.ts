@@ -1,4 +1,5 @@
 import { normalizeEventProjectId, type DomainEvent, type Id } from '../shared/domain'
+import { KEPT_ON_HISTORY_DELETION } from './history'
 
 /**
  * Appends an event and reports whether it was inserted.
@@ -7,7 +8,12 @@ import { normalizeEventProjectId, type DomainEvent, type Id } from '../shared/do
  * idempotency observable: replaying an event must not notify consumers a
  * second time.
  */
-export interface EventRepository { append(event: DomainEvent): Promise<boolean>; list(projectId: string): Promise<DomainEvent[]> }
+export interface EventRepository {
+  append(event: DomainEvent): Promise<boolean>
+  list(projectId: string): Promise<DomainEvent[]>
+  /** Remove de fato os eventos do projeto, menos os tipos em `keep`. Síncrono: ou tudo muda, ou nada. */
+  deleteEvents(projectId: string, keep: readonly string[]): void
+}
 export type EventListener = (event: DomainEvent) => void
 
 export class EventBus {
@@ -17,6 +23,8 @@ export class EventBus {
   async list(projectId: string) {
     return (await this.repository.list(projectId)).map(normalizeEventProjectId).filter((event) => event.projectId === projectId)
   }
+  /** Apaga conversas, tarefas e auditoria do projeto; o projeto e a configuração ficam. */
+  deleteHistory(projectId: string): void { this.repository.deleteEvents(projectId, KEPT_ON_HISTORY_DELETION) }
   async publish(event: DomainEvent): Promise<boolean> {
     const normalized = normalizeEventProjectId(event)
     const appended = await this.repository.append(normalized)
@@ -32,6 +40,9 @@ export class MemoryEventRepository implements EventRepository {
     if (this.events.some((item) => item.id === event.id)) return false
     this.events.push(normalizeEventProjectId(event))
     return true
+  }
+  deleteEvents(projectId: Id, keep: readonly string[]) {
+    this.events = this.events.filter((event) => event.projectId !== projectId || keep.includes(event.type))
   }
   async list(projectId: Id) { return this.events.map(normalizeEventProjectId).filter((event) => event.projectId === projectId) }
 }

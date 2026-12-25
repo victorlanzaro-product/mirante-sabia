@@ -242,3 +242,13 @@ it('atualiza o PR original sem duplicar commit quando a publicação do evento p
   await t.checkPullRequest(input)
   expect(t.order.filter(type=>type==='execution.integrated')).toHaveLength(2)
 })
+it('só há PR para conferir no GitHub enquanto um PR aberto pelo Mirante continua aberto',async()=>{
+  const {bus,listOpenPullRequests}=await setup()
+  expect(await listOpenPullRequests(projectId)).toEqual([])
+  const at=new Date().toISOString()
+  const emit=(type:EventType,state:'open'|'closed')=>bus.publish({type,id:type+state,projectId,actorId:'human',correlationId:executionId,occurredAt:at,payload:{executionId,taskId:'t',pullRequest:{...pr,branch:'mirante/x',baseBranch:'main',state,openedAt:at}}})
+  await emit('execution.pull_request.opened','open')
+  expect(await listOpenPullRequests(projectId)).toEqual([{projectId,executionId}])
+  await emit('execution.pull_request.updated','closed')
+  expect(await listOpenPullRequests(projectId)).toEqual([])
+})

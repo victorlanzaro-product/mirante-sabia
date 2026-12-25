@@ -85,6 +85,8 @@ export interface OrchestrationService {
   currentWorkspace(): Promise<string>
   /** Execuções em andamento deste projeto. */
   activeRunCount(): number
+  /** Há execução, preparo, teste ou coordenação que ainda vai gravar algo neste projeto. */
+  isBusy(): boolean
   /** Grava a pasta escolhida para este projeto e passa a usá-la. */
   selectWorkspace(path: string): Promise<void>
 }
@@ -1422,6 +1424,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
 
   const service: OrchestrationService = {
     activeRunCount: () => activeRuns.size,
+    isBusy: () => coordinationPromise !== undefined || [activeRuns, preparingRuns, verifications, pendingExitEffects, reservedTasks, pendingSlots].some((work) => work.size > 0),
     currentWorkspace: () => restoreWorkspace(),
     start, resume, consult, startBatch, coordinate, startQuick, startCiFix, retryAfterLimit, proposePlan, startPlan, reconcile, cancel,
     available: () => adapterFor(defaultProvider).isAvailable(workspace),

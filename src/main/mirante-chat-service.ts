@@ -44,6 +44,8 @@ export interface MiranteChatService {
   stop(input: { projectId: string }): Promise<void>
   /** Resposta em andamento no projeto, com o texto já escrito (para quem abre a tela no meio). */
   current(projectId: string): { turnId: string; text: string } | undefined
+  /** Há resposta em andamento, mesmo antes de o texto começar. */
+  isBusy(projectId: string): boolean
   shutdown(): Promise<void>
 }
 
@@ -340,6 +342,7 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
       const turn = turns.get(projectId)
       return turn?.turnId ? { turnId: turn.turnId, text: turn.text } : undefined
     },
+    isBusy: (projectId) => turns.has(projectId),
     async shutdown() {
       closed = true
       await Promise.all([...turns.values()].map((turn) => { turn.stopRequested = true; return turn.adapter && turn.runId ? turn.adapter.cancel(turn.runId).catch(() => undefined) : undefined }))

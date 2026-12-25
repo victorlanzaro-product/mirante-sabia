@@ -1,0 +1,11 @@
+name: Relato pelo app
+description: Aberto pelo Mirante em Configurações > Privacidade e feedback
+title: Relato pelo app
+body:
+  - type: textarea
+    id: relato
+    attributes:
+      label: Relato
+      description: O texto que você viu no Mirante. Este relato é público; não inclua senhas nem dados de clientes.
+    validations:
+      required: true

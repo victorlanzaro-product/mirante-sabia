@@ -72,6 +72,7 @@ import { Panel, PanelHeader, type UiState } from './ui'
 import type { PlanProposal, PolicyAction, PolicyEffect, ProviderId, ResourceLimits, Task } from '../../shared/domain'
 import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../../shared/provider-capabilities'
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
+import type { PrepareReportInput } from '../../shared/privacy'
 import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
@@ -1230,6 +1231,14 @@ export function App() {
       throw error
     }
   })
+  const deleteHistory = async (projectId: string | undefined) => {
+    const result = await window.mirante!.privacy.deleteHistory(projectId)
+    if (!result.ok || !projectId) return result
+    setLocalTurns([])
+    // Já apagou: se só a releitura falhar, a tela não pode dizer que o histórico continua inteiro.
+    try { hydrate(await window.mirante!.events.list(projectId)) } catch (error) { setLaunchError(errorText(error)) }
+    return result
+  }
   const recheckProject = () => void execute(async () => {
     if (!window.mirante) throw new Error('Conferir o projeto requer o app desktop.')
     const { active } = await window.mirante.projects.list()
@@ -1565,7 +1574,15 @@ export function App() {
       onUpdateNotificationPreferences: updateNotificationPreferences,
       onRecheckTools: recheckTools,
       ...(isDemo ? {} : { onReviewOnboarding: () => { setConfirmedSteps([]); setReviewingOnboarding(true); navigate('ade') } }),
-      onDeclarePersonalProfile: declarePersonalProfile
+      onDeclarePersonalProfile: declarePersonalProfile,
+      ...(isDemo || !window.mirante?.privacy ? {} : { privacy: {
+        pendingDeliveries: executions.filter((execution) => execution.isolation === 'git_worktree' && execution.status === 'succeeded' && execution.commitSha && !execution.integratedAt).length,
+        deleteHistory: () => deleteHistory(project?.id),
+        openDataFolder: () => window.mirante!.privacy.openDataFolder(),
+        openRules: (provider: ToolProvider) => window.mirante!.privacy.openRules(provider),
+        prepareReport: (input: PrepareReportInput) => window.mirante!.feedback.prepare(input),
+        openReport: (id: string) => window.mirante!.feedback.open(id)
+      } })
     },
     showTaskForm, showPolicy, openPolicy, openProjectForm, exportAudit: () => void exportAudit(),
     toggleTaskForm: () => setShowTaskForm((value) => !value)

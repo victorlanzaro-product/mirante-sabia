@@ -3,6 +3,11 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { LEGACY_PROJECT_ID, normalizeEventProjectId, type DomainEvent } from '../../shared/domain'
 import type { EventRepository } from '../../core/event-bus'
 
+function writeDurably(path: string, data: Uint8Array) {
+  const fd = openSync(path, 'w')
+  try { writeFileSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) } // writeFileSync repete até gravar tudo
+}
+
 function openDatabaseIfValid(SQL: SqlJsStatic, filePath: string): Database | undefined {
   if (!existsSync(filePath)) return undefined
   let db: Database | undefined
@@ -22,7 +27,7 @@ function openDatabaseIfValid(SQL: SqlJsStatic, filePath: string): Database | und
 
 /** Main-process adapter. Never import this module from the renderer. */
 export class SqliteEventRepository implements EventRepository {
-  private constructor(private db: Database, private filePath: string) {
+  private constructor(private SQL: SqlJsStatic, private db: Database, private filePath: string) {
     this.migrate()
     this.flush()
   }
@@ -30,7 +35,7 @@ export class SqliteEventRepository implements EventRepository {
     const SQL = await initSqlJs()
     const backupPath = `${filePath}.bak`
     const main = openDatabaseIfValid(SQL, filePath)
-    if (main) return new SqliteEventRepository(main, filePath)
+    if (main) return new SqliteEventRepository(SQL, main, filePath)
     // Banco principal ausente ou ilegível: preserva o arquivo suspeito antes que o próximo flush o sobrescreva.
     if (existsSync(filePath)) {
       const quarantine = `${filePath}.corrupt-${Date.now()}`
@@ -40,14 +45,13 @@ export class SqliteEventRepository implements EventRepository {
     if (recovered) console.warn('[event-log] recuperado a partir do backup .bak; eventos recentes podem ter se perdido')
     else if (existsSync(backupPath)) console.error('[event-log] banco e backup ilegíveis; iniciando com log vazio')
     const db = recovered ?? new SQL.Database()
-    return new SqliteEventRepository(db, filePath)
+    return new SqliteEventRepository(SQL, db, filePath)
   }
   private flush() {
     const data = this.db.export()
     const tmpPath = `${this.filePath}.${process.pid}.tmp`
     try {
-      const fd = openSync(tmpPath, 'w')
-      try { writeFileSync(fd, data); fsyncSync(fd) } finally { closeSync(fd) } // writeFileSync repete até gravar tudo
+      writeDurably(tmpPath, data)
       if (existsSync(this.filePath)) {
         try { copyFileSync(this.filePath, `${this.filePath}.bak`) } catch { /* best-effort backup */ }
       }
@@ -104,6 +108,39 @@ export class SqliteEventRepository implements EventRepository {
       this.db.exec('ROLLBACK')
       throw error
     }
+  }
+
+  /**
+   * Apagar remove de fato: o texto sai do banco e do `.bak`, não só da lista. O trabalho é feito numa cópia;
+   * se algo falhar antes da troca do arquivo principal, o banco em uso e o histórico continuam inteiros.
+   */
+  deleteEvents(projectId: string, keep: readonly string[]): void {
+    const backupPath = `${this.filePath}.bak`
+    const tmpPath = `${this.filePath}.${process.pid}.tmp`
+    const tmpBackupPath = `${backupPath}.${process.pid}.tmp`
+    const next = new this.SQL.Database(this.db.export())
+    try {
+      next.run(
+        `DELETE FROM events WHERE (project_id = ? OR (? = ? AND (project_id IS NULL OR project_id = '')))
+         AND (type IS NULL OR type NOT IN (${keep.map(() => '?').join(', ')}))`,
+        [projectId, projectId, LEGACY_PROJECT_ID, ...keep]
+      )
+      next.run('VACUUM') // sem isto, o texto apagado continua legível nas páginas livres do arquivo
+      const data = next.export()
+      writeDurably(tmpPath, data)
+      writeDurably(tmpBackupPath, data)
+      renameSync(tmpBackupPath, backupPath)
+      try { renameSync(tmpPath, this.filePath) } catch (error) {
+        try { copyFileSync(this.filePath, backupPath) } catch { /* o principal continua inteiro */ }
+        throw error
+      }
+    } catch (error) {
+      next.close()
+      for (const path of [tmpPath, tmpBackupPath]) try { unlinkSync(path) } catch { /* já removido */ }
+      throw error
+    }
+    this.db.close()
+    this.db = next
   }
 
   async append(event: DomainEvent): Promise<boolean> {

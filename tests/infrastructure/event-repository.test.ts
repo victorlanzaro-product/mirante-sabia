@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -123,5 +123,49 @@ describe('SqliteEventRepository', () => {
       const recovered = await SqliteEventRepository.open(file)
       expect(await recovered.list('project-a')).toContainEqual(saved)
     } finally { warn.mockRestore() }
+  })
+
+  describe('apagar histórico', () => {
+    const secret = 'conversa-ficticia-que-precisa-sumir'
+    const setup = async () => {
+      const directory = mkdtempSync(join(tmpdir(), 'mirante-sabia-events-'))
+      paths.push(directory)
+      const file = join(directory, 'events.db')
+      const repository = await SqliteEventRepository.open(file)
+      const config: DomainEvent = { ...event('config'), type: 'policy.configured' }
+      await repository.append(config)
+      for (let index = 0; index < 20; index += 1) await repository.append({ ...event(`msg-${index}`), payload: { body: `${secret} ${'x'.repeat(2_000)}` } })
+      await repository.append(event('other', 'project-b'))
+      return { directory, file, repository, config }
+    }
+
+    it('tira o texto do banco e do backup, e mantém a configuração e os outros projetos', async () => {
+      const { directory, file, repository, config } = await setup()
+      expect(readFileSync(file).includes(secret)).toBe(true)
+      expect(readFileSync(`${file}.bak`).includes(secret)).toBe(true)
+
+      repository.deleteEvents('project-a', ['policy.configured'])
+
+      for (const name of readdirSync(directory)) expect(readFileSync(join(directory, name)).includes(secret), name).toBe(false)
+      expect(readdirSync(directory).sort()).toEqual(['events.db', 'events.db.bak'])
+      await expect(repository.append(event('after'))).resolves.toBe(true)
+      const reopened = await SqliteEventRepository.open(file)
+      await expect(reopened.list('project-a')).resolves.toEqual([config, event('after')])
+      await expect(reopened.list('project-b')).resolves.toEqual([event('other', 'project-b')])
+    })
+
+    it('falha no meio mantém o histórico inteiro, em uso e no disco', async () => {
+      const { file, repository } = await setup()
+      const before = await repository.list('project-a')
+      // Uma pasta no lugar do arquivo temporário impede a gravação, como um disco com problema.
+      const blocker = `${file}.${process.pid}.tmp`
+      mkdirSync(blocker)
+      expect(() => repository.deleteEvents('project-a', ['policy.configured'])).toThrow()
+      rmSync(blocker, { recursive: true })
+
+      await expect(repository.list('project-a')).resolves.toEqual(before)
+      await expect(repository.append(event('after'))).resolves.toBe(true)
+      await expect((await SqliteEventRepository.open(file)).list('project-a')).resolves.toEqual([...before, event('after')])
+    })
   })
 })

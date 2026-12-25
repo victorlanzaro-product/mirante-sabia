@@ -19,6 +19,96 @@ export const en: Texts = {
   review: {
     adjustNotice: 'When you request changes, the agent goes back to work right away and uses your AI account.'
   },
+  privacy: {
+    title: 'Privacy and feedback',
+    subtitle: 'What stays on your computer, what leaves it, and how to reach us.',
+    tabs: { privacy: 'Privacy', feedback: 'Feedback' },
+    lead: 'Mirante collects nothing. Your code, conversations, passwords and project names never reach us.',
+    demoOnly: 'Available in the installed app.',
+    retry: 'Try again',
+    factsTitle: 'Where everything goes',
+    facts: [
+      { title: 'Your code', before: 'Stays in the project folder. When an agent works, ', strong: 'excerpts go to the AI you connected', after: '.' },
+      { title: 'Your conversations', before: 'The history stays on this computer. What you write ', strong: 'goes to the AI you connected', after: ', so don’t paste passwords in the conversation.' },
+      { title: 'Accounts and passwords', before: 'You sign in through the AI tool itself. Mirante never sees or stores the password.' },
+      { title: 'History', before: 'Stays on this computer only. You can see and delete it.' },
+      { title: 'GitHub', before: 'When you ask to download, send or publish a project, with your own account. If you open a pull request (PR) from Mirante, it checks that PR’s progress on its own until the PR is closed.' }
+    ],
+    ai: {
+      title: 'AIs connected now',
+      meta: 'They receive conversations and code excerpts',
+      text: 'Each company handles what it receives under its own rules.',
+      rules: (company) => `Read ${company}’s rules`,
+      rulesError: 'I couldn’t open the browser. The rules are at this address:',
+      loading: 'Checking connected AIs…',
+      noneTitle: 'No AI connected',
+      noneText: 'For now, no conversation and no code leaves this computer.',
+      noneAction: 'Connect an AI',
+      errorTitle: 'I couldn’t check which AIs are connected',
+      errorText: 'Everything written above still applies.'
+    },
+    data: {
+      title: 'Your data on this computer',
+      history: 'This project’s history',
+      historyText: 'Conversations, tasks and audit log.',
+      openFolder: 'Open the folder',
+      openFolderError: 'I couldn’t open the folder.',
+      delete: 'Delete history…',
+      deleteBlocked: 'Stop the work in progress to delete.',
+      confirmTitle: (project) => `Delete the history of ${project}?`,
+      confirmText: 'This project’s conversations, tasks and audit log will be gone from Mirante. Your code doesn’t change. This can’t be undone.',
+      confirmPending: (count) => count === 1
+        ? '1 delivery hasn’t been added to the project yet. Its folder stays on this computer, but Mirante will no longer show that delivery.'
+        : `${count} deliveries haven’t been added to the project yet. Their folders stay on this computer, but Mirante will no longer show those deliveries.`,
+      confirmYes: 'Delete history',
+      confirmNo: 'Keep it',
+      deleting: 'Deleting…',
+      deleted: 'History deleted. Your code didn’t change.',
+      busyTitle: 'Work is still in progress',
+      busyText: 'Nothing was deleted. Stop the agents, wait for Mirante’s reply and close this project’s terminals. Then try again.',
+      errorTitle: 'I couldn’t delete the history',
+      errorText: 'It is still complete on this computer. Close other Mirante windows and try again.'
+    },
+    feedback: {
+      lead: 'Tell us about a problem or an idea. Nothing leaves before you see the text and click to send.',
+      kind: 'What is it?',
+      problem: 'A problem',
+      idea: 'An idea',
+      field: 'Tell us in your own words',
+      hint: 'Up to 2,000 characters. Don’t include passwords or customer data.',
+      placeholder: 'E.g. I clicked approve and the screen froze.',
+      versions: 'Include the Mirante and macOS versions',
+      versionsHint: 'Helps us find the problem.',
+      next: 'See it before sending',
+      empty: 'Write at least one sentence to continue.',
+      prepareError: 'I couldn’t prepare the text. Nothing was sent. Try again.'
+    },
+    review: {
+      title: 'This is all that will leave',
+      text: 'Check the text. If something shouldn’t go, go back and change it.',
+      masked: (count) => count === 1 ? 'I hid 1 part that looks like a password' : `I hid ${count} parts that look like passwords`,
+      maskedText: 'Check that nothing else private is left.',
+      publicTitle: 'The report is public',
+      publicText: 'It goes to Mirante’s page on GitHub, under your account name there. The text leaves your computer when you click Open on GitHub. It is only published when you confirm there.',
+      back: 'Go back and change',
+      copy: 'Copy text',
+      copied: 'Copied',
+      copyError: 'I couldn’t copy it. Select the text above and copy it.',
+      open: 'Open on GitHub'
+    },
+    sent: {
+      title: 'Now confirm on GitHub',
+      text: 'I opened the page in your browser with your text. Sign in and confirm there to publish it. If you change your mind, just close the page.',
+      pasteTitle: 'Now paste and confirm on GitHub',
+      pasteText: 'The text is too long to go along with the page, so I copied it for you. Sign in, paste the text in the field and confirm there to publish it. If you change your mind, just close the page.',
+      again: 'Open again',
+      another: 'Write another'
+    },
+    openError: {
+      title: 'I couldn’t open the browser',
+      text: 'Nothing was sent and your text is still here. Copy it and paste it on this GitHub page:'
+    }
+  },
   onboarding: {
     steps: { tool: 'Tool', project: 'Project', team: 'Team', request: 'First request' },
     titles: {

@@ -44,9 +44,10 @@ describe('o renderer só envia comandos, nunca publica evento (borda A1a)', () =
 
   it('tudo o que o renderer pede ao Main passa por uma área autorizada da ponte', () => {
     const groups = new Set(bridgeCalls().map((call) => call.split('.')[0]))
-    expect([...groups].sort()).toEqual(['chat', 'codex', 'commands', 'events', 'projects', 'terminal', 'tools', 'workspace'])
+    expect([...groups].sort()).toEqual(['chat', 'codex', 'commands', 'events', 'feedback', 'privacy', 'projects', 'terminal', 'tools', 'workspace'])
     // A conversa só envia, refaz, para e acompanha; nunca grava evento por conta própria.
     expect(bridgeCalls().filter(call => call.startsWith('chat.'))).toEqual(['chat.current', 'chat.onEvent', 'chat.retry', 'chat.send', 'chat.stop'])
+    expect(bridgeCalls().filter(call => /^(feedback|privacy)\./.test(call))).toEqual(['feedback.open', 'feedback.prepare', 'privacy.deleteHistory', 'privacy.openDataFolder', 'privacy.openRules'])
     expect(bridgeCalls().filter(call => call.startsWith('projects.'))).toEqual(['projects.choose', 'projects.inspect', 'projects.list', 'projects.resume'])
     expect(bridgeCalls().filter(call => call.startsWith('tools.'))).toEqual(['tools.detect', 'tools.recheck'])
   })
