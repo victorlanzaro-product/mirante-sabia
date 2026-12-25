@@ -3,7 +3,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Onboarding, type OnboardingProps } from '../../src/renderer/src/cerrado/Onboarding'
-import { FIRST_REQUESTS, type OnboardingStep } from '../../src/renderer/src/onboarding-model'
+import type { OnboardingStep } from '../../src/renderer/src/onboarding-model'
+import { TEXTS } from '../../src/renderer/src/idiomas/textos'
 import { buildWelcome } from '../../src/renderer/src/welcome-model'
 
 const nothing = () => undefined
@@ -60,7 +61,7 @@ describe('tela do onboarding', () => {
 
   it('o primeiro pedido oferece as três ideias e só envia com texto', () => {
     const html = render(props('request'))
-    for (const idea of FIRST_REQUESTS) expect(html).toContain(idea)
+    for (const idea of TEXTS['pt-BR'].onboarding.request.ideas) expect(html).toContain(idea)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Enviar/)
     expect(html).toContain('ob-cheer')
   })

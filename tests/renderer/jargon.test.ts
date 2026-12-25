@@ -36,6 +36,9 @@ function phrasesIn(path: string): string[] {
 /** Texto que não aparece na tela: é a instrução enviada ao agente, e mudá-la muda o que ele faz. */
 const AGENT_INSTRUCTIONS = ['src/renderer/src/actions.ts']
 
+/** Em inglês, Reviewer é a tradução de Revisor. As outras palavras proibidas valem também lá. */
+const allowedInEnglish = (path: string, phrase: string) => path === 'src/renderer/src/idiomas/en.ts' ? phrase.replace(/\breviewer\b/gi, '') : phrase
+
 describe('interface sem jargão', () => {
   it('visibleText lê conteúdo, aria-label, title e placeholder, e ignora classe e <code>', () => {
     const html = '<button class="workspace" aria-label="Abrir pasta" title="Dica &amp; ajuda"><b>Trocar</b> pasta</button><input placeholder="Nome"/><code>git worktree</code>'
@@ -56,7 +59,7 @@ describe('interface sem jargão', () => {
 
   it('nenhuma frase do código da interface usa palavra proibida, inclusive as que só aparecem em erro ou diálogo', () => {
     const paths = [...filesIn('src/renderer/src'), 'src/shared/approval-diff.ts'].map((path) => path.split(sep).join('/')).filter((path) => !AGENT_INSTRUCTIONS.includes(path))
-    const found = paths.flatMap((path) => phrasesIn(path).flatMap(forbiddenWordsIn).map((text) => `${relative('src', path)}: ${text}`))
+    const found = paths.flatMap((path) => phrasesIn(path).map((phrase) => allowedInEnglish(path, phrase)).flatMap(forbiddenWordsIn).map((text) => `${relative('src', path)}: ${text}`))
     expect(found).toEqual([])
   })
 

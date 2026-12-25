@@ -260,7 +260,8 @@ describe('Configurações · layout estilo Orca', () => {
       terminalCursorBlink: false,
       terminalScrollback: 10000,
       nextRequestShortcut: 'Alt+N',
-      officeCity: 'sao-paulo'
+      officeCity: 'sao-paulo',
+      language: 'en'
     })).toEqual({
       theme: 'cerrado-morning',
       fontScale: 'comfortable',
@@ -272,7 +273,8 @@ describe('Configurações · layout estilo Orca', () => {
       terminalCursorBlink: false,
       terminalScrollback: 10000,
       nextRequestShortcut: 'Alt+N',
-      officeCity: 'sao-paulo'
+      officeCity: 'sao-paulo',
+      language: 'en'
     })
     expect(normalizeAppPreferences({ theme: 'invalido', terminalFontSize: 99 })).toEqual(DEFAULT_APP_PREFERENCES)
   })

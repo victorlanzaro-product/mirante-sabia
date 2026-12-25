@@ -6,15 +6,6 @@ export type OnboardingStep = 'tool' | 'project' | 'team' | 'request'
 /** `first`: primeira vez no app. `project`: projeto novo de quem já usa. */
 export type OnboardingKind = 'first' | 'project'
 
-export const ONBOARDING_LABELS: Record<OnboardingStep, string> = { tool: 'Ferramenta', project: 'Projeto', team: 'Time', request: 'Primeiro pedido' }
-
-/** Sugestões fixas: não gastam IA antes de a pessoa enviar. */
-export const FIRST_REQUESTS = [
-  'Me explique como este projeto está organizado',
-  'Faça uma melhoria pequena e segura, com teste',
-  'Crie um teste para uma parte sem cobertura'
-] as const
-
 /** Em projeto novo de quem já usa, Ferramenta só entra no trilho quando nenhuma está pronta. */
 export const onboardingSteps = (kind: OnboardingKind, current?: OnboardingStep): OnboardingStep[] =>
   kind === 'first' ? ['tool', 'project', 'team', 'request'] : current === 'tool' ? ['tool', 'team', 'request'] : ['team', 'request']
@@ -50,9 +41,9 @@ export function onboardingKind(input: {
 }
 
 /** Nome da ferramenta e do modelo. Sem modelo escolhido, diz isso em vez de adivinhar. */
-export function modelLabel(provider: ToolProvider, model?: string): string {
+export function modelLabel(provider: ToolProvider, model?: string, defaultModel = (tool: string) => `modelo padrão do ${tool}`): string {
   const name = toolDescriptor(provider).name
-  return `${name} · ${model?.trim() || `modelo padrão do ${name}`}`
+  return `${name} · ${model?.trim() || defaultModel(name)}`
 }
 
 const SKIP_KEY = 'mirante-sabia:onboarding:pulado'

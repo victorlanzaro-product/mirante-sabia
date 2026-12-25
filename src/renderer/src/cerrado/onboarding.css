@@ -29,6 +29,7 @@
 .ob-actions a { color: var(--color-action-text); }
 .cz.cz .ob-actions button.ui-button { min-height: 44px; padding: 10px 24px; font-size: 16px; }
 .cz.cz button.ob-skip { justify-self: start; padding: 6px 0; border: 0; background: none; color: var(--color-text-muted); font: 14px/1.4 var(--font-ui); text-decoration: underline; cursor: pointer; }
+.ob-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; }
 .ob-more summary { color: var(--color-text-muted); cursor: pointer; }
 .ob-more[open] summary { margin-bottom: 12px; }
 .ob-more .cz-prepare { display: grid; gap: 14px; }
