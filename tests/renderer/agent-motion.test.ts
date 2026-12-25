@@ -125,11 +125,11 @@ describe('estilo do movimento', () => {
     expect(motion).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\[data-motion\] \{ animation: none; \}/)
   })
 
-  it('as animações antigas de pose e o voo de passeio saíram; o cenário e a delegação ficam', () => {
-    for (const gone of ['cz-pod-typing', 'cz-pod-review', 'cz-pod-wait', 'cz-pod-breathe', 'cz-pod-bob', 'cz-mirante-wait', 'cz-mirante-breathe', 'is-sortie', 'cz-mirante-sortie', "data-pose='"]) {
+  it('as animações antigas de pose e o voo de passeio e o cenário da sala saíram; a delegação fica', () => {
+    for (const gone of ['cz-pod-typing', 'cz-pod-review', 'cz-pod-wait', 'cz-pod-breathe', 'cz-pod-bob', 'cz-mirante-wait', 'cz-mirante-breathe', 'is-sortie', 'cz-cloud-drift', 'cz-petal-fall', 'cz-waves-slide', 'cz-mirante-sortie', "data-pose='"]) {
       expect(floor, gone).not.toContain(gone)
     }
-    for (const kept of ['cz-cloud-drift', 'cz-sun-pulse', 'cz-petal-fall', 'cz-steam-rise', 'cz-waves-slide', 'cz-farol-blink', 'cz-mirante-delegate', 'cz-mirante-flap']) {
+    for (const kept of ['cz-mirante-delegate', 'cz-mirante-flap']) {
       expect(floor, kept).toContain(`@keyframes ${kept}`)
     }
   })

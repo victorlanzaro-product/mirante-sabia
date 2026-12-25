@@ -8,13 +8,10 @@
   left: 0;
   top: 0;
   z-index: 0;
-  display: block;
+  overflow: hidden;
   pointer-events: none;
-  image-rendering: pixelated;
 }
-
-.cz-floresta .cz-office-floor { display: block; padding: 0; }
-.cz-floresta .cz-office-wings { display: block; width: auto; max-width: none; }
+.cz-floresta-fundo > canvas { display: block; image-rendering: pixelated; }
 
 /* Lugar: balão em cima, bicho e mesa no meio, placa embaixo. */
 .cz.cz .cz-floresta.cz-floresta :is(.cz-pod, .cz-pod-empty) {

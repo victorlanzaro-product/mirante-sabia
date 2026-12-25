@@ -7,8 +7,10 @@ import React, { createElement, isValidElement, type ReactElement, type ReactNode
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANIMALS, POSES, miranteSprite, poseForState, sceneArt, spriteForPose, type AgentPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
-import { flightOffset, isCompactPlate, MIRANTE_FLIGHT_MIN_WIDTH, MIRANTE_HOME, MIRANTE_PERCH_SWAP_MS, OfficeScene, SCENE, sceneScale, seatFacing, seatPosition, TWO_LINE_MIN_SCALE, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { flightOffset, measureCardSpot, MIRANTE_PERCH_SWAP_MS, OfficeScene, seatPosition, type OfficeSceneProps, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
+import { estiloDaCaixa, posicoesDaFloresta } from '../../src/renderer/src/cerrado/floresta-posicoes'
 import { deskFatigue } from '../../src/renderer/src/cerrado/office-desk'
+import { LanguageContext } from '../../src/renderer/src/idiomas/useTexts'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const pngDimensions = (file: string) => {
@@ -92,7 +94,7 @@ describe('poses do Escritório', () => {
     expect(sceneArt.miranteFlight).toBeTruthy()
   })
 
-  it('OfficeScene aplica a pose correspondente ao UiState de cada mesa e usa Y-sorting (Z = Y)', () => {
+  it('OfficeScene aplica a pose correspondente ao UiState de cada agente, clareira por clareira', () => {
     const states: UiState[] = ['running', 'needs_you', 'reviewing', 'blocked', 'idle', 'delivery_ready', 'plan_pending', 'failed', 'no_signal', 'unknown', 'running', 'reviewing']
     const characters = ['mirante', ...ANIMALS]
     const seats: SceneSeat[] = characters.map((animal, seat) => {
@@ -105,26 +107,18 @@ describe('poses do Escritório', () => {
       }
       return { member, name: animal, state: states[seat] }
     })
-    const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
+    // Escolher o agente 9 abre a segunda clareira.
+    const pagesHtml = ['agent-1', 'agent-9'].map((selectedAgentId) => renderToStaticMarkup(createElement(OfficeScene, { seats, selectedAgentId, onSelect: () => {} })))
+    const html = pagesHtml[0]
     for (let i = 0; i < seats.length; i++) {
+      const html = pagesHtml[seatPosition(i).page]
       const expectedPose = poseForState[states[i]]
       expect(html).toContain(`data-pose="${expectedPose}"`)
-      if (characters[i] === 'mirante') {
-        expect(html).toContain(`src="${spriteForPose('mirante', expectedPose)}"`)
-        expect(html).toContain(`z-index:${MIRANTE_HOME.y}`)
-      } else {
-        expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
-        expect(html).toContain(`z-index:${seatPosition(i).y}`)
-      }
+      expect(html).toContain(`src="${spriteForPose(characters[i], expectedPose)}"`)
     }
     // O piso não pode herdar a camada legada de placas: ela tem pointer-events: none e travava cliques.
     expect(html).toContain('class="cz-office-floor"')
     expect(html).not.toContain('cz-plates-layer')
-    // Colunas da esquerda olham para direita (+1) e colunas da direita olham para esquerda (-1).
-    expect(seatFacing(0)).toBe(1)
-    expect(seatFacing(1)).toBe(1)
-    expect(seatFacing(2)).toBe(-1)
-    expect(seatFacing(3)).toBe(-1)
   })
 
   it('gera o cenário (mesas e cadeira) de forma determinística', () => {
@@ -180,108 +174,82 @@ describe('poses do Escritório', () => {
   }, 30_000)
 })
 
-describe('escala inteira do pixel físico no Escritório', () => {
-  const sizes: Array<[number, number]> = [[1586, 886], [1280, 694], [781, 576], [768, 576]]
+// Agentes fictícios: o nome de cada worker é o próprio estado.
+const workerSeat = (state: UiState, seat: number): SceneSeat => {
+  const animal = ANIMALS[seat % ANIMALS.length]
+  return { member: { agentId: `worker-${seat}`, animal, sprite: spriteForPose(animal, 'trabalhando'), mirante: false, seat }, name: state, state }
+}
+const miranteSeat = (state: UiState): SceneSeat => ({
+  member: { agentId: 'maestro', animal: 'mirante', sprite: miranteSprite, mirante: true, seat: 0 }, name: 'Mirante', state
+})
+const renderScene = (props: Omit<OfficeSceneProps, 'onSelect'>) => renderToStaticMarkup(createElement(OfficeScene, { ...props, onSelect: () => {} }))
 
-  it('devolve sempre múltiplo inteiro do devicePixelRatio sem cortar miolo nem mais de 10% do cenário', () => {
-    for (const ratio of [1, 2]) {
-      for (const [width, height] of sizes) {
-        const scale = sceneScale(width, height, ratio)
-        expect(scale).toBeGreaterThan(0)
-        expect(Number.isInteger(scale * ratio)).toBe(true)
-        expect(scale * SCENE.core).toBeLessThanOrEqual(width)
-        const stageHeight = scale * SCENE.h
-        const verticalCrop = stageHeight > height ? (stageHeight - height) / stageHeight : 0
-        expect(verticalCrop).toBeLessThanOrEqual(0.1 + 1e-9)
-      }
+const team = (count: number): SceneSeat[] => [miranteSeat('running'), ...Array.from({ length: count }, (_, index) => ({ ...workerSeat('running', index + 1), name: `Agente ${index + 1}` }))]
+const labels = (html: string) => [...html.matchAll(/<button[^>]*data-agent-id[^>]*aria-label="([^",]*)/g)].map((match) => match[1])
+
+describe('clareiras do Escritório', () => {
+  it.each([[0, 1], [1, 1], [8, 1], [9, 2], [12, 2], [16, 2], [17, 3]])('com %i agentes abre %i clareira(s), sempre com o Mirante e oito lugares', (count, pages) => {
+    const seats = team(count)
+    for (let page = 0; page < pages; page++) {
+      const first = page * 8 + 1
+      const here = Math.min(8, count - page * 8)
+      const html = renderScene({ seats, selectedAgentId: count ? `worker-${first}` : undefined, onCreateAgentAtSeat: () => {} })
+      expect(labels(html)).toEqual(['Mirante', ...Array.from({ length: here }, (_, index) => `Agente ${first + index}`)])
+      expect(html.match(/aria-label="Criar agente neste lugar livre"/g) ?? []).toHaveLength(8 - here)
+      if (here < 8) expect(html).toContain(`<strong>+${8 - here}</strong> ${here === 7 ? 'lugar livre' : 'lugares livres'}`)
+      else expect(html).not.toContain('lugares livres')
+      for (const { x, y } of posicoesDaFloresta(0, 0).clareiras) expect(html).toContain(`left:${x}px;top:${y}px`)
+      const pager = [...html.matchAll(/<span>Clareira (\d)<\/span><small>(\d+)<\/small>/g)].map((match) => [Number(match[1]), Number(match[2])])
+      // O número da clareira conta só os agentes dela, sem o Mirante.
+      expect(pager).toEqual(pages === 1 ? [] : Array.from({ length: pages }, (_, index) => [index + 1, Math.min(8, count - index * 8)]))
     }
   })
 
-  it('mantém escala 2x em 1586x886 e 1x em 781x576 (resolução nativa 768x452)', () => {
-    expect(sceneScale(1586, 886, 1)).toBe(2)
-    expect(sceneScale(1586, 886, 2)).toBe(2)
-    expect(sceneScale(781, 576, 1)).toBe(1)
-    expect(sceneScale(781, 576, 2)).toBe(1)
+  it('em inglês não sobra texto do Escritório em português', () => {
+    const html = renderToStaticMarkup(createElement(LanguageContext.Provider, { value: 'en' }, createElement(OfficeScene, { seats: team(9), onSelect: () => {}, onCreateAgentAtSeat: () => {} })))
+    expect(html).toContain('Clearing 2')
+    expect(html).toContain('aria-label="Office clearings"')
+    expect(html).not.toMatch(/Clareira|Lugar livre|Criar agente|agentes/)
+  })
+
+  it('avisa trabalho e atenção de cada clareira', () => {
+    const seats = team(10)
+    seats[10] = { ...seats[10], state: 'needs_you' }
+    const html = renderScene({ seats })
+    expect(html).toContain('aria-label="Clareiras do Escritório"')
+    expect(html).toContain('cz-room-attention')
+    expect(html).toContain('cz-room-working')
+  })
+
+  it('o Mirante fica no lugar dele, com pose conforme o estado e sem passeio', () => {
+    const html = renderScene({ seats: [miranteSeat('idle')] })
+    const { left, top } = estiloDaCaixa(posicoesDaFloresta(0, 0).mirante)
+    expect(html).toContain(`class="cz-mirante-zone" style="left:${left}px;top:${top}px`)
+    expect(html).toContain('data-pose="ocioso"')
+    expect(html).not.toMatch(/cz-office-backdrop|cz-chair|cz-mirante-walk/)
   })
 })
 
-describe('cenário estendido sem faixa lisa', () => {
-  it('cenario.png tem resolução nativa 768x452 com margens estendidas (1448x876)', () => {
-    const pad = SCENE.pad
-    expect(SCENE.w).toBe(768)
-    expect(SCENE.h).toBe(452)
-    expect(pad.x).toBeGreaterThan(0)
-    expect(pad.top).toBeGreaterThan(0)
-    expect(pad.bottom).toBeGreaterThan(0)
-    expect(SCENE.bgW).toBe(SCENE.w + pad.x * 2)
-    expect(SCENE.bgH).toBe(SCENE.h + pad.top + pad.bottom)
-    expect(pngDimensions('src/renderer/assets/cerrado/cenario.png')).toEqual({ w: SCENE.bgW, h: SCENE.bgH })
-  })
+describe('cartão do agente e planta', () => {
+  const taken = team(8).map((seat) => seat.member)
+  const card = { offsetWidth: 380, offsetHeight: 420 }
+  const spot = (clientWidth: number, clientHeight: number, open?: boolean, id = 'worker-5') => measureCardSpot({ clientWidth, clientHeight }, card, taken, id, open)
 
-  it('o fundo estendido cobre todo o quadro em todos os tamanhos testados (sem faixa lisa)', () => {
-    const viewports: Array<[number, number]> = [
-      [1586, 886], [1440, 794], [1280, 694],
-      [781, 576], [768, 484], [570, 384]
-    ]
-    for (const ratio of [1, 2]) {
-      for (const [width, height] of viewports) {
-        const scale = sceneScale(width, height, ratio)
-        const top = Math.min(0, Math.round(height - SCENE.h * scale))
-        const bgWidth = SCENE.bgW * scale
-        const bgTop = top - SCENE.pad.top * scale
-        const bgBottom = bgTop + SCENE.bgH * scale
-        expect(bgWidth).toBeGreaterThanOrEqual(width)
-        expect(bgTop).toBeLessThanOrEqual(0)
-        expect(bgBottom).toBeGreaterThanOrEqual(height)
-      }
+  it('em janela pequena espera a pessoa abrir; em janela larga abre sozinho', () => {
+    for (const [w, h] of [[980, 541], [1024, 561]]) {
+      expect(spot(w, h)).toEqual({ side: 'hidden' })
+      expect(spot(w, h, true)).toEqual({ side: 'panel' })
     }
+    expect(spot(1440, 761).side).not.toBe('hidden')
   })
 
-  it('OfficeScene posiciona o Mirante no corredor central com Y-sort real e pose conforme o estado (sem patrulha sintética)', () => {
-    const member: CastMember = { agentId: 'm1', animal: 'mirante', sprite: miranteSprite, mirante: true, seat: 0 }
-    const runningHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Mirante', state: 'running' }], onSelect: () => {} }))
-    expect(runningHtml).toContain('class="cz-bg cz-office-backdrop"')
-    expect(runningHtml).toContain(`z-index:${MIRANTE_HOME.y}`)
-    expect(runningHtml).toContain(`src="${spriteForPose('mirante', 'trabalhando')}"`)
-    expect(runningHtml).not.toContain('cz-mirante-walk')
-
-    const idleHtml = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: 'Mirante', state: 'idle' }], onSelect: () => {} }))
-    expect(idleHtml).toContain('data-pose="ocioso"')
-    expect(idleHtml).toContain(`src="${spriteForPose('mirante', 'ocioso')}"`)
+  it('não abre depois de fechado nem quando o agente está em outra clareira', () => {
+    expect(spot(1440, 761, false)).toEqual({ side: 'hidden' })
+    expect(spot(1440, 761, true, 'worker-9')).toEqual({ side: 'hidden' })
   })
 })
 
 describe('etiquetas sem sobreposição', () => {
-  it('ativa modo compacto automaticamente quando a escala é menor que 1x', () => {
-    expect(TWO_LINE_MIN_SCALE).toBe(1)
-    expect(isCompactPlate(0.5)).toBe(true)
-    expect(isCompactPlate(1)).toBe(false)
-    expect(isCompactPlate(2)).toBe(false)
-  })
-
-  it('espaçamento vertical entre fileiras impede que a placa de cima cubra a cabeça do animal abaixo', () => {
-    const [row0, row1, row2, row3] = SCENE.labelTops
-    // Cada animal começa em y - 78; a placa fica em y + 2 com ~34px de altura nativa.
-    expect(row1 - 78).toBeGreaterThanOrEqual(row0 + 38)
-    expect(row2 - 78).toBeGreaterThanOrEqual(row1 + 38)
-    expect(row3 - 78).toBeGreaterThanOrEqual(row2 + 38)
-  })
-
-  it('com mais de 16 agentes cria seletor de salas com indicadores de trabalho e atenção e renderiza cadeiras', () => {
-    const seats: SceneSeat[] = Array.from({ length: 18 }, (_, seat) => ({
-      member: { agentId: `agent-${seat}`, animal: ANIMALS[seat % ANIMALS.length], sprite: spriteForPose(ANIMALS[seat % ANIMALS.length], 'trabalhando'), mirante: false, seat },
-      name: `Agente ${seat + 1}`,
-      state: seat === 17 ? 'needs_you' : 'running'
-    }))
-    const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
-    expect(html).toContain('aria-label="Salas do Escritório"')
-    expect(html).toContain('Sala 1')
-    expect(html).toContain('Sala 2')
-    expect(html).toContain('cz-room-attention')
-    expect(html).toContain('cz-chair')
-    expect(html).not.toContain('cz-monitor-glow')
-  })
-
   it('CSS limita largura da placa dentro da coluna (sem sobreposição horizontal) e trunca com reticências', () => {
     const css = readFileSync('src/renderer/src/cerrado/cerrado.css', 'utf8')
     const plateRule = css.match(/\.cz-plate\s*\{[^}]+\}/)?.[0] ?? ''
@@ -296,7 +264,7 @@ describe('etiquetas sem sobreposição', () => {
     const longName = 'Mico-leão-dourado do Cerrado'
     const member: CastMember = { agentId: 'a1', animal: 'mico-leao-dourado', sprite: spriteForPose('mico-leao-dourado', 'trabalhando'), mirante: false, seat: 7 }
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [{ member, name: longName, state: 'needs_you', reason: 'Aguarda revisão' }], onSelect: () => {} }))
-    expect(html).toContain(`aria-label="${longName}, Esperando você, Aguarda revisão, em primeiro plano"`)
+    expect(html).toContain(`aria-label="${longName}, Esperando você, Aguarda revisão, espera você há mais tempo"`)
     const fontMatch = html.match(/font-size:([\d.]+)px/)
     expect(fontMatch).not.toBeNull()
     expect(Number(fontMatch![1])).toBeGreaterThanOrEqual(12)
@@ -321,6 +289,8 @@ function mountScene(initial: Omit<OfficeSceneProps, 'onSelect'>) {
         if (!(slot in slots)) slots[slot] = typeof init === 'function' ? (init as () => unknown)() : init
         return [slots[slot], (next: unknown) => { slots[slot] = next }]
       },
+      useContext: (context: { _currentValue: unknown }) => context._currentValue,
+      useCallback: (fn: unknown) => fn,
       useEffect: (effect: () => unknown) => { effects.push(effect) },
       useLayoutEffect: () => {},
       useMemo: (fn: () => unknown) => fn(),
@@ -369,21 +339,13 @@ function mountScene(initial: Omit<OfficeSceneProps, 'onSelect'>) {
   }
 }
 
-// Agentes fictícios: o nome de cada worker é o próprio estado.
-const workerSeat = (state: UiState, seat: number): SceneSeat => {
-  const animal = ANIMALS[seat % ANIMALS.length]
-  return { member: { agentId: `worker-${seat}`, animal, sprite: spriteForPose(animal, 'trabalhando'), mirante: false, seat }, name: state, state }
-}
-const miranteSeat = (state: UiState): SceneSeat => ({
-  member: { agentId: 'maestro', animal: 'mirante', sprite: miranteSprite, mirante: true, seat: 0 }, name: 'Mirante', state
-})
-const renderScene = (props: Omit<OfficeSceneProps, 'onSelect'>) => renderToStaticMarkup(createElement(OfficeScene, { ...props, onSelect: () => {} }))
-
 describe('HUD e filtros do Escritório', () => {
   const working: UiState[] = ['running', 'reviewing']
   // Mesma regra da tela Trabalho: bloqueado e falhou ficam em "Parados", não em "Esperando você".
   const attention: UiState[] = ['needs_you', 'delivery_ready', 'plan_pending']
   const squad = [miranteSeat('running'), ...uiStates.map((state, index) => workerSeat(state, index + 1))]
+  // O filtro esmaece quem está na clareira aberta: os oito primeiros.
+  const onScreen = uiStates.slice(0, 8)
 
   it('conta agentes, ativos e quem precisa de você, incluindo o Mirante', () => {
     const html = renderScene({ seats: squad })
@@ -392,7 +354,7 @@ describe('HUD e filtros do Escritório', () => {
     expect(html).toContain('<span class="cz-office-stat is-attention"><strong>3</strong> esperando você')
   })
 
-  it('soma as outras salas e o Mirante nas contagens', () => {
+  it('soma as outras clareiras e o Mirante nas contagens', () => {
     const otherRoom = [workerSeat('running', 16), workerSeat('failed', 17)]
     const html = renderScene({ seats: [miranteSeat('needs_you'), workerSeat('reviewing', 1), ...otherRoom] })
     expect(html).toContain('<strong>4</strong> agentes')
@@ -414,12 +376,12 @@ describe('HUD e filtros do Escritório', () => {
     scene.click('Trabalhando')
     expect(scene.pressed()).toEqual(['Trabalhando'])
     expect(scene.active()).toEqual(['Trabalhando'])
-    expect(scene.dimmed()).toEqual(uiStates.filter((state) => !working.includes(state)))
+    expect(scene.dimmed()).toEqual(onScreen.filter((state) => !working.includes(state)))
 
     scene.click('Esperando você')
     expect(scene.pressed()).toEqual(['Esperando você'])
     expect(scene.active()).toEqual(['Esperando você'])
-    expect(scene.dimmed()).toEqual(['Mirante', ...uiStates.filter((state) => !attention.includes(state))])
+    expect(scene.dimmed()).toEqual(['Mirante', ...onScreen.filter((state) => !attention.includes(state))])
 
     scene.click('Todos')
     expect(scene.pressed()).toEqual(['Todos'])
@@ -435,8 +397,11 @@ describe('HUD e filtros do Escritório', () => {
   })
 })
 
+/** Cor da tela acesa do notebook. */
+const SCREEN_ON = '#1d4a44'
+
 describe('escritório que reage ao trabalho', () => {
-  it('mostra a frase no balão e o arquivo no monitor, e deixa a tela quieta sem atividade', () => {
+  it('mostra a frase no balão, acende o notebook de quem trabalha e deixa apagado o de quem está quieto', () => {
     const working = workerSeat('running', 1)
     working.line = 'Priorize o caminho crítico.'
     working.screen = 'calculadora.ts'
@@ -445,28 +410,26 @@ describe('escritório que reage ao trabalho', () => {
     failed.line = 'npm test não passou'
     const html = renderScene({ seats: [working, quiet, failed] })
     expect(html).toContain('Priorize o caminho crítico.')
-    expect(html).toContain('class="cz-screen-name"')
-    expect(html).toContain('calculadora.ts')
+    expect(html.match(new RegExp(SCREEN_ON, 'g'))).toHaveLength(1)
     expect(html).toContain('npm test não passou')
     expect(html).not.toContain('! Revisar')
     expect(html).not.toContain('! Ação')
     const quietHtml = html.slice(html.indexOf('data-agent-id="worker-2"'), html.indexOf('data-agent-id="worker-3"'))
-    expect(quietHtml).not.toContain('cz-monitor-glow')
-    expect(quietHtml).not.toContain('cz-screen-name')
+    expect(quietHtml).not.toContain(SCREEN_ON)
   })
 
-  it('sem sinal para o movimento, apaga o monitor e diz Sem sinal', () => {
+  it('sem sinal para o movimento, apaga o notebook e diz Sem sinal', () => {
     const seat = workerSeat('no_signal', 1)
     seat.line = 'Sem sinal'
+    seat.screen = 'app.ts'
     const html = renderScene({ seats: [seat] })
     expect(html).toContain('data-signal="off"')
     expect(html).toContain('>Sem sinal<')
-    expect(html).not.toContain('cz-monitor-glow')
-    const css = readFileSync('src/renderer/src/cerrado/office-floor.css', 'utf8')
-    expect(css).toMatch(/\[data-signal='off'\][\s\S]*animation:\s*none/)
+    expect(html).not.toContain(SCREEN_ON)
+    expect(html).not.toContain('data-motion')
   })
 
-  it('leva o revisor para a mesa do dev e esvazia a cadeira dele', () => {
+  it('leva o revisor para a mesa do dev e esvazia o lugar dele', () => {
     const dev = workerSeat('idle', 1)
     dev.member = { ...dev.member, agentId: 'dev' }
     dev.name = 'Dev'
@@ -483,15 +446,14 @@ describe('escritório que reage ao trabalho', () => {
     expect(html).toContain('data-phase="joined"')
     expect(html).toContain('na mesa de Dev')
     expect(html).toContain('com visita de Revisor')
-    expect(html).toContain('Lista.tsx')
     expect(html).toContain('olhando o diff')
     const host = html.slice(html.indexOf('data-agent-id="dev"'), html.indexOf('is-away'))
-    expect(host).toContain('Lista.tsx')
+    expect(host).toContain(SCREEN_ON)
     expect(host).toContain('olhando o diff')
     expect(host).not.toContain('is-away')
   })
 
-  it('cansa a pose, traz para a frente quem espera há mais tempo e deixa a fila parada ao lado', () => {
+  it('cansa a pose, avisa quem espera há mais tempo e deixa a fila parada ao lado', () => {
     const tired = workerSeat('running', 1)
     tired.fatigue = 'slumped'
     tired.screen = 'app.ts'
@@ -513,10 +475,9 @@ describe('escritório que reage ao trabalho', () => {
     expect(html).toContain('data-phase="waiting"')
     expect(html).toContain('esperando ao lado de Dev')
     const frontHtml = html.slice(html.indexOf('data-agent-id="worker-2"'), html.indexOf('data-agent-id="worker-3"'))
-    expect(frontHtml).toContain('is-forward')
-    expect(frontHtml).toContain('em primeiro plano')
+    expect(frontHtml).toContain('espera você há mais tempo')
     const laterHtml = html.slice(html.indexOf('data-agent-id="worker-3"'), html.indexOf('data-agent-id="dev"'))
-    expect(laterHtml).not.toContain('is-forward')
+    expect(laterHtml).not.toContain('espera você há mais tempo')
   })
 })
 
@@ -559,23 +520,24 @@ describe('voo do Mirante até a mesa', () => {
     class FakeElement {
       offsetLeft = 4; offsetTop = 4; offsetWidth = 68; offsetHeight = 68
       constructor(readonly parentElement: FakeElement | null = null) {}
-      getBoundingClientRect() { return { left: 100, top: 100 } }
+      getBoundingClientRect() { return { left: 100, top: 100, right: 200, bottom: 200 } }
       closest() { return null }
     }
     const targets: string[] = []
-    const root = { querySelector: (selector: string) => { targets.push(selector); return new FakeElement() } }
+    const takeoffs = { count: 0 }
+    const root = { querySelector: (selector: string) => { if (selector !== '.cz-office-floor') targets.push(selector); return new FakeElement() } }
     vi.stubGlobal('HTMLElement', FakeElement)
     vi.stubGlobal('CSS', { escape: (value: string) => value })
     vi.stubGlobal('window', {
-      matchMedia: () => ({ matches: true }),
-      requestAnimationFrame: (callback: () => void) => { callback(); return 1 },
+      matchMedia: () => ({ matches: false }),
+      requestAnimationFrame: (callback: () => void) => { takeoffs.count += 1; callback(); return 1 },
       cancelAnimationFrame: () => {}
     })
     const refs = { 'cz-office-canvas': root, 'cz-mirante-bird': new FakeElement(new FakeElement()) }
     const calm = [miranteSeat('idle'), workerSeat('running', 1), workerSeat('running', 2)]
     const scene = mountScene({ seats: calm })
     scene.update({ seats: calm }, refs)
-    return { scene, refs, targets, calm }
+    return { scene, refs, targets, takeoffs, calm }
   }
 
   it('não voa quando alguém passa a precisar da pessoa', () => {
@@ -597,14 +559,15 @@ describe('voo do Mirante até a mesa', () => {
   })
 
   it('voa até a mesa de quem recebeu a delegação, mesmo com outra mesa esperando a pessoa', () => {
-    const { scene, refs, targets } = setup()
+    const { scene, refs, targets, takeoffs } = setup()
     const next = { seats: [miranteSeat('running'), workerSeat('needs_you', 1), workerSeat('running', 2)], delegation: { id: 'd1', agentId: 'worker-2' } }
     scene.update(next, refs)
-    expect(targets).toEqual(['[data-agent-id="worker-2"] .cz-workstation'])
+    expect([...new Set(targets)]).toEqual(['[data-agent-id="worker-2"] .cz-workstation'])
+    expect(takeoffs.count).toBe(1)
     expect(scene.birdClass()).toContain('is-delegate-flight')
     // A mesma delegação não repete o voo.
     scene.update(next, refs)
-    expect(targets).toHaveLength(1)
+    expect(takeoffs.count).toBe(1)
   })
 })
 
@@ -659,11 +622,7 @@ describe('poleiro e voo do sabiá', () => {
     const perched = flightOffset({ left: 400, top: 200, width: 68, height: 68 }, { left: 180, top: 420 })
     const sameDeskSeenMidArc = flightOffset({ left: 400, top: 200, width: 68, height: 68 }, { left: 180, top: 420 })
     expect(sameDeskSeenMidArc).toEqual(perched)
-    expect(perched).toEqual({ dx: 180 + 30 - (400 + 34), dy: 420 + 70 - (200 + 68) })
-  })
-
-  it('o voo de delegação só acontece em janela larga', () => {
-    expect(MIRANTE_FLIGHT_MIN_WIDTH).toBe(1081)
+    expect(perched).toEqual({ dx: 180 + 8 - (400 + 34), dy: 420 + 104 - (200 + 68) })
   })
 
   it('o CSS pausa o voo no hover, mantém a delegação com movimento reduzido e não tem mais voo de passeio', () => {

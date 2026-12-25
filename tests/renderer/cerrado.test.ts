@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { projectEvents } from '../../src/core/projector'
 import { castFor } from '../../src/renderer/src/cerrado/cast'
-import { SCENE, sceneScale, seatPosition } from '../../src/renderer/src/cerrado/OfficeScene'
+import { seatPosition } from '../../src/renderer/src/cerrado/OfficeScene'
 import { changedFiles, durationText, filesFromDiff, fileTree, timelineFor } from '../../src/renderer/src/cerrado/session-model'
 import { createIpeEvents, IPE_NOW } from '../../src/renderer/src/demo-ipe'
 import { taskForAgentSelection } from '../../src/renderer/src/conversation-mode'
@@ -56,17 +56,8 @@ describe('elenco e mesas', () => {
     const byId = (members: typeof cast) => Object.fromEntries(members.map((member) => [member.agentId, [member.animal, member.seat]]))
     expect(byId(castFor(events, shuffled, projectId))).toEqual(byId(cast))
   })
-  it('a 17ª mesa abre outra sala (16 por sala) e a cena cabe no painel', () => {
-    expect(seatPosition(0)).toEqual({ page: 0, x: SCENE.columns[0], y: SCENE.labelTops[0] })
-    expect(seatPosition(16)).toEqual({ ...seatPosition(0), page: 1 })
-    for (const [width, height] of [[1586, 886], [1280, 694], [768, 576]]) {
-      const scale = sceneScale(width, height)
-      expect(Number.isInteger(scale)).toBe(true)
-      expect(scale * SCENE.core).toBeLessThanOrEqual(width + 0.001)
-      expect(scale * SCENE.h * 0.9).toBeLessThanOrEqual(height + 0.001)
-    }
-    expect(sceneScale(300, 900, 1)).toBe(1)
-    expect(sceneScale(300, 900, 2)).toBe(0.5)
+  it('o lugar 9 abre a segunda clareira, com oito lugares por clareira', () => {
+    expect([1, 8, 9, 16, 17].map(seatPosition)).toEqual([{ page: 0, slot: 0 }, { page: 0, slot: 7 }, { page: 1, slot: 0 }, { page: 1, slot: 7 }, { page: 2, slot: 0 }])
   })
 })
 

@@ -49,7 +49,8 @@ export function pintaObjetos(tela: Tela, mapa: MapaDaFloresta, imagens: Imagens)
 
 /**
  * Fundo da floresta. Só recebe o tamanho, então mudança de estado de um agente nunca redesenha.
- * O chão aparece antes das plantas; antes do chão, a cor da mata já cobre o palco.
+ * Chão e plantas aparecem juntos. Ao mudar de tamanho, o desenho anterior fica até o novo estar pronto;
+ * antes do primeiro, a cor da mata já cobre o palco.
  */
 export const FlorestaFundo = memo(function FlorestaFundo({ largura, altura }: { largura: number; altura: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -57,21 +58,25 @@ export const FlorestaFundo = memo(function FlorestaFundo({ largura, altura }: { 
   useEffect(() => {
     let vale = true
     let espera = 0
-    const desenha = () => {
-      const canvas = ref.current, tela = canvas?.getContext('2d')
-      if (!canvas || !tela) return
+    const desenha = async () => {
+      const carregando = carregaImagens()
       const mapa = mapaGuardado(posicoesDaFloresta(largura, altura))
+      const imagens = await carregando
+      const canvas = ref.current, tela = canvas?.getContext('2d')
+      if (!vale || !canvas || !tela) return
       canvas.width = mapa.largura
       canvas.height = mapa.altura
+      canvas.style.width = `${largura}px`
+      canvas.style.height = `${altura}px`
       tela.putImageData(new ImageData(mapa.pixels, mapa.largura, mapa.altura), 0, 0)
+      pintaObjetos(tela, mapa, imagens)
       jaDesenhou.current = true
-      void carregaImagens().then((imagens) => { if (vale) pintaObjetos(tela, mapa, imagens) })
     }
-    // Na primeira vez a cena aparece antes e o chão vem no quadro seguinte; arrastando a janela, espera ela parar.
-    const quadro = window.requestAnimationFrame(() => { espera = window.setTimeout(desenha, jaDesenhou.current ? 120 : 0) })
+    // Na primeira vez a cena aparece antes e o fundo vem no quadro seguinte; arrastando a janela, espera ela parar.
+    const quadro = window.requestAnimationFrame(() => { espera = window.setTimeout(() => void desenha(), jaDesenhou.current ? 120 : 0) })
     return () => { vale = false; window.cancelAnimationFrame(quadro); window.clearTimeout(espera) }
   }, [largura, altura])
-  return <canvas ref={ref} className="cz-floresta-fundo" aria-hidden="true" style={{ width: largura, height: altura, backgroundColor: CORES.mata }} />
+  return <div className="cz-floresta-fundo" aria-hidden="true" style={{ width: largura, height: altura, backgroundColor: CORES.mata }}><canvas ref={ref} /></div>
 })
 
 /** Posições para o tamanho atual do elemento. O objeto só muda quando o tamanho muda. */

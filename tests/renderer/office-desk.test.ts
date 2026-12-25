@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Workspace } from '../../src/renderer/src/cerrado/Workspace'
-import { OfficeScene, boxInFloor } from '../../src/renderer/src/cerrado/OfficeScene'
+import { OfficeScene } from '../../src/renderer/src/cerrado/OfficeScene'
 import { spriteForPose } from '../../src/renderer/src/cerrado/cast'
 import { FATIGUE_SLUMPED_MS, FATIGUE_TIRING_MS, cardPlacement, collaborationVisits, deskFatigue, deskLine, requestBubbleText, deskScreen, forwardDesk, oneLine, screenName, visibleBubble } from '../../src/renderer/src/cerrado/office-desk'
 import { projectOfficeScene } from '../../src/renderer/src/office-scene-model'
@@ -130,7 +130,8 @@ describe('sessão sobre a mesa', () => {
     expect(html).toContain('cz-desk-session')
     expect(html).toContain('>Longe<')
     expect(html).toContain('>Perto<')
-    expect(html).toContain('is-forward')
+    expect(html).toContain('espera você há mais tempo')
+    expect(html).toContain('aria-label="Fechar painel"')
   })
 })
 
@@ -221,13 +222,8 @@ describe('posição do cartão do agente', () => {
 })
 
 describe('ligação do cartão à mesa', () => {
-  it('converte a caixa da tela para a planta, somando o que já rolou', () => {
-    expect(boxInFloor({ left: 150, top: 300, width: 120, height: 90 }, { left: 100, top: 200, scrollLeft: 10, scrollTop: 40 }))
-      .toEqual({ x: 60, y: 140, width: 120, height: 90 })
-  })
-
   it('o Escritório põe o cartão dentro da planta e o mede antes de mostrar', () => {
-    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [], onSelect: () => {}, card: createElement('aside', { className: 'cz-desk-session' }, 'Cartão') }))
+    const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [], onSelect: () => {}, card: () => createElement('aside', { className: 'cz-desk-session' }, 'Cartão') }))
     const floor = html.slice(html.indexOf('class="cz-office-floor"'))
     expect(floor).toMatch(/<div class="cz-desk-card" data-placement="measure"><aside class="cz-desk-session">Cartão<\/aside><\/div>/)
     expect(renderToStaticMarkup(createElement(OfficeScene, { seats: [], onSelect: () => {} }))).not.toContain('cz-desk-card')

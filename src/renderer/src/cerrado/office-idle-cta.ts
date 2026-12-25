@@ -1,8 +1,5 @@
 import type { UiState } from '../ui'
 
-export const OFFICE_IDLE_CTA_TEXT = 'Me diga o que você precisa'
-export const OFFICE_IDLE_CTA_SUBTITLE = 'Começar conversa com o Mirante'
-
 const IDLE_STATES: ReadonlySet<UiState> = new Set<UiState>(['idle', 'unknown'])
 
 export function findMiranteSeat<T extends { member: { mirante: boolean } }>(seats: readonly T[]): T | undefined {

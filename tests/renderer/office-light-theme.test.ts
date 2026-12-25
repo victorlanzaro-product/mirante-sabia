@@ -40,7 +40,7 @@ const texts: Array<[string, () => string | undefined, () => string | undefined]>
   ['cidade', () => light('color', '.cz.cz .cz-office-city select'), () => light('background', '.cz.cz .cz-office-city select')],
   ...['running', 'review', 'needs-you', 'blocked', 'idle'].map((state): [string, () => string | undefined, () => string] =>
     [`balão ${state}`, () => light('color', '.cz-pod-bubble'), () => `var(--color-state-${state})`]),
-  ['Mesa livre', () => light('color', '.cz-pod-empty small'), () => light('background', '.cz-pod-empty small')],
+  ['Lugar livre', () => light('color', '.cz-pod-empty small'), () => light('background', '.cz-pod-empty small')],
   ['+ Criar agente', () => light('color', '.cz-pod-empty .cz-pod-empty-create'), () => light('background', '.cz-pod-empty small')]
 ]
 
@@ -58,7 +58,7 @@ describe('Escritório no tema claro', () => {
     expect(light('background', '.cz-pod-bubble')).toBe('var(--cz-tone)')
   })
 
-  it('na mesa vazia só o desenho fica apagado, nunca o texto', () => {
+  it('no lugar livre só o desenho fica apagado, nunca o texto', () => {
     expect(light('opacity', '.cz-pod-empty')).toBe('1')
     expect(light('opacity', '.cz-pod-empty small') ?? '1').toBe('1')
     expect(Number(light('opacity', '.cz-workstation', '.cz-pod-empty .cz-workstation'))).toBeLessThan(1)

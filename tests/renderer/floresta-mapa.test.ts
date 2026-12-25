@@ -61,7 +61,7 @@ describe('mapa da floresta', () => {
 describe('fundo da floresta', () => {
   it('fica fora da leitura de tela, não recebe clique e já nasce com a cor da mata', () => {
     const html = renderToStaticMarkup(createElement(FlorestaFundo, { largura: 1440, altura: 761 }))
-    expect(html).toMatch(/^<canvas class="cz-floresta-fundo" aria-hidden="true"/)
+    expect(html).toMatch(/^<div class="cz-floresta-fundo" aria-hidden="true"/)
     expect(html).toContain(`background-color:${CORES.mata}`)
     expect(css).toMatch(/\.cz-floresta-fundo \{[^}]*pointer-events: none/)
   })

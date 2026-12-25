@@ -609,7 +609,7 @@ export function App() {
   const openOffice = (moveFocus = true) => {
     if (activeView !== 'office') setReturnView(activeView)
     navigate('office')
-    if (moveFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.cz-seat.is-selected')?.focus())
+    if (moveFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.cz-pod.is-selected, .cz-mirante-pod.is-selected')?.focus())
   }
   // Pelas abas o foco fica na aba (padrão WAI-ARIA); agente, tarefa e sessão vivem no App e não mudam.
   const selectTab = (tab: AppTab) => { if (tab === 'office') openOffice(false); else navigate(tab) }
@@ -694,7 +694,7 @@ export function App() {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const center = document.querySelector('.cz-center-scroll')
       if (center) center.scrollTop = origin.centerScroll
-      const fallback = origin.view === 'office' ? '.cz-seat.is-selected' : '.cz-agent.is-selected'
+      const fallback = origin.view === 'office' ? '.cz-pod.is-selected, .cz-mirante-pod.is-selected' : '.cz-agent.is-selected'
       const target = origin.focus instanceof HTMLElement && origin.focus.isConnected && origin.focus !== document.body ? origin.focus : document.querySelector<HTMLElement>(fallback) ?? document.getElementById('next-request')
       target?.focus()
     }))

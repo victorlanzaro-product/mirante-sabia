@@ -86,3 +86,12 @@ export function caixasDaFloresta(p: PosicoesDaFloresta): Array<[string, Caixa]> 
 export function estiloDaCaixa(caixa: Caixa): { left: number; top: number; width: number; height: number } {
   return { left: caixa.x, top: caixa.y, width: caixa.w, height: caixa.h }
 }
+
+/** Rolagem que deixa a caixa inteira à vista. Se ela já está, a planta não se mexe; senão, vai para o meio. */
+export function rolagemPara(caixa: Caixa, vista: { left: number; top: number; w: number; h: number }, planta: { largura: number; altura: number }): { left: number; top: number } {
+  const eixo = (inicio: number, tamanho: number, atual: number, visivel: number, total: number) => {
+    if (inicio >= atual && inicio + tamanho <= atual + visivel) return atual
+    return Math.round(Math.max(0, Math.min(total - visivel, inicio + tamanho / 2 - visivel / 2)))
+  }
+  return { left: eixo(caixa.x, caixa.w, vista.left, vista.w, planta.largura), top: eixo(caixa.y, caixa.h, vista.top, vista.h, planta.altura) }
+}

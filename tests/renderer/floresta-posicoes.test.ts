@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CAIXA_DO_LUGAR, caixasDaFloresta, estiloDaCaixa, LUGARES_POR_CLAREIRA, PALCO_MINIMO, posicoesDaFloresta, type Caixa } from '../../src/renderer/src/cerrado/floresta-posicoes'
+import { CAIXA_DO_LUGAR, caixasDaFloresta, estiloDaCaixa, LUGARES_POR_CLAREIRA, PALCO_MINIMO, posicoesDaFloresta, rolagemPara, type Caixa } from '../../src/renderer/src/cerrado/floresta-posicoes'
 
 /** Janela e barras do app acima do palco: topo, abas de projeto e resumo do Escritório. Na tela larga as abas sobem para o topo. */
 const JANELAS = [[980, 680, 139], [1024, 700, 139], [1440, 900, 139], [1920, 1080, 139], [1920, 1080, 97]] as const
@@ -51,5 +51,24 @@ describe('posições da floresta', () => {
     expect(colunas.slice(4)).toEqual(colunas.slice(0, 4))
     for (let i = 0; i < 4; i++) expect(clareiras[i + 4].y).toBeGreaterThan(clareiras[i].y + clareiras[i].h)
     expect(estiloDaCaixa(clareiras[0])).toEqual({ left: clareiras[0].x, top: clareiras[0].y, width: CAIXA_DO_LUGAR.w, height: CAIXA_DO_LUGAR.h })
+  })
+
+  it.each([[980, 541], [1024, 561]])('com o painel aberto em %i×%i, a rolagem deixa cada um dos oito lugares inteiro à vista', (w, h) => {
+    const vista = { left: 0, top: 0, w: Math.round(w - w * 0.4 - 24), h }
+    const planta = posicoesDaFloresta(vista.w, h)
+    for (const caixa of [...planta.clareiras, planta.mirante]) {
+      const { left, top } = rolagemPara(caixa, vista, planta)
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(left + vista.w).toBeLessThanOrEqual(planta.largura)
+      expect(caixa.x).toBeGreaterThanOrEqual(left)
+      expect(caixa.x + caixa.w).toBeLessThanOrEqual(left + vista.w)
+      expect(caixa.y).toBeGreaterThanOrEqual(top)
+      expect(caixa.y + caixa.h).toBeLessThanOrEqual(top + h)
+    }
+  })
+
+  it('quem já está à vista não move a planta', () => {
+    const planta = posicoesDaFloresta(1440, 761)
+    expect(rolagemPara(planta.clareiras[0], { left: 0, top: 0, w: 1036, h: 761 }, planta)).toEqual({ left: 0, top: 0 })
   })
 })

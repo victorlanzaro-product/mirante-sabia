@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { miranteSprite, spriteForPose, type CastMember } from '../../src/renderer/src/cerrado/cast'
 import { OfficeScene, type SceneSeat } from '../../src/renderer/src/cerrado/OfficeScene'
-import { findMiranteSeat, isOfficeIdle, OFFICE_IDLE_CTA_TEXT } from '../../src/renderer/src/cerrado/office-idle-cta'
+import { findMiranteSeat, isOfficeIdle } from '../../src/renderer/src/cerrado/office-idle-cta'
+import { TEXTS } from '../../src/renderer/src/idiomas/textos'
 import { uiStates, type UiState } from '../../src/renderer/src/ui/state-meta'
 
 const makeSeat = (opts: { agentId: string; mirante: boolean; seat: number; state: UiState; name?: string }): SceneSeat => {
@@ -56,8 +57,8 @@ describe('office-idle-cta', () => {
     ]
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
     expect(html).toContain('class="cz-mirante-cta"')
-    expect(html).toContain(OFFICE_IDLE_CTA_TEXT)
-    expect(html).toContain('aria-label="Me diga o que você precisa — iniciar conversa com o Mirante"')
+    expect(html).toContain(TEXTS['pt-BR'].office.idleTitle)
+    expect(html).toContain('aria-label="Me diga o que você precisa. Começar conversa com o Mirante"')
     // Com o balão aberto o Mirante fica no poleiro: o voo o levaria para cima do próprio balão.
     expect(html).not.toContain('is-sortie')
     expect(html).toContain('cz-mirante-zone')
@@ -72,7 +73,7 @@ describe('office-idle-cta', () => {
       ]
       const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: () => {} }))
       expect(html).not.toContain('cz-mirante-cta')
-      expect(html).not.toContain(OFFICE_IDLE_CTA_TEXT)
+      expect(html).not.toContain(TEXTS['pt-BR'].office.idleTitle)
     }
   })
 

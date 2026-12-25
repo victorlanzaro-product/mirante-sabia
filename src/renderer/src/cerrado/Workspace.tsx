@@ -1,5 +1,6 @@
 import { PermissionCard } from '../PermissionCard'
 import { quickToggle } from '../quick-mode-model'
+import { useTexts } from '../idiomas/useTexts'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { StateIconGlyph, stateMeta, type UiState } from '../ui'
 import type { UsageRow } from '../ade-model'
@@ -258,6 +259,7 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
 
 export function Workspace(props: WorkspaceProps) {
   const { mode, agents, requests, projection } = props
+  const t = useTexts()
   const [tab, setTab] = useState<CenterTab>(() => conversationTabForSelection(props.conversationMode ?? 'chat', Boolean(agents.find((item) => item.id === props.selectedAgentId)?.member.mirante)))
   const [terminalVisited, setTerminalVisited] = useState(false)
   const [filePath, setFilePath] = useState<string>()
@@ -475,15 +477,15 @@ export function Workspace(props: WorkspaceProps) {
   const prepareButton = <button type="button" className="cz-prepare-open" onClick={openPrepare}>Preparar projeto</button>
   const distance = isOffice ? 'far' : 'near'
   const approached = isOffice && agent && needsApproach(agent.state)
-  const deskSession = approached && agent ? <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
-    <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" agentId={agent.id} state={agent.state} /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div></header>
+  const deskSession = approached && agent ? (close: () => void) => <aside className="cz-desk-session" aria-label={`Sessão de ${agent.name}`}>
+    <header className="cz-session-head"><Avatar src={agent.member.sprite} size="md" agentId={agent.id} state={agent.state} /><div><h2>{agent.name}</h2><StateText state={agent.state} /></div><button type="button" className="cz-icon-button" aria-label={t.office.closePanel} onClick={close}><Icon name="cross" /></button></header>
     <p>{agent.line || agent.reason}</p>
     {agent.requests.length > 0 && <div className="cz-actions">{agent.requests.map((request, index) => <button key={request.id} type="button" className={index ? 'cz-outline' : 'cz-primary is-primary'} onClick={() => props.onOpenRequest(request)}>{requestAction[request.kind]}</button>)}</div>}
     <div className="cz-distance" role="group" aria-label="Distância da sala">
       <button type="button" aria-pressed="true" onClick={() => props.onDistance?.('office')}>Longe</button>
       <button type="button" onClick={() => props.onOpenSession(agent.id)}>Perto</button>
     </div>
-  </aside> : null
+  </aside> : undefined
   return <div className={`cz-work-area is-${mode}`} data-distance={distance}>
     <div className="usage-limit-slot" hidden={!props.usageNotice}>{props.usageNotice}</div>
     {isOffice && <div className="cz-office-stage"><OfficeScene seats={seats} selectedAgentId={props.selectedAgentId} delegation={props.delegation} replayDelegation={props.demo} city={props.officeCity} onChangeCity={props.onChangeOfficeCity} onCreateAgentAtSeat={props.onCreateAgent} card={deskSession} onSelect={(agentId) => { selectAgent(agentId); const picked = agents.find((item) => item.id === agentId); if (!picked || !needsApproach(picked.state)) props.onOpenSession(agentId) }} onStartConversation={(agentId) => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(agentId) }} />{entry.button === 'office' && <div className="cz-prepare-cta">{prepareButton}</div>}</div>}
