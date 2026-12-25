@@ -26,6 +26,9 @@ const pt = {
     meta: 'Vale para este computador e fica salvo',
     note: 'A tradução para o inglês está em andamento: algumas telas ainda aparecem em português. O idioma do Mirante não muda o seu código.'
   },
+  review: {
+    adjustNotice: 'Ao pedir ajustes, o agente volta a trabalhar na hora e usa a sua conta de IA.'
+  },
   onboarding: {
     steps: { tool: 'Ferramenta', project: 'Projeto', team: 'Time', request: 'Primeiro pedido' },
     titles: {

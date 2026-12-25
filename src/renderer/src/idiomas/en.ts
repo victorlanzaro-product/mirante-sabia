@@ -16,6 +16,9 @@ export const en: Texts = {
     meta: 'Applies to this computer and is saved',
     note: 'The English translation is in progress: some screens still appear in Portuguese. The Mirante language does not change your code.'
   },
+  review: {
+    adjustNotice: 'When you request changes, the agent goes back to work right away and uses your AI account.'
+  },
   onboarding: {
     steps: { tool: 'Tool', project: 'Project', team: 'Team', request: 'First request' },
     titles: {

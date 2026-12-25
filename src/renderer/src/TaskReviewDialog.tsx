@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { taskStatusLabel } from './ade-model'
+import { useTexts } from './idiomas/useTexts'
 import { renderInlineMarkdown } from './inline-markdown'
 import type { Execution, IntegrationPreview } from '../../shared/domain'
 import { formatFailureReason } from './failure-message'
@@ -159,6 +160,7 @@ function DecisionForm({ publish, primary, decision, review, comments }: {
   review: TaskReview
   comments: readonly DiffComment[]
 }) {
+  const { adjustNotice } = useTexts().review
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
@@ -192,11 +194,12 @@ function DecisionForm({ publish, primary, decision, review, comments }: {
     {checked?.blockReason && !viaPullRequest && <p className="task-review-warning" role="note">Dá para aprovar agora e integrar depois. {formatFailureReason(checked.blockReason)}</p>}
     {decision.integration?.error && !checked && !viaPullRequest && <p className="task-review-warning" role="note">Não foi possível conferir o projeto agora. Dá para aprovar e integrar depois. {formatFailureReason(decision.integration.error)}</p>}
     {canIntegrate && <Destination preview={checked!} projectName={decision.integration!.projectName} />}
+    <p id="review-adjust-notice">{adjustNotice}</p>
     <div className="task-review-buttons">
       {publish && viaPullRequest && <PublishButton publish={publish} label={primary.label} blocked={!approval.allowed} />}
       {canIntegrate && <button type="button" className={viaPullRequest ? undefined : 'is-primary'} disabled={blocked} onClick={approveAndIntegrate}>Aprovar e integrar em {checked!.targetBranch}</button>}
       <button type="button" className={viaPullRequest || canIntegrate ? undefined : 'is-primary'} disabled={blocked || checking} onClick={approve}>{publish?.preview?.hasGitHub || canIntegrate ? 'Só aprovar' : primary.label}</button>
-      <button type="button" disabled={decision.busy || publish?.opening} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
+      <button type="button" aria-describedby="review-adjust-notice" disabled={decision.busy || publish?.opening} onClick={adjust}>Pedir ajustes{comments.length ? ` (${comments.length})` : ''}</button></div>
     <small>{publish?.preview?.hasGitHub ? 'Só aprovar registra sua decisão sem enviar nada ao GitHub.' : review.execution?.isolation === 'shared'
       ? 'Projeto sem Git: aprovar conclui a tarefa sem alteração no Git.'
       : canIntegrate ? 'Só aprovar registra sua decisão sem alterar o Git. Você pode integrar depois.'
