@@ -47,6 +47,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Terminal abre a ferramenta com o modelo escolhido para o agente. Antes, usava sempre o modelo padrão da ferramenta.
 - O texto de exemplo do objetivo do projeto não é mais enviado aos agentes.
 - Aviso de tarefa criada some quando deixa de ser verdade.
+- Fechar o app antes do primeiro pedido não perde mais a última etapa da apresentação de um projeto novo.
+- Pedido em um time só com revisor avisa que falta quem execute, em vez de ir para o revisor.
+- A falha ao compilar o terminal cita `make`, além do compilador C++ e do Python 3.
 
 - Redação de variáveis sensíveis e auditoria única de redação.
 - Histórico mais fiel ao que de fato aconteceu.

@@ -7,6 +7,6 @@ const { version } = require('electron/package.json')
 try {
   execSync(`npx --yes node-gyp@11 rebuild --runtime=electron --target=${version} --dist-url=https://electronjs.org/headers`, { cwd: resolve(__dirname, '../node_modules/node-pty'), stdio: 'inherit' })
 } catch (error) {
-  console.error('Não foi possível compilar o node-pty. Confira o compilador C++ e o Python 3.')
+  console.error('Não foi possível compilar o node-pty. Confira se make, um compilador C++ e Python 3 estão instalados. No Mac, make e o compilador vêm com `xcode-select --install`.')
   process.exit(error.status || 1)
 }

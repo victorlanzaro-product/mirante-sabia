@@ -38,7 +38,7 @@ export function onboardingKind(input: {
   /** A pessoa já fez algum pedido neste projeto. */
   asked: boolean
   skipped: boolean
-  /** O preparo deste projeto começou nesta sessão: segue até o primeiro pedido. */
+  /** O preparo deste projeto começou pela apresentação: segue até o primeiro pedido, mesmo se o app for fechado. */
   started: boolean
   review: boolean
 }): OnboardingKind | null {
@@ -56,15 +56,23 @@ export function modelLabel(provider: ToolProvider, model?: string): string {
 }
 
 const SKIP_KEY = 'mirante-sabia:onboarding:pulado'
+const STARTED_KEY = 'mirante-sabia:onboarding:comecado'
 type SkipStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-export function readSkipped(storage?: SkipStorage): string[] {
+function readIds(key: string, storage?: SkipStorage): string[] {
   try {
-    const value: unknown = JSON.parse((storage ?? window.localStorage).getItem(SKIP_KEY) ?? '[]')
+    const value: unknown = JSON.parse((storage ?? window.localStorage).getItem(key) ?? '[]')
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
   } catch { return [] }
 }
 
-export function writeSkipped(ids: readonly string[], storage?: SkipStorage): void {
-  try { (storage ?? window.localStorage).setItem(SKIP_KEY, JSON.stringify(ids)) } catch { /* sem armazenamento: vale só nesta janela */ }
+function writeIds(key: string, ids: readonly string[], storage?: SkipStorage): void {
+  try { (storage ?? window.localStorage).setItem(key, JSON.stringify(ids)) } catch { /* sem armazenamento: vale só nesta janela */ }
 }
+
+export const readSkipped = (storage?: SkipStorage): string[] => readIds(SKIP_KEY, storage)
+export const writeSkipped = (ids: readonly string[], storage?: SkipStorage): void => writeIds(SKIP_KEY, ids, storage)
+
+/** Projetos preparados pela apresentação que ainda não tiveram o primeiro pedido. */
+export const readStarted = (storage?: SkipStorage): string[] => readIds(STARTED_KEY, storage)
+export const writeStarted = (ids: readonly string[], storage?: SkipStorage): void => writeIds(STARTED_KEY, ids, storage)
