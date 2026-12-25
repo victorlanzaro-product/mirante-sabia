@@ -115,6 +115,30 @@ describe('command service', () => {
     expect(projectEvents(await bus.list(projectId)).tasks[created].assigneeId).toBe(developer.agentId)
   })
 
+  it('sem quem execute, avisa e não cria tarefa para o revisor', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const reviewer = await createAgent(bus, { name: 'Revisor fictício', role: 'reviewer', mission: 'Revisar.' })
+    await createConnection(bus, { sourceId: 'maestro', targetId: reviewer.agentId, kind: 'delegates' })
+    const request = { title: 'Pedido fictício', objective: 'Implementar', acceptanceCriteria: ['Pronto'] }
+    await expect(createTask(bus, request)).rejects.toThrow('Falta no time quem execute')
+    expect(Object.keys(projectEvents(await bus.list(projectId)).tasks)).toEqual([])
+    const developer = await createAgent(bus, { name: 'Dev fictício', role: 'developer', mission: 'Implementar.' })
+    const { taskId: created } = await createTask(bus, request)
+    expect(projectEvents(await bus.list(projectId)).tasks[created].assigneeId).toBe(developer.agentId)
+  })
+
+  it('especialistas que se revisam continuam recebendo pedidos', async () => {
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus)
+    const first = await createAgent(bus, { name: 'Especialista A', role: 'specialist', mission: 'Implementar.' })
+    const second = await createAgent(bus, { name: 'Especialista B', role: 'specialist', mission: 'Implementar.' })
+    await createConnection(bus, { sourceId: first.agentId, targetId: second.agentId, kind: 'reviews' })
+    await createConnection(bus, { sourceId: second.agentId, targetId: first.agentId, kind: 'reviews' })
+    const { taskId: created } = await createTask(bus, { title: 'Pedido fictício', objective: 'Implementar', acceptanceCriteria: ['Pronto'] })
+    expect([first.agentId, second.agentId]).toContain(projectEvents(await bus.list(projectId)).tasks[created].assigneeId)
+  })
+
   it('lets the Mirante delegation choose the developer when a task has no explicit assignee', async () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { squad: 'example' })

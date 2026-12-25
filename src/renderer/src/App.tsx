@@ -47,7 +47,7 @@ import { TerminalPanel, type TerminalPrefill } from './TerminalPanel'
 import { MiranteAgentPrompt, MiranteProjectIntro, MiranteWelcome } from './cerrado/MiranteWelcome'
 import { PrepareProjectCard, type PrepareProjectCardProps } from './cerrado/PrepareProjectCard'
 import { Onboarding, type ReviewPreference } from './cerrado/Onboarding'
-import { onboardingKind, onboardingStep, readSkipped, writeSkipped, type OnboardingStep } from './onboarding-model'
+import { onboardingKind, onboardingStep, readSkipped, readStarted, writeSkipped, writeStarted, type OnboardingStep } from './onboarding-model'
 import { autoPlanGoal } from './auto-plan-model'
 import { CloneProjectCard } from './CloneProjectCard'
 import { readPrepareEdits, savePrepareEdits, buildPrepareInput, declaredToolProfilesForProject, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
@@ -178,7 +178,7 @@ export function App() {
   const [skippedOnboarding, setSkippedOnboarding] = useState<string[]>(() => typeof window === 'undefined' ? [] : readSkipped())
   const [confirmedSteps, setConfirmedSteps] = useState<OnboardingStep[]>([])
   const [reviewingOnboarding, setReviewingOnboarding] = useState(false)
-  const [onboardedProjects, setOnboardedProjects] = useState<string[]>([])
+  const [startedOnboarding, setStartedOnboarding] = useState<string[]>(() => typeof window === 'undefined' ? [] : readStarted())
   const [firstRequest, setFirstRequest] = useState('')
   /** Resposta cujo plano já foi pedido pelo app: o botão repetido some. */
   const [autoPlannedReply, setAutoPlannedReply] = useState('')
@@ -1300,6 +1300,14 @@ export function App() {
     const next = nextWelcomeStage(welcomeStage, prepared && asked)
     if (next !== welcomeStage) { setWelcomeStage(next); writeWelcomeStage(next) }
   }, [welcomeStage, prepared, asked])
+  const saveStarted = (ids: string[]) => {
+    setStartedOnboarding(ids)
+    if (!isDemo) writeStarted(ids)
+  }
+  // O primeiro pedido encerra a apresentação deste projeto.
+  useEffect(() => {
+    if (project && asked && startedOnboarding.includes(project.id)) saveStarted(startedOnboarding.filter((id) => id !== project.id))
+  }, [project?.id, asked, startedOnboarding])
   const skipId = welcomeStage === 'open' ? 'first' : project?.id ?? 'first'
   const setupSkipped = skippedOnboarding.includes(skipId)
   // Enquanto a verificação não termina, quem já tem projeto não volta à primeira etapa.
@@ -1308,7 +1316,7 @@ export function App() {
     : availability === 'checking' ? hasProjectFolder : (toolDetections ?? []).some((item) => item.state === 'ready' && providerCanImplement(item.provider))
   const onboarding = isDemo
     ? (isFirstUsePreview && !isCursorOnlyPreview && !setupSkipped ? 'first' as const : null)
-    : !desktop ? null : onboardingKind({ stage: welcomeStage, hasProject: hasProjectFolder, prepared, asked, skipped: setupSkipped, started: Boolean(project && onboardedProjects.includes(project.id)), review: reviewingOnboarding })
+    : !desktop ? null : onboardingKind({ stage: welcomeStage, hasProject: hasProjectFolder, prepared, asked, skipped: setupSkipped, started: Boolean(project && startedOnboarding.includes(project.id)), review: reviewingOnboarding })
   const stepNow = onboardingStep({ toolReady: canUseTool, hasProject: hasProjectFolder, prepared, confirmed: confirmedSteps, review: reviewingOnboarding })
   useEffect(() => { miranteSent.current = undefined }, [project?.id])
   useEffect(() => {
@@ -1350,7 +1358,7 @@ export function App() {
       ...prepareProps, ...demoPrepare, done: prepared, reviewPreference: firstReviewPreference, onReviewPreference: setFirstReviewPreference,
       onSubmit: () => {
         if (isFirstUsePreview) { setTour((current) => ({ ...current, team: true })); return }
-        if (project) setOnboardedProjects((current) => [...current, project.id])
+        if (project) saveStarted([...new Set([...startedOnboarding, project.id])])
         submitPrepare(firstReviewPreference)
       }
     }}
