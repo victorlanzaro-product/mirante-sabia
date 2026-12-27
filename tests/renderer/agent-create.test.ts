@@ -94,18 +94,18 @@ describe('gaveta Novo agente', () => {
 })
 
 describe('criar agente pelo Escritório e pelo Mirante', () => {
-  it('cada mesa livre vira "Criar agente", inclusive a vaga entre dois agentes, na posição certa', () => {
+  it('cada lugar livre vira "Criar agente", inclusive a vaga entre dois agentes, na posição certa', () => {
     const seats = [seat('m', 0, true), seat('a', 1), seat('b', 3)]
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats, onSelect: noop, onCreateAgentAtSeat: noop }))
     const wing = html.slice(html.indexOf('cz-office-wings'))
-    const order = [...wing.matchAll(/aria-label="(Agente \d|Criar agente nesta mesa livre)[^"]*"/g)].map((match) => match[1])
-    expect(order.slice(0, 4)).toEqual(['Agente 1', 'Criar agente nesta mesa livre', 'Agente 3', 'Criar agente nesta mesa livre'])
+    const order = [...wing.matchAll(/aria-label="(Agente \d|Criar agente neste lugar livre)[^"]*"/g)].map((match) => match[1])
+    expect(order.slice(0, 4)).toEqual(['Agente 1', 'Criar agente neste lugar livre', 'Agente 3', 'Criar agente neste lugar livre'])
   })
 
-  it('sem quem crie, a mesa livre continua só decorativa', () => {
+  it('sem quem crie, o lugar livre continua só decorativo', () => {
     const html = renderToStaticMarkup(createElement(OfficeScene, { seats: [seat('m', 0, true), seat('a', 1)], onSelect: noop }))
-    expect(html).not.toContain('Criar agente nesta mesa livre')
-    expect(html).toContain('Mesa livre')
+    expect(html).not.toContain('Criar agente neste lugar livre')
+    expect(html).toContain('Lugar livre')
   })
 
   it('Escritório vazio convida a conversar com o Mirante', () => {

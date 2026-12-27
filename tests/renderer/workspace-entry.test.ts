@@ -88,6 +88,7 @@ function expandWorkspace(props: WorkspaceProps, onStateSet: (initial: unknown, v
     useState: (init: unknown) => [typeof init === 'function' ? (init as () => unknown)() : init, (value: unknown) => onStateSet(typeof init === 'function' ? (init as () => unknown)() : init, value)],
     useEffect: () => {},
     useLayoutEffect: () => {},
+    useContext: (context: { _currentValue: unknown }) => context._currentValue,
     useRef: (init: unknown) => ({ current: init }),
     useMemo: (fn: () => unknown) => fn()
   }

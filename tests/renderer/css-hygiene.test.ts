@@ -38,7 +38,6 @@ const REDUCED = '@media (prefers-reduced-motion: reduce)'
 /** Lista fechada: só movimento reduzido pode usar !important, porque precisa vencer a animação de qualquer componente. */
 const importantAllowed = [
   `ade.css | ${REDUCED} | .app-shell *, .app-shell *::before, .app-shell *::after`,
-  `cerrado/office-floor.css | ${REDUCED} | .cz-clouds, .cz-sun-glow, .cz-petal, .cz-coffee-steam, .cz-waves, .cz-glint, .cz-bondinho, .cz-drizzle, .cz-city-light, .cz-farol-light`,
   `cerrado/office-floor.css | ${REDUCED} | .cz-mirante-bird.is-delegate-flight`,
   `cerrado/office-floor.css | ${REDUCED} | .cz-mirante-bird.is-delegate-flight .cz-mirante-perched`,
   `cerrado/office-floor.css | ${REDUCED} | .cz-mirante-bird.is-delegate-flight .cz-mirante-flier`,

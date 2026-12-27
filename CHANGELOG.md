@@ -12,7 +12,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Adaptadores em `src/runtimes` para Codex CLI e Claude Code (todos os papéis) e Cursor CLI (`agent`, apenas conversa, leitura e revisão — bloqueado como Dev), com provider e modelo escolhidos por agente e verificação de estado em Configurações.
 - Cada Dev trabalha em um Git worktree separado, com terminal embutido isolado por worktree (`node-pty`).
 - Registro de eventos em SQLite local, com remoção de segredos em formatos conhecidos antes de gravar evidências.
-- Telas Trabalho, Escritório (pixel art do Cerrado, com ordenação por profundidade e Mirante circulando), Atividade e Configurações.
+- Telas Trabalho, Escritório (pixel art do Cerrado, com o Mirante circulando), Atividade e Configurações.
 - Refatoração visual com paleta sóbria e suporte aos temas escuro, claro e de alto contraste em toda a interface (incluindo Escritório, Revisão, Quadro, Terminal e Configurações).
 - Instalador `.dmg` para macOS Apple Silicon (`npm run dist:mac`), leitura do `PATH` do shell de login ao abrir pelo Finder e guia de instalação em `docs/instalar-no-mac.md`.
 - Preparo e abertura de projetos pela interface, com suporte a clonar repositórios Git.
@@ -36,6 +36,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Alterado
 
+- O **Escritório** agora fica em uma floresta do Cerrado, com Brasília ao fundo: cada agente tem uma clareira, oito por tela, e o Mirante fica no centro. O seletor de cidade saiu.
 - Textos da interface sem termos internos: "squad" virou "time", "Reviewer" virou "Revisor", e as telas de Atividade e Configurações usam palavras comuns. Um teste impede a volta desses termos.
 - Objetivo do projeto é opcional.
 - Uma falha mostra o que houve, o que fazer e **Tentar de novo** no próprio pedido, com o texto original em Detalhes técnicos.

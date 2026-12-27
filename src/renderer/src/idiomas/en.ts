@@ -42,6 +42,25 @@ export const en: Texts = {
   review: {
     adjustNotice: 'When you request changes, the agent goes back to work right away and uses your AI account.'
   },
+  office: {
+    agents: 'agents',
+    agentsEmpty: 'agents · talk to Mirante to get started',
+    active: 'active',
+    freePlaces: (count: number) => count === 1 ? 'free spot' : 'free spots',
+    filterLabel: 'Filter Office spots',
+    all: 'All',
+    working: 'Working',
+    waiting: 'Waiting for you',
+    clearings: 'Office clearings',
+    clearing: (number: number) => `Clearing ${number}`,
+    freePlace: 'Free spot',
+    create: '+ Create agent',
+    createHere: 'Create an agent in this free spot',
+    waitingLongest: 'waiting for you the longest',
+    closePanel: 'Close panel',
+    idleTitle: 'Tell me what you need',
+    idleSubtitle: 'Start a conversation with Mirante'
+  },
   privacy: {
     title: 'Privacy and feedback',
     subtitle: 'What stays on your computer, what leaves it, and how to reach us.',

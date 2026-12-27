@@ -96,7 +96,7 @@ button.is-quiet:hover:not(:disabled) { background: transparent; color: var(--col
   border-radius: var(--radius-md);
   font-family: var(--ui-font);
 }
-.cz.cz .cz-composer textarea, .cz.cz .cz-office-city select {
+.cz.cz .cz-composer textarea {
   border: 1px solid var(--color-border-strong);
   background: var(--color-bg);
   color: var(--natural-ink);

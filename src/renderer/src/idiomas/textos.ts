@@ -1,3 +1,4 @@
+import { STAGE_NAMES } from '../stage-names'
 import { en } from './en'
 
 export type Language = 'pt-BR' | 'en'
@@ -51,6 +52,25 @@ const pt = {
   },
   review: {
     adjustNotice: 'Ao pedir ajustes, o agente volta a trabalhar na hora e usa a sua conta de IA.'
+  },
+  office: {
+    agents: 'agentes',
+    agentsEmpty: 'agentes · converse com o Mirante para começar',
+    active: 'ativos',
+    freePlaces: (count: number): string => count === 1 ? 'lugar livre' : 'lugares livres',
+    filterLabel: 'Filtrar lugares do Escritório',
+    all: 'Todos',
+    working: STAGE_NAMES.doing as string,
+    waiting: STAGE_NAMES.needsYou as string,
+    clearings: 'Clareiras do Escritório',
+    clearing: (number: number) => `Clareira ${number}`,
+    freePlace: 'Lugar livre',
+    create: '+ Criar agente',
+    createHere: 'Criar agente neste lugar livre',
+    waitingLongest: 'espera você há mais tempo',
+    closePanel: 'Fechar painel',
+    idleTitle: 'Me diga o que você precisa',
+    idleSubtitle: 'Começar conversa com o Mirante'
   },
   privacy: {
     title: 'Privacidade e feedback',

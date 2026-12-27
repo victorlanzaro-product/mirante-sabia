@@ -1,4 +1,4 @@
-/* Novo Escritório do Cerrado: planta arquitetônica ampla, limpa, responsiva e animada. */
+/* Novo Escritório do Cerrado: barra do topo, agentes, voo do Mirante e cartão. O fundo e as posições ficam em floresta.css. */
 
 .cz-office-canvas {
   position: relative;
@@ -12,17 +12,7 @@
   color: var(--color-text);
 }
 
-/* Fundo arquitetônico SVG (janela panorâmica de Brasília ao pôr do sol + piso amadeirado + tapete) */
-.cz-office-backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* Palco: a vista da janela e a planta ficam abaixo da barra, que não cobre a paisagem. */
+/* Palco: a planta fica abaixo da barra, que não cobre a paisagem. */
 .cz-office-stage {
   position: relative;
   flex: 1;
@@ -31,7 +21,7 @@
   flex-direction: column;
 }
 
-/* Barra do topo: faixa opaca própria, acima da janela. Noturna como a sala; no tema claro só a barra clareia (fim da folha). */
+/* Barra do topo: faixa opaca própria, acima da planta. Noturna; no tema claro só a barra clareia (fim da folha). */
 .cz-office-hud {
   position: relative;
   z-index: 10;
@@ -84,7 +74,7 @@
 }
 
 .cz.cz button.cz-office-filter {
-  min-height: 26px;
+  min-height: 28px;
   padding: 3px 10px;
   border: 0;
   border-radius: 4px;
@@ -106,28 +96,15 @@
   box-shadow: inset 0 -2px 0 #86e5cc;
 }
 
-/* Área rolável da planta ampla — deixa a janela de Brasília 100% visível no topo */
+/* Área da planta. Só rola quando a janela é menor que ela. */
 .cz-office-floor {
   position: relative;
   z-index: 2;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: clamp(136px, 21vh, 196px) 24px 64px;
-}
-
-/* Pódio do Mirante no início do tapete central, abaixo da janela */
-.cz-mirante-zone {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
 }
 
 .cz.cz button.cz-mirante-pod {
@@ -214,22 +191,7 @@
   pointer-events: none;
 }
 
-/* Grade lado a lado em 2 alas (2 mesas à esquerda | corredor do tapete | 2 mesas à direita) */
-.cz-office-wings {
-  width: 100%;
-  max-width: 1180px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(170px, 1fr)) clamp(36px, 8vw, 120px) repeat(2, minmax(170px, 1fr));
-  gap: 14px 12px;
-  align-items: end;
-}
-
-.cz-office-wings > :nth-child(4n + 1) { grid-column: 1; }
-.cz-office-wings > :nth-child(4n + 2) { grid-column: 2; }
-.cz-office-wings > :nth-child(4n + 3) { grid-column: 4; }
-.cz-office-wings > :nth-child(4n + 4) { grid-column: 5; }
-
-/* Estação lado a lado sem caixa pesada: mostra o piso e o tapete atrás */
+/* Lugar sem caixa pesada: mostra a clareira atrás */
 .cz.cz button.cz-pod {
   position: relative;
   display: flex;
@@ -259,12 +221,8 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-state-running) 25%, transparent);
 }
 
-.cz.cz button.cz-pod.is-dimmed,
-.cz.cz button.cz-mirante-pod.is-dimmed {
-  opacity: 0.25;
-}
-
-.cz.cz button.cz-pod:is(.ui-state--needs-you, .ui-state--blocked) .cz-pod-plate {
+.cz.cz button.cz-pod:is(.ui-state--needs-you, .ui-state--blocked) .cz-pod-plate,
+.cz.cz button.cz-mirante-pod.ui-state--needs-you .cz-pod-plate {
   border-color: var(--cz-tone);
 }
 
@@ -285,20 +243,12 @@
   font: 500 11px/1.2 var(--font-ui);
 }
 
-/* Cena da estação: cadeira atrás, animal sentado dentro da cadeira, mesa e monitor na frente */
+/* Cena da estação: mesa, animal atrás dela e notebook na frente */
 .cz-workstation {
   position: relative;
   width: 148px;
   height: 112px;
   flex: none;
-}
-
-.cz-workstation-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
 }
 
 .cz-workstation-actor {
@@ -312,15 +262,6 @@
   image-rendering: crisp-edges;
   pointer-events: none;
   z-index: 2;
-}
-
-.cz-workstation-desk-front {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 3;
 }
 
 /* Balão de atenção flutuante acima da estação */
@@ -376,7 +317,7 @@
   image-rendering: crisp-edges;
 }
 
-/* Na fila: parado ao lado, sem ocupar a cadeira. Quando começa, entra na mesa. */
+/* Na fila: parado ao lado, sem ocupar o lugar. Quando começa, entra na mesa. */
 .cz-visitor[data-phase='waiting'] {
   transform: translateX(-18px);
 }
@@ -446,75 +387,6 @@
   opacity: 0.78;
 }
 
-.cz-pod.is-forward {
-  transform: scale(1.08);
-  transform-origin: center bottom;
-}
-
-.cz-screen-name {
-  font-weight: 700;
-}
-
-@media (max-width: 1080px) {
-  .cz-office-wings {
-    grid-template-columns: repeat(2, minmax(180px, 1fr));
-  }
-  .cz-office-wings > :nth-child(n) {
-    grid-column: auto;
-  }
-}
-
-@media (max-width: 600px) {
-  .cz-office-wings {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Animações vivas da cena: voo do Mirante, nuvens, ipê e vapor do café */
-.cz-clouds {
-  animation: cz-cloud-drift 26s ease-in-out infinite alternate;
-}
-
-.cz-sun-glow {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: cz-sun-pulse 5.5s ease-in-out infinite;
-}
-
-.cz-petal {
-  animation: cz-petal-fall 6s ease-in-out infinite;
-}
-.cz-petal.is-p2 { animation-delay: 2s; animation-duration: 7.2s; }
-.cz-petal.is-p3 { animation-delay: 3.8s; animation-duration: 5.4s; }
-
-.cz-coffee-steam {
-  animation: cz-steam-rise 2.4s ease-in-out infinite;
-  animation-delay: var(--cz-delay, 0s);
-}
-
-@keyframes cz-cloud-drift {
-  0% { transform: translateX(-18px); }
-  100% { transform: translateX(28px); }
-}
-
-@keyframes cz-sun-pulse {
-  0%, 100% { opacity: 0.18; transform: scale(1); }
-  50% { opacity: 0.34; transform: scale(1.08); }
-}
-
-@keyframes cz-petal-fall {
-  0% { transform: translate(0, 0); opacity: 0; }
-  15% { opacity: 0.9; }
-  85% { opacity: 0.7; }
-  100% { transform: translate(22px, 56px); opacity: 0; }
-}
-
-@keyframes cz-steam-rise {
-  0% { transform: translateY(2px); opacity: 0.15; }
-  50% { transform: translateY(-4px); opacity: 0.7; }
-  100% { transform: translateY(-9px); opacity: 0; }
-}
-
 /*
  * Voo do Mirante. Só o sabiá se move; o pódio (botão, poleiro e placa) fica no lugar, então
  * ele continua clicável em voo, e passar o mouse pausa tudo para facilitar o clique.
@@ -579,23 +451,7 @@
   99%, 100% { opacity: 0; transform: translate(0, 0) scale(0.6); }
 }
 
-/* !important: com movimento reduzido, estas animações param mesmo onde um estado as redefine. */
-@media (prefers-reduced-motion: reduce) {
-  .cz-clouds,
-  .cz-sun-glow,
-  .cz-petal,
-  .cz-coffee-steam,
-  .cz-waves,
-  .cz-glint,
-  .cz-bondinho,
-  .cz-drizzle,
-  .cz-city-light,
-  .cz-farol-light {
-    animation: none !important;
-  }
-}
-
-/* O voo de delegação acontece mesmo com "reduzir movimento": a sala é a animação. A regra global de office.css zera duração e repetição
+/* O voo de delegação acontece mesmo com "reduzir movimento": ele mostra quem recebeu o trabalho. A regra global de office.css zera duração e repetição
    com !important, por isso só outro !important a vence aqui. */
 @media (prefers-reduced-motion: reduce) {
   .cz-mirante-bird.is-delegate-flight { animation: cz-mirante-delegate 5.2s ease-in-out 1 both !important; }
@@ -604,65 +460,7 @@
   .cz-mirante-zone.is-delegating .cz-mirante-shadow { animation: cz-mirante-delegate-shadow 5.2s ease-in-out 1 both !important; }
 }
 
-/* Vista da janela: animações próprias de cada cidade */
-.cz-waves { animation: cz-waves-slide 7s linear infinite; }
-.cz-glint { animation: cz-glint-shimmer 3.2s ease-in-out infinite; }
-.cz-bondinho { animation: cz-bondinho-ride 14s ease-in-out infinite alternate; }
-.cz-drizzle { animation: cz-drizzle-fall 1.6s linear infinite; }
-.cz-city-light { opacity: 0.35; animation: cz-city-light 7s ease-in-out infinite; }
-.cz-farol-light { animation: cz-farol-blink 3s ease-in-out infinite; }
-
-@keyframes cz-waves-slide {
-  from { transform: translateX(0); }
-  to { transform: translateX(-32px); }
-}
-
-@keyframes cz-glint-shimmer {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 0.85; }
-}
-
-@keyframes cz-bondinho-ride {
-  0%, 8% { transform: translate(0, 0); }
-  92%, 100% { transform: translate(60px, -38px); }
-}
-
-@keyframes cz-drizzle-fall {
-  from { transform: translate(0, 0); }
-  to { transform: translate(-8px, 20px); }
-}
-
-@keyframes cz-city-light {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 0.95; }
-}
-
-@keyframes cz-farol-blink {
-  0%, 55%, 100% { opacity: 1; }
-  70%, 85% { opacity: 0.15; }
-}
-
-/* Seletor da cidade vista pela janela, no painel do topo */
-.cz-office-city {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #c9c3dc;
-  font: 500 var(--text-xs)/1.2 var(--font-ui);
-}
-
-.cz.cz .cz-office-city select {
-  min-height: 26px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: #2c2547;
-  color: #f4f1fb;
-  font: 500 var(--text-xs)/1.2 var(--font-ui);
-  cursor: pointer;
-}
-
-/* Seletor de salas quando há mais de 16 agentes */
+/* Clareiras, quando há mais de oito agentes */
 .cz-pager {
   position: absolute;
   left: 50%;
@@ -725,7 +523,7 @@
   font: 700 11px/1.2 var(--font-mono);
 }
 
-/* Mesa livre que cria agente (onboarding): mostra "+ Criar agente" no hover e no foco */
+/* Lugar livre que cria agente (onboarding): mostra "+ Criar agente" no hover e no foco */
 .cz.cz button.cz-pod-empty.is-creatable { border: 1px dashed transparent; border-radius: var(--radius-md); background: transparent; color: inherit; font: inherit; cursor: pointer; box-shadow: none; }
 .cz.cz button.cz-pod-empty.is-creatable:hover,
 .cz.cz button.cz-pod-empty.is-creatable:focus-visible { border-color: var(--color-action-text); background: color-mix(in srgb, var(--color-action-text) 8%, transparent); }
@@ -735,14 +533,13 @@
 .cz-pod-empty.is-creatable:hover .cz-pod-empty-create,
 .cz-pod-empty.is-creatable:focus-visible .cz-pod-empty-create { display: inline; }
 
-/* Tema claro: a barra do topo acompanha o tema; a sala continua noturna. */
+/* Tema claro: a barra do topo acompanha o tema; a planta não muda. */
 :root[data-theme='cerrado-morning'] .cz-office-hud {
   border-bottom-color: var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-muted);
 }
 :root[data-theme='cerrado-morning'] .cz-office-stat,
-:root[data-theme='cerrado-morning'] .cz-office-city,
 :root[data-theme='cerrado-morning'] .cz.cz button.cz-office-filter {
   color: var(--color-text-muted);
 }
@@ -762,17 +559,12 @@
   color: var(--color-text);
   box-shadow: inset 0 -2px 0 var(--color-action-text);
 }
-:root[data-theme='cerrado-morning'] .cz.cz .cz-office-city select {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-}
-
 /* Tema claro: os tons de estado são escuros, então o balão usa letra clara. */
 :root[data-theme='cerrado-morning'] .cz-pod-bubble {
   color: var(--color-surface);
 }
 
-/* Tema claro: o piso é escuro, então o texto da mesa vazia ganha etiqueta. Só o desenho da mesa fica apagado. */
+/* Tema claro: o texto do lugar livre ganha etiqueta. Só o desenho da mesa fica apagado. */
 :root[data-theme='cerrado-morning'] .cz-pod-empty {
   opacity: 1;
 }
@@ -797,6 +589,7 @@
 }
 .cz-desk-card[data-placement='measure'] { left: 0; top: 0; visibility: hidden; }
 .cz-desk-card > .cz-desk-session { position: static; width: auto; max-height: none; }
+.cz-desk-session .cz-session-head > .cz-icon-button { margin-left: auto; }
 .cz-desk-card.is-panel {
   top: 16px;
   right: 16px;
@@ -805,4 +598,7 @@
   overflow: auto;
 }
 .cz-office-stage:has(> .cz-prepare-cta) .cz-desk-card.is-panel { bottom: 76px; }
+/* A coluna do painel segue o tema, em vez de mostrar o fundo da cena. */
+.cz-office-stage.has-desk-panel { background: var(--color-surface); }
+.cz-desk-card.is-panel > .cz-desk-session { box-shadow: none; }
 .cz-office-stage.has-desk-panel > .cz-office-floor { margin-right: calc(min(380px, 40%) + 24px); }

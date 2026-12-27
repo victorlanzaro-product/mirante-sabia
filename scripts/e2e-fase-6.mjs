@@ -403,9 +403,14 @@ try {
 } finally {
   cdp?.close()
   if (appProcess && appProcess.exitCode === null) {
+    const exited = once(appProcess, 'exit').catch(() => undefined)
     appProcess.kill('SIGTERM')
-    await Promise.race([once(appProcess, 'exit').catch(() => undefined), sleep(5000)])
-    if (appProcess.exitCode === null) appProcess.kill('SIGKILL')
+    const closed = await Promise.race([exited.then(() => true), sleep(5000).then(() => false)])
+    if (!closed) {
+      appProcess.kill('SIGKILL')
+      await exited
+    }
   }
-  await rm(tempRoot, { recursive: true, force: true })
+  // Os processos auxiliares do Electron ainda gravam por um instante depois que o principal sai.
+  await rm(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 })
 }
