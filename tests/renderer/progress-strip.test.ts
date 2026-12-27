@@ -32,6 +32,8 @@ describe('faixa Agora, Próximo e Você', () => {
   it('no Rápido e sem revisor, a próxima etapa é você', () => {
     expect(progressStrip(state({ tasks: [task('a', 'in_progress', { mode: 'quick' })], runs: [run('implementation')], route: true }), [], P)?.next).toBe('Você revisa a entrega')
     expect(progressStrip(state({ tasks: [task('a', 'in_progress')], runs: [run('implementation')] }), [], P)?.next).toBe('Você revisa a entrega')
+    // Plano aprovado sem revisor, mesmo com um revisor ligado ao agente.
+    expect(progressStrip(state({ tasks: [task('a', 'in_progress', { skipReview: true })], runs: [run('implementation')], route: true }), [], P)?.next).toBe('Você revisa a entrega')
     expect(progressStrip(state({ tasks: [task('a', 'in_review')], runs: [run('review')] }), [], P)?.next).toBe('Você decide sobre a entrega')
   })
 

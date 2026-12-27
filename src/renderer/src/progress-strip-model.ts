@@ -18,7 +18,7 @@ const YOU: Record<OperationalRequest['kind'], string> = {
 }
 
 /** Agora, Próximo e Você. Sem trabalho nem pedido no projeto, a faixa não aparece. */
-export function progressStrip(state: Pick<Projection, 'executions' | 'tasks' | 'agents' | 'connections'>, requests: readonly OperationalRequest[], projectId?: string): ProgressStrip | undefined {
+export function progressStrip(state: Pick<Projection, 'executions' | 'tasks' | 'agents' | 'connections'> & Partial<Pick<Projection, 'projects'>>, requests: readonly OperationalRequest[], projectId?: string): ProgressStrip | undefined {
   const mine = <T extends { projectId: string }>(items: Record<string, T>) => Object.values(items).filter((item) => !projectId || item.projectId === projectId)
   const tasks = mine(state.tasks)
   const live = mine(state.executions).filter((item) => LIVE.has(item.status) && item.kind !== 'conversation')
@@ -40,11 +40,12 @@ export function progressStrip(state: Pick<Projection, 'executions' | 'tasks' | '
   if (current?.kind === 'planning') next = 'Você confere o plano'
   else if (current?.kind === 'review') next = 'Você decide sobre a entrega'
   else if (current?.kind === 'implementation') {
-    // Mesma regra do Main: o revisor da tarefa vale mais que a ligação do agente; no Rápido não há revisor.
+    // Mesma regra do Main: o revisor da tarefa vale mais que a ligação do agente; no Rápido, ou com plano "Sem revisor", não há revisor.
     const task = state.tasks[current.taskId]
     const ai = (id?: string) => id && id !== current.agentId && state.agents[id]?.runtime !== 'human' ? state.agents[id] : undefined
     const route = Object.values(state.connections).filter((item) => item.kind === 'reviews' && item.sourceId === current.agentId && ai(item.targetId)).at(-1)
-    const reviewer = task?.mode === 'quick' ? undefined : ai(task?.reviewerId) ?? ai(route?.targetId)
+    const reviewer = task?.mode === 'quick' ? undefined
+      : ai(task?.reviewerId) ?? (task?.skipReview && state.projects?.[task.projectId]?.reviewPreference !== 'always' ? undefined : ai(route?.targetId))
     next = reviewer ? `${reviewer.name} confere a entrega` : 'Você revisa a entrega'
   } else if (current) next = 'O trabalho continua com a análise'
   else if (requests.length) next = waiting.length && !requests.some((item) => item.kind === 'start_task') ? `“${waiting[0].title}”, depois da sua decisão` : 'O trabalho continua depois da sua decisão'

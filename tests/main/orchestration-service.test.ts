@@ -35,7 +35,8 @@ vi.mock('../../src/runtimes/codex/runtime', () => ({
 
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { projectEvents } from '../../src/core/projector'
-import { decidePlanProposal, bootstrapProject, setAgentRuntime, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { configureProject, decidePlanProposal, bootstrapProject, setAgentRuntime, createAgent, createConnection, createTask, decideHumanApproval, integrateExecution, previewIntegration, selectCodexPersonalProfile, selectRuntimePersonalProfile, sendOperatorMessage, shareTaskContext } from '../../src/main/command-service'
+import { parsePlanProposal } from '../../src/main/plan'
 import { recordWorkspaceSelection, registerOrchestrationService } from '../../src/main/orchestration-service'
 import type { DomainEvent, Execution } from '../../src/shared/domain'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -357,6 +358,36 @@ describe('Dev -> Reviewer orchestration', () => {
     expect(review.agentId).toBe(reviewer.agentId)
     expect(runtime.starts[1].prompt).toContain('MISSÃO DESTE ESPECIALISTA:\nRevise WCAG sem editar.')
     expect(Object.values(state.messages)).toContainEqual(expect.objectContaining({ from: developer.agentId, to: reviewer.agentId, act: 'done' }))
+    await service.shutdown()
+  })
+
+  it.each([['as-needed', false], ['always', true]] as const)('plano aprovado sem revisor, com revisor ligado ao Dev e preferência %s: revisão roda? %s', async (reviewPreference, reviewed) => {
+    runtimeInstances.length = 0
+    const bus = new EventBus(new MemoryEventRepository())
+    await bootstrapProject(bus, { squad: 'example' })
+    await recordWorkspaceSelection(bus, '/workspace')
+    await selectCodexPersonalProfile(bus)
+    // O time de exemplo já tem o Dev ligado ao Revisor.
+    const plan = parsePlanProposal(JSON.stringify({
+      summary: 'Sem revisor.',
+      specialists: [{ key: 'dev', name: 'Dev do plano', role: 'developer', mission: 'Implementar.' }],
+      tasks: [{ key: 'entrega', title: 'Entregar', objective: 'Concluir', acceptanceCriteria: ['Pronto'], assigneeKey: 'dev', dependencyKeys: [] }]
+    }), { id: 'plan-sem-revisor', projectId, goal: 'Entregar', createdAt: new Date().toISOString() })
+    await bus.publish({ id: 'plan-sem-revisor-proposed', type: 'plan.proposed', projectId, actorId: 'maestro', correlationId: plan.id, occurredAt: plan.createdAt, payload: { plan } })
+    await decidePlanProposal(bus, { planId: plan.id, approved: true })
+    await configureProject(bus, { name: 'Projeto de teste', goal: 'Entregar', reviewPreference })
+    const task = Object.values(projectEvents(await bus.list(projectId)).tasks).find((item) => item.id.startsWith('plan-task:'))!
+    expect(Object.values(projectEvents(await bus.list(projectId)).connections)).toContainEqual(expect.objectContaining({ kind: 'reviews', sourceId: task.assigneeId }))
+    const service = registerOrchestrationService(bus, '/fallback')
+    const run = await service.start(task.id, 'entregar')
+    const runtime = runtimeInstances[0]
+    runtime.options.onExit?.({ runId: run.id, taskId: task.id, code: 0, status: 'succeeded', finalMessage: 'Pronto.' })
+    if (reviewed) await eventually(() => expect(runtime.starts).toHaveLength(2))
+    else {
+      await eventually(async () => expect(Object.values(projectEvents(await bus.list(projectId)).approvals)).toContainEqual(expect.objectContaining({ taskId: task.id, status: 'pending' })))
+      expect(runtime.starts).toHaveLength(1)
+      expect((await bus.list(projectId)).some((event) => event.type === 'review.requested')).toBe(false)
+    }
     await service.shutdown()
   })
 
