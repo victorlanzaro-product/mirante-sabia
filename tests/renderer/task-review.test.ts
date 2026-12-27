@@ -292,7 +292,7 @@ describe('aprovar exige diff visível em worktree Git', () => {
     const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree', commitSha: 'a'.repeat(40) })]))!
     const markup = htmlWithDecision(view)
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Aprovar entrega<\/button>/)
-    expect(markup).toMatch(/<button type="button">Pedir ajustes<\/button>/)
+    expect(markup).toMatch(/<button type="button" aria-describedby="review-adjust-notice">Pedir ajustes<\/button>/)
     expect(markup).toMatch(/Não é possível aprovar/i)
   })
 
@@ -300,7 +300,7 @@ describe('aprovar exige diff visível em worktree Git', () => {
     const view = taskReview(input(task('t1', ['i1']), [exec('i1', 't1', { isolation: 'git_worktree' })]))!
     const markup = htmlWithDecision(view)
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Aprovar entrega<\/button>/)
-    expect(markup).toMatch(/<button type="button">Pedir ajustes<\/button>/)
+    expect(markup).toMatch(/<button type="button" aria-describedby="review-adjust-notice">Pedir ajustes<\/button>/)
     expect(markup).toMatch(/nenhum commit/i)
   })
 
@@ -309,7 +309,7 @@ describe('aprovar exige diff visível em worktree Git', () => {
     expect(view.state.kind).toBe('no_diff')
     const markup = htmlWithDecision(view)
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Aprovar entrega<\/button>/)
-    expect(markup).toMatch(/<button type="button">Pedir ajustes<\/button>/)
+    expect(markup).toMatch(/<button type="button" aria-describedby="review-adjust-notice">Pedir ajustes<\/button>/)
     expect(markup).toMatch(/vazio/i)
   })
 

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Evidence, Execution, Task } from '../../src/shared/domain'
 import { taskReview } from '../../src/renderer/src/task-review-model'
 import { TaskReviewDialog, type ReviewDecision } from '../../src/renderer/src/TaskReviewDialog'
+import { TEXTS, type Language } from '../../src/renderer/src/idiomas/textos'
+import { LanguageContext } from '../../src/renderer/src/idiomas/useTexts'
 import { MiniDocument, MiniEvent, type MiniElement } from './support/mini-dom'
 
 // Fixture fictícia.
@@ -66,6 +68,20 @@ beforeEach(async () => {
   root = createRoot(container as unknown as Element)
 })
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals() })
+
+describe('Pedir ajustes · aviso de uso da IA', () => {
+  it.each<[Language, RegExp]>([['pt-BR', /volta a trabalhar na hora e usa a sua conta de IA/], ['en', /goes back to work right away and uses your AI account/]])('avisa antes do clique, ligado ao botão (%s)', (language, notice) => {
+    act(() => root.render(createElement(LanguageContext.Provider, { value: language }, createElement(TaskReviewDialog, { review, onClose, decision: { busy: false, onDecide } }))))
+    expect(TEXTS[language].review.adjustNotice).toMatch(notice)
+    expect(button('Pedir ajustes').getAttribute('aria-describedby')).toBe('review-adjust-notice')
+    expect(one('[id="review-adjust-notice"]').textContent).toBe(TEXTS[language].review.adjustNotice)
+  })
+
+  it('sem decisão pendente não há aviso', () => {
+    mount()
+    expect(container.querySelector('[id="review-adjust-notice"]')).toBeNull()
+  })
+})
 
 describe('Comentários no diff · fluxo da interface', () => {
   it('clicar em uma linha a seleciona e abre o compositor com arquivo e trecho', () => {
