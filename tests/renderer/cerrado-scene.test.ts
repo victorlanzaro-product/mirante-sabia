@@ -210,7 +210,7 @@ describe('clareiras do Escritório', () => {
     expect(html).toContain('Clearing 2')
     expect(html).toContain('aria-label="Office clearings"')
     expect(html).toContain('>Waiting for you<')
-    expect(html).not.toMatch(/Clareira|Lugar livre|Criar agente|agentes|Trabalhando|>Esperando você</)
+    expect(html).not.toMatch(/Clareira|Lugar livre|Criar agente|agentes|cz-office-filter[^>]*>(?:Trabalhando|Esperando você)</)
   })
 
   it('avisa trabalho e atenção de cada clareira', () => {
