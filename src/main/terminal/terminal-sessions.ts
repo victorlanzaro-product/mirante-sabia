@@ -151,6 +151,7 @@ export class TerminalSessions {
 
   status(sessionId: string): SessionStatus | undefined { return this.sessions.get(sessionId)?.status ?? this.closed.get(sessionId) }
   hasRunning(): boolean { return [...this.sessions.values()].some((session) => session.status.state === 'running') }
+  hasRunningInProject(projectId: string): boolean { return [...this.sessions.values()].some((session) => session.projectId === projectId && session.status.state === 'running') }
   hasRunningSessionInFolder(folder: string): boolean {
     const target = resolve(folder)
     return [...this.sessions.values()].some((session) => session.status.state === 'running' && resolve(session.path) === target)

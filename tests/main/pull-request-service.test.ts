@@ -2,6 +2,7 @@ import {it,expect,vi} from 'vitest'
 import {EventBus,MemoryEventRepository} from '../../src/core/event-bus'
 import {projectEvents} from '../../src/core/projector'
 import {bootstrapProject,createTask} from '../../src/main/command-service'
+import {deleteProjectHistory} from '../../src/main/history-service'
 import {configurePolicy} from '../../src/main/policy-service'
 import {createPullRequestService,branchName} from '../../src/main/pull-request-service'
 import {pendingIntegrations} from '../../src/renderer/src/operational-projection'
@@ -241,4 +242,52 @@ it('atualiza o PR original sem duplicar commit quando a publicação do evento p
   expect((await t.bus.list(projectId)).filter(event=>event.type==='task.queued'&&event.payload.taskId===dependent.taskId)).toHaveLength(1)
   await t.checkPullRequest(input)
   expect(t.order.filter(type=>type==='execution.integrated')).toHaveLength(2)
+})
+it('só há PR para conferir no GitHub enquanto um PR aberto pelo Mirante continua aberto',async()=>{
+  const {bus,listOpenPullRequests}=await setup()
+  expect(await listOpenPullRequests(projectId)).toEqual([])
+  const at=new Date().toISOString()
+  const emit=(type:EventType,state:'open'|'closed')=>bus.publish({type,id:type+state,projectId,actorId:'human',correlationId:executionId,occurredAt:at,payload:{executionId,taskId:'t',pullRequest:{...pr,branch:'mirante/x',baseBranch:'main',state,openedAt:at}}})
+  await emit('execution.pull_request.opened','open')
+  expect(await listOpenPullRequests(projectId)).toEqual([{projectId,executionId}])
+  await emit('execution.pull_request.updated','closed')
+  expect(await listOpenPullRequests(projectId)).toEqual([])
+})
+
+const stuck=<T>()=>{let release!:(value:T)=>void;const promise=new Promise<T>(resolve=>{release=resolve});return {promise,release}}
+const failedStatus={state:'open' as const,headSha:commitSha,checks:{sha:commitSha,state:'failed' as const,failed:[{name:'testes',url:'https://github.com/ficticio/app/actions/runs/1/job/2'}]}}
+type Setup=Awaited<ReturnType<typeof setup>>
+// Cada caso para no meio da espera pelo GitHub: apagar nessa hora deixaria a gravação atrasada trazer o texto de volta.
+it.each<[string,(t:Setup)=>{started:()=>unknown;run:()=>Promise<unknown>;release:()=>void}]>([
+  ['envio do PR',t=>{const s=stuck<void>();t.api.push.mockReturnValueOnce(s.promise);return {started:()=>expect(t.api.push).toHaveBeenCalled(),run:()=>t.openPullRequest(input),release:()=>s.release()}}],
+  ['log do CI',t=>{const s=stuck<string>();t.api.status.mockResolvedValue(failedStatus as never);t.api.failedLog.mockReturnValueOnce(s.promise);return {started:()=>expect(t.api.failedLog).toHaveBeenCalled(),run:()=>t.prepareCiFix({projectId,executionId}),release:()=>s.release('falhou')}}],
+  ['atualização pedida',t=>{const s=stuck<{state:string;headSha:string}>();t.api.view.mockReturnValueOnce(s.promise);return {started:()=>expect(t.api.view).toHaveBeenCalled(),run:()=>t.refreshPullRequest(input),release:()=>s.release({state:'closed',headSha:commitSha})}}],
+  ['conferência automática',t=>{const s=stuck<typeof failedStatus>();t.api.status.mockReturnValueOnce(s.promise as never);return {started:()=>expect(t.api.status).toHaveBeenCalled(),run:()=>t.checkPullRequest(input),release:()=>s.release(failedStatus)}}],
+])('%s em curso segura a exclusão do histórico, e nada volta depois',async(name,prepare)=>{
+  const t=await setup()
+  if(name!=='envio do PR') await t.openPullRequest(input)
+  const work=prepare(t)
+  const running=work.run()
+  await vi.waitFor(work.started)
+  const before=await t.bus.list(projectId)
+  expect(await deleteProjectHistory(t.bus,projectId,()=>false)).toEqual({ok:false,reason:'busy'})
+  expect(await t.bus.list(projectId)).toEqual(before)
+  expect(t.bus.isWorking('outro-projeto')).toBe(false)
+
+  work.release()
+  await running
+  expect(await deleteProjectHistory(t.bus,projectId,()=>false)).toMatchObject({ok:true})
+  await new Promise(resolve=>setTimeout(resolve,20))
+  expect((await t.state()).tasks).toEqual({})
+  expect(JSON.stringify(await t.bus.list(projectId))).not.toContain('mirante/acao')
+})
+it('envio que falha libera a exclusão, e pedido depois dela não grava nada',async()=>{
+  const t=await setup()
+  t.api.push.mockRejectedValueOnce(Error('sem rede'))
+  await expect(t.openPullRequest(input)).rejects.toThrow('sem rede')
+  expect(await deleteProjectHistory(t.bus,projectId,()=>false)).toMatchObject({ok:true})
+  const after=await t.bus.list(projectId)
+  await expect(t.openPullRequest(input)).rejects.toThrow()
+  await expect(t.checkPullRequest(input)).resolves.toBe('done')
+  expect(await t.bus.list(projectId)).toEqual(after)
 })

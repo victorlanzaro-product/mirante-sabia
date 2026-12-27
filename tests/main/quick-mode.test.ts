@@ -95,6 +95,13 @@ const reviewStarts = (runtime: { starts: FakeSpec[] }) => runtime.starts.filter(
 const devStarts = (runtime: { starts: FakeSpec[] }) => runtime.starts.filter((spec) => spec.mode === 'workspace-write')
 
 describe('Modo Rápido no Main', () => {
+  it('pedido que ainda está começando segura a exclusão do histórico', async () => {
+    const t = await setup({ rules: { implementation: 'ask' } })
+    const starting = t.service.startQuick({ body: 'Pedido em preparo' })
+    expect(t.bus.isWorking(projectId)).toBe(true)
+    await starting
+    expect(t.bus.isWorking(projectId)).toBe(false)
+  })
   it('vai do teste para a pessoa', async () => {
     const t = await setup({ runVerification: async () => ok(), rules: { implementation: 'ask' } })
     const result = await t.service.startQuick({ body: 'Trocar a cor do botão\nPara azul.' })

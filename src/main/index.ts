@@ -3,11 +3,13 @@ import { createGitHub } from './github'
 import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
-import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker } from 'electron'
+import { app, clipboard, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
+import { createFeedbackService } from './feedback-service'
+import { registerPrivacyIpc } from './privacy-ipc'
 import { createProjectOrchestrators, registerOrchestrationIpc, type ProjectOrchestrators } from './orchestration-service'
 import { bootstrapProject, registerCommandService } from './command-service'
 import { registerPrepareProjectIpc } from './prepare-project'
@@ -48,6 +50,8 @@ let keepAwakeExpiryTimer: NodeJS.Timeout | undefined
 let scheduleKeepAwakeRefresh: () => void = () => {}
 let projectClone: ReturnType<typeof createProjectCloneService> | undefined
 
+const refreshProjectStrip = () => BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:projects:changed'))
+
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
   let timer: NodeJS.Timeout | undefined
@@ -55,7 +59,7 @@ function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown })
     if (timer) return
     timer = setTimeout(() => {
       timer = undefined
-      BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:projects:changed'))
+      refreshProjectStrip()
     }, 400)
   })
 }
@@ -75,7 +79,7 @@ function startAttentionNotifications(bus: EventBus, focusProject: (projectId: st
     app.setBadgeCount(getNotificationPreferences().showBadge ? lastBadgeCount : 0)
     onPreferencesChange?.()
   })
-  createAttentionNotifier({
+  return createAttentionNotifier({
     subscribe: (listener) => bus.subscribe(listener),
     projectIds: openIds,
     projectName: async (id) => projectEvents(await bus.list(id)).projects[id]?.name,
@@ -291,7 +295,21 @@ app.whenReady().then(async () => {
     runningIn: (projectId) => pool.forProject(projectId).activeRunCount()
   })
   registerProjectIpc(ipcMain, projectService)
-  startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId), () => {
+  registerPrivacyIpc(ipcMain, {
+    bus: eventBus,
+    projectId: ipcProjectId,
+    // Apagar não gera evento: os contadores de pedidos (faixa e Dock) precisam reler.
+    onDeleted: (projectId) => { refreshProjectStrip(); void attention.refresh(projectId) },
+    isWorking: (projectId) => pool.forProject(projectId).isBusy() || chat.isBusy(projectId) || terminal.sessions.hasRunningInProject(projectId),
+    feedback: createFeedbackService({
+      appVersion: app.getVersion(), platform: process.platform, systemVersion: process.getSystemVersion(),
+      openExternal: (url) => shell.openExternal(url), copy: (text) => clipboard.writeText(text)
+    }),
+    dataFolder: app.getPath('userData'),
+    openPath: (path) => shell.openPath(path),
+    openExternal: (url) => shell.openExternal(url)
+  })
+  const attention = startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId), () => {
     if (!keepAwakeShuttingDown) keepAwakeManager?.update(lastAgentsWorking)
   })
   projectClone = createProjectCloneService({

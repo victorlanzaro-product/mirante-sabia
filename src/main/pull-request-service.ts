@@ -4,7 +4,7 @@ import type { OpenPullRequestInput, OpenPullRequestResult, PullRequestInput, Pul
 import { createTask, decideHumanApproval, unlockReadyDependentTasks } from './command-service'
 import type { createGitHub } from './github'
 import { evaluatePolicy } from './policy-service'
-import { projectScope } from './project-context'
+import { projectScope, requestedProjectId } from './project-context'
 import { redact, redactBounded } from './redaction'
 import { verificationEvidencePrefix } from './verify-delivery'
 
@@ -43,10 +43,12 @@ function serializeCiDiagnostics(diagnostics: CiDiagnostic[], maxChars: number): 
 
 export function createPullRequestService(bus: EventBus, github: ReturnType<typeof createGitHub>) {
   const queues = new Map<string, Promise<unknown>>()
-  function queue<T>(id: string, action: () => Promise<T>) {
-    const next = (queues.get(id) ?? Promise.resolve()).catch(() => {}).then(action)
-    queues.set(id, next)
-    return next.finally(() => { if (queues.get(id) === next) queues.delete(id) })
+  async function queue<T>({ projectId, executionId: id }: { projectId?: string; executionId: string }, action: () => Promise<T>) {
+    return bus.track(requestedProjectId(projectId), () => {
+      const next = (queues.get(id) ?? Promise.resolve()).catch(() => {}).then(action)
+      queues.set(id, next)
+      return next.finally(() => { if (queues.get(id) === next) queues.delete(id) })
+    })
   }
 
   async function delivery(input: PullRequestInput) {
@@ -215,7 +217,7 @@ export function createPullRequestService(bus: EventBus, github: ReturnType<typeo
 
   async function prepareCiFix(input: { projectId?: string; executionId: string }): Promise<{ taskId: string; created: boolean }> {
     if (typeof input?.executionId !== 'string' || !input.executionId.trim()) throw Error('executionId is required.')
-    return queue(input.executionId, async () => {
+    return queue(input, async () => {
       const { projection, projectId } = projectScope(bus, input.projectId)
       const state = await projection(bus)
       const run = state.executions[input.executionId]
@@ -293,10 +295,10 @@ export function createPullRequestService(bus: EventBus, github: ReturnType<typeo
 
   return {
     previewPullRequest,
-    openPullRequest: (input: OpenPullRequestInput) => queue(input.executionId, () => open(input)),
-    refreshPullRequest: (input: PullRequestInput) => queue(input.executionId, () => refresh(input)),
+    openPullRequest: (input: OpenPullRequestInput) => queue(input, () => open(input)),
+    refreshPullRequest: (input: PullRequestInput) => queue(input, () => refresh(input)),
     listOpenPullRequests,
     prepareCiFix,
-    checkPullRequest: (input: PullRequestInput) => queue(input.executionId, () => checkPullRequest(input))
+    checkPullRequest: (input: PullRequestInput) => queue(input, () => checkPullRequest(input))
   }
 }

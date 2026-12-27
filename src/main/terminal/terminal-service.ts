@@ -71,11 +71,11 @@ export function registerTerminalService({ bus, projectId, workspace, spawn, ipc,
     statusGateway,
   })
   const agentApi = {
-    open: async (input: import('../../shared/domain').TerminalOpenRequest) => {
+    open: (input: import('../../shared/domain').TerminalOpenRequest) => bus.track(activeId(), async () => {
       const shellOnly = Boolean(input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).length === 1 && 'worktreeId' in input)
       if (!shellOnly) await refreshWorktrees()
       return agents.open(input)
-    },
+    }),
     sessions: async () => { await refreshWorktrees(); return agents.sessions() },
     canContinue: async (executionId: string) => { await refreshWorktrees(); return agents.canContinue(executionId) }
   }

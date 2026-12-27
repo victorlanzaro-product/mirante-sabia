@@ -5,8 +5,20 @@ import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
 import type { AppPreferences } from './app-preferences'
 import type { ProfileImportConfirmation, ProjectConfigProfile } from './settings-model'
 import type { AppView } from './app-views'
+import type { DeleteHistoryResult, OpenReportResult, PreparedReport, PrepareReportInput } from '../../shared/privacy'
 
 export type { AppView }
+
+export interface PrivacyActions {
+  /** Entregas em pasta própria que ainda não entraram no projeto. */
+  pendingDeliveries: number
+  deleteHistory(): Promise<DeleteHistoryResult>
+  oldCopies(): Promise<string[]>
+  openDataFolder(): Promise<void>
+  openRules(provider: ToolProvider): Promise<void>
+  prepareReport(input: PrepareReportInput): Promise<PreparedReport>
+  openReport(id: string): Promise<OpenReportResult>
+}
 
 export interface SettingsSessionData {
   project?: Project
@@ -52,6 +64,8 @@ export interface SettingsSessionData {
   /** Reabre a apresentação do primeiro uso, sem mudar o projeto. */
   onReviewOnboarding?: () => void
   onDeclarePersonalProfile: (provider: ToolProvider) => void
+  /** Ausente na web e na demonstração: não há histórico gravado nem app para abrir o navegador. */
+  privacy?: PrivacyActions
 }
 
 export interface OperatorSessionValue {

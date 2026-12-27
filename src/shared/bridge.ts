@@ -8,7 +8,8 @@ export interface CloneProgress {
   percent?: number
   message?: string
 }
-import type { ToolDetection } from './tool-detection'
+import type { ToolDetection, ToolProvider } from './tool-detection'
+import type { DeleteHistoryResult, OpenReportResult, PreparedReport, PrepareReportInput } from './privacy'
 import type { MiranteReplyOutcome } from './mirante-chat'
 
 /** Andamento de uma resposta do Mirante. `text` com `replace` recomeça o texto (nova mensagem da ferramenta). */
@@ -118,6 +119,21 @@ export interface MiranteBridge {
   tools: {
     detect(): Promise<ToolDetection[]>
     recheck(): Promise<ToolDetection[]>
+  }
+  privacy: {
+    /** Remove conversas, tarefas e auditoria do projeto ativo. Recusa com trabalho em andamento. */
+    deleteHistory(projectId?: string): Promise<DeleteHistoryResult>
+    /** Nomes dos arquivos antigos que apagar o histórico não remove. */
+    oldCopies(): Promise<string[]>
+    openDataFolder(): Promise<void>
+    /** Abre no navegador as regras da empresa dona da ferramenta. */
+    openRules(provider: ToolProvider): Promise<void>
+  }
+  feedback: {
+    /** Monta o texto exato que vai sair, com segredos escondidos. Nada sai do computador. */
+    prepare(input: PrepareReportInput): Promise<PreparedReport>
+    /** Abre o GitHub no navegador com o texto preparado; quem publica é a pessoa. */
+    open(id: string): Promise<OpenReportResult>
   }
   codex: {
     available(): Promise<boolean>

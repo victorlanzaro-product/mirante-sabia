@@ -19,6 +19,7 @@ import {
   integrateExecution,
   previewIntegration
 } from '../../src/main/command-service'
+import { deleteProjectHistory } from '../../src/main/history-service'
 import { commitWriterWorkspace, prepareWriterWorkspace } from '../../src/main/git-workspace'
 import { createWorkspaceCleanup } from '../../src/main/workspace-cleanup'
 import { configurePolicy } from '../../src/main/policy-service'
@@ -164,6 +165,19 @@ describe('G4a + G4b · Aprovar e integrar como duas ações separadas (repositó
       targetHeadSha: headBefore,
       humanConfirmed: true
     })).rejects.toThrow(/aprovada/i)
+  })
+
+  it('integração em curso segura a exclusão do histórico, e nada volta depois', async () => {
+    const ctx = await setupPendingGitDelivery({ worktreeChanges: { 'entrega.txt': 'ok\n' }, taskTitle: 'Título que não pode voltar' })
+    await decideHumanApproval(ctx.bus, { projectId: ctx.projectId, approvalId: ctx.approvalId, approved: true })
+    const integrating = integrateExecution(ctx.bus, {
+      projectId: ctx.projectId, executionId: ctx.executionId, targetBranch: 'main', sourceCommitSha: ctx.commitSha,
+      targetHeadSha: git(ctx.repo, ['rev-parse', 'HEAD']), humanConfirmed: true
+    })
+    expect(await deleteProjectHistory(ctx.bus, ctx.projectId, () => false)).toEqual({ ok: false, reason: 'busy' })
+    await integrating
+    expect(await deleteProjectHistory(ctx.bus, ctx.projectId, () => false)).toMatchObject({ ok: true })
+    expect(JSON.stringify(await ctx.bus.list(ctx.projectId))).not.toMatch(/Título que não pode voltar|Entrega integrada/)
   })
 
   it('conferir antes de aprovar é só leitura e não libera a integração', async () => {
