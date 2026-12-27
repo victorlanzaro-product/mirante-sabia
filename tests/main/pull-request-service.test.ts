@@ -48,6 +48,8 @@ it('confere pendente e serializa cliques',async()=>{
   expect(t.order.filter(x=>!x.startsWith('agent.')&&!x.startsWith('policy.'))).toEqual(['approval.granted','push','create','execution.pull_request.opened'])
   const body=t.api.create.mock.calls[0][5]
   for(const s of ['Ajustar botão','@\u200bnome','#\u200b12','teste passou','a.txt']) expect(body).toContain(s)
+  // Os títulos são nossos e precisam virar título no GitHub; só o texto vindo da tarefa é neutralizado.
+  expect(body.match(/^## .+$/gm)).toEqual(['## Objetivo','## Resumo do Dev','## Teste do projeto','## Arquivos alterados'])
   expect(body.length).toBeLessThanOrEqual(20000)
   expect((await t.state()).tasks[t.taskId].status).toBe('completed')
   expect(pendingIntegrations(await t.state())).toHaveLength(0)
