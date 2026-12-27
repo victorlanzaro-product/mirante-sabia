@@ -209,7 +209,8 @@ describe('clareiras do Escritório', () => {
     const html = renderToStaticMarkup(createElement(LanguageContext.Provider, { value: 'en' }, createElement(OfficeScene, { seats: team(9), onSelect: () => {}, onCreateAgentAtSeat: () => {} })))
     expect(html).toContain('Clearing 2')
     expect(html).toContain('aria-label="Office clearings"')
-    expect(html).not.toMatch(/Clareira|Lugar livre|Criar agente|agentes/)
+    expect(html).toContain('>Waiting for you<')
+    expect(html).not.toMatch(/Clareira|Lugar livre|Criar agente|agentes|Trabalhando|>Esperando você</)
   })
 
   it('avisa trabalho e atenção de cada clareira', () => {

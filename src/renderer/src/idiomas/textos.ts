@@ -1,3 +1,4 @@
+import { STAGE_NAMES } from '../stage-names'
 import { en } from './en'
 
 export type Language = 'pt-BR' | 'en'
@@ -59,6 +60,8 @@ const pt = {
     freePlaces: (count: number): string => count === 1 ? 'lugar livre' : 'lugares livres',
     filterLabel: 'Filtrar lugares do Escritório',
     all: 'Todos',
+    working: STAGE_NAMES.doing as string,
+    waiting: STAGE_NAMES.needsYou as string,
     clearings: 'Clareiras do Escritório',
     clearing: (number: number) => `Clareira ${number}`,
     freePlace: 'Lugar livre',

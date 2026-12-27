@@ -49,6 +49,8 @@ export const en: Texts = {
     freePlaces: (count: number) => count === 1 ? 'free spot' : 'free spots',
     filterLabel: 'Filter Office spots',
     all: 'All',
+    working: 'Working',
+    waiting: 'Waiting for you',
     clearings: 'Office clearings',
     clearing: (number: number) => `Clearing ${number}`,
     freePlace: 'Free spot',
