@@ -90,6 +90,10 @@ const labels: Record<string, string> = {
 }
 const errorText = (error: unknown): string => { const raw = error instanceof Error ? error.message : String(error); return formatFailureReason(raw) ?? raw }
 
+/** Quanto a revisão espera a resposta do GitHub antes de liberar a integração local. */
+const PR_CHECK_PATIENCE_MS = 8_000
+
+
 export function App() {
   const projectError = useEventStream()
   const { project, projects, specialists, agents, connections, tasks, executions, evidence, approvals, contexts, messages, plans, policy, policyDecisions, events, hydrate } = useAppStore()
@@ -468,6 +472,7 @@ export function App() {
     })
     return () => { cancelled = true }
   }, [demoMode, review?.taskTitle, checkableExecution?.id, integrationTick])
+  const [prChecking, setPrChecking] = useState(false)
   const [prPreview, setPrPreview] = useState<import('../../shared/bridge').PullRequestPreview>()
   const [opening, setOpening] = useState(false)
   const [prMessage, setPrMessage] = useState('')
@@ -480,12 +485,17 @@ export function App() {
     !hasPendingCiFix && window.mirante?.commands.startCiFix)
   useEffect(() => {
     setPrPreview(undefined)
+    setPrChecking(false)
     if (opening || !previewId || !window.mirante?.commands.previewPullRequest || review?.execution?.isolation !== 'git_worktree') return
     let cancelled = false
+    setPrChecking(true)
+    // Sem internet a resposta pode demorar muito: depois disso, integrar no computador volta a ficar disponível.
+    const patience = setTimeout(() => setPrChecking(false), PR_CHECK_PATIENCE_MS)
     void window.mirante.commands.previewPullRequest({ executionId: previewId, projectId: project?.id })
       .then(value => { if (!cancelled) setPrPreview(value) })
       .catch(error => { if (!cancelled) setLaunchError(errorText(error)) })
-    return () => { cancelled = true }
+      .finally(() => { if (!cancelled) { clearTimeout(patience); setPrChecking(false) } })
+    return () => { cancelled = true; clearTimeout(patience) }
   }, [previewId, opening, project?.id, reviewApproval?.id, review?.execution?.commitSha])
   useEffect(() => { setPrMessage('') }, [reviewedId])
   const closeReview = () => {
@@ -1742,7 +1752,7 @@ export function App() {
     {review && <TaskReviewDialog key={reviewedId} folder={reviewedId && folderEditors.length ? { editors: folderEditors, busy: folderBusy, error: folderError, onOpen: openReviewFolder } : undefined} continuation={reviewedId && continueEligibility?.executionId === reviewedId && continueEligibility.allowed ? {
       allowed: true, busy: continueBusy, error: continueError, onContinue: () => { void continueReviewInTerminal() }
     } : undefined} publish={reviewedId ? {
-      preview: prPreview?.executionId === reviewedId ? prPreview : undefined, opening, busy,
+      preview: prPreview?.executionId === reviewedId ? prPreview : undefined, opening, checking: prChecking, busy,
       error: !reviewApproval ? launchError ?? undefined : undefined, message: prMessage,
       open: secretConfirmed => {
         if (!prPreview?.available || !prPreview.baseBranch || prPreview.executionId !== reviewedId || busy) return

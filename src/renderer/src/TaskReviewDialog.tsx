@@ -167,8 +167,8 @@ function DecisionForm({ publish, primary, decision, review, comments }: {
   const approval = review.approvalDiff
   const viaPullRequest = primary.id === 'open_pr'
   const checked = decision.integration?.preview
-  const checking = primary.id === 'approve' && Boolean(decision.integration?.loading)
-  const canIntegrate = Boolean(checked?.canIntegrate)
+  const checking = primary.id === 'approve' && Boolean(decision.integration?.loading || publish?.checking)
+  const canIntegrate = Boolean(checked?.canIntegrate) && !checking
   const blocked = decision.busy || publish?.opening || !approval.allowed
   useEffect(() => { if (decision.adjust) field.current?.focus() }, [decision.adjust])
   const approve = () => {

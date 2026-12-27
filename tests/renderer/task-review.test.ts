@@ -376,6 +376,12 @@ describe('reviewActions · uma ação principal por estado', () => {
     expect(online.secondary.map((item) => item.label)).toEqual(['Só aprovar', 'Pedir ajustes'])
   })
 
+  it('pendente e ainda conferindo o GitHub: espera em vez de oferecer uma ação que vai trocar', () => {
+    const waiting = { opening: false, checking: true }
+    expect(reviewActions(run(), { pending: true, integrableBranch: 'main', publish: waiting }).primary).toEqual({ id: 'approve', label: 'Conferindo o projeto…' })
+    expect(reviewActions(run(), { pending: true, integrableBranch: 'main', publish: { opening: false, checking: false } }).primary).toEqual({ id: 'approve_integrate', label: 'Aprovar e integrar em main' })
+  })
+
   it('aprovada e não integrada: integrar, ou abrir PR quando há GitHub', () => {
     expect(reviewActions(run(), { approved: true, integrationReady: true, integrableBranch: 'main' }).primary).toEqual({ id: 'integrate', label: 'Integrar em main' })
     expect(reviewActions(run(), { approved: true, integrationReady: true, publish: github }).primary).toEqual({ id: 'open_pr', label: 'Abrir PR' })
