@@ -30,7 +30,9 @@ import { nextOperatorAction } from './operator-next-action'
 import { projectAttention } from './project-attention'
 import { stageInSentence } from './stage-names'
 import { handleAttentionAction } from './attention-action'
-import { applyAppPreferences, DEFAULT_APP_PREFERENCES, loadAppPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
+import { applyAppPreferences, loadAppPreferences, resetPreferences, saveAppPreferences, terminalPreferencesFrom, type AppPreferences } from './app-preferences'
+import { TEXTS } from './idiomas/textos'
+import { LanguageContext } from './idiomas/useTexts'
 import { applyProjectProfile, confirmedProfile, type ProfileImportConfirmation, type ProjectConfigProfile, type SettingsSectionId } from './settings-model'
 import { hasSession, hashFor, viewFromHash, type AppView } from './app-views'
 import { AppTabs, selectedTab, tabId, tabPanelId, type AppTab } from './AppTabs'
@@ -118,6 +120,7 @@ export function App() {
   /** Respostas do Mirante sem ponte (web e demo): vivem só nesta janela, nada é gravado. */
   const [localTurns, setLocalTurns] = useState<Array<MiranteChatMessage & { to: string }>>([])
   const [appPreferences, setAppPreferences] = useState<AppPreferences>(loadAppPreferences)
+  const texts = TEXTS[appPreferences.language]
   const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({ enabled: true, showBadge: true, mutedProjectIds: [] })
   const [worktreeSettings, setWorktreeSettings] = useState<WorktreeSettingsInfo | null>(null)
   const [activeView, setActiveView] = useState<AppView>(() => (typeof window !== 'undefined' && window.location.hash) ? viewFromHash() : loadAppPreferences().defaultView)
@@ -814,7 +817,7 @@ export function App() {
     setWorktreeSettings((current) => current ? { ...current, includeEntries: saved } : current)
   })
   const updateAppPreferences = (patch: Partial<AppPreferences>) => setAppPreferences((current) => ({ ...current, ...patch }))
-  const resetAppPreferences = () => setAppPreferences({ ...DEFAULT_APP_PREFERENCES })
+  const resetAppPreferences = () => setAppPreferences(resetPreferences)
   const importProjectProfile = (imported: ProjectConfigProfile, confirmation: ProfileImportConfirmation) => void execute(async () => {
     if (isDemo || !window.mirante) {
       const { worktreeInclude } = confirmedProfile(imported, confirmation)
@@ -1346,13 +1349,14 @@ export function App() {
     step={stepNow}
     onContinue={(step) => setConfirmedSteps((current) => [...current, step])}
     onSkip={closeOnboarding}
+    onLanguage={(language) => updateAppPreferences({ language })}
     tools={{ model: welcomeModel, checking: checkingTools, onRecheck: isFirstUsePreview ? () => setTour((current) => ({ ...current, tool: true })) : recheckTools, ...(isFirstUsePreview ? {} : { demoHref: '?demo=ipe' }) }}
     project={{
       name: isFirstUsePreview ? 'lista-de-compras (fictício)' : project?.name, ready: hasProjectFolder, issue: welcomeProjectIssue ?? undefined, busy: busy || cloneBusy,
       onChoose: isFirstUsePreview ? () => setTour((current) => ({ ...current, project: true })) : chooseProjectFolder,
       clone: isDemo ? undefined : cloneOpen
         ? <CloneProjectCard onClose={() => setCloneOpen(false)} onBusyChange={setCloneBusy} />
-        : <button type="button" className="ob-skip is-quiet" onClick={() => setCloneOpen(true)}>Baixar um projeto do GitHub</button>
+        : <button type="button" className="ob-skip is-quiet" onClick={() => setCloneOpen(true)}>{texts.onboarding.project.download}</button>
     }}
     prepare={{
       ...prepareProps, ...demoPrepare, done: prepared, reviewPreference: firstReviewPreference, onReviewPreference: setFirstReviewPreference,
@@ -1586,18 +1590,18 @@ export function App() {
   const drawerTitle: Record<DrawerId, string> = { plan: 'Plano do projeto', tasks: 'Quadro', agent: selectedAgent ? `Detalhes de ${selectedAgent.name}` : 'Detalhes', mirante: 'Planejar com o Mirante', project: 'Projeto' }
   const openDrawer = (id: DrawerId) => { if (id === 'mirante') setShowMirante(true); if (id === 'plan' || id === 'mirante') setSelectedPlanId(null); setDrawer(id) }
 
-  return <OperatorSessionProvider value={session}>
+  return <LanguageContext.Provider value={appPreferences.language}><OperatorSessionProvider value={session}>
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
     <header className="cz-top" inert={modal || undefined}>
       <div className="cz-brand"><img className="cz-brand-logo" src={brandLogo} alt="" width={40} height={40} draggable={false} /><h1>Mirante Sabiá</h1>
-        {isDemo && <span className="cz-demo">Dados fictícios</span>}
-        <button type="button" className="cz-project" aria-label={`Projeto ${projectName}`} title={project?.workspacePath ?? projectGoal} onClick={() => setDrawer('project')}><Icon name="folder" size={22} /></button>
+        {isDemo && <span className="cz-demo">{texts.top.demo}</span>}
+        <button type="button" className="cz-project" aria-label={texts.top.project(projectName)} title={project?.workspacePath ?? projectGoal} onClick={() => setDrawer('project')}><Icon name="folder" size={22} /></button>
         <div className="cz-projects-host"><ProjectStrip activeId={project?.id} demo={demoStrip} /></div></div>
       <AppTabs activeView={activeView} onSelectTab={selectTab} />
       <div className="cz-top-end">
-        <button type="button" className={'cz-bell' + (pendingCount ? '' : ' is-empty')} title={`Ir para o próximo pedido (${appPreferences.nextRequestShortcut})`} onClick={goNextRequest}><Icon name="bell" size={24} />{pendingCount} {pendingCount === 1 ? 'pedido' : 'pedidos'}</button>
-        <button type="button" className="cz-icon-button" aria-label="Atividade" title="Atividade" aria-current={activeView === 'activity' ? 'page' : undefined} onClick={() => navigate('activity')}><Icon name="activity" size={24} /></button>
-        <button type="button" className="cz-icon-button" aria-label="Configurações" title="Configurações" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => { setSettingsInitialSection('project'); session.openSettings() }}><Icon name="gear" size={26} /></button>
+        <button type="button" className={'cz-bell' + (pendingCount ? '' : ' is-empty')} title={texts.top.nextRequest(appPreferences.nextRequestShortcut)} onClick={goNextRequest}><Icon name="bell" size={24} />{texts.top.requests(pendingCount)}</button>
+        <button type="button" className="cz-icon-button" aria-label={texts.top.activity} title={texts.top.activity} aria-current={activeView === 'activity' ? 'page' : undefined} onClick={() => navigate('activity')}><Icon name="activity" size={24} /></button>
+        <button type="button" className="cz-icon-button" aria-label={texts.top.settings} title={texts.top.settings} aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => { setSettingsInitialSection('project'); session.openSettings() }}><Icon name="gear" size={26} /></button>
       </div>
     </header>
     <p className="sr-only" role="status">{requestStatus}</p>
@@ -1751,5 +1755,5 @@ export function App() {
       onRefresh: isDemo ? () => undefined : () => { setIntegrationError(undefined); setLaunchError(null); setIntegrationTick((tick) => tick + 1) }
     } : undefined} pauseNotice={reviewPauseNotice} next={nextStep} />}
   </main>
-  </OperatorSessionProvider>
+  </OperatorSessionProvider></LanguageContext.Provider>
 }

@@ -1,13 +1,11 @@
 import type { AppView } from './app-views'
+import { useTexts } from './idiomas/useTexts'
 import { nextTabForKey, Tabs } from './ui'
 
 export type AppTab = 'ade' | 'office'
 
 /** Duas formas de ver a mesma sessão, nesta ordem. Atividade e Configurações ficam fora da lista de abas. */
-export const APP_TABS: ReadonlyArray<{ view: AppTab; label: string }> = [
-  { view: 'ade', label: 'Trabalho' },
-  { view: 'office', label: 'Escritório' }
-]
+export const APP_TABS: readonly AppTab[] = ['ade', 'office']
 
 export const tabPanelId = 'app-tab-panel'
 export const tabId = (view: AppTab) => `app-tab-${view}`
@@ -17,11 +15,9 @@ export function selectedTab(view: AppView): AppTab | undefined {
   return view === 'ade' || view === 'office' ? view : undefined
 }
 
-const tabItems = APP_TABS.map(({ view, label }) => ({ id: view, label }))
-
 /** Setas, Home e End movem entre as abas (padrão WAI-ARIA de abas com ativação automática). */
 export function tabForKey(current: AppTab, key: string): AppTab | undefined {
-  return nextTabForKey(tabItems, current, key)
+  return nextTabForKey(APP_TABS.map((id) => ({ id })), current, key)
 }
 
 export interface AppTabsProps {
@@ -30,5 +26,6 @@ export interface AppTabsProps {
 }
 
 export function AppTabs(props: AppTabsProps) {
-  return <Tabs items={tabItems} selected={selectedTab(props.activeView)} onSelect={props.onSelectTab} label="Áreas do projeto" tabId={tabId} panelId={tabPanelId} />
+  const { tabs, tabsLabel } = useTexts().top
+  return <Tabs items={APP_TABS.map((id) => ({ id, label: tabs[id] }))} selected={selectedTab(props.activeView)} onSelect={props.onSelectTab} label={tabsLabel} tabId={tabId} panelId={tabPanelId} />
 }

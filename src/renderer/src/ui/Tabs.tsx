@@ -3,7 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 export interface TabItem<T extends string> { id: T; label: ReactNode }
 
 /** Setas, Home e End movem entre as abas em ciclo (padrão WAI-ARIA de abas com ativação automática). */
-export function nextTabForKey<T extends string>(items: ReadonlyArray<TabItem<T>>, current: T, key: string): T | undefined {
+export function nextTabForKey<T extends string>(items: ReadonlyArray<Pick<TabItem<T>, 'id'>>, current: T, key: string): T | undefined {
   const index = items.findIndex((item) => item.id === current)
   const last = items.length - 1
   const next = key === 'ArrowRight' ? (index + 1) % items.length

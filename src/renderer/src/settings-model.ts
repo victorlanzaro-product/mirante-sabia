@@ -58,8 +58,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: 'appearance',
     group: 'preferences',
     title: 'Aparência',
-    subtitle: 'Tema visual, tamanho de fonte, vista inicial e animações do Escritório.',
-    keywords: ['aparencia', 'tema', 'claro', 'escuro', 'contraste', 'fonte', 'tamanho', 'escritorio', 'animacao']
+    subtitle: 'Idioma, tema visual, tamanho de fonte, vista inicial e animações do Escritório.',
+    keywords: ['aparencia', 'tema', 'claro', 'escuro', 'contraste', 'fonte', 'tamanho', 'escritorio', 'animacao', 'idioma', 'lingua', 'portugues', 'ingles', 'language', 'english']
   },
   {
     id: 'notifications',
