@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Project } from '../../shared/domain'
+import { GIT_MISSING_REASON, isGitMissingError } from '../../shared/git-missing'
+import { GitMissingNotice } from './cerrado/GitMissingNotice'
 import { CloneProjectCard } from './CloneProjectCard'
 
 // "git" como palavra solta: caminhos como /digital/ ou /github/ não contam (nem `.git` ou `/git/`).
@@ -7,13 +9,14 @@ const MENTIONS_GIT = /(?<![\w/.-])git(?![\w-])|repositório/i
 
 export function isNonGitProjectError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
-  return MENTIONS_GIT.test(message) && !/commit|HEAD/i.test(message)
+  return !isGitMissingError(error) && MENTIONS_GIT.test(message) && !/commit|HEAD/i.test(message)
 }
 
 export function projectError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('há execuções em andamento')) return 'Este projeto tem uma execução em andamento. Aguarde o término para fechá-lo.'
   if (message.includes('projeto inicial')) return 'O projeto inicial fica sempre na lista.'
+  if (isGitMissingError(error)) return GIT_MISSING_REASON
   if (/permission|permissão|EACCES|EPERM/i.test(message)) return 'Sem acesso à pasta. Escolha uma pasta com permissão de leitura e escrita.'
   if (/commit|HEAD/i.test(message)) return 'Escolha um repositório Git com pelo menos um commit.'
   if (MENTIONS_GIT.test(message)) return 'Escolha a raiz de um repositório Git válido. Inicialização automática fica fora — o Mirante não inicia o Git.'
@@ -26,6 +29,7 @@ export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: {
   const [recent, setRecent] = useState<Project[]>([])
   const [notice, setNotice] = useState('')
   const [nonGitRejected, setNonGitRejected] = useState(false)
+  const [gitMissing, setGitMissing] = useState(false)
   const [opening, setOpening] = useState(false)
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -44,6 +48,7 @@ export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: {
     setOpening(true)
     setNotice('')
     setNonGitRejected(false)
+    setGitMissing(false)
     try {
       const next = await (recentProject ? window.mirante!.projects.resume(recentProject.id) : window.mirante!.projects.choose())
       // Somente o Main confirma a troca. Remontar descarta formulários e sessões da origem.
@@ -52,7 +57,9 @@ export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: {
         return
       }
     } catch (error) {
-      setNotice(projectError(error))
+      const missing = isGitMissingError(error)
+      setGitMissing(missing)
+      setNotice(missing ? '' : projectError(error))
       setNonGitRejected(isNonGitProjectError(error))
     }
     lock.current = false
@@ -66,6 +73,7 @@ export function ProjectPicker({ activeId, busy, chooseLabel = 'Abrir pasta' }: {
     </div>
     {downloadOpen && <div id={downloadCardId}><CloneProjectCard disabled={busy} onClose={() => setDownloadOpen(false)} onBusyChange={setDownloading} /></div>}
     {opening && <small role="status">Abrindo projeto…</small>}
+    {gitMissing && <GitMissingNotice onFound={() => setGitMissing(false)} />}
     {notice && <small role="alert">{notice}</small>}
     {recent.length ? <details>
       <summary>Recentes ({recent.length})</summary>

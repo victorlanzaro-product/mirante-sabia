@@ -18,7 +18,8 @@ import { LEGACY_PROJECT_ID } from '../shared/domain'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
 import { fallbackToLegacy, getActiveProjectId, ipcScoped, ipcProjectId, knownProjectIds, loadProjectRegistry, onActiveProjectChange } from './active-project'
-import { hydrateUserPath, registerToolDetectionIpc } from './tool-detection'
+import { hydrateUserPath, refreshUserPath } from './executables'
+import { detectTools, registerToolDetectionIpc, resolveInstalledTool } from './tool-detection'
 import { createProjectService, ensureDefaultSquad, registerProjectIpc } from './project-service'
 import { createProjectCloneService, registerProjectCloneIpc } from './project-clone'
 import { createAttentionNotifier } from './attention-notifier'
@@ -30,8 +31,6 @@ import { getNotificationPreferences, loadNotificationPreferences, onNotification
 import type { TerminalSessions } from './terminal/terminal-sessions'
 import { mkdir } from 'node:fs/promises'
 import { createMiranteChatService, MIRANTE_CHAT_CHANNELS, registerMiranteChatIpc, type MiranteChatService } from './mirante-chat-service'
-import { detectTools } from './tool-detection'
-import type { SessionAgent } from './terminal/agent-session'
 import { createOpenFolderService, folderForScope } from './open-folder'
 import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './pull-request-monitor'
 import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, registerKeepAwakeShutdown } from './keep-awake'
@@ -187,7 +186,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
   ipcMain.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
   registerPrepareProjectIpc(eventBus)
-  registerToolDetectionIpc(ipcMain)
+  registerToolDetectionIpc(ipcMain, { refreshPath: refreshUserPath })
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
   const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, {
     permissions, gateway,
@@ -207,7 +206,7 @@ app.whenReady().then(async () => {
       await mkdir(dir, { recursive: true })
       return dir
     },
-    detectTools: () => detectTools(),
+    detectTools: () => detectTools({ refreshPath: refreshUserPath }),
     notify: (event) => {
       if (event.projectId !== getActiveProjectId()) return
       BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(MIRANTE_CHAT_CHANNELS.event, event))
@@ -216,12 +215,7 @@ app.whenReady().then(async () => {
   miranteChat = chat
   registerMiranteChatIpc(ipcMain, chat, ipcProjectId)
   notifyProjectChanges(eventBus)
-  let terminalToolPaths: Promise<Map<SessionAgent, string>> | undefined
-  const resolveTerminalAgent = async (agent: SessionAgent) => {
-    terminalToolPaths ??= detectTools().then((items) => new Map(items.flatMap((item) => item.executablePath ? [[item.provider, item.executablePath] as const] : []))).catch(() => new Map())
-    return (await terminalToolPaths).get(agent)
-  }
-  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: resolveTerminalAgent, statusGateway: gateway })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: (agent) => resolveInstalledTool(agent), statusGateway: gateway })
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)

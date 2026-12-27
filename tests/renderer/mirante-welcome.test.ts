@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MiranteProjectIntro, MiranteWelcome } from '../../src/renderer/src/cerrado/MiranteWelcome'
 import { nextWelcomeStage, resolveWelcomeStage } from '../../src/renderer/src/first-run'
+import { TEXTS } from '../../src/renderer/src/idiomas/textos'
 import { buildWelcome, demoWelcome, EXPLAIN_PROJECT_SUGGESTION } from '../../src/renderer/src/welcome-model'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 
@@ -34,12 +35,22 @@ describe('estado real das ferramentas e do projeto', () => {
     const model = buildWelcome({ detections: [detection('claude-code', 'signed_out'), detection('codex-cli', 'missing'), detection('cursor-agent', 'signed_out')], checking: false, hasProject: false, desktop: true })
     expect(model.tools.map((tool) => [tool.provider, tool.status, tool.command])).toEqual([
       ['claude-code', 'signed_out', 'claude auth login'],
-      ['codex-cli', 'missing', 'npm install -g @openai/codex'],
+      ['codex-cli', 'missing', 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'],
       ['cursor-agent', 'signed_out', 'agent login']
     ])
     expect(model.hasReadyTool).toBe(false)
     expect(model.miranteTool).toBeUndefined()
     expect(model.setupComplete).toBe(false)
+  })
+
+  it('versão antiga diz qual cópia o app usa e como atualizar essa cópia, em português e inglês', () => {
+    const input = { detections: [detection('claude-code', 'incompatible', { executablePath: '/opt/homebrew/bin/claude', updateCommand: 'brew upgrade claude-code' })], checking: false, hasProject: false, desktop: true }
+    for (const language of ['pt-BR', 'en'] as const) {
+      const row = buildWelcome(input, TEXTS[language]).tools[0]
+      expect(row.command).toBe('brew upgrade claude-code')
+      expect(row.detail).toContain('/opt/homebrew/bin/claude')
+      expect(row.detail).toContain(language === 'en' ? 'old version' : 'versão antiga')
+    }
   })
 
   it('o Mirante pensa com a primeira ferramenta pronta, Claude Code antes do Codex', () => {
@@ -93,7 +104,7 @@ describe('mensagem de boas-vindas', () => {
     expect(html).toContain('não encontrei no computador')
     expect(html).toContain('falta entrar com a sua conta')
     expect(html).toContain('<code>claude auth login</code>')
-    expect(html).toContain('<code>npm install -g @openai/codex</code>')
+    expect(html).toContain('<code>curl -fsSL https://chatgpt.com/codex/install.sh | sh</code>')
     expect(html).toContain('Conferir de novo')
   })
 

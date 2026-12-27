@@ -4,9 +4,11 @@ import { LANGUAGES, type Language } from '../idiomas/textos'
 import { LanguageContext, useTexts } from '../idiomas/useTexts'
 import { modelLabel, onboardingSteps, type OnboardingKind, type OnboardingStep } from '../onboarding-model'
 import type { WelcomeModel } from '../welcome-model'
+import type { ProjectInspection } from '../../../shared/bridge'
 import { providerCanImplement } from '../../../shared/provider-capabilities'
 import { Button } from '../ui'
 import { miranteSprite, sceneArt, spriteForPose } from './cast'
+import { GitMissingNotice } from './GitMissingNotice'
 import { ToolChecklist } from './MiranteWelcome'
 import { canPrepare, PrepareProjectFields, type PrepareProjectCardProps } from './PrepareProjectCard'
 import './onboarding.css'
@@ -17,7 +19,7 @@ export interface OnboardingProps {
   kind: OnboardingKind
   step: OnboardingStep
   tools: { model: WelcomeModel; checking: boolean; onRecheck: () => void; demoHref?: string }
-  project: { name?: string; ready: boolean; issue?: 'not_git'; busy: boolean; onChoose: () => void; clone?: ReactNode }
+  project: { name?: string; ready: boolean; issue?: 'not_git' | 'git_missing'; onGitFound?: (inspection: ProjectInspection) => void; busy: boolean; onChoose: () => void; clone?: ReactNode }
   prepare: PrepareProjectCardProps & { done: boolean; reviewPreference: ReviewPreference; onReviewPreference: (value: ReviewPreference) => void }
   request: { text: string; busy: boolean; onChange: (text: string) => void; onSend: () => void }
   error?: string
@@ -50,6 +52,7 @@ function ToolStep({ tools, onContinue }: { tools: OnboardingProps['tools']; onCo
 
 function ProjectStep({ project, onContinue }: { project: OnboardingProps['project']; onContinue: () => void }) {
   const { next, project: t } = useTexts().onboarding
+  if (!project.ready && project.issue === 'git_missing' && project.onGitFound) return <GitMissingNotice onFound={project.onGitFound} />
   return <>
     {project.ready
       ? <p className="ob-found"><span className="ob-check" aria-hidden="true">✓</span>{t.open(project.name ?? t.unnamed)}</p>
@@ -83,6 +86,7 @@ function TeamStep({ prepare, onContinue }: { prepare: OnboardingProps['prepare']
     {command
       ? <p className="ob-found"><span className="ob-check" aria-hidden="true">✓</span>{t.testBefore} <code>{command}</code> {t.testAfter}</p>
       : <p className="cz-prepare-warning">{t.noTest}</p>}
+    {prepare.onGitFound && <GitMissingNotice onFound={prepare.onGitFound} />}
     {notGit && <p className="cz-prepare-warning" role="alert">{t.notGit} {prepare.onChooseOtherFolder && <button type="button" disabled={busy} onClick={prepare.onChooseOtherFolder}>{project.chooseOther}</button>}</p>}
     {!prepare.done && <details className="ob-more"><summary>{t.adjust}</summary>
       <div className="cz-prepare">

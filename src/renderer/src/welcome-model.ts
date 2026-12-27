@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE, TEXTS, type Texts } from './idiomas/textos'
 import { preferredReadyTool, TOOL_CATALOG, toolDescriptor, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
 import { providerCanImplement } from '../../shared/provider-capabilities'
 
@@ -33,23 +34,23 @@ export interface WelcomeInput {
   desktop: boolean
 }
 
-function rowFor(provider: ToolProvider, input: WelcomeInput): WelcomeToolRow {
+function rowFor(provider: ToolProvider, input: WelcomeInput, t: Texts['tools']): WelcomeToolRow {
   const tool = toolDescriptor(provider)
-  const base = { provider, label: tool.name, ...(!providerCanImplement(provider) ? { capabilityNote: 'Só conversa e leitura por enquanto.' } : {}) }
-  if (!input.desktop) return { ...base, status: 'desktop_only', detail: 'dá para verificar no app desktop' }
+  const base = { provider, label: tool.name, ...(!providerCanImplement(provider) ? { capabilityNote: t.readOnly } : {}) }
+  if (!input.desktop) return { ...base, status: 'desktop_only', detail: t.desktopOnly }
   const detection = input.detections?.find((item) => item.provider === provider)
-  if (!detection) return { ...base, status: 'checking', detail: input.checking ? 'verificando…' : 'ainda não verificado' }
+  if (!detection) return { ...base, status: 'checking', detail: input.checking ? t.checking : t.unchecked }
   switch (detection.state) {
-    case 'ready': return { ...base, status: 'ready', detail: detection.version ? `pronto (${detection.version})` : 'pronto' }
-    case 'missing': return { ...base, status: 'missing', detail: 'não encontrei no computador', command: tool.installCommand }
-    case 'signed_out': return { ...base, status: 'signed_out', detail: 'falta entrar com a sua conta', command: tool.loginCommand }
-    case 'incompatible': return { ...base, status: 'incompatible', detail: 'versão antiga; atualize', command: tool.installCommand }
-    case 'error': return { ...base, status: 'error', detail: detection.nextAction }
+    case 'ready': return { ...base, status: 'ready', detail: t.ready(detection.version) }
+    case 'missing': return { ...base, status: 'missing', detail: t.missing, command: tool.installCommand }
+    case 'signed_out': return { ...base, status: 'signed_out', detail: t.signedOut, command: detection.loginCommand ?? tool.loginCommand }
+    case 'incompatible': return { ...base, status: 'incompatible', detail: t.outdated(detection.executablePath), command: detection.updateCommand ?? tool.installCommand }
+    case 'error': return { ...base, status: 'error', detail: t.failed }
   }
 }
 
-export function buildWelcome(input: WelcomeInput): WelcomeModel {
-  const tools = TOOL_CATALOG.map((tool) => rowFor(tool.provider, input))
+export function buildWelcome(input: WelcomeInput, texts: Texts = TEXTS[DEFAULT_LANGUAGE]): WelcomeModel {
+  const tools = TOOL_CATALOG.map((tool) => rowFor(tool.provider, input, texts.tools))
   const ready = input.desktop && input.detections ? preferredReadyTool(input.detections) : undefined
   const hasReadyTool = Boolean(ready)
   return {
@@ -63,9 +64,9 @@ export function buildWelcome(input: WelcomeInput): WelcomeModel {
 }
 
 /** Versão fictícia da demonstração: tudo resolvido, para mostrar a experiência completa. */
-export function demoWelcome(): WelcomeModel {
+export function demoWelcome({ tools: t }: Texts = TEXTS[DEFAULT_LANGUAGE]): WelcomeModel {
   return {
-    tools: TOOL_CATALOG.map((tool) => ({ provider: tool.provider, label: tool.name, status: 'ready' as const, detail: 'pronto (simulado)', ...(!providerCanImplement(tool.provider) ? { capabilityNote: 'Só conversa e leitura por enquanto.' } : {}) })),
+    tools: TOOL_CATALOG.map((tool) => ({ provider: tool.provider, label: tool.name, status: 'ready' as const, detail: t.simulated, ...(!providerCanImplement(tool.provider) ? { capabilityNote: t.readOnly } : {}) })),
     miranteTool: TOOL_CATALOG[0].name,
     hasReadyTool: true,
     hasProject: true,

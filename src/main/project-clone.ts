@@ -8,6 +8,7 @@ import type { Project } from '../shared/domain'
 import type { CloneProgress } from '../shared/bridge'
 export type { CloneProgress } from '../shared/bridge'
 import { CLONE_URL_ERRORS, parseCloneUrl } from '../shared/git-clone-url'
+import { assertGitAvailable } from './git-check'
 import { minimalEnv } from './terminal/terminal-sessions'
 import { getGitCloneFailureMessage } from './git-clone-failure'
 
@@ -59,6 +60,7 @@ export interface ProjectCloneDeps {
   /** Tests may map a validated github.com URL to a local bare repository. */
   resolveRemote?: (canonical: string) => string
   spawnProcess?: typeof spawn
+  gitAvailable?: () => Promise<boolean>
   killGroup?: (pid: number, signal: NodeJS.Signals) => void
   now?: () => number
   newId?: () => string
@@ -282,6 +284,7 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
       }
       starting = reservation
       try {
+        await assertGitAvailable(deps.gitAvailable)
         if (await realpath(selectedParent).catch(() => undefined) !== selectedParent) throw new Error('Escolha outra pasta de destino.')
         if (reservation.cancelled) throw new Error(interruptedMessage)
         const destination = resolve(selectedParent, parsed.repo)

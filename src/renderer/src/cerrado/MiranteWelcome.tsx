@@ -1,13 +1,19 @@
 import { useState } from 'react'
 import { EXPLAIN_PROJECT_SUGGESTION, type WelcomeModel, type WelcomeToolRow } from '../welcome-model'
+import type { ProjectInspection } from '../../../shared/bridge'
 import { CloneProjectCard } from '../CloneProjectCard'
+import type { Texts } from '../idiomas/textos'
+import { useTexts } from '../idiomas/useTexts'
+import { CommandLine } from './CommandLine'
+import { GitMissingNotice } from './GitMissingNotice'
 
 export type WelcomeDisplay = 'open' | 'done' | 'demo'
 
 export interface MiranteWelcomeProps {
   model: WelcomeModel
   display: WelcomeDisplay
-  projectIssue?: 'not_git'
+  projectIssue?: 'not_git' | 'git_missing'
+  onGitFound?: (inspection: ProjectInspection) => void
   checking?: boolean
   onRecheck?: () => void
   onChooseProject?: () => void
@@ -18,39 +24,25 @@ export interface MiranteWelcomeProps {
   demoHref?: string
 }
 
-const STATUS_MARK: Record<WelcomeToolRow['status'], { mark: string; label: string; tone: string }> = {
-  ready: { mark: '✓', label: 'pronto', tone: 'is-ok' },
-  missing: { mark: '!', label: 'precisa de ação', tone: 'is-todo' },
-  signed_out: { mark: '!', label: 'precisa de ação', tone: 'is-todo' },
-  incompatible: { mark: '!', label: 'precisa de ação', tone: 'is-todo' },
-  error: { mark: '×', label: 'com erro', tone: 'is-error' },
-  checking: { mark: '…', label: 'verificando', tone: 'is-wait' },
-  desktop_only: { mark: '·', label: 'só no app desktop', tone: 'is-wait' }
-}
-
-function CommandLine({ command, onRunInTerminal }: { command: string; onRunInTerminal?: (command: string) => void }) {
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    void navigator.clipboard?.writeText(command).then(() => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    }).catch(() => undefined)
-  }
-  return <span className="cz-welcome-command">
-    <code>{command}</code>
-    <button type="button" onClick={copy}>{copied ? 'Copiado' : 'Copiar'}</button>
-    {onRunInTerminal && <button type="button" onClick={() => onRunInTerminal(command)}>Abrir no terminal</button>}
-  </span>
+const STATUS_MARK: Record<WelcomeToolRow['status'], { mark: string; label: keyof Texts['tools']['marks']; tone: string }> = {
+  ready: { mark: '✓', label: 'ready', tone: 'is-ok' },
+  missing: { mark: '!', label: 'todo', tone: 'is-todo' },
+  signed_out: { mark: '!', label: 'todo', tone: 'is-todo' },
+  incompatible: { mark: '!', label: 'todo', tone: 'is-todo' },
+  error: { mark: '×', label: 'failed', tone: 'is-error' },
+  checking: { mark: '…', label: 'checking', tone: 'is-wait' },
+  desktop_only: { mark: '·', label: 'desktopOnly', tone: 'is-wait' }
 }
 
 /** Estado real de cada ferramenta, com o comando que resolve. */
 export function ToolChecklist({ tools, onRunInTerminal }: { tools: readonly WelcomeToolRow[]; onRunInTerminal?: (command: string) => void }) {
+  const { marks } = useTexts().tools
   return <ul className="cz-welcome-tools">
     {tools.map((tool) => {
       const status = STATUS_MARK[tool.status]
       return <li key={tool.provider} className={status.tone}>
         <span className="cz-welcome-mark" aria-hidden="true">{status.mark}</span>
-        <span><b>{tool.label}</b> <span className="sr-only">({status.label})</span>· {tool.detail}</span>
+        <span><b>{tool.label}</b> <span className="sr-only">({marks[status.label]})</span>· {tool.detail}</span>
         {tool.capabilityNote && <small className="cz-welcome-capability">{tool.capabilityNote}</small>}
         {tool.command && <CommandLine command={tool.command} onRunInTerminal={onRunInTerminal} />}
       </li>
@@ -58,7 +50,7 @@ export function ToolChecklist({ tools, onRunInTerminal }: { tools: readonly Welc
   </ul>
 }
 
-function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject, onRecheckProject, onRunInTerminal, demoHref, allowProjectDownload, downloadOpen, downloadBusy, onToggleDownload, onDownloadBusyChange }: Omit<MiranteWelcomeProps, 'display'> & {
+function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject, onRecheckProject, onGitFound, onRunInTerminal, demoHref, allowProjectDownload, downloadOpen, downloadBusy, onToggleDownload, onDownloadBusyChange }: Omit<MiranteWelcomeProps, 'display'> & {
   allowProjectDownload: boolean
   downloadOpen: boolean
   downloadBusy: boolean
@@ -78,6 +70,7 @@ function WelcomeBody({ model, projectIssue, checking, onRecheck, onChooseProject
         <strong>Uma pasta de projeto</strong>
         {model.hasProject
           ? <span className="cz-welcome-done"><span aria-hidden="true">✓ </span>pasta escolhida</span>
+          : projectIssue === 'git_missing' && onGitFound ? <GitMissingNotice onFound={onGitFound} />
           : model.desktop
             ? <div className="cz-welcome-project-setup">
                 <p role={projectIssue ? 'alert' : 'status'}>{projectIssue === 'not_git'

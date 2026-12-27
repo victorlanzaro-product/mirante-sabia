@@ -1,23 +1,21 @@
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { cp, lstat, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
-import { promisify } from 'node:util'
 
 import type { EvidenceFile } from '../shared/domain'
+import { isGitMissingError } from '../shared/git-missing'
+import { runGit } from './git-check'
 import { redact, redactBounded } from './redaction'
 
-const runFile = promisify(execFile)
-
 async function git(cwd: string, args: string[]): Promise<string> {
-  const result = await runFile('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
+  const result = await runGit(['-C', cwd, ...args], { maxBuffer: 10 * 1024 * 1024 })
   return result.stdout.trim()
 }
 
 async function gitRaw(cwd: string, args: string[]): Promise<string> {
-  const result = await runFile('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 })
+  const result = await runGit(['-C', cwd, ...args], { maxBuffer: 10 * 1024 * 1024 })
   return result.stdout
 }
 
@@ -29,7 +27,11 @@ export interface PreparedWorkspace {
 }
 
 export async function detectGitRoot(workspace: string): Promise<string | undefined> {
-  try { return await git(workspace, ['rev-parse', '--show-toplevel']) } catch { return undefined }
+  try { return await git(workspace, ['rev-parse', '--show-toplevel']) } catch (error) {
+    // Sem Git no computador não dá para dizer que a pasta não é um repositório.
+    if (isGitMissingError(error)) throw error
+    return undefined
+  }
 }
 
 /** SHA do HEAD atual do repositório do workspace; `undefined` fora do Git. */
@@ -49,7 +51,7 @@ export const repositoryFolder = (root: string) => `${basename(root)}-${createHas
 
 async function isGitIgnored(cwd: string, relativePath: string): Promise<boolean> {
   try {
-    await runFile('git', ['-C', cwd, 'check-ignore', '-q', '--no-index', '--', relativePath], { encoding: 'utf8' })
+    await runGit(['-C', cwd, 'check-ignore', '-q', '--no-index', '--', relativePath])
     return true
   } catch {
     return false
@@ -99,7 +101,8 @@ export function parseWorktreeInclude(text: string): string[] {
 }
 
 export async function readWorktreeInclude(workspace: string): Promise<{ root?: string; entries: string[]; worktreeRoot: string }> {
-  const root = await detectGitRoot(workspace)
+  // Tela de Configurações: sem Git, abre sem as opções dele. O aviso fica no painel do projeto.
+  const root = await detectGitRoot(workspace).catch(() => undefined)
   if (!root) return { entries: [], worktreeRoot: worktreeRootPath() }
   let entries: string[] = []
   try {

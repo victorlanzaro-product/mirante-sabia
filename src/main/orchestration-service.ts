@@ -13,6 +13,7 @@ import { isProviderId, LEGACY_PROJECT_ID, type DomainEvent, type Execution, type
 import { createDefaultRuntimeRegistry } from '../runtimes/codex/factory'
 import type { RunSpec, RuntimeAvailability, RuntimeExit, RuntimeOutput, RuntimeRun } from '../runtimes/domain'
 import { commitWriterWorkspace, detectGitRoot, inspectWriterCommit, listUntrackedFiles, prepareWriterWorkspace, readBaseSha, readWorktreeHead, removeNewUntracked, restoreIsolatedHead, type PreparedWorkspace } from './git-workspace'
+import { requireGit } from './git-check'
 import { parsePlanProposal } from './plan'
 import { keepPlanOnReadyProviders, planningRules } from './plan-context'
 import { compactTaskMemory, shouldCompactTaskMemory } from './memory-service'
@@ -308,6 +309,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       await recordDispatchRefusal(reason)
       throw new Error(missingProfileMessage(provider, state, agentId))
     }
+    // Sem Git, a tarefa rodaria direto na pasta da pessoa, sem cópia separada nem entrega para aprovar.
+    if (kind === 'implementation') await requireGit()
     await restoreWorkspace()
     const adapter = adapterFor(provider)
     if (!adapter.isAvailable(persistedWorkspace)) {
@@ -1154,6 +1157,8 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     // Política negada: recusa antes de criar a tarefa, para não deixar tarefa sobrando.
     const effectBefore = before.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation
     if (effectBefore === 'deny') throw new Error('Negado pela política do projeto.')
+    // Sem Git: mesma regra, e a pessoa vê o que instalar em vez de uma tarefa parada na fila.
+    await requireGit()
     const { taskId } = await createTask(bus, { projectId, ...quick, mode: 'quick' })
     const executionOf = (state: ReturnType<typeof projectEvents>) => Object.values(state.executions).filter((execution) => execution.taskId === taskId && execution.kind === 'implementation').at(-1)
     let failure: string | undefined
@@ -1184,6 +1189,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     if (!plan || plan.projectId !== projectId || plan.status !== 'applied') throw new Error('Aprove o plano antes de começar.')
     const effect = before.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation
     if (effect === 'deny') throw new Error('Negado pela política do projeto.')
+    await requireGit()
     const isPlanTask = (taskId: string) => taskId.startsWith(`plan-task:${planId}:`)
     const ready = Object.values(before.tasks).filter((task) => isPlanTask(task.id) && task.status === 'queued')
     const reasons = new Map<string, string>()
@@ -1222,6 +1228,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
       const stateBefore = projectEvents(await bus.list(projectId))
       if ((stateBefore.policies[`policy:${projectId}`]?.rules.implementation ?? defaultPolicyRules.implementation) === 'deny') throw new Error('Negado pela política do projeto.')
       if (!options.prepareCiFix) throw new Error('Correção de CI indisponível.')
+      await requireGit()
       const prepared = await options.prepareCiFix({ projectId, executionId })
       const before = projectEvents(await bus.list(projectId))
       const task = before.tasks[prepared.taskId]

@@ -16,6 +16,29 @@ export const en: Texts = {
     meta: 'Applies to this computer and is saved',
     note: 'The English translation is in progress: some screens still appear in Portuguese. The Mirante language does not change your code.'
   },
+  tools: {
+    ready: (version) => version ? `ready (${version})` : 'ready',
+    simulated: 'ready (simulated)',
+    missing: 'not found on this computer. To install it:',
+    signedOut: 'you still need to sign in:',
+    outdated: (path) => path ? `old version. Mirante uses the copy at ${path}. To update that copy:` : 'old version. To update it:',
+    failed: 'I could not check it. Check again; if it keeps failing, open the tool in your terminal to see what happens.',
+    checking: 'checking…',
+    unchecked: 'not checked yet',
+    desktopOnly: 'you can check it in the desktop app',
+    readOnly: 'Chat and reading only for now.',
+    marks: { ready: 'ready', todo: 'needs action', failed: 'error', checking: 'checking', desktopOnly: 'desktop app only' },
+    copy: 'Copy',
+    copied: 'Copied',
+    openInTerminal: 'Open in terminal'
+  },
+  git: {
+    missing: 'Git is missing on this computer. It keeps every version of the project and separates the agents’ work from your folder. Run this command in the Mac Terminal:',
+    after: 'An Apple window will ask to install it. When it finishes, come back here. You do not need to reopen Mirante.',
+    recheck: 'Check again',
+    checking: 'Checking…',
+    still: 'I still cannot find Git. If the installation is running, wait for it to finish and check again.'
+  },
   review: {
     adjustNotice: 'When you request changes, the agent goes back to work right away and uses your AI account.'
   },

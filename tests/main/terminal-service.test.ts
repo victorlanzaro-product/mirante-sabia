@@ -27,15 +27,15 @@ function fakeIpc() {
 const until = async (check: () => boolean) => { for (let i = 0; i < 100 && !check(); i++) await new Promise((r) => setTimeout(r, 20)); expect(check()).toBe(true) }
 
 describe('A1b-1 · worktrees conhecidos vêm do Main', () => {
-  it('lista a pasta do projeto e os worktrees do Git, com id estável e sem caminho relativo', () => {
+  it('lista a pasta do projeto e os worktrees do Git, com id estável e sem caminho relativo', async () => {
     const porcelain = 'worktree /p/main\nHEAD abc\n\nworktree /p/wt-1\nHEAD def\n\nworktree rel/x\n'
-    const list = listWorktrees('/p/main', () => porcelain)
+    const list = await listWorktrees('/p/main', () => porcelain)
     expect(list.map((w) => w.path)).toEqual(['/p/main', '/p/wt-1'])
     expect(list[1].id).toBe(worktreeId('/p/wt-1'))
     expect(list[1].id).toMatch(/^wt-[0-9a-f]{16}$/)
   })
-  it('pasta sem Git: só a própria pasta', () => {
-    expect(listWorktrees('/p/x', () => { throw new Error('not a git repo') })).toEqual([{ id: worktreeId('/p/x'), path: '/p/x' }])
+  it('pasta sem Git: só a própria pasta', async () => {
+    expect(await listWorktrees('/p/x', () => { throw new Error('not a git repo') })).toEqual([{ id: worktreeId('/p/x'), path: '/p/x' }])
   })
 })
 

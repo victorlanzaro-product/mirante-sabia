@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute, normalize } from 'node:path'
+import { runGit } from '../git-check'
 import type { EventBus } from '../../core/event-bus'
 import { terminalHistory, TerminalSessions, type KnownWorktree, type ShellFactory } from './terminal-sessions'
 import { registerTerminalIpc, TERMINAL_CHANNELS, type IpcLike } from './terminal-ipc'
@@ -13,15 +14,15 @@ import type { ActivitySignal } from './session-activity'
 export const worktreeId = (path: string) => `wt-${createHash('sha256').update(path).digest('hex').slice(0, 16)}`
 
 /** Worktrees do projeto: a pasta do projeto e os worktrees que o Git lista para ela. */
-export function listWorktrees(workspace: string, gitList: (cwd: string) => string = defaultGitList): KnownWorktree[] {
+export async function listWorktrees(workspace: string, gitList: (cwd: string) => string | Promise<string> = defaultGitList): Promise<KnownWorktree[]> {
   const paths = new Set<string>()
   if (isAbsolute(workspace)) paths.add(normalize(workspace))
   let porcelain = ''
-  try { porcelain = gitList(workspace) } catch { /* pasta sem Git: só a própria pasta */ }
+  try { porcelain = await gitList(workspace) } catch { /* pasta ou computador sem Git: só a própria pasta */ }
   for (const line of porcelain.split('\n')) if (line.startsWith('worktree ')) { const path = line.slice(9).trim(); if (isAbsolute(path)) paths.add(normalize(path)) }
   return [...paths].map((path) => ({ id: worktreeId(path), path }))
 }
-const defaultGitList = (cwd: string) => execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd, encoding: 'utf8', timeout: 5000 })
+const defaultGitList = async (cwd: string) => (await runGit(['worktree', 'list', '--porcelain'], { cwd, timeout: 5000 })).stdout
 
 /** getsid(2) é a syscall 310 no macOS. O Perl do sistema vem em todo Mac; Python só existe com as ferramentas da Apple. */
 const DARWIN_SESSION_MEMBERS = 'my $sid = shift; for (split /\\s+/, `/bin/ps -u $< -o pid=`) { next unless /^\\d+$/; print "$_\\n" if syscall(310, $_ + 0) == $sid }'
@@ -58,8 +59,10 @@ export function registerTerminalService({ bus, projectId, workspace, spawn, ipc,
     const requested = activeId()
     const path = await workspace()
     if (requested !== activeId()) return []
+    const found = await listWorktrees(path)
+    if (requested !== activeId()) return []
     owner = requested
-    known = listWorktrees(path)
+    known = found
     return known
   }
   ipc.handle(TERMINAL_CHANNELS.worktrees, async () => (await refreshWorktrees()).map(({ id, path }) => ({ id, path, sessionId: sessions.sessionFor(id) ?? null })))
