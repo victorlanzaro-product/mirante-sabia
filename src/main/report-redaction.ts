@@ -20,7 +20,11 @@ const PHRASE = new RegExp(String.raw`(?<login>${LOGIN_AND})?(?<name>${NAME})(?<s
 
 // "troquei a senha (de x) para y", "a senha foi mudada para y", "changed my password to y"
 const CHANGED = String.raw`(?:troc|mud|alter|atualiz|reset|configur)(?:ei|ar|o|ou|amos|aram|ando|ad[ao])|troqu(?:ei|e|em)|(?:re)?defin(?:i|ir|iu|id[ao])|chang(?:e|ed|ing)|(?:re)?set|updat(?:e|ed|ing)|switch(?:ed|ing)?`
-const CHANGE = new RegExp(String.raw`(?<![\p{L}\d])(?:(?:${CHANGED})(?:[^\S\n]+\p{L}+){0,3}?[^\S\n]+(?:${NAME})|(?:${NAME})(?:[^\S\n]+(?:já|foi|was|has|been|is|está|tinha|sido)){0,3}[^\S\n]+(?:${CHANGED}))(?![\p{L}\d])["'*_”’»]{0,3}${qualifier('d[aeo]s?|n[ao]s?|of|for').replace('{0,3}', '{0,3}?')}(?:[^\S\n]+(?:de|from)[^\S\n]+(?<old>\S+))?[^\S\n]+(?<to>para|pra|pro|por|como|to|as)[^\S\n]+${VALUE}`, 'giu')
+const CHANGE = new RegExp(String.raw`(?<![\p{L}\d])(?:(?:${CHANGED})(?:[^\S\n]+\p{L}+){0,3}?[^\S\n]+(?:${NAME})|(?:${NAME})(?:[^\S\n]+(?:já|foi|was|has|been|is|está|tinha|sido)){0,3}[^\S\n]+(?:${CHANGED}))(?![\p{L}\d])["'*_”’»]{0,3}${qualifier('d[aeo]s?|n[ao]s?|of|for').replace('{0,3}', '{0,3}?')}(?:[^\S\n]+(?:de|from)[^\S\n]+(?<old>\S+))?[^\S\n]+(?<to>para|pra|pro|por|como|to|as)(?:[^\S\n]*(?<strong>[:：]=?|=>?|[-–—]>|→)\s*|[^\S\n]+)${VALUE}`, 'giu')
+// "troquei a senha, agora é y", "I changed my password and now it's y"
+const NOW = new RegExp(String.raw`(?<![\p{L}\d])(?:${CHANGED})(?:[^\S\n]+\p{L}+){0,3}?[^\S\n]+(?:${NAME})(?![\p{L}\d])${qualifier('d[aeo]s?|n[ao]s?|of|for')}[^\S\n]*[,;.]?[^\S\n]+(?:(?:e|and)[^\S\n]+)?(?:agora|now)[^\S\n]+(?:(?:ela|it)[^\S\n]+)?(?:é|eh|is|it['’]s)(?:[^\S\n]*(?<strong>[:：])\s*|[^\S\n]+)${VALUE}`, 'giu')
+// Rótulo sozinho na linha, em negrito ou como título, com o valor embaixo: "**Senha**\nx", "## Senha\nx"
+const LABEL = new RegExp(String.raw`^[^\S\n]*(?:[-*+>][^\S\n]+)?(?:#{1,6}[^\S\n]+[*_]{0,3}|[*_]{1,3})(?:(?:minha|meu|nova|novo|my|new)[^\S\n]+)?(?:${NAME})${qualifier('d[aeo]s?|n[ao]s?|of|for')}[*_]{0,3}[^\S\n]*\n\s*${VALUE}`, 'gimu')
 
 const QUOTED = /^["'“‘«`]/
 /**
@@ -84,12 +88,13 @@ function maskChanges(input: string): string {
   let position = 0
   for (const match of input.matchAll(CHANGE)) {
     if (match.index < position) continue
-    const { old, to, value } = match.groups as { old?: string; to: string; value: string }
+    const { old, to, strong, value } = match.groups as { old?: string; to: string; strong?: string; value: string }
     const start = match.index + match[0].length - value.length
     const after = input.slice(start, start + 300)
     const word = bare(value)
     let length = 0
     if (COUNTED.test(after)) length = 0
+    else if (strong) length = strongLength(input.slice(start), value, false)
     else if (QUOTED.test(value) || telling(word)) length = value.length
     else if (NOT_A_VALUE.has(word.toLowerCase())) length = ledLength(after, value)
     // "por engano", "como teste": sem cara de senha, só "para" e "to" dizem qual é a nova.
@@ -105,6 +110,32 @@ function maskChanges(input: string): string {
   }
   return out + input.slice(position)
 }
+
+/** Esconde o valor no fim de cada trecho achado; `measure` diz quanto dele é segredo, ou 0. */
+function maskValues(input: string, pattern: RegExp, measure: (after: string, value: string, strong: boolean) => number): string {
+  let out = ''
+  let position = 0
+  for (const match of input.matchAll(pattern)) {
+    const { value, strong } = match.groups as { value: string; strong?: string }
+    const start = match.index + match[0].length - value.length
+    const length = value.startsWith(MASK) || !bare(value) ? 0 : measure(input.slice(start), value, strong !== undefined)
+    if (!length) continue
+    out += input.slice(position, start) + MASK
+    position = start + input.slice(start, start + length).replace(/[.,;]+$/, '').length
+  }
+  return out + input.slice(position)
+}
+
+const maskNow = (input: string): string => maskValues(input, NOW, (after, value, strong) =>
+  strong ? strongLength(after, value, false) : sentenceLength(after.slice(0, 300), value, true))
+
+/** Embaixo do rótulo pode vir uma frase: só some o que tem cara de senha ou está sozinho na linha. */
+const maskLabels = (input: string): string => maskValues(input, LABEL, (after, value) => {
+  const word = bare(value)
+  if (QUOTED.test(value) || telling(word)) return value.length
+  const alone = after.split('\n', 1)[0].trim() === value
+  return alone && !NOT_A_VALUE.has(word.toLowerCase()) ? value.length : 0
+})
 
 function maskPhrases(input: string): string {
   let out = ''
@@ -142,4 +173,4 @@ function maskPhrases(input: string): string {
 }
 
 /** `normalize`: no Mac, texto colado pode trazer "é" em dois caracteres. */
-export const redactReport = (text: string): string => maskPhrases(maskChanges(redact(text.normalize('NFC'))))
+export const redactReport = (text: string): string => maskPhrases(maskLabels(maskNow(maskChanges(redact(text.normalize('NFC'))))))
