@@ -116,6 +116,30 @@ describe('senha escrita em frase no relato', () => {
     'I changed my password to test it', 'I changed the password to something stronger', 'the password remains visible', 'the password is the problem'
   ])('frase comum não muda: %j', (text) => expect(redactReport(text)).toBe(text))
 
+  it.each([
+    ['mudei a senha para: batata', 'mudei a senha para: [REDACTED]'],
+    ['mudei a senha para: abc123xyz e travou', 'mudei a senha para: [REDACTED] e travou'],
+    ['mudei a senha para:abc123xyz', 'mudei a senha para:[REDACTED]'],
+    ['mudei a senha para:\nbatata\nDepois travou', 'mudei a senha para:\n[REDACTED]\nDepois travou'],
+    ['a senha foi alterada para: cavalo azul. Depois travou', 'a senha foi alterada para: [REDACTED]. Depois travou'],
+    ['troquei a senha de batata1 para: hunter2', 'troquei a senha de [REDACTED] para: [REDACTED]'],
+    ['I changed my password to: potato', 'I changed my password to: [REDACTED]'],
+    ['troquei a senha, agora é batata', 'troquei a senha, agora é [REDACTED]'],
+    ['troquei a senha e agora é hunter2, mas travou', 'troquei a senha e agora é [REDACTED], mas travou'],
+    ['Mudei a senha do banco. Agora é: batata', 'Mudei a senha do banco. Agora é: [REDACTED]'],
+    ['I changed my password, now it is potato', 'I changed my password, now it is [REDACTED]'],
+    ["I changed my password and now it's hunter2", "I changed my password and now it's [REDACTED]"],
+    ['**Senha**\nbatata', '**Senha**\n[REDACTED]'],
+    ['- **Senha do banco**\n\n  hunter2\nDepois travou', '- **Senha do banco**\n\n  [REDACTED]\nDepois travou'],
+    ['## Senha\n`batata doce`', '## Senha\n[REDACTED]'],
+    ['__Password__\nhunter2 não entra', '__Password__\n[REDACTED] não entra']
+  ])('esconde com dois-pontos na troca, em "agora é" e na linha de baixo do rótulo: %j', (text, expected) => expect(redactReport(text)).toBe(expected))
+
+  it.each([
+    'mudei a senha para: 12 caracteres', 'troquei a senha, agora é obrigatória', 'troquei a senha e agora é recusada', 'troquei a senha, agora é impossível entrar',
+    'troquei a senha, agora o app trava', 'I changed my password, now it is rejected', '**Senha**\nO campo não aceita acento', '**Senha**\nObrigatória', '## Senha\n\n## Login', 'a tela de senha\ntravou'
+  ])('frase comum parecida não muda: %j', (text) => expect(redactReport(text)).toBe(text))
+
   it('esconde mais de uma na mesma frase e mantém o que o app já escondia', () => {
     expect(redactReport('esqueci a senha: batata, e o token é cenoura9')).not.toMatch(/batata|cenoura/)
     expect(redactReport('Falhou com API_KEY=valor-ficticio-123 na tela')).toBe('Falhou com API_KEY=[REDACTED] na tela')
@@ -126,7 +150,7 @@ describe('senha escrita em frase no relato', () => {
   })
   it('responde rápido no maior texto aceito, mesmo repetitivo', () => {
     const started = performance.now()
-    for (const part of ['senha ', 'senha de a ', 'usuario e ', 'a senha é ', 'senha\t(', 'troquei a senha ', 'a senha é o meu ', 'mudei a senha de a ', '**Senha:** ', 'senha foi foi ']) redactReport(part.repeat(2_000).slice(0, 2_000))
+    for (const part of ['senha ', 'senha de a ', 'usuario e ', 'a senha é ', 'senha\t(', 'troquei a senha ', 'a senha é o meu ', 'mudei a senha de a ', '**Senha:** ', 'senha foi foi ', 'mudei a senha para: ', 'troquei a senha, agora é ', '**Senha**\n', '# senha de a ']) redactReport(part.repeat(2_000).slice(0, 2_000))
     expect(performance.now() - started).toBeLessThan(1_000)
   })
 })

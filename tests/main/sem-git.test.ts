@@ -7,6 +7,9 @@ import { join } from 'node:path'
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
+// O app também procura nas pastas do Homebrew e afins. Aqui só vale o Git de mentira, senão o teste acharia o de quem o roda.
+vi.mock('../../src/main/executables', async (original) => ({ ...await original<object>(), readdUserPath: () => process.env.PATH ?? '' }))
+
 const starts: Array<{ cwd: string; mode: string }> = []
 vi.mock('../../src/runtimes/codex/runtime', async (original) => ({
   ...await original<object>(),
