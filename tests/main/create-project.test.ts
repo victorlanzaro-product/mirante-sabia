@@ -51,7 +51,7 @@ describe('Main create project command', () => {
       expect(Object.values(state.agents).every((agent) => agent.projectId === projectId)).toBe(true)
       expect(Object.values(state.connections)).toEqual([])
       expect(Object.keys(state.tasks)).toEqual([])
-      await expect(createTask(bus, { projectId, title: 'Primeira tarefa', objective: 'Fazer algo verificável', acceptanceCriteria: ['Passa'] })).rejects.toThrow('Executable specialist agent does not exist.')
+      await expect(createTask(bus, { projectId, title: 'Primeira tarefa', objective: 'Fazer algo verificável', acceptanceCriteria: ['Passa'] })).rejects.toThrow('Falta no time quem execute este pedido')
       const { agentId } = await createAgent(bus, { projectId, name: 'Desenvolvedor', role: 'developer', mission: 'Implementar com testes.', animal: 'onca-pintada', autoReviewRoute: true })
       const { taskId } = await createTask(bus, { projectId, title: 'Primeira tarefa', objective: 'Fazer algo verificável', acceptanceCriteria: ['Passa'] })
       expect(projectEvents(await bus.list(projectId)).tasks[taskId]).toMatchObject({ assigneeId: agentId, status: 'queued' })

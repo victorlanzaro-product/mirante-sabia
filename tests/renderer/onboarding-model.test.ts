@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_REQUESTS, modelLabel, onboardingKind, onboardingStep, onboardingSteps, readSkipped, writeSkipped } from '../../src/renderer/src/onboarding-model'
+import { FIRST_REQUESTS, modelLabel, onboardingKind, onboardingStep, onboardingSteps, readSkipped, readStarted, writeSkipped, writeStarted } from '../../src/renderer/src/onboarding-model'
 
 const step = { toolReady: true, hasProject: true, prepared: true, confirmed: [] as const }
 const kind = { stage: 'open' as const, hasProject: false, prepared: false, asked: false, skipped: false, started: false, review: false }
@@ -56,6 +56,19 @@ describe('quando o onboarding aparece', () => {
     writeSkipped(['first'], storage)
     expect(readSkipped(storage)).toEqual(['first'])
     expect(readSkipped({ ...storage, getItem: () => '{' })).toEqual([])
+  })
+
+  it('fechar o app antes do primeiro pedido não perde a etapa, e pular é outra lista', () => {
+    const data = new Map<string, string>()
+    const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => { data.set(key, value) } }
+    writeStarted(['projeto-ficticio'], storage)
+    const started = readStarted(storage).includes('projeto-ficticio')
+    const reopened = { ...kind, stage: 'done' as const, hasProject: true, prepared: true, started }
+    expect(onboardingKind(reopened)).toBe('project')
+    expect(onboardingKind({ ...reopened, asked: true })).toBeNull()
+    expect(readSkipped(storage)).toEqual([])
+    writeStarted([], storage)
+    expect(readStarted(storage)).toEqual([])
   })
 })
 
