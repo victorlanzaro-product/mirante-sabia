@@ -253,6 +253,8 @@ export function pullRequestCiLabel(pullRequest: Pick<NonNullable<Execution['pull
 export interface PublishActions {
   preview?: import('../../shared/domain').PullRequestPreview
   opening: boolean
+  /** Ainda conferindo se a entrega pode virar PR: a ação principal espera, para não trocar debaixo do clique. */
+  checking?: boolean
   busy: boolean
   message?: string
   error?: string
@@ -284,7 +286,7 @@ export interface ReviewActionContext {
   integrationFailed?: boolean
   /** Entrega concluída: a ação principal é seguir adiante. */
   nextLabel?: string
-  publish?: Pick<PublishActions, 'preview' | 'opening'>
+  publish?: Pick<PublishActions, 'preview' | 'opening' | 'checking'>
   commentCount?: number
   canContinue?: boolean
   canOpenFolder?: boolean
@@ -319,7 +321,7 @@ export function reviewActions(review: Pick<TaskReview, 'execution'>, context: Re
         : updates ? `Aprovar e atualizar PR #${updates.number}` : pending ? 'Aprovar e abrir PR' : 'Abrir PR'
     }
   } else if (pending) {
-    primary = context.checking ? { id: 'approve', label: 'Conferindo o projeto…' }
+    primary = context.checking || publish?.checking ? { id: 'approve', label: 'Conferindo o projeto…' }
       : context.integrableBranch ? { id: 'approve_integrate', label: `Aprovar e integrar em ${context.integrableBranch}` }
         : { id: 'approve', label: integrationReady ? 'Só aprovar' : 'Aprovar entrega' }
   } else if (integrable && integrationReady) primary = { id: 'integrate', label: integrateLabel }

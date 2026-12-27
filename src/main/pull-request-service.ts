@@ -119,12 +119,13 @@ export function createPullRequestService(bus: EventBus, github: ReturnType<typeo
     if ((approval.status === 'pending' || input.approvalId) && input.approvalId !== approval.id) throw Error('A aprovação mudou.')
     const tests = Object.values(state.evidence).filter(e => e.executionId === executionId && e.id.startsWith(verificationEvidencePrefix(executionId)))
       .map(e => [e.command, e.status === 'ok' ? 'Passou' : 'Falhou', e.content].join(' ')).join('\n')
-    const body = inert([
-      '## Objetivo', redactBounded(task.objective, 4000),
-      '## Resumo do Dev', redactBounded(run.result?.summary ?? '', 6000),
-      '## Teste do projeto', redactBounded(tests || 'Sem teste automático.', 4000),
-      '## Arquivos alterados', redactBounded(files, 5000)
-    ].join('\n\n')).slice(0, 20000)
+    // Os títulos ficam fora do `inert`: com o caractere invisível, o GitHub mostraria `##` como texto.
+    const body = [
+      '## Objetivo', inert(redactBounded(task.objective, 4000)),
+      '## Resumo do Dev', inert(redactBounded(run.result?.summary ?? '', 6000)),
+      '## Teste do projeto', inert(redactBounded(tests || 'Sem teste automático.', 4000)),
+      '## Arquivos alterados', inert(redactBounded(files, 5000))
+    ].join('\n\n').slice(0, 20000)
     await evaluatePolicy(bus, { action: 'integration', actorId: 'human', resourceId: executionId, humanConfirmed: true }, projectId)
     if (approval.status === 'pending') await decideHumanApproval(bus, { projectId, approvalId: approval.id, approved: true })
     try {
