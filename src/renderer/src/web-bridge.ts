@@ -223,6 +223,16 @@ export function createWebMiranteBridge(options: WebMiranteBridgeOptions): WebMir
       detect: () => invoke('mirante:runtime:detect-tools'),
       recheck: () => invoke('mirante:runtime:recheck-tools')
     },
+    privacy: {
+      deleteHistory: (projectId) => invoke('mirante:privacy:delete-history', projectId),
+      oldCopies: () => invoke('mirante:privacy:old-copies'),
+      openDataFolder: () => invoke('mirante:privacy:open-data-folder'),
+      openRules: (provider) => invoke('mirante:privacy:open-rules', provider)
+    },
+    feedback: {
+      prepare: (input) => invoke('mirante:feedback:prepare', input),
+      open: (id) => invoke('mirante:feedback:open', id)
+    },
     codex: {
       available: () => invoke('mirante:runtime:available'),
       availability: () => invoke('mirante:runtime:availability'),
