@@ -1,0 +1,218 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createIpcHub, UnknownChannelError } from '../../src/main/ipc-hub'
+import { createLocalServer, type LocalServer } from '../../src/main/local-server'
+
+interface SseEvent {
+  event: string
+  data: unknown
+}
+
+async function openSse(url: string): Promise<{
+  nextEvent: () => Promise<SseEvent>
+  close: () => void
+}> {
+  const controller = new AbortController()
+  const response = await fetch(url, { signal: controller.signal })
+  if (!response.ok || !response.body) {
+    throw new Error(`SSE falhou com status ${response.status}`)
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const queue: SseEvent[] = []
+  const waiters: Array<(ev: SseEvent) => void> = []
+
+  const pump = async () => {
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        let idx = buffer.indexOf('\n\n')
+        while (idx !== -1) {
+          const block = buffer.slice(0, idx)
+          buffer = buffer.slice(idx + 2)
+          idx = buffer.indexOf('\n\n')
+          let event = 'message'
+          let dataRaw = ''
+          for (const line of block.split('\n')) {
+            if (line.startsWith('event:')) event = line.slice(6).trim()
+            else if (line.startsWith('data:')) dataRaw += line.slice(5).trim()
+          }
+          if (!dataRaw) continue
+          const parsed: SseEvent = { event, data: JSON.parse(dataRaw) }
+          const waiter = waiters.shift()
+          if (waiter) waiter(parsed)
+          else queue.push(parsed)
+        }
+      }
+    } catch {
+      /* abort esperado no close() */
+    }
+  }
+  void pump()
+
+  return {
+    nextEvent() {
+      const queued = queue.shift()
+      if (queued) return Promise.resolve(queued)
+      return new Promise((resolve) => waiters.push(resolve))
+    },
+    close() {
+      controller.abort()
+    }
+  }
+}
+
+describe('IpcHub e servidor local HTTP/SSE (PR 1.1)', () => {
+  const servers: LocalServer[] = []
+
+  afterEach(async () => {
+    while (servers.length) {
+      await servers.pop()!.close()
+    }
+  })
+
+  it('IpcHub espelha handlers no alvo secundário e bloqueia canais não registrados', async () => {
+    const mirrored: string[] = []
+    const hub = createIpcHub({
+      handle: (channel) => { mirrored.push(channel) }
+    })
+    hub.handle('mirante:events:list', (_event, projectId) => [`ok:${String(projectId)}`])
+
+    expect(mirrored).toEqual(['mirante:events:list'])
+    expect(hub.has('mirante:events:list')).toBe(true)
+    expect(hub.has('mirante:events:publish')).toBe(false)
+
+    const result = await hub.invoke('mirante:events:list', { id: 1, send: () => undefined }, 'proj-1')
+    expect(result).toEqual(['ok:proj-1'])
+
+    await expect(
+      hub.invoke('mirante:events:publish', { id: 1, send: () => undefined }, {})
+    ).rejects.toBeInstanceOf(UnknownChannelError)
+  })
+
+  it('exige token de sessão e bloqueia origens externas', async () => {
+    const hub = createIpcHub()
+    hub.handle('mirante:workspace:current', () => '/tmp/workspace')
+    const server = createLocalServer({ hub })
+    servers.push(server)
+    const addr = await server.start()
+
+    const health = await fetch(`${addr.url}/api/health`)
+    expect(health.status).toBe(200)
+    expect(await health.json()).toEqual({ ok: true })
+
+    const noToken = await fetch(`${addr.url}/api/invoke`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ channel: 'mirante:workspace:current' })
+    })
+    expect(noToken.status).toBe(401)
+
+    const wrongToken = await fetch(`${addr.url}/api/invoke`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer token-errado'
+      },
+      body: JSON.stringify({ channel: 'mirante:workspace:current' })
+    })
+    expect(wrongToken.status).toBe(401)
+
+    const evilOrigin = await fetch(`${addr.url}/api/invoke`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'https://evil.example',
+        authorization: `Bearer ${addr.token}`
+      },
+      body: JSON.stringify({ channel: 'mirante:workspace:current' })
+    })
+    expect(evilOrigin.status).toBe(403)
+
+    const forbiddenChannel = await fetch(`${addr.url}/api/invoke`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:5173',
+        authorization: `Bearer ${addr.token}`
+      },
+      body: JSON.stringify({ channel: 'mirante:events:publish', args: [{}] })
+    })
+    expect(forbiddenChannel.status).toBe(404)
+  })
+
+  it('despacha comandos, entrega broadcast SSE e limpa assinaturas ao fechar cliente', async () => {
+    const hub = createIpcHub()
+    const destroyed = vi.fn()
+    let emitToSubscriber: ((data: string) => void) | undefined
+
+    hub.handle('mirante:commands:create-task', (_event, input: { title: string }) => ({ taskId: `task:${input.title}` }))
+    hub.handle('mirante:terminal:subscribe', (event, sessionId: string) => {
+      emitToSubscriber = (data: string) => event.sender.send('mirante:terminal:data', sessionId, data)
+      event.sender.once?.('destroyed', destroyed)
+      return true
+    })
+
+    const server = createLocalServer({ hub })
+    servers.push(server)
+    const addr = await server.start()
+
+    const sse = await openSse(`${addr.url}/api/events?token=${encodeURIComponent(addr.token)}`)
+    const ready = await sse.nextEvent()
+    expect(ready.event).toBe('ready')
+    const { clientId } = ready.data as { clientId: number }
+    expect(typeof clientId).toBe('number')
+    expect(server.clientCount()).toBe(1)
+
+    const createRes = await fetch(`${addr.url}/api/invoke`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:5173',
+        authorization: `Bearer ${addr.token}`
+      },
+      body: JSON.stringify({
+        channel: 'mirante:commands:create-task',
+        args: [{ title: 'demo' }],
+        clientId
+      })
+    })
+    expect(createRes.status).toBe(200)
+    expect(await createRes.json()).toEqual({ ok: true, result: { taskId: 'task:demo' } })
+
+    server.broadcast('mirante:event', { id: 'ev-1', type: 'task.created' })
+    const broadcastEvent = await sse.nextEvent()
+    expect(broadcastEvent).toEqual({
+      event: 'message',
+      data: { channel: 'mirante:event', args: [{ id: 'ev-1', type: 'task.created' }] }
+    })
+
+    const subRes = await fetch(`${addr.url}/api/invoke`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${addr.token}`
+      },
+      body: JSON.stringify({
+        channel: 'mirante:terminal:subscribe',
+        args: ['sess-42'],
+        clientId
+      })
+    })
+    expect(subRes.status).toBe(200)
+    emitToSubscriber?.('hello terminal\r\n')
+    const termEvent = await sse.nextEvent()
+    expect(termEvent).toEqual({
+      event: 'message',
+      data: { channel: 'mirante:terminal:data', args: ['sess-42', 'hello terminal\r\n'] }
+    })
+
+    sse.close()
+    await vi.waitFor(() => {
+      expect(destroyed).toHaveBeenCalledTimes(1)
+      expect(server.clientCount()).toBe(0)
+    })
+  })
+})

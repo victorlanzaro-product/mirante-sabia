@@ -1,6 +1,7 @@
 import type { ProjectModels } from '../shared/work-models'
 import { redactBounded } from './redaction'
 import { ipcMain } from 'electron'
+import type { IpcHandleTarget } from './ipc-hub'
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
@@ -957,47 +958,47 @@ export async function cleanupProjectWorktrees(bus: EventBus, requestedProjectId?
   return { removedCount: await cleanup.sweep(projectId) }
 }
 
-export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>, cleanup?: ReturnType<typeof createWorkspaceCleanup>) {
+export function registerCommandService(bus: EventBus, permissions?: ReturnType<typeof import('./permission-requests').createPermissionRequests>, cleanup?: ReturnType<typeof createWorkspaceCleanup>, ipc: IpcHandleTarget = ipcMain) {
   if (permissions) {
-    ipcMain.handle('mirante:commands:decide-permission', (_, input: Parameters<typeof permissions.decide>[0]) => permissions.decide(ipcScoped(input)))
-    ipcMain.handle('mirante:commands:remove-allowed-command', (_, input: Parameters<typeof permissions.remove>[0]) => permissions.remove(ipcScoped(input)))
+    ipc.handle('mirante:commands:decide-permission', (_, input: Parameters<typeof permissions.decide>[0]) => permissions.decide(ipcScoped(input)))
+    ipc.handle('mirante:commands:remove-allowed-command', (_, input: Parameters<typeof permissions.remove>[0]) => permissions.remove(ipcScoped(input)))
   }
   // The renderer can only bootstrap the legacy/default project. New projects
   // are created by createProject after Main validates their folder.
-  ipcMain.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
-  ipcMain.handle('mirante:commands:configure-project', async (_event, input: ConfigureProjectInput) => configureProject(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:bootstrap', () => bootstrapProject(bus))
+  ipc.handle('mirante:commands:configure-project', async (_event, input: ConfigureProjectInput) => configureProject(bus, ipcScoped(input)))
   // Sem create-project no IPC: projetos novos só nascem de window.mirante.projects.choose() (pasta escolhida no Main).
-  ipcMain.handle('mirante:commands:select-codex-personal', async (_event, projectId?: string) => selectCodexPersonalProfile(bus, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:set-project-models', (_event, input: Parameters<typeof setProjectModels>[1]) => setProjectModels(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:set-verification-command', async (_event, command: string, projectId?: string) => setVerificationCommand(bus, command, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:configure-agent', async (_event, input: ConfigureAgentInput) => configureAgent(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => {
+  ipc.handle('mirante:commands:select-codex-personal', async (_event, projectId?: string) => selectCodexPersonalProfile(bus, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:set-project-models', (_event, input: Parameters<typeof setProjectModels>[1]) => setProjectModels(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:set-verification-command', async (_event, command: string, projectId?: string) => setVerificationCommand(bus, command, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:select-runtime-personal', async (_event, provider: ProviderId, projectId?: string) => selectRuntimePersonalProfile(bus, provider, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:set-agent-runtime', async (_event, input: { agentId: string; provider: string; model?: string; projectId?: string }) => setAgentRuntime(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:configure-agent', async (_event, input: ConfigureAgentInput) => configureAgent(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:create-agent', async (_event, input: CreateAgentInput) => createAgent(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:create-connection', async (_event, input: CreateConnectionInput) => createConnection(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:create-task', async (_event, input: CreateTaskInput) => {
     // O Modo Rápido nasce só de `startQuick`: o renderer não escolhe o modo da tarefa.
     const { mode: _mode, ciFix: _ciFix, ...rest } = input ?? ({} as CreateTaskInput)
     return createTask(bus, ipcScoped(rest))
   })
-  ipcMain.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:share-context', async (_event, input: ShareContextInput) => shareTaskContext(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:submit-review', async (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:decide-approval', async (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:preview-integration', async (_event, input: PreviewIntegrationInput) => previewIntegration(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:integrate-execution', async (_event, input: IntegrateExecutionInput) => integrateExecution(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:decide-plan', async (_event, input: PlanDecisionInput) => decidePlanProposal(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:edit-plan', async (_event, input: PlanEditInput) => editPlanProposal(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:issue-agent-instruction', async (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, ipcScoped(input)))
-  ipcMain.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId), cleanup))
-  ipcMain.handle('mirante:commands:save-worktree-include', async (_event, entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, ipcProjectId(projectId)))
-  ipcMain.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId), cleanup))
+  ipc.handle('mirante:commands:send-message', async (_event, input: SendMessageInput) => sendOperatorMessage(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:share-context', async (_event, input: ShareContextInput) => shareTaskContext(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:submit-review', async (_event, input: ReviewDecisionInput) => submitReviewDecision(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:decide-approval', async (_event, input: ApprovalDecisionInput) => decideHumanApproval(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:preview-integration', async (_event, input: PreviewIntegrationInput) => previewIntegration(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:integrate-execution', async (_event, input: IntegrateExecutionInput) => integrateExecution(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:decide-plan', async (_event, input: PlanDecisionInput) => decidePlanProposal(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:edit-plan', async (_event, input: PlanEditInput) => editPlanProposal(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:issue-agent-instruction', async (_event, input: AgentInstructionInput) => issueAgentInstruction(bus, ipcScoped(input)))
+  ipc.handle('mirante:commands:compact-memory', async (_event, taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:configure-policy', async (_event, rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:export-audit', async (_event, projectId?: string) => exportAuditBundle(bus, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:get-worktree-settings', async (_event, projectId?: string) => getWorktreeSettings(bus, ipcProjectId(projectId), cleanup))
+  ipc.handle('mirante:commands:save-worktree-include', async (_event, entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, ipcProjectId(projectId)))
+  ipc.handle('mirante:commands:cleanup-worktrees', async (_event, projectId?: string) => cleanupProjectWorktrees(bus, ipcProjectId(projectId), cleanup))
   if (cleanup) {
-    ipcMain.handle('mirante:commands:list-work-folders', async (_event, input?: { projectId?: unknown }) => cleanup.list(ipcScoped(input ?? {})))
-    ipcMain.handle('mirante:commands:remove-work-folder', async (_event, input: { projectId?: unknown; executionId?: unknown; confirmed?: unknown; expectedUnsavedCount?: unknown; expectedConfirmationToken?: unknown }) => {
+    ipc.handle('mirante:commands:list-work-folders', async (_event, input?: { projectId?: unknown }) => cleanup.list(ipcScoped(input ?? {})))
+    ipc.handle('mirante:commands:remove-work-folder', async (_event, input: { projectId?: unknown; executionId?: unknown; confirmed?: unknown; expectedUnsavedCount?: unknown; expectedConfirmationToken?: unknown }) => {
       const scoped = ipcScoped(input)
       if (scoped.confirmed !== true) throw new Error('Confirme a remoção da pasta de trabalho.')
       return cleanup.remove({
@@ -1009,7 +1010,7 @@ export function registerCommandService(bus: EventBus, permissions?: ReturnType<t
       })
     })
   }
-  ipcMain.handle('mirante:commands:get-notification-preferences', async () => getNotificationPreferences())
-  ipcMain.handle('mirante:commands:set-notification-preferences', async (_event, patch: Partial<NotificationPreferences>) => saveNotificationPreferences(patch))
+  ipc.handle('mirante:commands:get-notification-preferences', async () => getNotificationPreferences())
+  ipc.handle('mirante:commands:set-notification-preferences', async (_event, patch: Partial<NotificationPreferences>) => saveNotificationPreferences(patch))
   return { bootstrap: () => bootstrapProject(bus), configureProject: (input: ConfigureProjectInput) => configureProject(bus, input), configureAgent: (input: ConfigureAgentInput) => configureAgent(bus, input), getWorktreeSettings: (projectId?: string) => getWorktreeSettings(bus, projectId), saveWorktreeInclude: (entries: string[], projectId?: string) => saveWorktreeInclude(bus, entries, projectId), cleanupWorktrees: (projectId?: string) => cleanupProjectWorktrees(bus, projectId), createProject: (input: CreateProjectInput) => createProject(bus, input), selectCodexPersonalProfile: (projectId?: string) => selectCodexPersonalProfile(bus, projectId), createAgent: (input: CreateAgentInput) => createAgent(bus, input), createConnection: (input: CreateConnectionInput) => createConnection(bus, input), createTask: (input: CreateTaskInput) => createTask(bus, input), sendMessage: (input: SendMessageInput) => sendOperatorMessage(bus, input), shareContext: (input: ShareContextInput) => shareTaskContext(bus, input), submitReview: (input: ReviewDecisionInput) => submitReviewDecision(bus, input), decideApproval: (input: ApprovalDecisionInput) => decideHumanApproval(bus, input), previewIntegration: (input: PreviewIntegrationInput) => previewIntegration(bus, input), integrateExecution: (input: IntegrateExecutionInput) => integrateExecution(bus, input), decidePlan: (input: PlanDecisionInput) => decidePlanProposal(bus, input), editPlan: (input: PlanEditInput) => editPlanProposal(bus, input), issueAgentInstruction: (input: AgentInstructionInput) => issueAgentInstruction(bus, input), compactMemory: (taskId: string, projectId?: string) => compactTaskMemory(bus, taskId, projectId), configurePolicy: (rules: Partial<Record<PolicyAction, PolicyEffect>>, limits?: Partial<ResourceLimits>, projectId?: string) => configurePolicy(bus, rules, limits, projectId) }
 }

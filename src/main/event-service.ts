@@ -6,6 +6,7 @@ import { SqliteEventRepository } from '../infrastructure/sqlite/event-repository
 import { LEGACY_PROJECT_ID, type DomainEvent } from '../shared/domain'
 import type { EventBus as Bus } from '../core/event-bus'
 import { getActiveProjectId, ipcProjectId } from './active-project'
+import type { IpcHandleTarget } from './ipc-hub'
 
 const DATABASE_FILE = 'mirante-sabia.db'
 const LEGACY_DATABASE_FILE = 'maestri-pixel.db'
@@ -30,14 +31,25 @@ async function migrateLegacyDatabase(userDataPath: string): Promise<void> {
   await rename(legacy, current)
 }
 
-export async function registerEventService(userDataPath: string) {
-  // Loaded only in Electron's main process: renderer code never reaches SQLite.
+export async function openEventBus(userDataPath: string) {
   await migrateLegacyDatabase(userDataPath)
   const repository = await SqliteEventRepository.open(join(userDataPath, DATABASE_FILE))
-  const bus = new EventBus(repository)
+  return { repository, bus: new EventBus(repository) }
+}
 
-  forwardProjectEvents(bus, getActiveProjectId, (event) => BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:event', event)))
-  ipcMain.handle('mirante:events:list', async (_event, projectId?: unknown) => repository.list(ipcProjectId(projectId)))
+export async function registerEventService(
+  userDataPath: string,
+  options?: { ipc?: IpcHandleTarget; broadcast?: (event: DomainEvent) => void }
+) {
+  // Loaded only in the backend/main process: renderer code never reaches SQLite.
+  const { repository, bus } = await openEventBus(userDataPath)
+  const ipc = options?.ipc ?? ipcMain
+
+  forwardProjectEvents(bus, getActiveProjectId, (event) => {
+    BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:event', event))
+    options?.broadcast?.(event)
+  })
+  ipc.handle('mirante:events:list', async (_event, projectId?: unknown) => repository.list(ipcProjectId(projectId)))
   return bus
 }
 
