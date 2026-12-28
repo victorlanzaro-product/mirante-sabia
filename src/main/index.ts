@@ -33,6 +33,8 @@ import type { SessionAgent } from './terminal/agent-session'
 import { createOpenFolderService, folderForScope } from './open-folder'
 import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './pull-request-monitor'
 import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, registerKeepAwakeShutdown } from './keep-awake'
+import { createIpcHub } from './ipc-hub'
+import { createLocalServer, type LocalServer } from './local-server'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
@@ -47,6 +49,7 @@ let keepAwakeRefreshTimer: NodeJS.Timeout | undefined
 let keepAwakeExpiryTimer: NodeJS.Timeout | undefined
 let scheduleKeepAwakeRefresh: () => void = () => {}
 let projectClone: ReturnType<typeof createProjectCloneService> | undefined
+let localServer: LocalServer | undefined
 
 /** Avisa a faixa de projetos quando algo muda em qualquer projeto; agrupa rajadas de eventos. */
 function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown }) {
@@ -56,6 +59,7 @@ function notifyProjectChanges(bus: { subscribe(listener: () => void): unknown })
     timer = setTimeout(() => {
       timer = undefined
       BrowserWindow.getAllWindows().forEach((window) => window.webContents.send('mirante:projects:changed'))
+      localServer?.broadcast('mirante:projects:changed')
     }, 400)
   })
 }
@@ -122,7 +126,11 @@ app.whenReady().then(async () => {
   await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
-  const eventBus = await registerEventService(app.getPath('userData'))
+  const ipcHub = createIpcHub(ipcMain)
+  const eventBus = await registerEventService(app.getPath('userData'), {
+    ipc: ipcHub,
+    broadcast: (event) => localServer?.broadcast('mirante:event', event)
+  })
   const workspaceCleanup = createWorkspaceCleanup(eventBus, {
     hasRunningTerminalSessionInFolder: (folder) => terminalSessions?.hasRunningSessionInFolder(folder) ?? false,
     trashWorkspace: (workspace) => shell.trashItem(workspace.path)
@@ -142,7 +150,7 @@ app.whenReady().then(async () => {
     if (terminalSessions && projectId) reportClaudeStatus(terminalSessions, projectId, sessionId, body)
   } })
   await gateway.ready
-  registerCommandService(eventBus, permissions, workspaceCleanup)
+  registerCommandService(eventBus, permissions, workspaceCleanup, ipcHub)
   const folders = createOpenFolderService({
     resolveFolder: async ({ projectId: rawProjectId, executionId }) => {
       const projectId = ipcProjectId(rawProjectId)
@@ -151,13 +159,13 @@ app.whenReady().then(async () => {
     },
     openPath: (path) => shell.openPath(path)
   })
-  ipcMain.handle('mirante:commands:list-editors', () => folders.listEditors())
-  ipcMain.handle('mirante:commands:open-folder', (_event, input: unknown) => {
+  ipcHub.handle('mirante:commands:list-editors', () => folders.listEditors())
+  ipcHub.handle('mirante:commands:open-folder', (_event, input: unknown) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Pedido para abrir pasta inválido.')
     const scoped = ipcScoped(input as { projectId?: unknown })
     return folders.open({ ...(input as Record<string, unknown>), projectId: scoped.projectId })
   })
-  ipcMain.handle('mirante:shell:open-pull-request', async (_, { executionId }: { executionId: string }) => {
+  ipcHub.handle('mirante:shell:open-pull-request', async (_, { executionId }: { executionId: string }) => {
     const projectId = ipcProjectId(undefined)
     const address = projectEvents(await eventBus.list(projectId)).executions[executionId]?.pullRequest?.url
     if (!address) throw Error('PR não encontrado.')
@@ -179,11 +187,11 @@ app.whenReady().then(async () => {
   })
   subscribePullRequestMonitorEvents(eventBus, pullRequestMonitor)
   pullRequestMonitor.start()
-  ipcMain.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
-  ipcMain.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
-  ipcMain.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
-  registerPrepareProjectIpc(eventBus)
-  registerToolDetectionIpc(ipcMain)
+  ipcHub.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
+  ipcHub.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
+  ipcHub.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
+  registerPrepareProjectIpc(eventBus, ipcHub)
+  registerToolDetectionIpc(ipcHub)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.
   const pool = createProjectOrchestrators(eventBus, process.cwd(), undefined, {
     permissions, gateway,
@@ -194,7 +202,7 @@ app.whenReady().then(async () => {
   const openProjects = [...new Set([LEGACY_PROJECT_ID, ...knownProjectIds(), getActiveProjectId()])]
   for (const id of openProjects) pool.forProject(id)
   onActiveProjectChange((id) => { pool.forProject(id); void workspaceCleanup.sweep(id).catch(() => undefined); scheduleKeepAwakeRefresh() })
-  registerOrchestrationIpc(() => pool.focused())
+  registerOrchestrationIpc(() => pool.focused(), ipcHub)
   // Conversa com o Mirante: somente leitura; sem projeto, numa pasta vazia do próprio app.
   const chat = createMiranteChatService({
     bus: eventBus,
@@ -207,17 +215,18 @@ app.whenReady().then(async () => {
     notify: (event) => {
       if (event.projectId !== getActiveProjectId()) return
       BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(MIRANTE_CHAT_CHANNELS.event, event))
+      localServer?.broadcast(MIRANTE_CHAT_CHANNELS.event, event)
     }
   })
   miranteChat = chat
-  registerMiranteChatIpc(ipcMain, chat, ipcProjectId)
+  registerMiranteChatIpc(ipcHub, chat, ipcProjectId)
   notifyProjectChanges(eventBus)
   let terminalToolPaths: Promise<Map<SessionAgent, string>> | undefined
   const resolveTerminalAgent = async (agent: SessionAgent) => {
     terminalToolPaths ??= detectTools().then((items) => new Map(items.flatMap((item) => item.executablePath ? [[item.provider, item.executablePath] as const] : []))).catch(() => new Map())
     return (await terminalToolPaths).get(agent)
   }
-  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcMain, resolveAgentExecutable: resolveTerminalAgent, statusGateway: gateway })
+  const terminal = registerTerminalService({ bus: eventBus, projectId: getActiveProjectId, workspace: () => pool.focused().currentWorkspace(), spawn: ptyShellFactory, ipc: ipcHub, resolveAgentExecutable: resolveTerminalAgent, statusGateway: gateway })
   terminalSessions = terminal.sessions
   await terminal.ready
   for (const id of [LEGACY_PROJECT_ID, ...knownProjectIds()]) if (id !== getActiveProjectId()) await closeInterrupted(eventBus, id)
@@ -290,7 +299,7 @@ app.whenReady().then(async () => {
     },
     runningIn: (projectId) => pool.forProject(projectId).activeRunCount()
   })
-  registerProjectIpc(ipcMain, projectService)
+  registerProjectIpc(ipcHub, projectService)
   startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId), () => {
     if (!keepAwakeShuttingDown) keepAwakeManager?.update(lastAgentsWorking)
   })
@@ -301,12 +310,25 @@ app.whenReady().then(async () => {
       return result.canceled ? null : result.filePaths[0] ?? null
     },
     openFolder: (folder) => projectService.openFolder(folder),
-    publish: (progress) => BrowserWindow.getAllWindows().forEach((window) => {
-      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mirante:projects:clone-progress', progress)
-    }),
+    publish: (progress) => {
+      BrowserWindow.getAllWindows().forEach((window) => {
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mirante:projects:clone-progress', progress)
+      })
+      localServer?.broadcast('mirante:projects:clone-progress', progress)
+    },
     sourceEnv: process.env
   })
-  registerProjectCloneIpc(ipcMain, projectClone)
+  registerProjectCloneIpc(ipcHub, projectClone)
+  if (process.env.MIRANTE_WEB_SERVER === '1') {
+    const rawPort = Number.parseInt(process.env.MIRANTE_WEB_PORT ?? '0', 10)
+    localServer = createLocalServer({
+      hub: ipcHub,
+      port: Number.isFinite(rawPort) && rawPort >= 0 ? rawPort : 0,
+      token: process.env.MIRANTE_WEB_TOKEN || undefined
+    })
+    const address = await localServer.start()
+    console.info(`[mirante-web] servidor local escutando em ${address.url}`)
+  }
   startAttentionNotifications(eventBus, (projectId) => projectService.resume(projectId))
   for (const id of openProjects) {
     await pool.forProject(id).reconcile()
@@ -324,7 +346,7 @@ app.on('before-quit', (event) => {
   if (shuttingDown || !orchestrators) return
   event.preventDefault()
   shuttingDown = true
-  void Promise.all([gateway?.shutdown(), orchestrators.shutdown(), miranteChat?.shutdown(), projectClone?.shutdown()]).catch(() => undefined).finally(() => app.quit())
+  void Promise.all([localServer?.close(), gateway?.shutdown(), orchestrators.shutdown(), miranteChat?.shutdown(), projectClone?.shutdown()]).catch(() => undefined).finally(() => app.quit())
 })
 app.on('will-quit', () => terminalSessions?.killAll())
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

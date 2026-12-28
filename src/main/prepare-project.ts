@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleTarget } from './ipc-hub'
 import { projectEvents } from '../core/projector'
 import type { EventBus } from '../core/event-bus'
 import type { Agent } from '../shared/domain'
@@ -77,6 +78,6 @@ export function prepareProject(bus: EventBus, raw: PrepareProjectInput): Promise
 }
 
 /** Fica aqui (e não em command-service) para não criar importação circular: este módulo já usa aquele. */
-export function registerPrepareProjectIpc(bus: EventBus) {
-  ipcMain.handle('mirante:commands:prepare-project', async (_event, input: PrepareProjectInput) => prepareProject(bus, ipcScoped(input)))
+export function registerPrepareProjectIpc(bus: EventBus, ipc: IpcHandleTarget = ipcMain) {
+  ipc.handle('mirante:commands:prepare-project', async (_event, input: PrepareProjectInput) => prepareProject(bus, ipcScoped(input)))
 }
