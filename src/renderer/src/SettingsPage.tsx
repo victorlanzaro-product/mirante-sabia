@@ -13,6 +13,7 @@ import { RolePresetActions } from './TaskStartPreview'
 import { STAGE_NAMES } from './stage-names'
 import { PrivacySection } from './PrivacySection'
 import { ToolsSettingsPanel } from './ToolsSettingsPanel'
+import { ApiKeySettingsCard } from './ApiKeySettingsCard'
 import { VerificationCommandField } from './VerificationCommandField'
 import { WorkFoldersCard } from './WorkFoldersCard'
 import { Button, Field, Notice, Panel, PanelHeader } from './ui'
@@ -1370,16 +1371,19 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
         {data && effectiveSection === 'appearance' && <AppearanceSection data={data} busy={session.busy} />}
         {data && effectiveSection === 'notifications' && <NotificationsSection data={data} busy={session.busy} />}
         {data && effectiveSection === 'tools' && (
-          <ToolsSettingsPanel
-            detections={data.toolDetections}
-            profiles={data.declaredToolProfiles}
-            workspaceReady={Boolean(data.workspacePath)}
-            busy={session.busy}
-            checking={data.checkingTools}
-            error={data.toolsError}
-            onRecheck={data.onRecheckTools}
-            onDeclareProfile={data.onDeclarePersonalProfile}
-          />
+          <>
+            <ToolsSettingsPanel
+              detections={data.toolDetections}
+              profiles={data.declaredToolProfiles}
+              workspaceReady={Boolean(data.workspacePath)}
+              busy={session.busy}
+              checking={data.checkingTools}
+              error={data.toolsError}
+              onRecheck={data.onRecheckTools}
+              onDeclareProfile={data.onDeclarePersonalProfile}
+            />
+            <ApiKeySettingsCard />
+          </>
         )}
         {data && effectiveSection === 'privacy' && <PrivacySection data={data} onConnectTool={() => { setSearch(''); setActiveSection('tools') }} />}
         {data && effectiveSection === 'audit' && <AuditSection data={data} busy={session.busy} onExport={session.exportAudit} />}

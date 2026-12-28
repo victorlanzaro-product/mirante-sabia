@@ -177,7 +177,11 @@ export function createWebMiranteBridge(options: WebMiranteBridgeOptions): WebMir
       listWorkFolders: (input) => invoke('mirante:commands:list-work-folders', input),
       removeWorkFolder: (input) => invoke('mirante:commands:remove-work-folder', input),
       getNotificationPreferences: () => invoke('mirante:commands:get-notification-preferences'),
-      setNotificationPreferences: (patch) => invoke('mirante:commands:set-notification-preferences', patch)
+      setNotificationPreferences: (patch) => invoke('mirante:commands:set-notification-preferences', patch),
+      getApiKeyStatus: () => invoke('mirante:commands:get-api-key-status'),
+      configureApiKey: (input) => invoke('mirante:commands:configure-api-key', input),
+      clearApiKey: () => invoke('mirante:commands:clear-api-key'),
+      testApiKey: () => invoke('mirante:commands:test-api-key')
     },
     projects: {
       list: () => invoke('mirante:projects:list'),
