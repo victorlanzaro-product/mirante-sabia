@@ -27,7 +27,9 @@ export type PolicyAction = 'planning' | 'consultation' | 'implementation' | 'bat
 export type PolicyEffect = 'allow' | 'ask' | 'deny'
 export type ConnectionKind = 'delegates' | 'reviews' | 'approves'
 
-export type RuntimeProfileId = 'codex-personal' | 'claude-personal' | 'cursor-personal'
+export type RuntimeProfileId = 'codex-personal' | 'claude-personal' | 'cursor-personal' | 'openai-api-key'
+export const isRuntimeProfileId = (value: unknown): value is RuntimeProfileId =>
+  value === 'codex-personal' || value === 'claude-personal' || value === 'cursor-personal' || value === 'openai-api-key'
 export type ProjectBadgeColor = 'mint' | 'amber' | 'violet' | 'rose' | 'slate' | 'teal'
 export const PROJECT_BADGE_COLORS: readonly ProjectBadgeColor[] = ['mint', 'amber', 'violet', 'rose', 'slate', 'teal']
 export const isProjectBadgeColor = (value: unknown): value is ProjectBadgeColor => typeof value === 'string' && (PROJECT_BADGE_COLORS as readonly string[]).includes(value)

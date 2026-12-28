@@ -3,9 +3,11 @@ import { formatCostUsd, formatExecutionProfile, formatExecutionUsage, formatToke
 
 // Fixtures fictícias: números e perfis inventados só para os testes.
 describe('formatExecutionProfile', () => {
-  it('reconhece os dois perfis pessoais conhecidos', () => {
+  it('reconhece os perfis conhecidos', () => {
     expect(formatExecutionProfile('codex-personal')).toBe('perfil pessoal Codex')
     expect(formatExecutionProfile('claude-personal')).toBe('perfil pessoal Claude')
+    expect(formatExecutionProfile('cursor-personal')).toBe('perfil pessoal Cursor')
+    expect(formatExecutionProfile('openai-api-key')).toBe('API Key (OpenAI compatível)')
   })
 
   it('distingue evento legado sem perfil de perfil desconhecido', () => {

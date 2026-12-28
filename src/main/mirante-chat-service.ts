@@ -97,6 +97,15 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
       && (event.type === 'agent.runtime.changed' || event.type === 'agent.configured')
   })
 
+  const isApiKeyAvailable = (): boolean => {
+    if (!registry.has('openai-compatible')) return false
+    try {
+      return registry.create('openai-compatible', { cwd: '.' }).isAvailable()
+    } catch {
+      return false
+    }
+  }
+
   /**
    * Ferramenta da conversa: a escolhida pela pessoa ou, se ela nunca escolheu, a primeira
    * pronta do catálogo (gravada no agente para Configurações mostrar a mesma).
@@ -106,10 +115,20 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
     const detections = await tools()
     let provider: ProviderId | undefined = isProviderId(declared) ? declared : undefined
     if (!chosenByPerson(state)) {
-      const preferred = preferredReadyTool(detections)
+      const preferred: ProviderId | undefined = preferredReadyTool(detections) ?? (isApiKeyAvailable() ? 'openai-compatible' : undefined)
       if (preferred && preferred !== provider) {
         if (state.agents[MIRANTE_AGENT_ID]) await publish(projectId, 'agent.runtime.changed', 'system', { agentId: MIRANTE_AGENT_ID, provider: preferred }, `agent:${MIRANTE_AGENT_ID}`)
         provider = preferred
+      }
+    }
+    if (provider === 'openai-compatible') {
+      const ready = isApiKeyAvailable()
+      const alternative = preferredReadyTool(detections)
+      return {
+        provider,
+        ready,
+        hint: ready ? undefined : 'Configure uma API Key válida em Configurações → Ferramentas → API Key direta.',
+        alternative
       }
     }
     const status = detections.find((item) => item.provider === provider)
@@ -123,7 +142,7 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
       && execution.provider === provider && execution.status === 'succeeded' && Boolean(execution.providerThreadId))
     .at(-1)?.providerThreadId
 
-  const toolLabel = (provider?: ProviderId) => provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? toolDescriptor(provider).name : 'ferramenta do Mirante'
+  const toolLabel = (provider?: ProviderId) => provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? toolDescriptor(provider).name : provider === 'openai-compatible' ? 'API Key (OpenAI compatível)' : 'ferramenta do Mirante'
 
   /** Motivo em linguagem simples; o detalhe técnico fica só no registro da execução. */
   const plainReason = (exit: RuntimeExit | undefined, provider?: ProviderId): string => {

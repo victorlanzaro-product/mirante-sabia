@@ -5,7 +5,7 @@ import { Button, Notice, Panel, PanelHeader } from './ui'
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
 const DEFAULT_MODEL = 'gpt-4o-mini'
 
-export function ApiKeySettingsCard() {
+export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {}) {
   const [status, setStatus] = useState<ApiKeyPublicStatus | null>(null)
   const [baseUrl, setBaseUrl] = useState(DEFAULT_BASE_URL)
   const [model, setModel] = useState(DEFAULT_MODEL)
@@ -38,6 +38,7 @@ export function ApiKeySettingsCard() {
       setStatus(saved)
       setApiKey('')
       setFeedback({ tone: 'info', text: `API Key salva com segurança (${saved.maskedKey ?? 'configurada'}).` })
+      onChanged?.()
     } catch (error) {
       setFeedback({ tone: 'warning', text: error instanceof Error ? error.message : 'Não foi possível salvar a API Key.' })
     } finally {
@@ -72,6 +73,7 @@ export function ApiKeySettingsCard() {
       setStatus(cleared)
       setApiKey('')
       setFeedback({ tone: 'info', text: 'API Key removida deste computador.' })
+      onChanged?.()
     } catch (error) {
       setFeedback({ tone: 'warning', text: error instanceof Error ? error.message : 'Não foi possível remover a API Key.' })
     } finally {

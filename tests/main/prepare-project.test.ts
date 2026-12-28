@@ -51,6 +51,15 @@ describe('prepareProject', () => {
     expect(result.createdAgentIds.sort()).toEqual([developers[0].id, reviewers[0].id].sort())
   })
 
+  it('prepara projeto vazio usando API Key direta (openai-compatible)', async () => {
+    const bus = await projectWithFolder()
+    const result = await prepareProject(bus, { ...input, provider: 'openai-compatible', model: 'gpt-4o-mini' })
+    const current = await state(bus)
+    expect(current.projects[projectId].runtimeProfiles?.['openai-compatible']).toBe('openai-api-key')
+    expect(current.agents.maestro.runtime).toBe('openai-compatible')
+    expect(result.createdAgentIds).toHaveLength(2)
+  })
+
   it('recusa Cursor no preparo inicial antes de criar o Desenvolvedor que não pode escrever', async () => {
     const bus = await projectWithFolder()
     const before = (await bus.list(projectId)).length

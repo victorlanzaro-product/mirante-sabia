@@ -174,7 +174,7 @@ function createExecution(event: DomainEvent): Execution | undefined {
     kind: source.kind === 'planning' ? 'planning' : source.kind === 'conversation' ? 'conversation' : source.kind === 'review' ? 'review' : source.kind === 'consultation' ? 'consultation' : 'implementation',
     agentId,
     provider: providerValue(source.provider),
-    runtimeProfile: source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' || source.runtimeProfile === 'cursor-personal' ? source.runtimeProfile : undefined,
+    runtimeProfile: source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' || source.runtimeProfile === 'cursor-personal' || source.runtimeProfile === 'openai-api-key' ? source.runtimeProfile : undefined,
     model: stringValue(source.model),
     specialistId: stringValue(source.specialistId),
     specialistVersion: stringValue(source.specialistVersion),
@@ -327,7 +327,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
         ...(stringValue(source.instructions) ? { instructions: stringValue(source.instructions) } : {}),
         ...(stringValue(source.commitPrefix) ? { commitPrefix: stringValue(source.commitPrefix) } : {}),
         ...(typeof source.autoCleanupWorktree === 'boolean' ? { autoCleanupWorktree: source.autoCleanupWorktree } : {}),
-        ...(source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' || source.runtimeProfile === 'cursor-personal' ? { runtimeProfile: source.runtimeProfile } : {}),
+        ...(source.runtimeProfile === 'codex-personal' || source.runtimeProfile === 'claude-personal' || source.runtimeProfile === 'cursor-personal' || source.runtimeProfile === 'openai-api-key' ? { runtimeProfile: source.runtimeProfile } : {}),
         ...(source.runtimeProfiles && Object.keys(record(source.runtimeProfiles)).length ? { runtimeProfiles: record(source.runtimeProfiles) as Project['runtimeProfiles'] } : {}),
         ...(source.reviewPreference === 'always' || source.reviewPreference === 'as-needed' ? { reviewPreference: source.reviewPreference } : payload.reviewPreference === 'always' || payload.reviewPreference === 'as-needed' ? { reviewPreference: payload.reviewPreference } : {})
       }
@@ -342,7 +342,7 @@ export function reduceProjection(state: Projection, event: DomainEvent): Project
     }
     case 'project.runtime.profile.selected': {
       const project = next.projects[event.projectId]
-      if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal' && payload.profile !== 'cursor-personal')) return next
+      if (!project || project.workspacePath !== payload.workspacePath || (payload.profile !== 'codex-personal' && payload.profile !== 'claude-personal' && payload.profile !== 'cursor-personal' && payload.profile !== 'openai-api-key')) return next
       const provider = payload.provider === 'claude-code' || payload.provider === 'cursor-agent' || payload.provider === 'openai-compatible' ? payload.provider : 'codex-cli'
       return { ...next, projects: { ...next.projects, [project.id]: { ...project, runtimeProfiles: { ...project.runtimeProfiles, [provider]: payload.profile }, runtimeProfile: provider === 'codex-cli' ? payload.profile : project.runtimeProfile } } }
     }
