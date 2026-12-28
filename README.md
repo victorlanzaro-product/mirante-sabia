@@ -31,7 +31,7 @@ Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanz
 
 - **macOS Apple Silicon (M1/M2/M3/M4):** arquivo `.dmg` com `arm64`
 - **macOS Intel:** arquivo `.dmg` com `x64`
-- **Windows (64-bit):** instalador `.exe`
+- **Windows (64-bit — beta experimental):** instalador `.exe` (o terminal embutido ainda não tem suporte no Windows; use o modo conversa)
 
 **Primeira abertura (beta sem assinatura paga):**
 - **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)).
