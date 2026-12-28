@@ -3,7 +3,7 @@ import { createGitHub } from './github'
 import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
-import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker, safeStorage } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
 import { is } from '@electron-toolkit/utils'
@@ -35,6 +35,8 @@ import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './p
 import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, registerKeepAwakeShutdown } from './keep-awake'
 import { createIpcHub } from './ipc-hub'
 import { createLocalServer, type LocalServer } from './local-server'
+import { clearApiKeyConfig, getApiKeyConfig, getApiKeyPublicStatus, loadSecretStore, saveApiKeyConfig } from './secret-store'
+import { OpenAiCompatibleAdapter } from '../runtimes/openai/runtime'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
 let orchestrators: ProjectOrchestrators | undefined
@@ -124,6 +126,7 @@ app.whenReady().then(async () => {
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))
+  await loadSecretStore(join(app.getPath('userData'), 'api-provider.json'), safeStorage)
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const ipcHub = createIpcHub(ipcMain)
@@ -190,6 +193,10 @@ app.whenReady().then(async () => {
   ipcHub.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
   ipcHub.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
   ipcHub.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
+  ipcHub.handle('mirante:commands:get-api-key-status', () => getApiKeyPublicStatus())
+  ipcHub.handle('mirante:commands:configure-api-key', async (_event, input: { baseUrl?: string; model?: string; apiKey: string }) => saveApiKeyConfig(input))
+  ipcHub.handle('mirante:commands:clear-api-key', () => clearApiKeyConfig())
+  ipcHub.handle('mirante:commands:test-api-key', () => new OpenAiCompatibleAdapter({ cwd: process.cwd(), getConfig: getApiKeyConfig }).checkAvailability())
   registerPrepareProjectIpc(eventBus, ipcHub)
   registerToolDetectionIpc(ipcHub)
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.

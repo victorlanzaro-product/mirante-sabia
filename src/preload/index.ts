@@ -52,7 +52,11 @@ const bridge: MiranteBridge = {
     listWorkFolders: (input) => ipcRenderer.invoke('mirante:commands:list-work-folders', input),
     removeWorkFolder: (input) => ipcRenderer.invoke('mirante:commands:remove-work-folder', input),
     getNotificationPreferences: () => ipcRenderer.invoke('mirante:commands:get-notification-preferences'),
-    setNotificationPreferences: (patch) => ipcRenderer.invoke('mirante:commands:set-notification-preferences', patch)
+    setNotificationPreferences: (patch) => ipcRenderer.invoke('mirante:commands:set-notification-preferences', patch),
+    getApiKeyStatus: () => ipcRenderer.invoke('mirante:commands:get-api-key-status'),
+    configureApiKey: (input) => ipcRenderer.invoke('mirante:commands:configure-api-key', input),
+    clearApiKey: () => ipcRenderer.invoke('mirante:commands:clear-api-key'),
+    testApiKey: () => ipcRenderer.invoke('mirante:commands:test-api-key')
   },
   projects: {
     list: () => ipcRenderer.invoke('mirante:projects:list'),

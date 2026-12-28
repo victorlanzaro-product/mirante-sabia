@@ -69,6 +69,10 @@ export interface MiranteBridge {
     removeWorkFolder(input: { projectId?: string; executionId: string; confirmed: true; expectedUnsavedCount: number; expectedConfirmationToken: string }): Promise<void>
     getNotificationPreferences(): Promise<NotificationPreferences>
     setNotificationPreferences(patch: Partial<NotificationPreferences>): Promise<NotificationPreferences>
+    getApiKeyStatus?(): Promise<ApiKeyPublicStatus>
+    configureApiKey?(input: ConfigureApiKeyInput): Promise<ApiKeyPublicStatus>
+    clearApiKey?(): Promise<ApiKeyPublicStatus>
+    testApiKey?(): Promise<CodexAvailability>
   }
   /** Projetos: só o Main escolhe pasta e valida; o renderer nunca envia caminho nem projectId arbitrário. */
   projects: {
@@ -249,3 +253,16 @@ export interface OpenPullRequestInput extends PullRequestInput {
   approvalId?: string; commitSha: string; baseBranch: string; humanConfirmed: true; secretConfirmed?: boolean; repository?: string
 }
 export interface OpenPullRequestResult { url: string; number: number; branch: string }
+
+export interface ApiKeyPublicStatus {
+  configured: boolean
+  baseUrl: string
+  model: string
+  maskedKey?: string
+}
+
+export interface ConfigureApiKeyInput {
+  baseUrl?: string
+  model?: string
+  apiKey: string
+}
