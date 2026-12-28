@@ -1,6 +1,7 @@
 import { workKindFor, modelForWork } from '../shared/work-models'
 import { getActiveProjectId, ipcProjectId, ipcScoped } from './active-project'
 import { dialog, ipcMain } from 'electron'
+import type { IpcHandleTarget } from './ipc-hub'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
@@ -1526,8 +1527,8 @@ export function createProjectOrchestrators(bus: EventBus, defaultWorkspace: stri
 }
 
 /** Canais de execução. `resolve` decide qual orquestrador atende: o renderer só age no projeto em foco. */
-export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
-  ipcMain.handle('mirante:workspace:choose', async (_event, rawProjectId?: unknown) => {
+export function registerOrchestrationIpc(resolve: () => OrchestrationService, ipc: IpcHandleTarget = ipcMain) {
+  ipc.handle('mirante:workspace:choose', async (_event, rawProjectId?: unknown) => {
     ipcProjectId(rawProjectId)
     const service = resolve()
     const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
@@ -1535,30 +1536,30 @@ export function registerOrchestrationIpc(resolve: () => OrchestrationService) {
     await service.selectWorkspace(result.filePaths[0])
     return service.currentWorkspace()
   })
-  ipcMain.handle('mirante:workspace:current', () => resolve().currentWorkspace())
-  ipcMain.handle('mirante:runtime:available', () => resolve().available())
-  ipcMain.handle('mirante:runtime:availability', () => resolve().availability())
-  ipcMain.handle('mirante:runtime:providers', () => resolve().providers())
-  ipcMain.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
-  ipcMain.handle('mirante:runtime:resume', (_event, taskId: string) => resolve().resume(taskId))
-  ipcMain.handle('mirante:runtime:retry-after-limit', (_event, input: { provider?: unknown; projectId?: unknown }) => {
+  ipc.handle('mirante:workspace:current', () => resolve().currentWorkspace())
+  ipc.handle('mirante:runtime:available', () => resolve().available())
+  ipc.handle('mirante:runtime:availability', () => resolve().availability())
+  ipc.handle('mirante:runtime:providers', () => resolve().providers())
+  ipc.handle('mirante:runtime:start', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
+  ipc.handle('mirante:runtime:resume', (_event, taskId: string) => resolve().resume(taskId))
+  ipc.handle('mirante:runtime:retry-after-limit', (_event, input: { provider?: unknown; projectId?: unknown }) => {
     const scoped = ipcScoped(input)
     if (!isProviderId(scoped.provider)) throw new Error('Ferramenta inválida.')
     return resolve().retryAfterLimit({ provider: scoped.provider })
   })
-  ipcMain.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => resolve().consult(taskId, agentIds))
-  ipcMain.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => resolve().startBatch(items))
-  ipcMain.handle('mirante:runtime:start-quick', (_event, input: { body?: unknown; projectId?: unknown }) => {
+  ipc.handle('mirante:runtime:consult', (_event, taskId: string, agentIds: string[]) => resolve().consult(taskId, agentIds))
+  ipc.handle('mirante:runtime:start-batch', (_event, items: Array<{ taskId: string; prompt: string }>) => resolve().startBatch(items))
+  ipc.handle('mirante:runtime:start-quick', (_event, input: { body?: unknown; projectId?: unknown }) => {
     ipcProjectId(input?.projectId)
     return resolve().startQuick({ body: typeof input?.body === 'string' ? input.body : '' })
   })
-  ipcMain.handle('mirante:runtime:start-ci-fix', (_event, input: { executionId?: unknown; projectId?: unknown }) => {
+  ipc.handle('mirante:runtime:start-ci-fix', (_event, input: { executionId?: unknown; projectId?: unknown }) => {
     ipcProjectId(input?.projectId)
     return resolve().startCiFix({ executionId: typeof input?.executionId === 'string' ? input.executionId : '' })
   })
-  ipcMain.handle('mirante:runtime:propose-plan', (_event, goal: string) => resolve().proposePlan(goal))
-  ipcMain.handle('mirante:runtime:start-plan', (_event, planId: string) => resolve().startPlan(planId))
-  ipcMain.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
-  ipcMain.handle('mirante:runtime:cancel', (_event, runId: string) => resolve().cancel(runId))
-  ipcMain.handle('mirante:execution:cancel', (_event, runId: string) => resolve().cancel(runId))
+  ipc.handle('mirante:runtime:propose-plan', (_event, goal: string) => resolve().proposePlan(goal))
+  ipc.handle('mirante:runtime:start-plan', (_event, planId: string) => resolve().startPlan(planId))
+  ipc.handle('mirante:runtime:run', (_event, taskId: string, prompt: string) => resolve().start(taskId, prompt))
+  ipc.handle('mirante:runtime:cancel', (_event, runId: string) => resolve().cancel(runId))
+  ipc.handle('mirante:execution:cancel', (_event, runId: string) => resolve().cancel(runId))
 }

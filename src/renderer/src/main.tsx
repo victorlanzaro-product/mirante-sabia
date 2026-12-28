@@ -9,6 +9,7 @@ import '@fontsource/ibm-plex-mono/600.css'
 import '@fontsource/press-start-2p/400.css'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { installWebMiranteBridgeIfConfigured } from './web-bridge'
 import { watchWindowVisibility } from './window-visibility'
 import './styles.css'
 import './controls.css'
@@ -20,5 +21,6 @@ import './cerrado/cerrado.css'
 import './agent-motion.css'
 import './natural-theme.css'
 
+installWebMiranteBridgeIfConfigured()
 watchWindowVisibility()
 createRoot(document.getElementById('root')!).render(<App />)
