@@ -1,0 +1,140 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { OpenAiCompatibleAdapter } from '../../src/runtimes/openai/runtime'
+import type { RuntimeActivity, RuntimeExit } from '../../src/runtimes/domain'
+
+describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
+  const dirs: string[] = []
+
+  afterEach(async () => {
+    while (dirs.length) {
+      await rm(dirs.pop()!, { recursive: true, force: true })
+    }
+  })
+
+  it('reporta indisponível sem API Key e valida /models quando configurada', async () => {
+    const adapterWithoutKey = new OpenAiCompatibleAdapter({ cwd: '/tmp', getConfig: () => undefined })
+    expect(adapterWithoutKey.isAvailable()).toBe(false)
+    expect((await adapterWithoutKey.checkAvailability()).available).toBe(false)
+
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ data: [] }), { status: 200 })) as unknown as typeof fetch
+    const adapter = new OpenAiCompatibleAdapter({
+      cwd: '/tmp',
+      getConfig: () => ({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-fake-9999' }),
+      fetchImpl
+    })
+    expect(adapter.isAvailable()).toBe(true)
+    const availability = await adapter.checkAvailability()
+    expect(availability).toEqual({ available: true, version: 'gpt-4o-mini' })
+  })
+
+  it('executa loop de ferramentas em workspace-write, bloqueia fuga de pasta e retorna usage', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mirante-openai-'))
+    dirs.push(dir)
+    await writeFile(join(dir, 'README.md'), 'olá mundo', 'utf8')
+
+    let callCount = 0
+    const fetchImpl = vi.fn(async () => {
+      callCount++
+      if (callCount === 1) {
+        return new Response(JSON.stringify({
+          choices: [{
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                { id: 'c1', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: 'README.md' }) } },
+                { id: 'c2', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'saida.txt', content: 'feito pelo agente' }) } },
+                { id: 'c3', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: '../fora.txt', content: 'proibido' }) } }
+              ]
+            }
+          }],
+          usage: { prompt_tokens: 100, completion_tokens: 20 }
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'Arquivo saida.txt criado com sucesso.' } }],
+        usage: { prompt_tokens: 50, completion_tokens: 15 }
+      }), { status: 200 })
+    }) as unknown as typeof fetch
+
+    const activities: RuntimeActivity[] = []
+    let exit: RuntimeExit | undefined
+    const adapter = new OpenAiCompatibleAdapter({
+      cwd: dir,
+      getConfig: () => ({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-fake-9999' }),
+      fetchImpl,
+      onActivity: (a) => activities.push(a),
+      onExit: (e) => { exit = e }
+    })
+
+    await adapter.start({
+      runId: 'run-oai-1',
+      taskId: 'task-1',
+      provider: 'openai-compatible',
+      prompt: 'Crie saida.txt',
+      cwd: dir,
+      mode: 'workspace-write',
+      timeoutMs: 10_000
+    })
+
+    await vi.waitFor(() => expect(exit).toBeDefined())
+    expect(exit?.status).toBe('succeeded')
+    expect(exit?.finalMessage).toContain('saida.txt')
+    expect(exit?.usage).toEqual({ inputTokens: 150, outputTokens: 35 })
+    expect(await readFile(join(dir, 'saida.txt'), 'utf8')).toBe('feito pelo agente')
+    // Garante que tentativa de path traversal foi marcada como erro na atividade
+    expect(activities.some((a) => a.target === '../fora.txt' && a.status === 'error')).toBe(true)
+  })
+
+  it('bloqueia write_file no modo read-only', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mirante-openai-ro-'))
+    dirs.push(dir)
+
+    let callCount = 0
+    const fetchImpl = vi.fn(async () => {
+      callCount++
+      if (callCount === 1) {
+        return new Response(JSON.stringify({
+          choices: [{
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                { id: 'c1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'nao.txt', content: 'x' }) } }
+              ]
+            }
+          }]
+        }), { status: 200 })
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'Somente leitura confirmado.' } }]
+      }), { status: 200 })
+    }) as unknown as typeof fetch
+
+    const activities: RuntimeActivity[] = []
+    let exit: RuntimeExit | undefined
+    const adapter = new OpenAiCompatibleAdapter({
+      cwd: dir,
+      getConfig: () => ({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-fake-9999' }),
+      fetchImpl,
+      onActivity: (a) => activities.push(a),
+      onExit: (e) => { exit = e }
+    })
+
+    await adapter.start({
+      runId: 'run-oai-ro',
+      taskId: 'task-ro',
+      provider: 'openai-compatible',
+      prompt: 'Revise sem alterar',
+      cwd: dir,
+      mode: 'read-only',
+      timeoutMs: 10_000
+    })
+
+    await vi.waitFor(() => expect(exit).toBeDefined())
+    expect(activities.some((a) => a.tool === 'edit' && a.status === 'error')).toBe(true)
+  })
+})

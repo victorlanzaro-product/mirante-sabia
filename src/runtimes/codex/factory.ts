@@ -3,6 +3,8 @@ import { RuntimeRegistry } from '../registry'
 import { CodexCliAdapter } from './runtime'
 import { ClaudeCodeAdapter } from '../claude/runtime'
 import { CursorAgentAdapter } from '../cursor/runtime'
+import { OpenAiCompatibleAdapter } from '../openai/runtime'
+import { getApiKeyConfig } from '../../main/secret-store'
 
 /**
  * Fabrica do adapter Codex. Mora em modulo proprio de proposito: os testes de
@@ -24,10 +26,19 @@ export const cursorAdapterFactory: RuntimeAdapterFactory = {
   create: (options: RuntimeAdapterOptions): RuntimeAdapter => new CursorAgentAdapter(options)
 }
 
+export const openaiAdapterFactory: RuntimeAdapterFactory = {
+  provider: 'openai-compatible',
+  create: (options: RuntimeAdapterOptions): RuntimeAdapter => new OpenAiCompatibleAdapter({ ...options, getConfig: getApiKeyConfig })
+}
+
 /**
  * Registry padrao do Main. Novos providers entram aqui — e apenas aqui — sem que
  * a orquestracao precise saber que eles existem.
  */
 export function createDefaultRuntimeRegistry(): RuntimeRegistry {
-  return new RuntimeRegistry().register(codexAdapterFactory).register(claudeAdapterFactory).register(cursorAdapterFactory)
+  return new RuntimeRegistry()
+    .register(codexAdapterFactory)
+    .register(claudeAdapterFactory)
+    .register(cursorAdapterFactory)
+    .register(openaiAdapterFactory)
 }
