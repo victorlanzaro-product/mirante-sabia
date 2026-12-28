@@ -232,6 +232,7 @@ export function createWebMiranteBridge(options: WebMiranteBridgeOptions): WebMir
       consult: (taskId, agentIds) => invoke('mirante:runtime:consult', taskId, agentIds),
       startBatch: (items) => invoke('mirante:runtime:start-batch', items),
       proposePlan: (goal) => invoke('mirante:runtime:propose-plan', goal),
+      startPlan: (planId) => invoke('mirante:runtime:start-plan', planId),
       run: (taskId, prompt) => invoke('mirante:runtime:run', taskId, prompt),
       cancel: (runId) => invoke('mirante:runtime:cancel', runId)
     }
