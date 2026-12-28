@@ -696,7 +696,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
           const assignedReviewerId = task?.reviewerId
           const reviewerAgentId = assignedReviewerId && state.agents[assignedReviewerId]?.runtime !== 'human' && assignedReviewerId !== agentId
             ? assignedReviewerId
-            : route?.targetId
+            : task?.skipReview && state.projects[projectId]?.reviewPreference !== 'always' ? undefined : route?.targetId
           if (!reviewerAgentId) {
             const settledEntry = verifications.get(exit.runId)
             if (settledEntry) settledEntry.settled = true

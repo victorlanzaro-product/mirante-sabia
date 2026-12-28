@@ -844,7 +844,7 @@ export async function decidePlanProposal(bus: EventBus, raw: PlanDecisionInput):
     const task: Task = {
       id: createdTaskId, projectId, title: proposed.title, objective: proposed.objective, scope: proposed.scope,
       acceptanceCriteria: proposed.acceptanceCriteria, dependencyIds, assigneeId: agentIdsByKey.get(proposed.assigneeKey ?? proposed.developerKey)!,
-      ...(proposed.reviewerKey ? { reviewerId: agentIdsByKey.get(proposed.reviewerKey)! } : {}),
+      ...(proposed.reviewerKey ? { reviewerId: agentIdsByKey.get(proposed.reviewerKey)! } : { skipReview: true as const }),
       status: 'draft', artifactIds: [], executionIds: [], createdAt, updatedAt: createdAt
     }
     await emit(bus, 'task.created', 'maestro', { task }, `plan:${plan.id}`)

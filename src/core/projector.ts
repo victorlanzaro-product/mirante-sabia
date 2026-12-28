@@ -151,6 +151,7 @@ function createTask(event: DomainEvent): Task | undefined {
     reviewerId: stringValue(source.reviewerId) ?? stringValue(payload.reviewerId),
     ...(ciFixExecutionId && ciFixSha && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ciFixSha) ? { ciFix: { executionId: ciFixExecutionId, sha: ciFixSha } } : {}),
     ...(source.mode === 'quick' ? { mode: 'quick' as const } : {}),
+    ...(source.skipReview === true ? { skipReview: true as const } : {}),
     status: statusValue(source.status) ?? statusValue(payload.status) ?? 'draft',
     artifactIds: stringArray(source.artifactIds ?? payload.artifactIds),
     executionIds: stringArray(source.executionIds),

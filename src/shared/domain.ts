@@ -114,6 +114,8 @@ export interface Task {
   ciFix?: { executionId: Id; sha: string }
   /** `quick`: criada pelo Modo Rápido, vai do teste direto para a aprovação da pessoa, sem Reviewer. */
   mode?: 'quick'
+  /** O plano aprovado dizia "Sem revisor": o revisor ligado ao agente não entra, salvo se o projeto exigir revisão sempre. */
+  skipReview?: true
   status: TaskStatus
   artifactIds: Id[]
   executionIds: Id[]
