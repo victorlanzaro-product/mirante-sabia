@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createIpcHub, UnknownChannelError } from '../../src/main/ipc-hub'
 import { createLocalServer, type LocalServer } from '../../src/main/local-server'
@@ -214,5 +218,47 @@ describe('IpcHub e servidor local HTTP/SSE (PR 1.1)', () => {
       expect(destroyed).toHaveBeenCalledTimes(1)
       expect(server.clientCount()).toBe(0)
     })
+  })
+
+  it('serve UI estática, faz fallback SPA para index.html e bloqueia path traversal', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mirante-static-'))
+    try {
+      await writeFile(join(dir, 'index.html'), '<!doctype html><html><body>Mirante Web</body></html>')
+      await writeFile(join(dir, 'app.js'), 'console.log("ok")')
+
+      const hub = createIpcHub()
+      const server = createLocalServer({ hub, staticDir: dir })
+      servers.push(server)
+      const addr = await server.start()
+
+      const rootRes = await fetch(`${addr.url}/`)
+      expect(rootRes.status).toBe(200)
+      expect(rootRes.headers.get('content-type')).toContain('text/html')
+      expect(await rootRes.text()).toContain('Mirante Web')
+
+      const assetRes = await fetch(`${addr.url}/app.js`)
+      expect(assetRes.status).toBe(200)
+      expect(assetRes.headers.get('content-type')).toContain('text/javascript')
+      expect(await assetRes.text()).toContain('console.log("ok")')
+
+      const spaRes = await fetch(`${addr.url}/trabalho/projeto-1`)
+      expect(spaRes.status).toBe(200)
+      expect(await spaRes.text()).toContain('Mirante Web')
+
+      const missingAsset = await fetch(`${addr.url}/nao-existe.js`)
+      expect(missingAsset.status).toBe(404)
+
+      const traversalStatus = await new Promise<number>((resolve, reject) => {
+        const req = httpRequest({ host: addr.host, port: addr.port, path: '/../package.json', method: 'GET' }, (res) => {
+          res.resume()
+          resolve(res.statusCode ?? 0)
+        })
+        req.on('error', reject)
+        req.end()
+      })
+      expect(traversalStatus).toBe(403)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
