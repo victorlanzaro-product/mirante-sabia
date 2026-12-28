@@ -9,12 +9,13 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Squad de agentes coordenado pelo Mirante, com papéis de Dev e Reviewer (opcional no Modo Rápido), e decisões de aprovar entrega, pedir ajustes e integrar sempre do usuário.
 - Integração na branch local por `cherry-pick`, com confirmação, sem push, recusando alterações locais sem commit e desfazendo em caso de conflito.
 - Ação **Abrir PR** para publicar uma entrega no GitHub (`git push` da branch e `gh pr create`), sempre mediante confirmação do usuário.
-- Adaptadores em `src/runtimes` para Codex CLI e Claude Code (todos os papéis) e Cursor CLI (`agent`, apenas conversa, leitura e revisão — bloqueado como Dev), com provider e modelo escolhidos por agente e verificação de estado em Configurações.
+- Adaptadores em `src/runtimes` para Codex CLI e Claude Code (todos os papéis), Cursor CLI (`agent`, apenas conversa, leitura e revisão — bloqueado como Dev) e base para provider `openai-compatible` via API Key direta (cofre local cifrado com `safeStorage` fora do Event Log e painel de configuração/teste em Configurações → Ferramentas), com provider e modelo escolhidos por agente e verificação de estado em Configurações.
 - Cada Dev trabalha em um Git worktree separado, com terminal embutido isolado por worktree (`node-pty`).
 - Registro de eventos em SQLite local, com remoção de segredos em formatos conhecidos antes de gravar evidências.
 - Telas Trabalho, Escritório (pixel art do Cerrado, com o Mirante circulando), Atividade e Configurações.
 - Refatoração visual com paleta sóbria e suporte aos temas escuro, claro e de alto contraste em toda a interface (incluindo Escritório, Revisão, Quadro, Terminal e Configurações).
-- Instalador `.dmg` para macOS Apple Silicon (`npm run dist:mac`), leitura do `PATH` do shell de login ao abrir pelo Finder e guia de instalação em `docs/instalar-no-mac.md`.
+- Instaladores `.dmg` para macOS (Apple Silicon `arm64` e Intel `x64`) e `.exe` para Windows (`x64`), workflow de rascunho de release no GitHub Actions com `SHA256SUMS.txt`, leitura do `PATH` do shell de login ao abrir pelo Finder e guia de instalação em `docs/instalar-no-mac.md`.
+- Modo Web local (`MIRANTE_WEB_SERVER=1`): servidor HTTP/SSE em loopback (`127.0.0.1`) protegido por token aleatório de sessão, servindo a interface estática e a ponte `WebMiranteBridge` no navegador.
 - Preparo e abertura de projetos pela interface, com suporte a clonar repositórios Git.
 - Escolha entre conversa (chat) ou terminal para interagir com os agentes, além de modo rápido e time livre configurável.
 - Atalho `F8` para o próximo pedido que espera pelo usuário.
@@ -29,7 +30,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Ferramenta e modelo de cada agente aparecem no plano antes de ele começar.
 - **Aprovar e integrar** em um clique, com projeto e branch à vista. O app confere o projeto antes da decisão e, se algo impedir, explica e oferece **Só aprovar**.
 - A revisão avisa, antes de **Pedir ajustes**, que o agente recomeça na hora e usa a conta de IA da pessoa.
-- Base para português e inglês: o idioma se escolhe na apresentação ou em Configurações > Aparência e fica salvo. Por enquanto as abas e os botões do topo, a apresentação (menos a lista de ferramentas e os campos de Ajustar) e o seletor estão traduzidos; o resto segue em português.
+- Base para português e inglês: o idioma se escolhe na apresentação ou em Configurações > Aparência e fica salvo. Por enquanto as abas e os botões do topo, os filtros e a contagem do Escritório, a apresentação (menos a lista de ferramentas e os campos de Ajustar) e o seletor estão traduzidos; o resto segue em português.
 - **Privacidade e feedback** em Configurações: o que fica no computador e o que sai, quais empresas recebem dados das IAs conectadas, apagar o histórico do projeto (com aviso quando uma cópia antiga ainda pode ter o texto) e contar um problema ou ideia. O relato mostra o texto exato, com senhas escondidas, também as escritas em frase, como "minha senha é…", e só é publicado quando a pessoa confirma no GitHub. Em português e inglês.
 - Resumo ao concluir uma entrega: o que mudou, teste, parecer, branch, commit, modelo e custo quando a ferramenta informa, com o próximo passo.
 - Faixa **Agora, Próximo e Você** no alto da conversa.
@@ -55,7 +56,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Fechar o app antes do primeiro pedido não perde mais a última etapa da apresentação de um projeto novo.
 - Pedido em um time só com revisor avisa que falta quem execute, em vez de ir para o revisor.
 - A falha ao compilar o terminal cita `make`, além do compilador C++ e do Python 3.
-
+- Títulos da descrição do PR passam a ser renderizados corretamente como títulos no GitHub, e a revisão aguarda a resposta do GitHub antes de oferecer a ação principal.
 - Redação de variáveis sensíveis e auditoria única de redação.
 - Histórico mais fiel ao que de fato aconteceu.
 - Teste de orquestração instável.
