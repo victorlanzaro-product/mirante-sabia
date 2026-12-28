@@ -92,7 +92,7 @@ jobs:
           - **Windows (64-bit):** instalador `.exe`
 
           ### Primeira abertura (beta sem assinatura paga)
-          - **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, clique com o botão direito no ícone e escolha **Abrir** (ou permita em *Ajustes do Sistema → Privacidade e Segurança*).
+          - **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e depois permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (detalhes em `docs/instalar-no-mac.md`).
           - **Windows:** na tela do Windows Defender SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
           EOF
           gh release create "$RELEASE_TAG" dist-artifacts/* \

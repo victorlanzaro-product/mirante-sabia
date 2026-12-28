@@ -34,7 +34,7 @@ Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanz
 - **Windows (64-bit):** instalador `.exe`
 
 **Primeira abertura (beta sem assinatura paga):**
-- **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, clique com o botão direito no ícone e escolha **Abrir** (ou permita em *Ajustes do Sistema → Privacidade e Segurança*).
+- **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)).
 - **Windows:** na tela do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
 
 Para conectar uma IA sem abrir o terminal, vá em **Configurações → Ferramentas → API Key direta** e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). A chave fica cifrada no cofre local do sistema, fora do Event Log.

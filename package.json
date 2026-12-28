@@ -30,8 +30,8 @@
     "qa:telas": "node scripts/capturar-telas.cjs",
     "qa:comparar": "node scripts/comparar-telas.cjs",
     "build": "electron-vite build",
-    "dist:mac": "npm run build && electron-builder --mac dmg zip --arm64",
-    "dist:mac:x64": "npm run build && electron-builder --mac dmg zip --x64",
+    "dist:mac": "npm run build && electron-builder --mac dmg --arm64",
+    "dist:mac:x64": "npm run build && electron-builder --mac dmg --x64",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "preview": "electron-vite preview",
     "test:e2e:fase-6": "node scripts/e2e-fase-6.mjs",
@@ -87,19 +87,17 @@
         {
           "target": "dmg",
           "arch": [
-            "arm64",
-            "x64"
+            "arm64"
           ]
         },
         {
-          "target": "zip",
+          "target": "dmg",
           "arch": [
-            "arm64",
             "x64"
           ]
         }
       ],
-      "identity": null,
+      "identity": "-",
       "hardenedRuntime": false
     },
     "win": {
