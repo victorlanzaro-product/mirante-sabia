@@ -23,12 +23,12 @@ const fakeCli = (state: 'missing' | 'logged-out') => vi.fn((_command: string, ar
 }) as never
 
 describe('runtime contract', () => {
-  it('registers Codex, Claude and Cursor adapters, leaving OpenAI compatible unimplemented', () => {
+  it('registers Codex, Claude, Cursor and OpenAI compatible adapters', () => {
     const registry = createDefaultRuntimeRegistry()
 
-    expect(registry.providers()).toEqual(['codex-cli', 'claude-code', 'cursor-agent'])
+    expect(registry.providers()).toEqual(['codex-cli', 'claude-code', 'cursor-agent', 'openai-compatible'])
     expect(registry.has('claude-code')).toBe(true)
-    expect(registry.has('openai-compatible')).toBe(false)
+    expect(registry.has('openai-compatible')).toBe(true)
   })
 
   it.each(runtimeCases)('$provider implements the full adapter contract and declares its provider', ({ provider, factory, make }) => {
