@@ -1382,7 +1382,7 @@ export function SettingsPage({ initialSection = 'project' }: { initialSection?: 
               onRecheck={data.onRecheckTools}
               onDeclareProfile={data.onDeclarePersonalProfile}
             />
-            <ApiKeySettingsCard />
+            <ApiKeySettingsCard onChanged={data.onRecheckTools} />
           </>
         )}
         {data && effectiveSection === 'privacy' && <PrivacySection data={data} onConnectTool={() => { setSearch(''); setActiveSection('tools') }} />}

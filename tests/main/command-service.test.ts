@@ -53,7 +53,11 @@ describe('command service', () => {
     const bus = new EventBus(new MemoryEventRepository())
     await bootstrapProject(bus, { squad: 'example' })
     await expect(setAgentRuntime(bus, { agentId: 'human', provider: 'claude-code' })).rejects.toThrow('humano')
-    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'openai-compatible' })).rejects.toThrow('não registrado')
+    await expect(setAgentRuntime(bus, { agentId: 'dev', provider: 'provider-desconhecido' })).rejects.toThrow('não registrado')
+    await setAgentRuntime(bus, { agentId: 'dev', provider: 'openai-compatible', model: 'gpt-4o-mini' })
+    expect(projectEvents(await bus.list(projectId)).agents.dev).toMatchObject({ runtime: 'openai-compatible', model: 'gpt-4o-mini' })
+    await configureAgent(bus, { agentId: 'dev', provider: 'openai-compatible', model: 'modelo-api-ficticio' })
+    expect(projectEvents(await bus.list(projectId)).agents.dev).toMatchObject({ runtime: 'openai-compatible', model: 'modelo-api-ficticio' })
     await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code', model: 'modelo-ficticio' })
     expect(projectEvents(await bus.list(projectId)).agents.dev).toMatchObject({ runtime: 'claude-code', model: 'modelo-ficticio' })
     const active: Execution = { id: 'active-run', projectId, taskId: 'task-calculator', kind: 'implementation', agentId: 'dev', provider: 'claude-code', status: 'running', attempt: 1 }

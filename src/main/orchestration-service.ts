@@ -849,10 +849,15 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
   }
   const profileFor = (provider: ProviderId, state: { projects: Record<string, { runtimeProfile?: RuntimeProfileId; runtimeProfiles?: Partial<Record<ProviderId, RuntimeProfileId>> } | undefined> }): RuntimeProfileId => selectedProfileFor(provider, state.projects[projectId])
   /** Ferramentas com perfil declarado no projeto: as únicas em que uma execução não seria recusada. */
-  const readyProvidersOf = (state: Parameters<typeof profileFor>[1]): ProviderId[] =>
-    (['claude-code', 'codex-cli', 'cursor-agent'] as const).filter((provider) => {
+  const readyProvidersOf = (state: Parameters<typeof profileFor>[1]): ProviderId[] => {
+    const cliReady: ProviderId[] = (['claude-code', 'codex-cli', 'cursor-agent'] as const).filter((provider) => {
       try { profileFor(provider, state); return true } catch { return false }
     })
+    if (runtimeRegistry.has('openai-compatible') && adapterFor('openai-compatible').isAvailable()) {
+      cliReady.push('openai-compatible')
+    }
+    return cliReady
+  }
   /**
    * A directed Mirante instruction is a real flow intervention. If the target
    * is already running, stop that provider run so the next safe start/resume

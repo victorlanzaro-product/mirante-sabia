@@ -6,7 +6,8 @@ export const NOT_REPORTED = 'não informado'
 const profileLabels: Record<RuntimeProfileId, string> = {
   'codex-personal': 'perfil pessoal Codex',
   'claude-personal': 'perfil pessoal Claude',
-  'cursor-personal': 'perfil pessoal Cursor'
+  'cursor-personal': 'perfil pessoal Cursor',
+  'openai-api-key': 'API Key (OpenAI compatível)'
 }
 
 /**
