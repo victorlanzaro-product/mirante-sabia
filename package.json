@@ -30,7 +30,9 @@
     "qa:telas": "node scripts/capturar-telas.cjs",
     "qa:comparar": "node scripts/comparar-telas.cjs",
     "build": "electron-vite build",
-    "dist:mac": "npm run build && electron-builder --mac dmg --arm64",
+    "dist:mac": "npm run build && electron-builder --mac dmg zip --arm64",
+    "dist:mac:x64": "npm run build && electron-builder --mac dmg zip --x64",
+    "dist:win": "npm run build && electron-builder --win nsis --x64",
     "preview": "electron-vite preview",
     "test:e2e:fase-6": "node scripts/e2e-fase-6.mjs",
     "test": "vitest run",
@@ -70,21 +72,52 @@
   "build": {
     "appId": "com.victorlanzaro.mirantesabia",
     "productName": "Mirante Sabiá",
+    "icon": "src/brand/sabia-512.png",
     "directories": {
       "output": "release"
     },
     "npmRebuild": true,
+    "asarUnpack": [
+      "**/node_modules/node-pty/**",
+      "**/node_modules/sql.js/**"
+    ],
     "mac": {
+      "category": "public.app-category.developer-tools",
       "target": [
         {
           "target": "dmg",
           "arch": [
-            "arm64"
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
           ]
         }
       ],
-      "identity": "-",
+      "identity": null,
       "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   },
   "overrides": {
