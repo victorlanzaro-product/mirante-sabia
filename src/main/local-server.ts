@@ -1,5 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { extname, resolve, sep } from 'node:path'
 import { UnknownChannelError, type IpcHub, type IpcSenderLike } from './ipc-hub'
 
 /**
@@ -15,12 +17,28 @@ import { UnknownChannelError, type IpcHub, type IpcSenderLike } from './ipc-hub'
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 const HEARTBEAT_MS = 25_000
 
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm'
+}
+
 export interface LocalServerOptions {
   hub: IpcHub
   host?: string
   port?: number
   token?: string
   allowedOrigins?: readonly string[]
+  /** Diretório opcional com o build estático do renderer para servir a UI no navegador. */
+  staticDir?: string
 }
 
 export interface LocalServerAddress {
@@ -133,6 +151,7 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
   const requestedPort = options.port ?? 0
   const token = options.token ?? randomBytes(32).toString('hex')
   const allowedOrigins = new Set(options.allowedOrigins ?? [])
+  const staticRoot = options.staticDir ? resolve(options.staticDir) : undefined
   const clients = new Map<number, ConnectedClient>()
   let nextClientId = 1000
   let server: Server | undefined
@@ -229,6 +248,44 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
     }
   }
 
+  const serveStatic = async (pathname: string, res: ServerResponse) => {
+    if (!staticRoot) return sendJson(res, 404, { ok: false, error: 'Rota não encontrada.' })
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(pathname)
+    } catch {
+      return sendJson(res, 400, { ok: false, error: 'Caminho inválido.' })
+    }
+    if (decoded.includes('\0') || decoded.split('/').includes('..')) {
+      return sendJson(res, 403, { ok: false, error: 'Caminho não permitido.' })
+    }
+    const relative = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '')
+    const candidate = resolve(staticRoot, relative)
+    if (candidate !== staticRoot && !candidate.startsWith(staticRoot + sep)) {
+      return sendJson(res, 403, { ok: false, error: 'Caminho não permitido.' })
+    }
+    let target = candidate
+    try {
+      const info = await stat(target)
+      if (info.isDirectory()) target = resolve(staticRoot, 'index.html')
+    } catch {
+      // Fallback SPA para index.html quando não for um arquivo com extensão conhecida.
+      if (extname(relative)) return sendJson(res, 404, { ok: false, error: 'Arquivo não encontrado.' })
+      target = resolve(staticRoot, 'index.html')
+    }
+    try {
+      const data = await readFile(target)
+      const contentType = MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream'
+      res.writeHead(200, {
+        'content-type': contentType,
+        'cache-control': target.endsWith('index.html') ? 'no-store' : 'public, max-age=3600'
+      })
+      res.end(data)
+    } catch {
+      return sendJson(res, 404, { ok: false, error: 'Arquivo não encontrado.' })
+    }
+  }
+
   const handleRequest = (req: IncomingMessage, res: ServerResponse) => {
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined
     if (!isAllowedOrigin(origin)) {
@@ -249,7 +306,13 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
       return
     }
 
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? `${host}:${requestedPort}`}`)
+    const rawUrl = req.url ?? '/'
+    const rawPathname = rawUrl.split('?')[0] ?? '/'
+    const url = new URL(rawUrl, `http://${req.headers.host ?? `${host}:${requestedPort}`}`)
+    if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
+      void serveStatic(rawPathname, res)
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/health') {
       return sendJson(res, 200, { ok: true }, origin)
     }

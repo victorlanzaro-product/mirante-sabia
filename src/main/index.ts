@@ -338,10 +338,11 @@ app.whenReady().then(async () => {
     localServer = createLocalServer({
       hub: ipcHub,
       port: Number.isFinite(rawPort) && rawPort >= 0 ? rawPort : 0,
-      token: process.env.MIRANTE_WEB_TOKEN || undefined
+      token: process.env.MIRANTE_WEB_TOKEN || undefined,
+      staticDir: join(__dirname, '../renderer')
     })
     const address = await localServer.start()
-    console.info(`[mirante-web] servidor local escutando em ${address.url}`)
+    console.info(`[mirante-web] servidor local escutando em ${address.url}/?token=${encodeURIComponent(address.token)}`)
   }
   for (const id of openProjects) {
     await pool.forProject(id).reconcile()
