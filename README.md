@@ -1,6 +1,6 @@
 # Mirante Sabiá
 
-App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa (opcional — no Modo Rápido você pode pular essa etapa) e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina: hoje o app suporta Codex CLI e Claude Code para todos os papéis, e Cursor CLI para conversa, leitura e revisão (sem edição como Dev); a arquitetura tem espaço para outras.
+App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa (opcional — no Modo Rápido você pode pular essa etapa) e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina (Codex CLI, Claude Code e Cursor CLI para leitura/revisão) **ou** diretamente via **API Key compatível com OpenAI** sem precisar instalar CLIs no terminal.
 
 ![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
@@ -25,7 +25,31 @@ npm run dev:web
 
 Abra <http://localhost:5174/?demo=ipe> (`?demo=6` e `?demo=12` mostram os outros squads).
 
-## Rodar de verdade
+## Baixar e instalar (1 clique)
+
+Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases):
+
+- **macOS Apple Silicon (M1/M2/M3/M4):** arquivo `.dmg` com `arm64`
+- **macOS Intel:** arquivo `.dmg` com `x64`
+- **Windows (64-bit):** instalador `.exe`
+
+**Primeira abertura (beta sem assinatura paga):**
+- **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)).
+- **Windows:** na tela do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+Para conectar uma IA sem abrir o terminal, vá em **Configurações → Ferramentas → API Key direta** e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). A chave fica cifrada no cofre local do sistema, fora do Event Log.
+
+## Modo Web local (navegador)
+
+O mesmo app também pode expor a interface no navegador em loopback (`127.0.0.1`) protegido por token aleatório de sessão:
+
+```bash
+MIRANTE_WEB_SERVER=1 npm run dev
+```
+
+O processo principal imprime a URL pronta com `?token=...` no console; ao abrir no navegador, o token é salvo na `sessionStorage` e removido da barra de endereços.
+
+## Rodar a partir do código
 
 No **macOS Apple Silicon**, você pode gerar um instalador `.dmg` localmente com `npm run dist:mac`, seguindo [docs/instalar-no-mac.md](docs/instalar-no-mac.md) (lançamentos publicados ficam em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases)).
 
@@ -91,7 +115,7 @@ Interface (React)  →  processo principal (Electron)  →  adaptador  →  ferr
 
 A interface só envia pedidos e mostra o que está no registro de eventos. O processo principal executa os agentes, aplica as regras e grava cada passo.
 
-- Cada ferramenta entra por um adaptador em `src/runtimes`. Hoje existem três: Codex CLI e Claude Code (todos os papéis) e Cursor CLI (somente conversa, leitura e revisão — bloqueado como Dev); novos providers entram pelo mesmo caminho.
+- Cada ferramenta entra por um adaptador em `src/runtimes`. Hoje existem quatro: Codex CLI e Claude Code (todos os papéis), Cursor CLI (somente conversa, leitura e revisão — bloqueado como Dev) e `openai-compatible` (via API Key direta, sem exigir CLI); novos providers entram pelo mesmo caminho.
 - Provider e modelo são escolhidos por agente. Se a ferramenta faltar ou estiver sem login, a execução para; o app não troca de provider por conta própria.
 - O perfil é uma declaração sua. O app não tem como provar que a conta é pessoal.
 - O registro fica na sua máquina, e o app remove segredos em formatos conhecidos antes de gravar evidências. O conteúdo que os agentes leem é enviado ao provider que você escolheu.
