@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { dirname, relative, resolve, sep } from 'node:path'
 import type { ApiKeyConfig } from '../../main/secret-store'
 import type { Id } from '../../shared/domain'
@@ -53,18 +53,88 @@ const DEFAULT_MAX_TOOL_TURNS = 12
 const MAX_READ_BYTES = 128 * 1024
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'out', 'release'])
 
-function resolveInsideWorkspace(cwd: string, targetPath: string): string {
-  const root = resolve(cwd)
-  const resolved = resolve(root, targetPath || '.')
-  if (resolved !== root && !resolved.startsWith(root + sep)) {
+function isInsideRoot(root: string, candidate: string): boolean {
+  return candidate === root || candidate.startsWith(root + sep)
+}
+
+function hasBlockedGitSegment(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate)
+  if (!rel) return false
+  return rel.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git')
+}
+
+async function resolveInsideWorkspace(
+  cwd: string,
+  targetPath: string,
+  options: { forWrite?: boolean } = {}
+): Promise<{ root: string; fullPath: string }> {
+  if (targetPath.includes('\0')) {
+    throw new Error('Caminho inválido.')
+  }
+  const root = await realpath(cwd)
+  const candidate = resolve(root, targetPath || '.')
+  if (!isInsideRoot(root, candidate)) {
     throw new Error('Caminho fora do workspace não é permitido.')
   }
-  return resolved
+  if (hasBlockedGitSegment(root, candidate)) {
+    throw new Error('Acesso à pasta .git não é permitido.')
+  }
+  if (options.forWrite && candidate === root) {
+    throw new Error('Informe um caminho de arquivo dentro do workspace.')
+  }
+
+  const rel = relative(root, candidate)
+  if (!rel) return { root, fullPath: root }
+
+  const segments = rel.split(/[\\/]/).filter(Boolean)
+  let cursor = root
+  for (let i = 0; i < segments.length; i++) {
+    cursor = resolve(cursor, segments[i])
+    let info
+    try {
+      info = await lstat(cursor)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (options.forWrite) break
+        throw error
+      }
+      throw error
+    }
+    if (info.isSymbolicLink()) {
+      if (options.forWrite && i === segments.length - 1) {
+        throw new Error('Não é permitido gravar através de links simbólicos.')
+      }
+      let realTarget: string
+      try {
+        realTarget = await realpath(cursor)
+      } catch {
+        throw new Error('Link simbólico inválido ou fora do workspace não é permitido.')
+      }
+      if (!isInsideRoot(root, realTarget)) {
+        throw new Error('Caminho fora do workspace não é permitido.')
+      }
+      if (hasBlockedGitSegment(root, realTarget)) {
+        throw new Error('Acesso à pasta .git não é permitido.')
+      }
+    }
+  }
+
+  if (!options.forWrite) {
+    const realFinal = await realpath(candidate)
+    if (!isInsideRoot(root, realFinal)) {
+      throw new Error('Caminho fora do workspace não é permitido.')
+    }
+    if (hasBlockedGitSegment(root, realFinal)) {
+      throw new Error('Acesso à pasta .git não é permitido.')
+    }
+    return { root, fullPath: realFinal }
+  }
+
+  return { root, fullPath: candidate }
 }
 
 async function listWorkspaceFiles(cwd: string, relDir: string, limit = 150): Promise<string[]> {
-  const root = resolve(cwd)
-  const start = resolveInsideWorkspace(root, relDir)
+  const { root, fullPath: start } = await resolveInsideWorkspace(cwd, relDir)
   const found: string[] = []
 
   const walk = async (dir: string, depth: number): Promise<void> => {
@@ -72,7 +142,8 @@ async function listWorkspaceFiles(cwd: string, relDir: string, limit = 150): Pro
     const entries = await readdir(dir, { withFileTypes: true })
     for (const entry of entries) {
       if (found.length >= limit) break
-      if (IGNORED_DIRS.has(entry.name)) continue
+      if (IGNORED_DIRS.has(entry.name.toLowerCase())) continue
+      if (entry.isSymbolicLink()) continue
       const full = resolve(dir, entry.name)
       const rel = relative(root, full)
       if (entry.isDirectory()) {
@@ -354,15 +425,15 @@ export class OpenAiCompatibleAdapter implements RuntimeAdapter {
               const files = await listWorkspaceFiles(spec.cwd, typeof args.path === 'string' ? args.path : '.')
               toolResult = files.join('\n') || '(vazio)'
             } else if (name === 'read_file') {
-              const fullPath = resolveInsideWorkspace(spec.cwd, String(args.path ?? ''))
+              const { fullPath } = await resolveInsideWorkspace(spec.cwd, String(args.path ?? ''))
               const buf = await readFile(fullPath)
               toolResult = buf.subarray(0, MAX_READ_BYTES).toString('utf8')
             } else if (name === 'write_file') {
               if (spec.mode !== 'workspace-write') throw new Error('Escrita bloqueada em modo somente leitura.')
-              const fullPath = resolveInsideWorkspace(spec.cwd, String(args.path ?? ''))
+              const { root, fullPath } = await resolveInsideWorkspace(spec.cwd, String(args.path ?? ''), { forWrite: true })
               await mkdir(dirname(fullPath), { recursive: true })
               await writeFile(fullPath, String(args.content ?? ''), 'utf8')
-              toolResult = `Arquivo salvo: ${relative(resolve(spec.cwd), fullPath)}`
+              toolResult = `Arquivo salvo: ${relative(root, fullPath)}`
             } else {
               throw new Error(`Ferramenta desconhecida: ${name}`)
             }
