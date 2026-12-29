@@ -234,7 +234,28 @@ describe('IpcHub e servidor local HTTP/SSE (PR 1.1)', () => {
       const rootRes = await fetch(`${addr.url}/`)
       expect(rootRes.status).toBe(200)
       expect(rootRes.headers.get('content-type')).toContain('text/html')
+      expect(rootRes.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(rootRes.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(rootRes.headers.get('x-frame-options')).toBe('DENY')
+      expect(rootRes.headers.get('content-security-policy')).toContain("script-src 'self'")
+      expect(rootRes.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
       expect(await rootRes.text()).toContain('Mirante Web')
+
+      const malformedHostStatus = await new Promise<number>((resolve, reject) => {
+        const req = httpRequest({
+          host: addr.host,
+          port: addr.port,
+          path: '/api/health',
+          method: 'GET',
+          headers: { host: 'invalid host:notaport' }
+        }, (res) => {
+          res.resume()
+          resolve(res.statusCode ?? 0)
+        })
+        req.on('error', reject)
+        req.end()
+      })
+      expect(malformedHostStatus).toBe(200)
 
       const assetRes = await fetch(`${addr.url}/app.js`)
       expect(assetRes.status).toBe(200)

@@ -131,7 +131,9 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
 function sendJson(res: ServerResponse, status: number, payload: unknown, origin?: string) {
   const headers: Record<string, string> = {
     'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store'
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer'
   }
   if (origin) {
     headers['access-control-allow-origin'] = origin
@@ -276,10 +278,17 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
     try {
       const data = await readFile(target)
       const contentType = MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream'
-      res.writeHead(200, {
+      const headers: Record<string, string> = {
         'content-type': contentType,
-        'cache-control': target.endsWith('index.html') ? 'no-store' : 'public, max-age=3600'
-      })
+        'cache-control': target.endsWith('index.html') ? 'no-store' : 'public, max-age=3600',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+        'x-frame-options': 'DENY'
+      }
+      if (target.endsWith('index.html')) {
+        headers['content-security-policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      }
+      res.writeHead(200, headers)
       res.end(data)
     } catch {
       return sendJson(res, 404, { ok: false, error: 'Arquivo não encontrado.' })
@@ -308,7 +317,12 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
 
     const rawUrl = req.url ?? '/'
     const rawPathname = rawUrl.split('?')[0] ?? '/'
-    const url = new URL(rawUrl, `http://${req.headers.host ?? `${host}:${requestedPort}`}`)
+    let url: URL
+    try {
+      url = new URL(rawUrl, `http://${host}:${requestedPort}`)
+    } catch {
+      return sendJson(res, 400, { ok: false, error: 'Requisição inválida.' }, origin)
+    }
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
       void serveStatic(rawPathname, res)
       return
