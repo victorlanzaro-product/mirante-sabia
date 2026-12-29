@@ -3,9 +3,10 @@ import { createGitHub } from './github'
 import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
-import { app, clipboard, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker, safeStorage } from 'electron'
+import { app, clipboard, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker, safeStorage, session } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { createFeedbackService } from './feedback-service'
@@ -116,18 +117,34 @@ const createWindow = () => {
   const icon = nativeImage.createFromPath(iconPath)
   const validIcon = icon.getSize().width === 512 && icon.getSize().height === 512
   if (validIcon) app.dock?.setIcon(icon)
+  const rendererIndexPath = join(__dirname, '../renderer/index.html')
+  const rendererIndexPathname = pathToFileURL(rendererIndexPath).pathname
+  const allowedDevOrigin = is.dev && process.env.ELECTRON_RENDERER_URL
+    ? (() => { try { return new URL(process.env.ELECTRON_RENDERER_URL).origin } catch { return undefined } })()
+    : undefined
   const window = new BrowserWindow({
     icon: validIcon ? icon : undefined,
     width: 1440, height: 900, minWidth: 980, minHeight: 680,
     backgroundColor: '#10182B',
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  })
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-attach-webview', (event) => { event.preventDefault() })
+  window.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl)
+      if (allowedDevOrigin && parsed.origin === allowedDevOrigin) return
+      if (parsed.protocol === 'file:' && parsed.host === '' && parsed.pathname === rendererIndexPathname) return
+    } catch { /* URL inválida é bloqueada abaixo */ }
+    event.preventDefault()
   })
   window.on('focus', () => pullRequestMonitor?.nudge())
   if (is.dev && process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else window.loadFile(join(__dirname, '../renderer/index.html'))
+  else window.loadFile(rendererIndexPath)
 }
 
 app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))

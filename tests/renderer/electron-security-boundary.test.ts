@@ -41,8 +41,25 @@ describe('Electron renderer security boundary', () => {
     expect(webPreferences, 'BrowserWindow webPreferences').toBeDefined()
     const contextIsolation = property(webPreferences!, 'contextIsolation')?.initializer
     const nodeIntegration = property(webPreferences!, 'nodeIntegration')?.initializer
+    const sandbox = property(webPreferences!, 'sandbox')?.initializer
     expect(contextIsolation?.kind).toBe(ts.SyntaxKind.TrueKeyword)
     expect(nodeIntegration?.kind).toBe(ts.SyntaxKind.FalseKeyword)
+    expect(sandbox?.kind).toBe(ts.SyntaxKind.TrueKeyword)
+  })
+
+  it('bloqueia janelas novas, webviews, navegações externas, permissões e define CSP', () => {
+    const main = readFileSync('src/main/index.ts', 'utf8')
+    expect(main).toContain("setWindowOpenHandler(() => ({ action: 'deny' }))")
+    expect(main).toContain("on('will-attach-webview'")
+    expect(main).toContain("on('will-navigate'")
+    expect(main).toContain('setPermissionRequestHandler')
+
+    for (const htmlPath of ['src/renderer/index.html', 'index.html']) {
+      const html = readFileSync(htmlPath, 'utf8')
+      expect(html, htmlPath).toContain('http-equiv="Content-Security-Policy"')
+      expect(html, htmlPath).toContain("script-src 'self'")
+      expect(html, htmlPath).toContain("object-src 'none'")
+    }
   })
 
   it('does not let renderer source access require or process', () => {
