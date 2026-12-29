@@ -1,4 +1,5 @@
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { lstat, mkdir, open, readdir, readFile, realpath } from 'node:fs/promises'
 import { dirname, relative, resolve, sep } from 'node:path'
 import type { ApiKeyConfig } from '../../main/secret-store'
 import type { Id } from '../../shared/domain'
@@ -89,13 +90,29 @@ async function resolveInsideWorkspace(
   const segments = rel.split(/[\\/]/).filter(Boolean)
   let cursor = root
   for (let i = 0; i < segments.length; i++) {
-    cursor = resolve(cursor, segments[i])
+    const next = resolve(cursor, segments[i])
+    if (!isInsideRoot(root, next)) {
+      throw new Error('Caminho fora do workspace não é permitido.')
+    }
+    if (hasBlockedGitSegment(root, next)) {
+      throw new Error('Acesso à pasta .git não é permitido.')
+    }
     let info
     try {
-      info = await lstat(cursor)
+      info = await lstat(next)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        if (options.forWrite) break
+        if (options.forWrite) {
+          const remaining = resolve(cursor, ...segments.slice(i))
+          if (!isInsideRoot(root, remaining)) {
+            throw new Error('Caminho fora do workspace não é permitido.')
+          }
+          if (hasBlockedGitSegment(root, remaining)) {
+            throw new Error('Acesso à pasta .git não é permitido.')
+          }
+          cursor = remaining
+          break
+        }
         throw error
       }
       throw error
@@ -106,7 +123,7 @@ async function resolveInsideWorkspace(
       }
       let realTarget: string
       try {
-        realTarget = await realpath(cursor)
+        realTarget = await realpath(next)
       } catch {
         throw new Error('Link simbólico inválido ou fora do workspace não é permitido.')
       }
@@ -116,11 +133,14 @@ async function resolveInsideWorkspace(
       if (hasBlockedGitSegment(root, realTarget)) {
         throw new Error('Acesso à pasta .git não é permitido.')
       }
+      cursor = realTarget
+    } else {
+      cursor = next
     }
   }
 
   if (!options.forWrite) {
-    const realFinal = await realpath(candidate)
+    const realFinal = await realpath(cursor)
     if (!isInsideRoot(root, realFinal)) {
       throw new Error('Caminho fora do workspace não é permitido.')
     }
@@ -130,7 +150,7 @@ async function resolveInsideWorkspace(
     return { root, fullPath: realFinal }
   }
 
-  return { root, fullPath: candidate }
+  return { root, fullPath: cursor }
 }
 
 async function listWorkspaceFiles(cwd: string, relDir: string, limit = 150): Promise<string[]> {
@@ -432,7 +452,13 @@ export class OpenAiCompatibleAdapter implements RuntimeAdapter {
               if (spec.mode !== 'workspace-write') throw new Error('Escrita bloqueada em modo somente leitura.')
               const { root, fullPath } = await resolveInsideWorkspace(spec.cwd, String(args.path ?? ''), { forWrite: true })
               await mkdir(dirname(fullPath), { recursive: true })
-              await writeFile(fullPath, String(args.content ?? ''), 'utf8')
+              const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW ?? 0)
+              const handle = await open(fullPath, flags, 0o666)
+              try {
+                await handle.writeFile(String(args.content ?? ''), 'utf8')
+              } finally {
+                await handle.close()
+              }
               toolResult = `Arquivo salvo: ${relative(root, fullPath)}`
             } else {
               throw new Error(`Ferramenta desconhecida: ${name}`)

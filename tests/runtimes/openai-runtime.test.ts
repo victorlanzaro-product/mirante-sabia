@@ -149,6 +149,7 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
     await writeFile(outsideSecret, 'conteudo-externo', 'utf8')
 
     await mkdir(join(workspace, '.git', 'hooks'), { recursive: true })
+    await mkdir(join(workspace, 'interno'), { recursive: true })
     await writeFile(join(workspace, '.git', 'config'), '[core]\n', 'utf8')
     await writeFile(join(workspace, 'ok.txt'), 'permitido', 'utf8')
 
@@ -156,6 +157,8 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
     await symlink(outsideNew, join(workspace, 'link-pendente.txt'))
     await symlink(outside, join(workspace, 'link-dir'))
     await symlink(join(workspace, '.git', 'config'), join(workspace, 'link-git'))
+    await symlink(join(workspace, '.git'), join(workspace, 'interno', 'atalho'))
+    await symlink(join(workspace, 'interno'), join(workspace, 'link-interno'))
 
     const toolCalls = [
       { id: 's1', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: 'link-arquivo.txt' }) } },
@@ -167,6 +170,7 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
       { id: 's7', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: '.git/hooks/pre-commit', content: '#!/bin/sh\n' }) } },
       { id: 's8', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: '.GIT/config' }) } },
       { id: 's9', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: 'link-git' }) } },
+      { id: 's9b', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'link-interno/atalho/hooks/pre-commit', content: '#!/bin/sh\n' }) } },
       { id: 's10', type: 'function', function: { name: 'list_files', arguments: JSON.stringify({ path: '.' }) } },
       { id: 's11', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'sub/novo.txt', content: 'dentro' }) } }
     ]
@@ -220,7 +224,8 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
       '.git/config',
       '.git/hooks/pre-commit',
       '.GIT/config',
-      'link-git'
+      'link-git',
+      'link-interno/atalho/hooks/pre-commit'
     ]
     for (const target of blockedTargets) {
       expect(activities.some((a) => a.kind === 'tool_finished' && a.target === target && a.status === 'error'), `deveria bloquear ${target}`).toBe(true)
