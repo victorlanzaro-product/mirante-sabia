@@ -52,7 +52,7 @@ import { Onboarding, type ReviewPreference } from './cerrado/Onboarding'
 import { onboardingKind, onboardingStep, readSkipped, readStarted, writeSkipped, writeStarted, type OnboardingStep } from './onboarding-model'
 import { autoPlanGoal } from './auto-plan-model'
 import { CloneProjectCard } from './CloneProjectCard'
-import { readPrepareEdits, savePrepareEdits, buildPrepareInput, declaredToolProfilesForProject, defaultPrepareAutonomy, needsPreparation, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
+import { readPrepareEdits, savePrepareEdits, buildPrepareInput, declaredToolProfilesForProject, defaultPrepareAutonomy, needsPreparation, readyToolsForPrepare, recordPrepareEdit, resolvePrepareDraft, toolAvailability, withoutProjectEntry, withProjectEntry, type PrepareProjectEdits } from './prepare-project-model'
 import { AgentCreateForm, type AgentCreateSubmit } from './cerrado/AgentCreateForm'
 import type { AgentSuggestion } from './agent-suggestions'
 import { nextWelcomeStage, readWelcomeStorage, resolveWelcomeStage, writeWelcomeStage, type WelcomeStage } from './first-run'
@@ -75,7 +75,7 @@ import type { PlanProposal, PolicyAction, PolicyEffect, ProviderId, ResourceLimi
 import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../../shared/provider-capabilities'
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { PrepareReportInput } from '../../shared/privacy'
-import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
+import { apiKeyCountsAsReadyTool, apiKeyIsReady, hasReadyImplementableTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
 
@@ -183,6 +183,9 @@ export function App() {
   const [runtimeProviders, setRuntimeProviders] = useState<Array<{ provider: import('../../shared/domain').ProviderId; available: boolean; version?: string; error?: string }>>([])
   const [toolDetections, setToolDetections] = useState<ToolDetection[] | null>(null)
   const [checkingTools, setCheckingTools] = useState(false)
+  const [apiKeyConfigured, setApiKeyConfigured] = useState(false)
+  const [apiKeyTested, setApiKeyTested] = useState(false)
+  const apiKeyReady = apiKeyCountsAsReadyTool({ configured: apiKeyConfigured, tested: apiKeyTested })
   /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
   const [skippedOnboarding, setSkippedOnboarding] = useState<string[]>(() => typeof window === 'undefined' ? [] : readSkipped())
@@ -568,6 +571,19 @@ export function App() {
         .catch((error) => { setToolDetections(null); setToolsError(toolsFailure(error)) })
         .finally(() => setCheckingTools(false))
     }
+    if (window.mirante.commands.getApiKeyStatus) {
+      void window.mirante.commands.getApiKeyStatus()
+        .then(async (status) => {
+          const configured = apiKeyIsReady(status)
+          setApiKeyConfigured(configured)
+          if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyTested(configured); return }
+          try {
+            const result = await window.mirante.commands.testApiKey()
+            setApiKeyTested(Boolean(result.available))
+          } catch { setApiKeyTested(false) }
+        })
+        .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false) })
+    }
   }, [isDemo])
 
   // Resposta do Mirante chegando aos poucos; ao trocar de projeto, retoma a que estiver em andamento.
@@ -802,6 +818,20 @@ export function App() {
     if (!window.mirante) throw new Error('Alterar rota de revisão requer o app Electron.')
     await window.mirante.commands.createConnection({ sourceId: developerId, targetId: reviewerId, kind: 'reviews' })
   })
+  const refreshApiKeyStatus = () => {
+    if (isDemo || !window.mirante?.commands.getApiKeyStatus) return
+    void window.mirante.commands.getApiKeyStatus()
+      .then(async (status) => {
+        const configured = apiKeyIsReady(status)
+        setApiKeyConfigured(configured)
+        if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyTested(configured); return }
+        try {
+          const result = await window.mirante.commands.testApiKey()
+          setApiKeyTested(Boolean(result.available))
+        } catch { setApiKeyTested(false) }
+      })
+      .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false) })
+  }
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
     setCheckingTools(true)
@@ -812,6 +842,7 @@ export function App() {
     void window.mirante.codex.providers()
       .then((items) => { setRuntimeProviders(items); setCodexAvailability(items.find((item) => item.provider === 'codex-cli') ?? null) })
       .catch(() => undefined)
+    refreshApiKeyStatus()
   }
   const declarePersonalProfile = (provider: ToolProvider) => void execute(async () => {
     if (!window.mirante) throw new Error('Declarar perfil requer o app Electron.')
@@ -1218,7 +1249,7 @@ export function App() {
         hasProject: false,
         desktop: true
       }, texts)
-    : isDemo ? demoWelcome(texts) : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop }, texts)
+    : isDemo ? demoWelcome(texts) : buildWelcome({ detections: toolDetections, checking: checkingTools, hasProject: Boolean(workspacePath), desktop, apiKeyConfigured: apiKeyReady }, texts)
   // Sem ponte (versão web) não há log para carregar; no desktop, espera o primeiro carregamento do Event Log.
   const welcomeDataReady = !desktop || events.length > 0 || Boolean(projectError)
   useEffect(() => {
@@ -1285,8 +1316,11 @@ export function App() {
   const hasDeveloper = workers.some((agent) => agent.role === 'developer')
   const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
   const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
-  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined) }
-  const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError) })
+  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined), apiKeyConfigured }
+  const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError), apiKeyConfigured })
+  const selectableRuntimeProviders = apiKeyConfigured
+    ? [...runtimeProviders.filter((item) => item.provider !== 'openai-compatible'), { provider: 'openai-compatible' as const, available: true, version: runtimeProviders.find((item) => item.provider === 'openai-compatible')?.version }]
+    : runtimeProviders
   const activeEdits = useMemo(() => project && (prepareEdits[project.id] ?? readPrepareEdits(project.id)), [project?.id, prepareEdits])
   const prepareDraft = resolvePrepareDraft(activeEdits, prepareDefaults)
   const submitPrepare = (reviewPreference?: ReviewPreference) => {
@@ -1305,7 +1339,7 @@ export function App() {
   }
   const prepareProps: PrepareProjectCardProps = {
     draft: prepareDraft,
-    readyTools: (toolDetections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider),
+    readyTools: readyToolsForPrepare(toolDetections, apiKeyConfigured),
     checkingTools: availability === 'checking',
     hasTestSuggestion: Boolean(projectInspection?.suggestedVerificationCommand),
     notGit: projectInspection?.hasGit === false && !gitMissing,
@@ -1345,7 +1379,7 @@ export function App() {
   // Enquanto a verificação não termina, quem já tem projeto não volta à primeira etapa.
   const canUseTool = isFirstUsePreview
     ? tour.tool
-    : availability === 'checking' ? hasProjectFolder : (toolDetections ?? []).some((item) => item.state === 'ready' && providerCanImplement(item.provider))
+    : apiKeyReady || (availability === 'checking' ? hasProjectFolder : hasReadyImplementableTool(toolDetections, apiKeyReady))
   const onboarding = isDemo
     ? (isFirstUsePreview && !isCursorOnlyPreview && !setupSkipped ? 'first' as const : null)
     : !desktop ? null : onboardingKind({ stage: welcomeStage, hasProject: hasProjectFolder, prepared, asked, skipped: setupSkipped, started: Boolean(project && startedOnboarding.includes(project.id)), review: reviewingOnboarding })
@@ -1379,7 +1413,7 @@ export function App() {
     onContinue={(step) => setConfirmedSteps((current) => [...current, step])}
     onSkip={closeOnboarding}
     onLanguage={(language) => updateAppPreferences({ language })}
-    tools={{ model: welcomeModel, checking: checkingTools, onRecheck: isFirstUsePreview ? () => setTour((current) => ({ ...current, tool: true })) : recheckTools, ...(isFirstUsePreview ? {} : { demoHref: '?demo=ipe' }) }}
+    tools={{ model: welcomeModel, checking: checkingTools, onRecheck: isFirstUsePreview ? () => setTour((current) => ({ ...current, tool: true })) : recheckTools, apiKeyConfigured: apiKeyReady, onApiKeyChanged: refreshApiKeyStatus, ...(isFirstUsePreview ? {} : { demoHref: '?demo=ipe' }) }}
     project={{
       name: isFirstUsePreview ? 'lista-de-compras (fictício)' : project?.name, ready: hasProjectFolder, issue: projectIssue, onGitFound: gitFound, busy: busy || cloneBusy,
       onChoose: isFirstUsePreview ? () => setTour((current) => ({ ...current, project: true })) : chooseProjectFolder,
@@ -1428,7 +1462,7 @@ export function App() {
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
     <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando a pasta do projeto' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="mirante-prompt"><p>{planningExecution ? 'O Mirante está lendo o projeto. A proposta vai aparecer aqui para você revisar.' : 'Conte ao Mirante o que quer construir na conversa. Ele vai sugerir um time e explicar a missão de cada pessoa antes de começar.'}</p><button className="is-primary" disabled={busy || Boolean(planningExecution)} onClick={() => startMiranteConversation(miranteAgentId)}>{planningExecution ? 'Aguardando proposta…' : 'Conversar com o Mirante'}</button></div>}
-    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel models={project?.models} plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} apiKeyConfigured={apiKeyConfigured} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel models={project?.models} plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
 
   const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do time</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button onClick={() => setShowProjectForm(false)}>Cancelar</button><button className="is-primary" disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
@@ -1483,6 +1517,7 @@ export function App() {
             agents={agents}
             taskAssigneeId={task.assigneeId}
             detections={toolDetections}
+            apiKeyConfigured={apiKeyConfigured}
             verificationCommand={project?.verificationCommand}
             busy={busy}
             onSwapAgentProvider={setAgentRuntime}
@@ -1498,7 +1533,7 @@ export function App() {
   const agentTools = <>
       {instructionNotice && <div className="instruction-impact-notice" role="status"><strong>Grito registrado para {instructionNotice.agentName}</strong><ul>{instructionNotice.impacts.map((impact) => <li key={impact}>{impact}</li>)}</ul></div>}
       {task && <details className="office-context"><summary>Contexto e consulta</summary><div className="context-composer"><div className="context-heading"><label htmlFor="shared-context">Contexto para o time</label><button className="text-action is-quiet" disabled={busy} onClick={() => void compactMemory()}>Condensar memória</button></div><textarea id="shared-context" value={contextDraft} onChange={(event) => setContextDraft(event.target.value)} placeholder="Decisões e restrições verificáveis" rows={3} /><button disabled={busy || !contextDraft.trim()} onClick={() => void shareContext()}>Compartilhar contexto</button></div>{consultants.length > 0 && (task.status === 'queued' || task.status === 'failed') && <div className="consultation-composer"><div><strong>Consultar o time</strong><small>{activeConsultations.length ? activeConsultations.length + ' em andamento' : 'somente leitura'}</small></div><div className="consultant-picker">{consultants.map((agent) => <label key={agent.id} className={consultantIds.includes(agent.id) ? 'selected' : ''}><input type="checkbox" checked={consultantIds.includes(agent.id)} onChange={() => toggleConsultant(agent.id)} /><span>{agent.name}</span><small>{agent.role}</small></label>)}</div><button disabled={busy || !workspacePath || !consultantIds.length || Boolean(activeConsultations.length)} onClick={() => void consultSquad()}>Consultar especialistas</button></div>}</details>}
-    {selectedAgent && selectedAgent.runtime !== 'human' && <details className="office-context"><summary>Detalhes do agente</summary><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={runtimeProviders} onSetRuntime={setAgentRuntime} /></details>}
+    {selectedAgent && selectedAgent.runtime !== 'human' && <details className="office-context"><summary>Detalhes do agente</summary><Inspector agentId={selectedAgentId} taskId={selectedOfficeAgent?.taskId} providers={selectableRuntimeProviders} onSetRuntime={setAgentRuntime} /></details>}
   </>
 
   const operationsBoard = <Operations awaitingYou={operational.counters.awaitingYou} selectedTaskId={task?.id} onSelectTask={setSelectedTaskId} onDispatchBatch={() => void startReadyBatch()} busy={busy} workspaceReady={Boolean(workspacePath)} awaitingIntegrationTaskIds={operational.awaitingIntegrationTaskIds} />
@@ -1554,7 +1589,7 @@ export function App() {
       agents,
       connections,
       activeAgentIds: allActiveExecutions.map((execution) => execution.agentId),
-      runtimeProviders,
+      runtimeProviders: selectableRuntimeProviders,
       toolDetections,
       declaredToolProfiles,
       checkingTools,
@@ -1681,6 +1716,7 @@ export function App() {
         key={`${agentCreator.seat ?? 'any'}-${agentCreator.suggestionId ?? 'choose'}`}
         usedAnimals={workAgents.filter((agent) => !agent.member.mirante).map((agent) => agent.member.animal)}
         detections={toolDetections}
+        apiKeyConfigured={apiKeyConfigured}
         checking={checkingTools}
         toolsError={toolsError}
         busy={busy}

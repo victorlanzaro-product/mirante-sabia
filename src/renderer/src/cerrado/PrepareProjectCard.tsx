@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import type { ProjectInspection } from '../../../shared/bridge'
 import type { AutonomyMode } from '../../../shared/mirante-intent'
-import { TOOL_CATALOG, type ToolProvider } from '../../../shared/tool-detection'
+import { API_KEY_PROVIDER, API_KEY_TOOL_LABEL, TOOL_CATALOG, type ConnectableProvider } from '../../../shared/tool-detection'
 import { providerCanImplement } from '../../../shared/provider-capabilities'
 import type { PrepareProjectDraft } from '../prepare-project-model'
 import { useTexts } from '../idiomas/useTexts'
@@ -13,7 +13,7 @@ import { GitMissingNotice } from './GitMissingNotice'
 export interface PrepareProjectCardProps {
   draft: PrepareProjectDraft
   /** Ferramentas conectadas neste computador. */
-  readyTools: readonly ToolProvider[]
+  readyTools: readonly ConnectableProvider[]
   /** Verificação das ferramentas ainda em andamento: não é o mesmo que nenhuma pronta. */
   checkingTools?: boolean
   hasTestSuggestion: boolean
@@ -45,10 +45,11 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
   const noTool = preparationTools.length === 0 && !checkingTools
   const update = (patch: Partial<PrepareProjectDraft>) => onChange({ ...draft, ...patch })
   return <>
-    <Field id={`${base}-tool`} control="select" label="Ferramenta" value={draft.provider ?? ''} disabled={busy || checkingTools || noTool} onChange={(event) => update({ provider: event.target.value as ToolProvider })}>
+    <Field id={`${base}-tool`} control="select" label="Ferramenta" value={draft.provider ?? ''} disabled={busy || checkingTools || noTool} onChange={(event) => update({ provider: event.target.value as ConnectableProvider })}>
       {checkingTools && readyTools.length === 0 && <option value="">Verificando…</option>}
       {noTool && <option value="">Nenhuma conectada</option>}
       {TOOL_CATALOG.filter((tool) => preparationTools.includes(tool.provider)).map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}</option>)}
+      {preparationTools.includes(API_KEY_PROVIDER) && <option value={API_KEY_PROVIDER}>{API_KEY_TOOL_LABEL}</option>}
     </Field>
     <Field id={`${base}-model`} label="Modelo para o time (opcional)" value={draft.model} disabled={busy} maxLength={80} autoComplete="off" hint="Vale para todos os agentes. Vazio usa o modelo padrão da ferramenta. Dá para trocar um a um depois, em Configurações." onChange={(event) => update({ model: event.target.value })} />
     <Field

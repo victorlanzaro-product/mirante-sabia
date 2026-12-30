@@ -1,5 +1,4 @@
-import type { ToolProvider } from '../../shared/tool-detection'
-import { toolDescriptor } from '../../shared/tool-detection'
+import { connectableToolLabel, type ConnectableProvider } from '../../shared/tool-detection'
 import type { WelcomeStage } from './first-run'
 
 export type OnboardingStep = 'tool' | 'project' | 'team' | 'request'
@@ -41,8 +40,8 @@ export function onboardingKind(input: {
 }
 
 /** Nome da ferramenta e do modelo. Sem modelo escolhido, diz isso em vez de adivinhar. */
-export function modelLabel(provider: ToolProvider, model?: string, defaultModel = (tool: string) => `modelo padrão do ${tool}`): string {
-  const name = toolDescriptor(provider).name
+export function modelLabel(provider: ConnectableProvider, model?: string, defaultModel = (tool: string) => `modelo padrão do ${tool}`): string {
+  const name = connectableToolLabel(provider)
   return `${name} · ${model?.trim() || defaultModel(name)}`
 }
 

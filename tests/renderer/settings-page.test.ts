@@ -19,6 +19,7 @@ describe('Configurações · layout estilo Orca', () => {
     const html = render(session(), 'project')
     expect(html).toContain('Cursor CLI (somente leitura)')
     expect(html).not.toContain('Cursor CLI</option>')
+    expect(html).toContain('OpenAI compatível')
   })
 
   it('renderiza a navegação lateral agrupada com todas as categorias e busca', () => {

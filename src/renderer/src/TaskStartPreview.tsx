@@ -84,6 +84,7 @@ export interface TaskStartPreviewProps {
   agents: readonly Agent[]
   taskAssigneeId?: string
   detections: readonly ToolDetection[] | null
+  apiKeyConfigured?: boolean
   verificationCommand?: string
   busy: boolean
   onSwapAgentProvider: (input: { agentId: string; provider: ToolProvider; model?: string }) => void
@@ -96,6 +97,7 @@ export function TaskStartPreview({
   agents,
   taskAssigneeId,
   detections,
+  apiKeyConfigured,
   verificationCommand,
   busy,
   onSwapAgentProvider,
@@ -104,7 +106,7 @@ export function TaskStartPreview({
   initialPendingSwapAgentId = null
 }: TaskStartPreviewProps) {
   const [pendingSwapAgentId, setPendingSwapAgentId] = useState<string | null>(initialPendingSwapAgentId)
-  const preview = buildTaskStartPreview({ agents, taskAssigneeId, detections, verificationCommand })
+  const preview = buildTaskStartPreview({ agents, taskAssigneeId, detections, verificationCommand, apiKeyConfigured })
 
   return <Panel labelledBy="task-start-preview-title" tone="raised" className="task-start-preview">
     <PanelHeader

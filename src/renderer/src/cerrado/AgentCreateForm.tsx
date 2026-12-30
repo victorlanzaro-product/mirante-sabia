@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { OFFICE_ANIMAL_LABELS, OFFICE_ANIMALS, type OfficeAnimal } from '../../../shared/animals'
 import { providerCanImplement } from '../../../shared/provider-capabilities'
-import { preferredReadyTool, TOOL_CATALOG, type ToolDetection, type ToolProvider } from '../../../shared/tool-detection'
+import { API_KEY_PROVIDER, API_KEY_TOOL_LABEL, preferredImplementableProvider, TOOL_CATALOG, type ConnectableProvider, type ToolDetection } from '../../../shared/tool-detection'
 import { AGENT_SUGGESTIONS, agentSuggestion, suggestAnimal, type AgentSuggestion } from '../agent-suggestions'
 import { spriteForPose } from './cast'
 
@@ -9,7 +9,7 @@ export interface AgentCreateSubmit {
   name: string
   mission: string
   role: 'developer' | 'reviewer'
-  provider: ToolProvider
+  provider: ConnectableProvider
   model?: string
   animal: OfficeAnimal
 }
@@ -18,6 +18,7 @@ export interface AgentCreateFormProps {
   /** Bichos já usados no projeto: a sugestão automática evita repetir. */
   usedAnimals: readonly string[]
   detections: readonly ToolDetection[] | null
+  apiKeyConfigured?: boolean
   checking?: boolean
   toolsError?: string | null
   busy: boolean
@@ -36,12 +37,13 @@ function draftFor(suggestion: AgentSuggestion | undefined, used: readonly string
 }
 
 /** Criação de agente pela própria pessoa: de uma sugestão ou em branco. Tudo editável antes de salvar. */
-export function AgentCreateForm({ usedAnimals, detections, checking = false, toolsError = null, busy, initialSuggestionId, onSubmit, onCancel, onOpenTools }: AgentCreateFormProps) {
+export function AgentCreateForm({ usedAnimals, detections, apiKeyConfigured = false, checking = false, toolsError = null, busy, initialSuggestionId, onSubmit, onCancel, onOpenTools }: AgentCreateFormProps) {
   const initial = initialSuggestionId ? agentSuggestion(initialSuggestionId) : undefined
   const [draft, setDraft] = useState<Draft | null>(initial ? draftFor(initial, usedAnimals) : null)
-  const readyTools = detections === null ? [] : TOOL_CATALOG.filter((tool) => providerCanImplement(tool.provider) && detections.some((item) => item.provider === tool.provider && item.state === 'ready'))
+  const readyCli = detections === null ? [] : TOOL_CATALOG.filter((tool) => providerCanImplement(tool.provider) && detections.some((item) => item.provider === tool.provider && item.state === 'ready'))
+  const readyTools = [...readyCli.map((tool) => ({ provider: tool.provider as ConnectableProvider, name: tool.name })), ...(apiKeyConfigured ? [{ provider: API_KEY_PROVIDER, name: API_KEY_TOOL_LABEL }] : [])]
   const cursorReadyWithoutEditor = Boolean(detections?.some((item) => item.provider === 'cursor-agent' && item.state === 'ready')) && !readyTools.length
-  const [provider, setProvider] = useState<ToolProvider>(() => (detections && preferredReadyTool(detections)) || TOOL_CATALOG[0].provider)
+  const [provider, setProvider] = useState<ConnectableProvider>(() => preferredImplementableProvider(detections, apiKeyConfigured) || TOOL_CATALOG[0].provider)
   const selectedProvider = readyTools.some((tool) => tool.provider === provider) ? provider : readyTools[0]?.provider
   const [model, setModel] = useState('')
 
@@ -87,7 +89,7 @@ export function AgentCreateForm({ usedAnimals, detections, checking = false, too
     </label>
     <label className="cz-agent-field">
       <span>Ferramenta</span>
-      <select value={selectedProvider ?? ''} disabled={!readyTools.length} onChange={(event) => setProvider(event.target.value as ToolProvider)}>
+      <select value={selectedProvider ?? ''} disabled={!readyTools.length} onChange={(event) => setProvider(event.target.value as ConnectableProvider)}>
         {readyTools.length
           ? readyTools.map((tool) => <option key={tool.provider} value={tool.provider}>{tool.name}</option>)
           : <option value="">Nenhuma ferramenta pronta</option>}
@@ -99,7 +101,7 @@ export function AgentCreateForm({ usedAnimals, detections, checking = false, too
             ? 'Não foi possível verificar as ferramentas. Tente de novo em Configurações.'
             : cursorReadyWithoutEditor
               ? 'O Cursor está pronto para conversar e ler, mas não pode editar. Para criar um agente executor, conecte Claude ou Codex.'
-              : 'Conecte Claude ou Codex para criar um agente executor. Só ferramentas prontas que podem editar aparecem aqui.'}</small>
+              : 'Conecte Claude, Codex ou uma chave de API para criar um agente executor. Só ferramentas prontas que podem editar aparecem aqui.'}</small>
         {onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}
       </div>}
     </label>

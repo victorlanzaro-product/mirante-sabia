@@ -104,6 +104,7 @@ export function buildTaskStartPreview(input: {
   taskAssigneeId?: string
   detections: readonly ToolDetection[] | null
   verificationCommand?: string
+  apiKeyConfigured?: boolean
 }): TaskStartPreviewModel {
   const byProvider = new Map<ToolProvider, ToolDetection>((input.detections ?? []).map((d) => [d.provider, d]))
   const validCommand = isVerificationCommand(input.verificationCommand) ? input.verificationCommand : undefined
@@ -111,7 +112,8 @@ export function buildTaskStartPreview(input: {
   const roles: TaskRolePreview[] = selectThreeRoles(input.agents, input.taskAssigneeId).map(({ role, agent }) => {
     const provider = agent.runtime === 'human' ? 'unsupported' : agent.runtime
     const detection = provider === 'codex-cli' || provider === 'claude-code' || provider === 'cursor-agent' ? byProvider.get(provider) : undefined
-    const toolState: ToolState | 'unknown' = detection?.state ?? 'unknown'
+    const apiKeyReady = provider === 'openai-compatible' && Boolean(input.apiKeyConfigured)
+    const toolState: ToolState | 'unknown' = apiKeyReady ? 'ready' : detection?.state ?? 'unknown'
     const toolReady = toolState === 'ready'
     const label = providerDisplayName(provider)
     const fallback = provider === 'codex-cli' || provider === 'claude-code' || provider === 'cursor-agent'

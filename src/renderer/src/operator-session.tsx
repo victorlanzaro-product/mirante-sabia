@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import type { Agent, Connection, PolicyAction, PolicyConfig, PolicyDecision, PolicyEffect, Project, ProviderId, ResourceLimits } from '../../shared/domain'
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, NotificationPreferences, ProjectInspection, WorkFolder, WorktreeSettingsInfo } from '../../shared/bridge'
-import type { ToolDetection, ToolProvider } from '../../shared/tool-detection'
+import type { ConnectableProvider, ToolDetection, ToolProvider } from '../../shared/tool-detection'
 import type { AppPreferences } from './app-preferences'
 import type { ProfileImportConfirmation, ProjectConfigProfile } from './settings-model'
 import type { AppView } from './app-views'
@@ -29,7 +29,7 @@ export interface SettingsSessionData {
   activeAgentIds: readonly string[]
   runtimeProviders: ReadonlyArray<{ provider: ProviderId; available: boolean; version?: string; error?: string }>
   toolDetections: readonly ToolDetection[] | null
-  declaredToolProfiles: Partial<Record<ToolProvider, string>>
+  declaredToolProfiles: Partial<Record<ConnectableProvider, string>>
   checkingTools: boolean
   toolsError: string | null
   policy?: PolicyConfig
