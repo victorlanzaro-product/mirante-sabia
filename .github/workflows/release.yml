@@ -80,19 +80,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
         run: |
-          cat <<'EOF' > release-notes.md
-          ## Mirante Sabiá — Download 1-clique
-
-          Escolha o instalador do seu computador:
-          - **macOS (Apple Silicon M1/M2/M3/M4):** arquivo `.dmg` com `arm64`
-          - **Windows (64-bit):** instalador `.exe`
-          - Problema conhecido: o terminal embutido ainda não tem suporte no Windows; use o modo conversa.
-
-          ### Primeira abertura (sem assinatura paga da Apple)
-          - **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e depois permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (detalhes em `docs/instalar-no-mac.md`).
-          - **Windows:** na tela do Windows Defender SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
-          EOF
           gh release create "$RELEASE_TAG" dist-artifacts/* \
             --draft \
             --title "Mirante Sabiá $RELEASE_TAG" \
-            --notes-file release-notes.md
+            --notes-file .github/release-notes.md

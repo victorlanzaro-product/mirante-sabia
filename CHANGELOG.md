@@ -6,6 +6,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Adicionado
 
+- Guia de instalação no Windows em `docs/instalar-no-windows.md`.
+- Notas de release versionadas em `.github/release-notes.md`.
 - Squad de agentes coordenado pelo Mirante, com papéis de Dev e Reviewer (opcional no Modo Rápido), e decisões de aprovar entrega, pedir ajustes e integrar sempre do usuário.
 - Integração na branch local por `cherry-pick`, com confirmação, sem push, recusando alterações locais sem commit e desfazendo em caso de conflito.
 - Ação **Abrir PR** para publicar uma entrega no GitHub (`git push` da branch e `gh pr create`), sempre mediante confirmação do usuário.
@@ -37,6 +39,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Alterado
 
+- As instruções de primeira abertura no Mac e no Windows ficam iguais no README, nos guias e nas notas de release. O Mac com Apple Silicon é a plataforma principal e o único Mac com instalador. O instalador Windows entra como lançamento completo; o terminal embutido no Windows fica em Problemas conhecidos, com o modo conversa.
+- O README passa a usar as capturas 1440×900 da demonstração fictícia, inclusive a tela Trabalho com a conversa do agente.
 - O **Escritório** agora fica em uma floresta do Cerrado, com Brasília ao fundo: cada agente tem uma clareira, oito por tela, e o Mirante fica no centro. O seletor de cidade saiu.
 - Textos da interface sem termos internos: "squad" virou "time", "Reviewer" virou "Revisor", e as telas de Atividade e Configurações usam palavras comuns. Um teste impede a volta desses termos.
 - Objetivo do projeto é opcional.
