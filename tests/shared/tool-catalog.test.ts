@@ -46,6 +46,7 @@ describe('catálogo de ferramentas conectáveis', () => {
     expect(preferredImplementableProvider([{ provider: 'claude-code', state: 'ready' }], true)).toBe('claude-code')
     expect(apiKeyCountsAsReadyTool({ configured: true, tested: false })).toBe(false)
     expect(apiKeyCountsAsReadyTool({ configured: true, tested: true })).toBe(true)
+    expect(hasReadyImplementableTool(missing, apiKeyCountsAsReadyTool({ configured: true, tested: false }))).toBe(false)
   })
 
   it('o Mirante só pode usar ferramentas com modo somente leitura', () => {

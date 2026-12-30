@@ -1316,9 +1316,9 @@ export function App() {
   const hasDeveloper = workers.some((agent) => agent.role === 'developer')
   const hasReviewer = workers.some((agent) => agent.role === 'reviewer')
   const unprepared = !isDemo && Boolean(project) && needsPreparation({ hasFolder: Boolean(workspacePath), hasDeveloper, hasReviewer, miranteProvider: agents.find((agent) => agent.role === 'maestro' && (!project || agent.projectId === project.id))?.runtime, profiles: declaredToolProfiles })
-  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined), apiKeyConfigured }
-  const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError), apiKeyConfigured })
-  const selectableRuntimeProviders = apiKeyConfigured
+  const prepareDefaults = { detections: toolDetections, suggestedCommand: projectInspection?.suggestedVerificationCommand, savedCommand: project?.verificationCommand, autonomy: defaultPrepareAutonomy(policy?.projectId === project?.id ? policy : undefined), apiKeyConfigured: apiKeyReady }
+  const availability = toolAvailability({ detections: toolDetections, toolsFailed: Boolean(toolsError), apiKeyConfigured: apiKeyReady })
+  const selectableRuntimeProviders = apiKeyReady
     ? [...runtimeProviders.filter((item) => item.provider !== 'openai-compatible'), { provider: 'openai-compatible' as const, available: true, version: runtimeProviders.find((item) => item.provider === 'openai-compatible')?.version }]
     : runtimeProviders
   const activeEdits = useMemo(() => project && (prepareEdits[project.id] ?? readPrepareEdits(project.id)), [project?.id, prepareEdits])
@@ -1339,7 +1339,7 @@ export function App() {
   }
   const prepareProps: PrepareProjectCardProps = {
     draft: prepareDraft,
-    readyTools: readyToolsForPrepare(toolDetections, apiKeyConfigured),
+    readyTools: readyToolsForPrepare(toolDetections, apiKeyReady),
     checkingTools: availability === 'checking',
     hasTestSuggestion: Boolean(projectInspection?.suggestedVerificationCommand),
     notGit: projectInspection?.hasGit === false && !gitMissing,
@@ -1462,7 +1462,7 @@ export function App() {
   const mirantePanel = (showMirante || pendingPlan || planningExecution) && <section className="mirante-planner panel">
     <div className="panel-title"><span>Mirante / Planejamento</span><small>{planningExecution ? 'analisando a pasta do projeto' : pendingPlan ? 'aguardando sua decisão' : 'nenhuma mudança será aplicada sem aprovação'}</small></div>
     {!pendingPlan && <div className="mirante-prompt"><p>{planningExecution ? 'O Mirante está lendo o projeto. A proposta vai aparecer aqui para você revisar.' : 'Conte ao Mirante o que quer construir na conversa. Ele vai sugerir um time e explicar a missão de cada pessoa antes de começar.'}</p><button className="is-primary" disabled={busy || Boolean(planningExecution)} onClick={() => startMiranteConversation(miranteAgentId)}>{planningExecution ? 'Aguardando proposta…' : 'Conversar com o Mirante'}</button></div>}
-    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} apiKeyConfigured={apiKeyConfigured} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel models={project?.models} plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
+    {pendingPlan && (planEditorOpen ? <PlanEditor plan={pendingPlan} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} detections={toolDetections} apiKeyConfigured={apiKeyReady} checkingTools={checkingTools} projectAgents={agents.filter((agent) => agent.projectId === project?.id)} onOpenTools={() => { setDrawer(null); setSettingsInitialSection('tools'); navigate('settings') }} onCancel={() => setPlanEditorOpen(false)} onSave={editPlan} /> : <PlanProposalPanel models={project?.models} plan={pendingPlan} agents={agents} busy={busy} reviewPreference={project?.reviewPreference ?? demoReviewPreference} onEdit={() => setPlanEditorOpen(true)} onDecide={(approved, reason) => void decidePlan(approved, reason)} />)}
   </section>
 
   const projectConfiguration = showProjectForm && <section className="project-config panel"><div className="panel-title"><span>Identidade do projeto</span><small>contexto-base do time</small></div><div className="project-form-grid"><label>Nome<input value={projectNameDraft} onChange={(event) => setProjectNameDraft(event.target.value)} /></label><label>Objetivo do projeto<textarea rows={2} value={projectGoalDraft} onChange={(event) => setProjectGoalDraft(event.target.value)} /></label><div className="task-form-actions"><button onClick={() => setShowProjectForm(false)}>Cancelar</button><button className="is-primary" disabled={busy || !projectNameDraft.trim() || !projectGoalDraft.trim()} onClick={() => void configureProject()}>Salvar projeto</button></div></div></section>
@@ -1517,7 +1517,7 @@ export function App() {
             agents={agents}
             taskAssigneeId={task.assigneeId}
             detections={toolDetections}
-            apiKeyConfigured={apiKeyConfigured}
+            apiKeyConfigured={apiKeyReady}
             verificationCommand={project?.verificationCommand}
             busy={busy}
             onSwapAgentProvider={setAgentRuntime}
@@ -1716,7 +1716,7 @@ export function App() {
         key={`${agentCreator.seat ?? 'any'}-${agentCreator.suggestionId ?? 'choose'}`}
         usedAnimals={workAgents.filter((agent) => !agent.member.mirante).map((agent) => agent.member.animal)}
         detections={toolDetections}
-        apiKeyConfigured={apiKeyConfigured}
+        apiKeyConfigured={apiKeyReady}
         checking={checkingTools}
         toolsError={toolsError}
         busy={busy}
