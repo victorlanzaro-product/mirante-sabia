@@ -12,3 +12,5 @@ release/
 .DS_Store
 .playwright-mcp/
 outputs/qa-visual/
+
+.e2e-csp-*/
