@@ -18,8 +18,10 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
   const [feedback, setFeedback] = useState<{ tone: 'info' | 'warning'; text: string } | null>(null)
 
   const hasCommands = typeof window !== 'undefined' && Boolean(window.mirante?.commands.getApiKeyStatus)
-  const encryptionAvailable = status?.encryptionAvailable !== false
+  const statusLoaded = status !== null
+  const encryptionAvailable = status?.encryptionAvailable === true
   const sessionOnly = Boolean(status?.configured && status.persisted === false)
+  const plaintextCopyRemains = status?.plaintextCopyRemains === true
 
   useEffect(() => {
     if (!hasCommands || !window.mirante?.commands.getApiKeyStatus) return
@@ -61,6 +63,7 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
   }
 
   const handleSave = async () => {
+    if (!statusLoaded) return
     if (!encryptionAvailable) {
       setAwaitingSessionOnlyConfirm(true)
       setFeedback({ tone: 'warning', text: SESSION_ONLY_WARNING })
@@ -115,11 +118,16 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
       <p className="tool-status-next">
         Use uma chave de API compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.) para rodar agentes sem instalar CLIs no terminal. A chave fica cifrada fora do Event Log.
       </p>
-      {(!encryptionAvailable || sessionOnly) && (
+      {statusLoaded && (!encryptionAvailable || sessionOnly) && (
         <Notice tone="warning" title="Armazenamento seguro indisponível">
           {sessionOnly
             ? 'A API Key está só na memória desta sessão. Ao fechar o app, será preciso informá-la de novo. Nada foi gravado em texto puro no disco.'
             : SESSION_ONLY_WARNING}
+        </Notice>
+      )}
+      {plaintextCopyRemains && (
+        <Notice tone="warning" title="Cópia antiga ainda no disco">
+          Não foi possível apagar o arquivo antigo com a API Key em texto puro. Remova `api-provider.json` da pasta de dados do app antes de continuar.
         </Notice>
       )}
       <div className="tools-status-list">
@@ -155,7 +163,7 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
         </label>
       </div>
       <div className="tool-status-action">
-        <Button variant="primary" size="sm" disabled={busy || !apiKey.trim()} onClick={() => void handleSave()}>
+        <Button variant="primary" size="sm" disabled={busy || !statusLoaded || !apiKey.trim()} onClick={() => void handleSave()}>
           Salvar API Key
         </Button>
         <Button variant="secondary" size="sm" disabled={busy || !status?.configured} onClick={() => void handleTest()}>

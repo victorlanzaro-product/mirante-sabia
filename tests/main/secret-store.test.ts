@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -78,7 +78,7 @@ describe('SecretStore (cofre de API Key)', () => {
     const file = await tempFile()
 
     await loadSecretStore(file, availableCrypto)
-    expect(getApiKeyPublicStatus()).toMatchObject({ configured: false, encryptionAvailable: true, persisted: false })
+    expect(getApiKeyPublicStatus()).toMatchObject({ configured: false, encryptionAvailable: true, persisted: false, plaintextCopyRemains: false })
 
     const saved = await saveApiKeyConfig({
       baseUrl: 'https://api.openai.com/v1',
@@ -91,7 +91,8 @@ describe('SecretStore (cofre de API Key)', () => {
       model: 'gpt-4o-mini',
       maskedKey: maskApiKey(FAKE_KEY),
       encryptionAvailable: true,
-      persisted: true
+      persisted: true,
+      plaintextCopyRemains: false
     })
 
     await expectNoPlaintextOnDisk(file, FAKE_KEY)
@@ -125,7 +126,8 @@ describe('SecretStore (cofre de API Key)', () => {
       configured: true,
       maskedKey: maskApiKey(FAKE_KEY),
       encryptionAvailable: false,
-      persisted: false
+      persisted: false,
+      plaintextCopyRemains: false
     })
     expect(getApiKeyConfig()?.apiKey).toBe(FAKE_KEY)
     expect(await readDisk(file)).toBeUndefined()
@@ -139,7 +141,7 @@ describe('SecretStore (cofre de API Key)', () => {
     await saveApiKeyConfig({ apiKey: FAKE_KEY })
 
     expect(getApiKeyConfig()?.apiKey).toBe(FAKE_KEY)
-    expect(getApiKeyPublicStatus()).toMatchObject({ encryptionAvailable: false, persisted: false, configured: true })
+    expect(getApiKeyPublicStatus()).toMatchObject({ encryptionAvailable: false, persisted: false, configured: true, plaintextCopyRemains: false })
     expect(await readDisk(file)).toBeUndefined()
   })
 
@@ -172,7 +174,7 @@ describe('SecretStore (cofre de API Key)', () => {
 
     const loaded = await loadSecretStore(file, availableCrypto)
     expect(loaded?.apiKey).toBe(FAKE_KEY)
-    expect(getApiKeyPublicStatus()).toMatchObject({ configured: true, persisted: true, encryptionAvailable: true })
+    expect(getApiKeyPublicStatus()).toMatchObject({ configured: true, persisted: true, encryptionAvailable: true, plaintextCopyRemains: false })
 
     const raw = await readFile(file, 'utf8')
     expect(raw).not.toContain(FAKE_KEY)
@@ -199,7 +201,8 @@ describe('SecretStore (cofre de API Key)', () => {
     expect(getApiKeyPublicStatus()).toMatchObject({
       configured: true,
       persisted: false,
-      encryptionAvailable: false
+      encryptionAvailable: false,
+      plaintextCopyRemains: false
     })
     expect(await readDisk(file)).toBeUndefined()
   })
@@ -216,5 +219,33 @@ describe('SecretStore (cofre de API Key)', () => {
     expect(getApiKeyConfig()).toBeUndefined()
     expect(await readFile(file, 'utf8')).toBe(encryptedOnDisk)
     await expectNoPlaintextOnDisk(file, FAKE_KEY)
+  })
+
+  it('se a cópia legada em texto puro não puder ser apagada, sinaliza que ela permanece no disco', async () => {
+    const file = await tempFile()
+    const dir = file.slice(0, file.lastIndexOf('/'))
+    await writeFile(file, JSON.stringify({
+      version: 1,
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      encrypted: false,
+      apiKey: FAKE_KEY
+    }, null, 2), 'utf8')
+    await chmod(file, 0o400)
+    await chmod(dir, 0o500)
+
+    try {
+      const loaded = await loadSecretStore(file, unavailableCrypto)
+      expect(loaded?.apiKey).toBe(FAKE_KEY)
+      expect(await readFile(file, 'utf8')).toContain(FAKE_KEY)
+      expect(getApiKeyPublicStatus()).toMatchObject({
+        configured: true,
+        persisted: false,
+        plaintextCopyRemains: true
+      })
+    } finally {
+      await chmod(dir, 0o700).catch(() => undefined)
+      await chmod(file, 0o600).catch(() => undefined)
+    }
   })
 })

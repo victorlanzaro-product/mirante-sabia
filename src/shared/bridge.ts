@@ -291,6 +291,8 @@ export interface ApiKeyPublicStatus {
   encryptionAvailable?: boolean
   /** `true` quando a chave atual está gravada cifrada em disco. */
   persisted?: boolean
+  /** `true` quando uma cópia legada em texto puro ainda está no disco. */
+  plaintextCopyRemains?: boolean
 }
 
 export interface ConfigureApiKeyInput {

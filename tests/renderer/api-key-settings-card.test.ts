@@ -14,7 +14,8 @@ const unavailableStatus: ApiKeyPublicStatus = {
   baseUrl: 'https://api.openai.com/v1',
   model: 'gpt-4o-mini',
   encryptionAvailable: false,
-  persisted: false
+  persisted: false,
+  plaintextCopyRemains: false
 }
 
 beforeEach(async () => {
@@ -60,7 +61,8 @@ describe('ApiKeySettingsCard', () => {
       model: 'gpt-4o-mini',
       maskedKey: 'sk-t••••cdef',
       encryptionAvailable: false,
-      persisted: false
+      persisted: false,
+      plaintextCopyRemains: false
     }))
     Object.assign(window, {
       mirante: {
@@ -85,5 +87,26 @@ describe('ApiKeySettingsCard', () => {
     expect(configureApiKey).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain('ativa só nesta sessão')
     expect(container.textContent).toContain('esquecida ao fechar o app')
+  })
+
+  it('não deixa salvar enquanto o status do cofre ainda não carregou', async () => {
+    let resolveStatus: ((value: ApiKeyPublicStatus) => void) | undefined
+    Object.assign(window, {
+      mirante: {
+        commands: {
+          getApiKeyStatus: () => new Promise<ApiKeyPublicStatus>((resolve) => { resolveStatus = resolve }),
+          configureApiKey: vi.fn(),
+          clearApiKey: async () => unavailableStatus,
+          testApiKey: async () => ({ available: false })
+        }
+      }
+    })
+
+    await act(async () => { root.render(createElement(ApiKeySettingsCard)) })
+    typeKey('sk-test-ficticia-1234')
+    expect(button('Salvar API Key').disabled).toBe(true)
+
+    await act(async () => { resolveStatus?.(unavailableStatus) })
+    expect(button('Salvar API Key').disabled).toBe(false)
   })
 })

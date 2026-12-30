@@ -29,6 +29,8 @@ export interface ApiKeyPublicStatus {
   encryptionAvailable: boolean
   /** `true` quando a chave atual está gravada cifrada em disco. */
   persisted: boolean
+  /** `true` quando uma cópia legada em texto puro ainda está no disco. */
+  plaintextCopyRemains: boolean
 }
 
 export interface EncryptionBackend {
@@ -49,6 +51,7 @@ let storeFilePath: string | undefined
 let encryptionBackend: EncryptionBackend | undefined
 let cachedConfig: ApiKeyConfig | undefined
 let persisted = false
+let plaintextCopyRemains = false
 
 export function validateApiBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '')
@@ -95,7 +98,8 @@ export function getApiKeyPublicStatus(): ApiKeyPublicStatus {
       baseUrl: DEFAULT_OPENAI_BASE_URL,
       model: DEFAULT_OPENAI_MODEL,
       encryptionAvailable,
-      persisted: false
+      persisted: false,
+      plaintextCopyRemains
     }
   }
   return {
@@ -104,7 +108,8 @@ export function getApiKeyPublicStatus(): ApiKeyPublicStatus {
     model: cachedConfig.model,
     maskedKey: maskApiKey(cachedConfig.apiKey),
     encryptionAvailable,
-    persisted
+    persisted,
+    plaintextCopyRemains
   }
 }
 
@@ -127,16 +132,45 @@ async function persistEncryptedConfig(config: ApiKeyConfig): Promise<boolean> {
   }
 }
 
-async function removePlaintextSecretFile(): Promise<void> {
-  if (!storeFilePath) return
+async function fileContainsPlaintextSecret(filePath: string): Promise<boolean> {
   try {
-    const raw = await readFile(storeFilePath, 'utf8')
+    const raw = await readFile(filePath, 'utf8')
+    if (!raw.trim()) return false
     const parsed = JSON.parse(raw) as Partial<StoredSecretFile>
-    if (parsed.encrypted === true) return
-    await rm(storeFilePath, { force: true })
-  } catch {
-    // Arquivo ausente ou ilegível: nada de texto puro para apagar.
+    return parsed.encrypted !== true && typeof parsed.apiKey === 'string' && parsed.apiKey.length > 0
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    // Arquivo ilegível ainda pode guardar o segredo em claro.
+    return true
   }
+}
+
+async function purgePlaintextSecretFile(filePath: string): Promise<boolean> {
+  try {
+    await rm(filePath, { force: true })
+  } catch {
+    // Tenta sobrescrever abaixo se a remoção falhar.
+  }
+  if (!(await fileContainsPlaintextSecret(filePath))) return true
+  try {
+    await writeFile(filePath, '', { encoding: 'utf8', mode: 0o600 })
+    await rm(filePath, { force: true })
+  } catch {
+    // A checagem final decide se a cópia em claro ainda existe.
+  }
+  return !(await fileContainsPlaintextSecret(filePath))
+}
+
+async function removePlaintextSecretFile(): Promise<void> {
+  if (!storeFilePath) {
+    plaintextCopyRemains = false
+    return
+  }
+  if (!(await fileContainsPlaintextSecret(storeFilePath))) {
+    plaintextCopyRemains = false
+    return
+  }
+  plaintextCopyRemains = !(await purgePlaintextSecretFile(storeFilePath))
 }
 
 function readStoredFields(parsed: Partial<StoredSecretFile>): { baseUrl: string; model: string } {
@@ -150,6 +184,7 @@ export async function loadSecretStore(filePath: string, encryption?: EncryptionB
   encryptionBackend = encryption
   cachedConfig = undefined
   persisted = false
+  plaintextCopyRemains = false
   try {
     const raw = await readFile(filePath, 'utf8')
     const parsed = JSON.parse(raw) as Partial<StoredSecretFile>
@@ -170,14 +205,16 @@ export async function loadSecretStore(filePath: string, encryption?: EncryptionB
     cachedConfig = { baseUrl, model, apiKey }
     if (await persistEncryptedConfig(cachedConfig)) {
       persisted = true
+      plaintextCopyRemains = await fileContainsPlaintextSecret(filePath)
       return getApiKeyConfig()
     }
-    await rm(filePath, { force: true }).catch(() => undefined)
+    plaintextCopyRemains = !(await purgePlaintextSecretFile(filePath))
     persisted = false
     return getApiKeyConfig()
   } catch {
     cachedConfig = undefined
     persisted = false
+    plaintextCopyRemains = false
     return undefined
   }
 }
@@ -192,6 +229,8 @@ export async function saveApiKeyConfig(input: { baseUrl?: string; model?: string
   persisted = await persistEncryptedConfig(cachedConfig)
   if (!persisted) {
     await removePlaintextSecretFile()
+  } else {
+    plaintextCopyRemains = storeFilePath ? await fileContainsPlaintextSecret(storeFilePath) : false
   }
   return getApiKeyPublicStatus()
 }
@@ -200,7 +239,9 @@ export async function clearApiKeyConfig(): Promise<ApiKeyPublicStatus> {
   cachedConfig = undefined
   persisted = false
   if (storeFilePath) {
-    await rm(storeFilePath, { force: true }).catch(() => undefined)
+    plaintextCopyRemains = !(await purgePlaintextSecretFile(storeFilePath))
+  } else {
+    plaintextCopyRemains = false
   }
   return getApiKeyPublicStatus()
 }
@@ -210,4 +251,5 @@ export function resetSecretStoreForTests() {
   encryptionBackend = undefined
   cachedConfig = undefined
   persisted = false
+  plaintextCopyRemains = false
 }
