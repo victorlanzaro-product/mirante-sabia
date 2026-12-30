@@ -1419,7 +1419,7 @@ export function App() {
     const nextStep = unprepared ? null : agentPrompt
     if (isDemo) return <>{isFirstUsePreview
       ? <MiranteWelcome display="open" {...welcomeProps} />
-      : <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>}</>
+      : <>{projectIntro}{agentPrompt}</>}</>
     if (welcomeStage === 'open' && !welcomeModel.setupComplete) return <MiranteWelcome display="open" {...welcomeProps} />
     if (welcomeStage === 'open' || welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
     return <>{projectIntro}{nextStep}</>
@@ -1630,6 +1630,7 @@ export function App() {
 
   return <LanguageContext.Provider value={appPreferences.language}><OperatorSessionProvider value={session}>
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
+    {isDemo && <p className="cz-demo-banner" role="status">Demonstração com dados fictícios. Nada é executado.</p>}
     <header className="cz-top" inert={modal || undefined}>
       <div className="cz-brand"><img className="cz-brand-logo" src={brandLogo} alt="" width={40} height={40} draggable={false} /><h1>Mirante Sabiá</h1>
         {isDemo && <span className="cz-demo">{texts.top.demo}</span>}
