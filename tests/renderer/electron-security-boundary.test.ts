@@ -84,13 +84,16 @@ describe('Electron renderer security boundary', () => {
     expect(isAllowedAppNavigation('not a url', { rendererIndexPathname })).toBe(false)
 
     const appFile = 'file:///app/out/renderer/index.html'
-    expect(isAllowedSessionPermission('clipboard-read', appFile)).toBe(true)
-    expect(isAllowedSessionPermission('clipboard-sanitized-write', appFile)).toBe(true)
-    expect(isAllowedSessionPermission('clipboard-read', 'http://localhost:5173/', 'http://localhost:5173')).toBe(true)
-    expect(isAllowedSessionPermission('clipboard-read', 'https://evil.example/')).toBe(false)
-    expect(isAllowedSessionPermission('notifications', appFile)).toBe(false)
-    expect(isAllowedSessionPermission('media', appFile)).toBe(false)
-    expect(isAllowedSessionPermission('clipboard-read', undefined)).toBe(false)
+    const permissionOptions = { allowedDevOrigin, rendererIndexPathname }
+    expect(isAllowedSessionPermission('clipboard-read', appFile, permissionOptions)).toBe(true)
+    expect(isAllowedSessionPermission('clipboard-sanitized-write', appFile, permissionOptions)).toBe(true)
+    expect(isAllowedSessionPermission('clipboard-read', 'http://localhost:5173/', permissionOptions)).toBe(true)
+    expect(isAllowedSessionPermission('clipboard-read', 'https://evil.example/', permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('clipboard-read', 'file:///tmp/outro.html', permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('clipboard-read', 'file://', permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('notifications', appFile, permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('media', appFile, permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('clipboard-read', undefined, permissionOptions)).toBe(false)
   })
 
   it('does not let renderer source access require or process', () => {

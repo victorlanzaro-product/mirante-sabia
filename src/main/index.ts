@@ -139,13 +139,16 @@ const createWindow = () => {
 
 app.whenReady().then(async () => {
   const allowedDevOrigin = rendererDevOrigin(is.dev, process.env.ELECTRON_RENDERER_URL)
+  const rendererIndexPathname = pathToFileURL(join(__dirname, '../renderer/index.html')).pathname
+  const permissionOptions = { allowedDevOrigin, rendererIndexPathname }
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     const requestingUrl = details.requestingUrl || webContents?.getURL()
-    callback(isAllowedSessionPermission(permission, requestingUrl, allowedDevOrigin))
+    callback(isAllowedSessionPermission(permission, requestingUrl, permissionOptions))
   })
   session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    const requestingUrl = details.requestingUrl || requestingOrigin || webContents?.getURL()
-    return isAllowedSessionPermission(permission, requestingUrl, allowedDevOrigin)
+    // `file://` sozinho não identifica o HTML do renderer; prefira a URL completa.
+    const requestingUrl = details.requestingUrl || webContents?.getURL() || requestingOrigin
+    return isAllowedSessionPermission(permission, requestingUrl, permissionOptions)
   })
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
