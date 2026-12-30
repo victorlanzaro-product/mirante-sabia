@@ -2,6 +2,8 @@
 
 App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa (opcional — no Modo Rápido você pode pular essa etapa) e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina (Codex CLI, Claude Code e Cursor CLI para leitura/revisão) **ou** diretamente via **API Key compatível com OpenAI** sem precisar instalar CLIs no terminal.
 
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
 ![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
 ![Escritório do Cerrado com o mesmo squad fictício](outputs/escritorio.png)
@@ -14,7 +16,7 @@ Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo: a posi
 
 O jeito mais rápido de conhecer o app é pela [demonstração online no GitHub Pages](https://victorlanzaro-product.github.io/mirante-sabia/): abre no navegador com um clique, sem login, no squad fictício `ipe`. Os dados são fictícios — a demonstração não executa agentes, não abre pastas e não grava nada. `?demo=6` e `?demo=12` mostram outros squads.
 
-Para rodar a demonstração localmente (precisa de Node.js 22.12 ou mais novo, conforme `engines.node` no [package.json](package.json), e não exige login em nenhum provider):
+Para rodar a demonstração localmente (precisa de Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante, e não exige login em nenhum provider):
 
 ```bash
 git clone https://github.com/victorlanzaro-product/mirante-sabia.git
@@ -49,6 +51,8 @@ Instale o [Git](https://git-scm.com/) e escolha uma das duas formas de conectar 
 | **CLI de IA** | Use se você já tem [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs) ou [Cursor CLI](https://cursor.com/blog/cli) instalado e quer aproveitar o login dessa ferramenta. |
 | **API Key** | Use se você não quer instalar uma CLI de IA e prefere conectar diretamente uma API compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). |
 
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
 ### CLI de IA
 
 Instale a ferramenta, entre no terminal pela raiz do projeto e faça login:
@@ -69,6 +73,8 @@ Claude Code e Codex atendem a todos os papéis. O Cursor CLI atua somente em con
 4. Clique em **Testar conexão** para verificar o acesso.
 
 A ferramenta é escolhida por agente. Para conferir ou trocar, abra um projeto e vá em **Configurações → Time e agentes**, escolha a **Ferramenta** do agente e clique em **Salvar agente**. Na seleção, a API Key aparece como **OpenAI compatível**.
+
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
 
 ### Onde a API Key fica salva
 
@@ -118,11 +124,11 @@ Para rodar a partir do código, você precisa de:
 - No Linux, também o `pgrep` (pacote `procps`), que o terminal usa para encerrar processos, e as bibliotecas gráficas do Electron. No Debian 12: `libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`.
 - Uma IA conectada: uma CLI de IA instalada e com login feito, ou uma API Key compatível com OpenAI (veja [Conectar uma IA](#conectar-uma-ia)).
 
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
 ### Versão do Node.js
 
-Para rodar a partir do código ou gerar um instalador, o [package.json](package.json) declara Node.js 22.12 ou mais novo em `engines.node`. Porém, o `node-gyp` 13.2.0 fixado no [package-lock.json](package-lock.json), que compila o terminal embutido, exige Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante. Para atender aos dois, use **22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante**. O CI usa o Node.js 22 ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
-
-[A CONFIRMAR: qual versão do Node.js será o requisito oficial; `package.json` e `package-lock.json` divergem.]
+Para rodar a partir do código ou gerar um instalador, o [package.json](package.json) declara Node.js 22.12 ou mais novo em `engines.node`. O `node-gyp` 13.2.0 fixado no [package-lock.json](package-lock.json) exige Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante. O [scripts/rebuild-pty.cjs](scripts/rebuild-pty.cjs) usa `node-gyp@11`. Para atender ao `engines` e ao `node-gyp` 13.2, use **22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante**. O CI usa o Node.js 22 ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ### Executar
 

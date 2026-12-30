@@ -24,7 +24,7 @@ O arquivo do app se chama `Mirante Sabia.app`, sem acento.
 
 Faça isso somente se você baixou o app da [release oficial](https://github.com/victorlanzaro-product/mirante-sabia/releases) ou gerou o app você mesmo.
 
-**Preferencial, no macOS 13, 14 e 15:** abra **Ajustes do Sistema → Privacidade e Segurança**, role até **Segurança** e escolha **Abrir Mesmo Assim**. Confirme a escolha no aviso que aparecer novamente e clique em **Abrir**. O botão fica disponível por cerca de uma hora depois da tentativa; se ele sumir, tente abrir o app de novo.
+**Preferencial, no macOS 13, 14 e 15:** tente abrir o app. Se o macOS bloquear, feche o aviso. Abra **Ajustes do Sistema → Privacidade e Segurança**, vá até a seção **Segurança** e clique em **Abrir**. No diálogo, clique em **Abrir Mesmo Assim**. Digite a senha do Mac e clique em **OK**. O botão fica disponível por cerca de uma hora depois da tentativa; se ele sumir, tente abrir o app de novo.
 
 **Somente no macOS 13 e 14:** outra opção é clicar com o botão direito em **Mirante Sabia**, na pasta **Aplicativos**, escolher **Abrir** e confirmar em **Abrir**. A partir do macOS 15, isso não libera mais o app no Gatekeeper; use **Ajustes do Sistema**. Veja as [orientações da Apple](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 
@@ -53,6 +53,8 @@ Quem usa o app instalado não precisa instalar o Node.js para o Mirante; ele só
 | **CLI de IA** | Use se você já tem [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs) ou [Cursor CLI](https://cursor.com/blog/cli) instalado e quer aproveitar o login dessa ferramenta. |
 | **API Key** | Use se você não quer instalar uma CLI de IA e prefere conectar diretamente uma API compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). |
 
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
 ### CLI de IA
 
 Quando é aberto pelo Finder, o app lê o `PATH` configurado pelo shell de login para localizar `git`, `claude`, `codex` e `agent` (Cursor CLI).
@@ -78,6 +80,8 @@ Para instalar o Cursor CLI, use `curl https://cursor.com/install -fsSL | bash`. 
 
 A ferramenta é escolhida por agente. Para conferir ou trocar, abra um projeto e vá em **Configurações → Time e agentes**, escolha a **Ferramenta** do agente e clique em **Salvar agente**. Na seleção, a API Key aparece como **OpenAI compatível**.
 
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
 ### Onde a API Key fica salva
 
 O Mirante salva a API Key no arquivo `api-provider.json`, dentro da pasta de dados do app, junto com o endereço da API e o modelo. O caminho esperado, pelo nome em `package.json`, é:
@@ -100,9 +104,7 @@ O Mirante não copia nem guarda os logins das CLIs de IA: cada CLI usa o própri
 
 Você precisa de um Mac com Apple Silicon, Git, make, um compilador C++, Python 3 e Node.js.
 
-Para rodar a partir do código ou gerar um instalador, o [package.json](../package.json) declara Node.js 22.12 ou mais novo em `engines.node`. Porém, o `node-gyp` 13.2.0 fixado no [package-lock.json](../package-lock.json), que compila o terminal embutido, exige Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante. Para atender aos dois, use **22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante**. O CI usa o Node.js 22 ([.github/workflows/ci.yml](../.github/workflows/ci.yml)).
-
-[A CONFIRMAR: qual versão do Node.js será o requisito oficial; `package.json` e `package-lock.json` divergem.]
+Para rodar a partir do código ou gerar um instalador, o [package.json](../package.json) declara Node.js 22.12 ou mais novo em `engines.node`. O `node-gyp` 13.2.0 fixado no [package-lock.json](../package-lock.json) exige Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante. O [scripts/rebuild-pty.cjs](../scripts/rebuild-pty.cjs) usa `node-gyp@11`. Para atender ao `engines` e ao `node-gyp` 13.2, use **22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante**. O CI usa o Node.js 22 ([.github/workflows/ci.yml](../.github/workflows/ci.yml)).
 
 Na pasta do repositório, rode:
 
