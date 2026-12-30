@@ -14,7 +14,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Registro de eventos em SQLite local, com remoção de segredos em formatos conhecidos antes de gravar evidências.
 - Telas Trabalho, Escritório (pixel art do Cerrado, com o Mirante circulando), Atividade e Configurações.
 - Refatoração visual com paleta sóbria e suporte aos temas escuro, claro e de alto contraste em toda a interface (incluindo Escritório, Revisão, Quadro, Terminal e Configurações).
-- Instaladores `.dmg` para macOS (Apple Silicon `arm64` e Intel `x64`) e `.exe` para Windows (`x64`), workflow de rascunho de release no GitHub Actions com `SHA256SUMS.txt`, leitura do `PATH` do shell de login ao abrir pelo Finder e guia de instalação em `docs/instalar-no-mac.md`.
+- Instalador `.dmg` para macOS Apple Silicon (`arm64`) e `.exe` para Windows (`x64`), workflow de rascunho de release no GitHub Actions com `SHA256SUMS.txt`, leitura do `PATH` do shell de login ao abrir pelo Finder e guia de instalação em `docs/instalar-no-mac.md`.
 - Modo Web local (`MIRANTE_WEB_SERVER=1`): servidor HTTP/SSE em loopback (`127.0.0.1`) protegido por token aleatório de sessão, servindo a interface estática e a ponte `WebMiranteBridge` no navegador.
 - Preparo e abertura de projetos pela interface, com suporte a clonar repositórios Git.
 - Escolha entre conversa (chat) ou terminal para interagir com os agentes, além de modo rápido e time livre configurável.
