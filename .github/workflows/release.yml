@@ -24,7 +24,8 @@ jobs:
       matrix:
         include:
           - label: macOS Apple Silicon (arm64)
-            os: macos-14
+            # macos-14 foi aposentado em 2026-11-02. macos-15 é o Apple Silicon padrão ainda disponível.
+            os: macos-15
             artifact: mirante-macos-arm64
             script: npm run dist:mac
           - label: macOS Intel (x64)
