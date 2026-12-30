@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -30,7 +30,7 @@ async function waitForDebugger() {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`)
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) })
       const targets = await response.json()
       const page = targets.find((target) => target.type === 'page' && target.webSocketDebuggerUrl)
       if (page) return page
@@ -87,6 +87,7 @@ class DevTools {
 
 async function main() {
   assert.ok(['linux', 'darwin'].includes(process.platform), 'Este E2E roda no macOS ou no Linux com xvfb-run.')
+  await mkdir(userData, { recursive: true })
   const mac = process.platform === 'darwin'
   const platformArgs = mac ? ['--use-mock-keychain'] : ['--no-sandbox', '--disable-gpu']
   appProcess = spawn(electron, [root, `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`, ...platformArgs], {
@@ -152,9 +153,19 @@ async function main() {
 }
 
 try {
-  await main()
+  await Promise.race([
+    main(),
+    sleep(90_000).then(() => { throw new Error(`E2E de CSP excedeu 90s.\n${appOutput}`) })
+  ])
   console.log('e2e-csp: ok')
 } finally {
-  if (appProcess && appProcess.exitCode === null) appProcess.kill('SIGTERM')
+  if (appProcess && appProcess.exitCode === null) {
+    appProcess.kill('SIGTERM')
+    const exited = await Promise.race([
+      once(appProcess, 'exit').then(() => true),
+      sleep(3000).then(() => false)
+    ])
+    if (!exited && appProcess.exitCode === null) appProcess.kill('SIGKILL')
+  }
   await rm(tempRoot, { recursive: true, force: true }).catch(() => undefined)
 }
