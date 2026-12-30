@@ -69,7 +69,9 @@ describe('distribuição macOS', () => {
     expect(guide).toContain('Ajustes do Sistema → Privacidade e Segurança')
     expect(guide).toContain('Abrir Mesmo Assim')
     expect(guide).toContain('Abrir')
-    expect(guide).not.toContain('botão direito')
+    expect(guide).toContain('**Somente no macOS 13 e 14:**')
+    expect(guide).toContain('A partir do macOS 15, isso não libera mais o app no Gatekeeper')
+    expect(guide.indexOf('Ajustes do Sistema → Privacidade e Segurança')).toBeLessThan(guide.indexOf('botão direito'))
     expect(guide.indexOf('Abrir Mesmo Assim')).toBeLessThan(guide.indexOf('xattr -dr com.apple.quarantine'))
   })
 
