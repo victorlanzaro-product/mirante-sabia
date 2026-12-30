@@ -20,6 +20,7 @@ describe('Configurações · layout estilo Orca', () => {
     expect(html).toContain('Cursor CLI (somente leitura)')
     expect(html).not.toContain('Cursor CLI</option>')
     expect(html).not.toContain('OpenAI compatível')
+    expect(render(session({}, { apiKeyConfigured: false }), 'project')).not.toContain('OpenAI compatível')
     expect(render(session({}, { apiKeyConfigured: true }), 'project')).toContain('OpenAI compatível')
   })
 

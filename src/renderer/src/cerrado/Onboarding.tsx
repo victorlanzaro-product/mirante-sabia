@@ -48,7 +48,7 @@ function ToolStep({ tools, onContinue }: { tools: OnboardingProps['tools']; onCo
       : <ToolChecklist tools={tools.model.tools} />)}
     <div className="ob-api-key">
       <button type="button" className="ob-skip is-quiet" aria-expanded={apiKeyOpen} onClick={() => setApiKeyOpen((open) => !open)}>{t.apiKeyLink}</button>
-      {apiKeyOpen && <ApiKeySettingsCard onChanged={() => { tools.onApiKeyChanged?.(); tools.onRecheck() }} />}
+      {apiKeyOpen && <ApiKeySettingsCard onChanged={() => { if (tools.onApiKeyChanged) tools.onApiKeyChanged(); else tools.onRecheck() }} />}
     </div>
     <div className="ob-actions">
       {ready

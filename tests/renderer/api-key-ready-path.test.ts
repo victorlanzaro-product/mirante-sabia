@@ -198,4 +198,27 @@ describe('apresentação: link da chave de API', () => {
     expect(container.textContent).toContain('Modelo padrão')
     expect(container.querySelectorAll('input').length).toBeGreaterThanOrEqual(3)
   })
+
+  it('salvar a chave no onboarding atualiza a prontidão por um único caminho', async () => {
+    const onApiKeyChanged = vi.fn()
+    const onRecheck = vi.fn()
+    const view = window as unknown as { mirante: { commands: Record<string, unknown> } }
+    view.mirante.commands.configureApiKey = async () => ({ configured: true, maskedKey: 'sk-…teste', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', tested: false })
+    const props = onboardingProps()
+    props.tools = { ...props.tools, onRecheck, onApiKeyChanged }
+    act(() => root.render(createElement(Onboarding, props)))
+    const link = container.querySelectorAll('button').find((item) => item.textContent.includes('Conectar com uma chave de API'))
+    await act(async () => { link!.dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve() })
+    const keyInput = container.querySelectorAll('input').find((item) => (item.getAttribute('placeholder') ?? '').startsWith('sk-'))
+    expect(keyInput).toBeDefined()
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(keyInput), 'value')!.set!.call(keyInput, 'sk-ficticia-chave-somente-teste')
+      keyInput!.dispatchEvent(new MiniEvent('input'))
+    })
+    const save = container.querySelectorAll('button').find((item) => item.textContent === 'Salvar API Key')
+    expect(save).toBeDefined()
+    await act(async () => { save!.dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve() })
+    expect(onApiKeyChanged).toHaveBeenCalledTimes(1)
+    expect(onRecheck).not.toHaveBeenCalled()
+  })
 })

@@ -573,27 +573,7 @@ export function App() {
         .catch((error) => { setToolDetections(null); setToolsError(toolsFailure(error)) })
         .finally(() => setCheckingTools(false))
     }
-    if (window.mirante.commands.getApiKeyStatus) {
-      void window.mirante.commands.getApiKeyStatus()
-        .then(async (status) => {
-          const configured = apiKeyIsReady(status)
-          const persistedTested = Boolean(status.tested)
-          setApiKeyConfigured(configured)
-          setApiKeyTested(persistedTested)
-          if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyNotice(null); return }
-          try {
-            const result = await window.mirante.commands.testApiKey()
-            const session = resolveApiKeySession({ configured, persistedTested, check: result })
-            setApiKeyTested(session.tested)
-            setApiKeyNotice(session.notice ?? null)
-          } catch {
-            const session = resolveApiKeySession({ configured, persistedTested, check: { available: false, error: 'Não foi possível alcançar o endereço da API.' } })
-            setApiKeyTested(session.tested)
-            setApiKeyNotice(session.notice ?? null)
-          }
-        })
-        .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false); setApiKeyNotice(null) })
-    }
+    refreshApiKeyStatus()
   }, [isDemo])
 
   // Resposta do Mirante chegando aos poucos; ao trocar de projeto, retoma a que estiver em andamento.
@@ -828,9 +808,12 @@ export function App() {
     if (!window.mirante) throw new Error('Alterar rota de revisão requer o app Electron.')
     await window.mirante.commands.createConnection({ sourceId: developerId, targetId: reviewerId, kind: 'reviews' })
   })
+  const apiKeyRefreshRef = useRef<Promise<void> | null>(null)
+  const apiKeyRefreshAgainRef = useRef(false)
   const refreshApiKeyStatus = () => {
     if (isDemo || !window.mirante?.commands.getApiKeyStatus) return
-    void window.mirante.commands.getApiKeyStatus()
+    if (apiKeyRefreshRef.current) { apiKeyRefreshAgainRef.current = true; return }
+    const refresh = window.mirante.commands.getApiKeyStatus()
       .then(async (status) => {
         const configured = apiKeyIsReady(status)
         const persistedTested = Boolean(status.tested)
@@ -849,6 +832,11 @@ export function App() {
         }
       })
       .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false); setApiKeyNotice(null) })
+      .finally(() => {
+        if (apiKeyRefreshRef.current === refresh) apiKeyRefreshRef.current = null
+        if (apiKeyRefreshAgainRef.current) { apiKeyRefreshAgainRef.current = false; refreshApiKeyStatus() }
+      })
+    apiKeyRefreshRef.current = refresh
   }
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
@@ -1609,7 +1597,7 @@ export function App() {
       activeAgentIds: allActiveExecutions.map((execution) => execution.agentId),
       runtimeProviders: selectableRuntimeProviders,
       toolDetections,
-      apiKeyConfigured,
+      apiKeyConfigured: apiKeyReady,
       declaredToolProfiles,
       checkingTools,
       toolsError,

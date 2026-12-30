@@ -51,6 +51,16 @@ describe('teste persistido da API Key', () => {
     expect(await syncApiKeyVerification()).toBe(false)
   })
 
+  it('gravações simultâneas deixam o arquivo de verificação legível', async () => {
+    const dir = await withStore()
+    await saveApiKeyConfig({ baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-ficticia-chave-somente-teste' })
+    await Promise.all([recordApiKeyVerified(), clearApiKeyVerification(), recordApiKeyVerified()])
+    const stored = await readFile(join(dir, 'api-provider-verification.json'), 'utf8')
+    expect(() => JSON.parse(stored)).not.toThrow()
+    expect(stored).not.toContain('sk-ficticia-chave-somente-teste')
+    expect(isApiKeyVerified()).toBe(true)
+  })
+
   it('apagar a chave apaga o teste persistido', async () => {
     const dir = await withStore()
     await saveApiKeyConfig({ apiKey: 'sk-ficticia-chave-somente-teste' })
