@@ -2,6 +2,12 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import {
+  isAllowedAppNavigation,
+  isAllowedSessionPermission,
+  rendererDevOrigin,
+  windowOpenAction
+} from '../../src/main/electron-security'
 
 function property(object: ts.ObjectLiteralExpression, name: string): ts.PropertyAssignment | undefined {
   return object.properties.find((entry): entry is ts.PropertyAssignment =>
@@ -41,8 +47,53 @@ describe('Electron renderer security boundary', () => {
     expect(webPreferences, 'BrowserWindow webPreferences').toBeDefined()
     const contextIsolation = property(webPreferences!, 'contextIsolation')?.initializer
     const nodeIntegration = property(webPreferences!, 'nodeIntegration')?.initializer
+    const sandbox = property(webPreferences!, 'sandbox')?.initializer
     expect(contextIsolation?.kind).toBe(ts.SyntaxKind.TrueKeyword)
     expect(nodeIntegration?.kind).toBe(ts.SyntaxKind.FalseKeyword)
+    expect(sandbox?.kind).toBe(ts.SyntaxKind.TrueKeyword)
+  })
+
+  it('bloqueia janelas novas, webviews, navegações externas, permissões e define CSP', () => {
+    const main = readFileSync('src/main/index.ts', 'utf8')
+    expect(main).toContain('setWindowOpenHandler(() => windowOpenAction())')
+    expect(main).toContain("on('will-attach-webview'")
+    expect(main).toContain('isAllowedAppNavigation')
+    expect(main).toContain('setPermissionRequestHandler')
+    expect(main).toContain('setPermissionCheckHandler')
+    expect(main).toContain('isAllowedSessionPermission')
+
+    for (const htmlPath of ['src/renderer/index.html', 'index.html']) {
+      const html = readFileSync(htmlPath, 'utf8')
+      expect(html, htmlPath).toContain('http-equiv="Content-Security-Policy"')
+      expect(html, htmlPath).toContain("script-src 'self'")
+      expect(html, htmlPath).toContain("object-src 'none'")
+    }
+  })
+
+  it('decide navegação, janelas e permissões pelo comportamento da fronteira', () => {
+    const rendererIndexPathname = '/app/out/renderer/index.html'
+    const allowedDevOrigin = rendererDevOrigin(true, 'http://localhost:5173/index.html')
+    expect(allowedDevOrigin).toBe('http://localhost:5173')
+    expect(rendererDevOrigin(true, 'http://[')).toBeUndefined()
+    expect(windowOpenAction()).toEqual({ action: 'deny' })
+
+    expect(isAllowedAppNavigation('http://localhost:5173/trabalho', { allowedDevOrigin, rendererIndexPathname })).toBe(true)
+    expect(isAllowedAppNavigation('https://evil.example/', { allowedDevOrigin, rendererIndexPathname })).toBe(false)
+    expect(isAllowedAppNavigation('file:///app/out/renderer/index.html', { rendererIndexPathname })).toBe(true)
+    expect(isAllowedAppNavigation('file:///etc/passwd', { rendererIndexPathname })).toBe(false)
+    expect(isAllowedAppNavigation('not a url', { rendererIndexPathname })).toBe(false)
+
+    const appFile = 'file:///app/out/renderer/index.html'
+    const permissionOptions = { allowedDevOrigin, rendererIndexPathname }
+    expect(isAllowedSessionPermission('clipboard-read', appFile, permissionOptions)).toBe(true)
+    expect(isAllowedSessionPermission('clipboard-sanitized-write', appFile, permissionOptions)).toBe(true)
+    expect(isAllowedSessionPermission('clipboard-read', 'http://localhost:5173/', permissionOptions)).toBe(true)
+    expect(isAllowedSessionPermission('clipboard-read', 'https://evil.example/', permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('clipboard-read', 'file:///tmp/outro.html', permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('clipboard-read', 'file://', permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('notifications', appFile, permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('media', appFile, permissionOptions)).toBe(false)
+    expect(isAllowedSessionPermission('clipboard-read', undefined, permissionOptions)).toBe(false)
   })
 
   it('does not let renderer source access require or process', () => {

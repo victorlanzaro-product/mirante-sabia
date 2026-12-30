@@ -30,6 +30,10 @@ jobs:
         run: npm run setup
       - name: Build
         run: npm run build
+      - name: CSP no app
+        run: npm run test:e2e:csp
+      - name: Sandbox de arquivos
+        run: npx vitest run tests/runtimes/openai-workspace-path.test.ts tests/renderer/electron-security-boundary.test.ts
       - name: Terminal
         run: npm run test:pty
       - name: Ciclo completo no app

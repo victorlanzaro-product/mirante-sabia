@@ -3,9 +3,10 @@ import { createGitHub } from './github'
 import { createPullRequestService } from './pull-request-service'
 import { createPermissionGateway } from './permission-gateway'
 import { createPermissionRequests } from './permission-requests'
-import { app, clipboard, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker, safeStorage } from 'electron'
+import { app, clipboard, shell, BrowserWindow, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker, safeStorage, session } from 'electron'
 import iconPath from '../brand/sabia-512.png?asset'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { is } from '@electron-toolkit/utils'
 import { registerEventService } from './event-service'
 import { createFeedbackService } from './feedback-service'
@@ -36,6 +37,7 @@ import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './p
 import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, registerKeepAwakeShutdown } from './keep-awake'
 import { createIpcHub } from './ipc-hub'
 import { createLocalServer, type LocalServer } from './local-server'
+import { isAllowedAppNavigation, isAllowedSessionPermission, rendererDevOrigin, windowOpenAction } from './electron-security'
 import { clearApiKeyConfig, getApiKeyConfig, getApiKeyPublicStatus, loadSecretStore, saveApiKeyConfig } from './secret-store'
 import { OpenAiCompatibleAdapter } from '../runtimes/openai/runtime'
 
@@ -116,18 +118,38 @@ const createWindow = () => {
   const icon = nativeImage.createFromPath(iconPath)
   const validIcon = icon.getSize().width === 512 && icon.getSize().height === 512
   if (validIcon) app.dock?.setIcon(icon)
+  const rendererIndexPath = join(__dirname, '../renderer/index.html')
+  const rendererIndexPathname = pathToFileURL(rendererIndexPath).pathname
+  const allowedDevOrigin = rendererDevOrigin(is.dev, process.env.ELECTRON_RENDERER_URL)
   const window = new BrowserWindow({
     icon: validIcon ? icon : undefined,
     width: 1440, height: 900, minWidth: 980, minHeight: 680,
     backgroundColor: '#10182B',
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
+  })
+  window.webContents.setWindowOpenHandler(() => windowOpenAction())
+  window.webContents.on('will-attach-webview', (event) => { event.preventDefault() })
+  window.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isAllowedAppNavigation(targetUrl, { allowedDevOrigin, rendererIndexPathname })) event.preventDefault()
   })
   window.on('focus', () => pullRequestMonitor?.nudge())
   if (is.dev && process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else window.loadFile(join(__dirname, '../renderer/index.html'))
+  else window.loadFile(rendererIndexPath)
 }
 
 app.whenReady().then(async () => {
+  const allowedDevOrigin = rendererDevOrigin(is.dev, process.env.ELECTRON_RENDERER_URL)
+  const rendererIndexPathname = pathToFileURL(join(__dirname, '../renderer/index.html')).pathname
+  const permissionOptions = { allowedDevOrigin, rendererIndexPathname }
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const requestingUrl = details.requestingUrl || webContents?.getURL()
+    callback(isAllowedSessionPermission(permission, requestingUrl, permissionOptions))
+  })
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    // `file://` sozinho não identifica o HTML do renderer; prefira a URL completa.
+    const requestingUrl = details.requestingUrl || webContents?.getURL() || requestingOrigin
+    return isAllowedSessionPermission(permission, requestingUrl, permissionOptions)
+  })
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))
