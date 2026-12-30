@@ -23,7 +23,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Vários projetos, criação de projeto e retomada da execução.
 - CI no GitHub Actions: typecheck, testes e `git diff --check`.
 - Teste automático em um Mac com Apple Silicon: instalação, build, terminal, ciclo completo no app e geração do `.dmg`.
-- Teste automático em um Windows: instalação, typecheck, testes e geração do instalador `.exe` sem assinatura, em PRs e na `main`.
+- Teste automático em um Windows: instalação, typecheck, testes e geração do instalador `.exe` sem assinatura, em PRs e na `main`. Testes cujas fixtures são scripts `#!/bin/sh` ou sinais Unix ficam de fora nesse sistema, com o motivo no próprio teste.
 - Revisão automática dos PRs por IA, em um único comentário do app Mirante Sabiá. Só comenta: não altera código, não aprova e não integra.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, modelos de issue e de PR, e Dependabot.
 - Apresentação animada do Mirante no primeiro uso, com uma decisão por etapa. Dá para pular, retomar e rever em Configurações.
@@ -46,6 +46,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Corrigido
 
+- A recompilação do `node-pty` usa o node-gyp 13, que encontra o Visual Studio 2026. O node-gyp 11 via essa instalação como versão desconhecida e o `npm run setup` falhava no Windows.
 - O Revisor e o Desenvolvedor recebem os ajustes que a pessoa pediu, e o mais novo vale sobre o plano. Antes, a revisão podia devolver exatamente o que a pessoa tinha mandado mudar.
 - **Pedir ajustes** recomeça a tarefa sem um segundo clique, e uma tarefa devolvida diz por quê.
 - A pasta escolhida na apresentação passa a ser o projeto aberto.

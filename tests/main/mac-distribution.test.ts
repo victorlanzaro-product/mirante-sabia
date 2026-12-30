@@ -62,6 +62,8 @@ describe('distribuição macOS', () => {
       .map(([, entry]) => Number(entry.version?.split('.')[0]))
     expect(versions.length).toBeGreaterThan(0)
     expect(Math.min(...versions)).toBeGreaterThanOrEqual(13)
+    expect(readText('scripts/rebuild-pty.cjs')).toContain('node_modules/node-gyp/bin/node-gyp.js')
+    expect(readText('scripts/rebuild-pty.cjs')).not.toMatch(/node-gyp@1[0-2]/)
   })
 
   it('explica a aprovação em Privacidade e Segurança e deixa xattr como último recurso', () => {
