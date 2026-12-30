@@ -37,7 +37,7 @@ A v0.1 é feita para macOS e Windows. Os instaladores prontos ficam em [GitHub R
 Guias completos: [instalar no Mac](docs/instalar-no-mac.md) e [instalar no Windows](docs/instalar-no-windows.md).
 
 **Primeira abertura (sem assinatura de desenvolvedor):**
-- **macOS:** o arquivo se chama `Mirante Sabia.app`, sem acento. Arraste o **Mirante Sabia** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)). O app tem apenas assinatura ad-hoc e não é notarizado pela Apple.
+- **macOS:** o arquivo se chama `Mirante Sabia.app`, sem acento. Arraste o **Mirante Sabia** para *Aplicativos*, tente abrir e, se o macOS bloquear, abra *Ajustes do Sistema → Privacidade e Segurança*, vá até *Segurança* e clique em **Abrir**. No diálogo, clique em **Abrir Mesmo Assim**, digite a senha do Mac e clique em **OK** (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)). O app tem apenas assinatura ad-hoc e não é notarizado pela Apple.
 - **Windows:** se aparecer o aviso do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
 
 Só permita a abertura de arquivos baixados da [release oficial](https://github.com/victorlanzaro-product/mirante-sabia/releases) ou gerados por você.
@@ -120,7 +120,7 @@ Para rodar a partir do código, você precisa de:
   | Windows | Plataforma da v0.1 (64-bit, x64). O terminal embutido é uma limitação conhecida da v0.1; use o modo conversa. [A CONFIRMAR: teste em Windows real antes do lançamento] |
 
 - Node.js (veja [Versão do Node.js](#versão-do-nodejs)) e Git.
-- make, um compilador C++ e Python 3, para compilar o terminal embutido.
+- make (Mac/Linux) ou Visual Studio Build Tools (Windows), um compilador C++ e Python 3, para compilar o terminal embutido.
 - No Linux, também o `pgrep` (pacote `procps`), que o terminal usa para encerrar processos, e as bibliotecas gráficas do Electron. No Debian 12: `libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`.
 - Uma IA conectada: uma CLI de IA instalada e com login feito, ou uma API Key compatível com OpenAI (veja [Conectar uma IA](#conectar-uma-ia)).
 
@@ -142,7 +142,7 @@ Use `npm run setup` em vez de `npm install`: ele baixa o Electron e compila o `n
 ### Primeira tarefa
 
 1. Escolha como o Mirante deve agir: sempre pedir sua aprovação ou executar sozinho. Dá para mudar depois.
-2. Clique no ícone de pasta no topo ou em **+ Abrir projeto** para abrir a raiz de um repositório Git (ou clonar um repositório). O app não executa `git init`.
+2. Clique no ícone de pasta no topo ou em **+ Abrir projeto** para abrir a raiz de um repositório Git (ou clonar um repositório). O app não executa `git init`. No Windows, clone o repositório com o Git fora do app e abra a pasta no Mirante. [A CONFIRMAR: clonar pelo app no Windows depende de teste]
 3. Em **Configurações → Ferramentas locais**, confira a IA: se for uma CLI, veja se aparece como "Pronto" e declare o perfil pessoal dela; se for uma API Key, clique em **Testar conexão**.
 4. Se quiser, salve um comando de verificação, como `npm test`. O Dev poderá rodá-lo sem perguntar, e o próprio app roda o comando na cópia do Dev antes do Reviewer. Se o teste falhar, o Dev recebe a saída e tenta uma vez de novo; se falhar outra vez, a tarefa para e aparece em **Esperando você**. O app roda esse comando com as suas permissões, fora do isolamento do agente, e ele executa código escrito pelo agente.
 5. Descreva o resultado que você quer na **Sessão do Mirante** e revise o plano proposto.
