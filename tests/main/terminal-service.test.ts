@@ -75,7 +75,8 @@ describe.runIf(ptyLoads && process.platform !== 'win32')('A1b-1 · serviço liga
 })
 
 describe('A1b-1 · correções do FAIL de 6bed09a', () => {
-  it.runIf(ptyLoads)('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
+  // No Windows o node-pty carrega, mas o shell de teste não é um executável Win32 (erro 193).
+  it.runIf(ptyLoads && process.platform !== 'win32')('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
     const repo = tempDir()
     const noExec = join(repo, 'sem-permissao.sh'); writeFileSync(noExec, '#!/bin/sh\n', { mode: 0o644 })
     const unhandled: unknown[] = []; const onError = (error: unknown) => unhandled.push(error)
@@ -99,7 +100,7 @@ describe('A1b-1 · correções do FAIL de 6bed09a', () => {
 
   it('ao fechar, a tela e os assinantes somem da memória; só o status fica', async () => {
     let exit: (code: number) => void = () => {}; let emit: (d: string) => void = () => {}
-    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: '/' }], exists: () => true, sourceEnv: {}, kill: () => {},
+    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: normalize('/') }], exists: () => true, sourceEnv: {}, kill: () => {},
       spawn: () => ({ pid: 1, write: () => {}, resize: () => {}, onData: (l) => { emit = l }, onExit: (l) => { exit = l } }) })
     const { sessionId } = sessions.open({ worktreeId: 'w' })
     emit('SEGREDO_NA_TELA'); exit(0)
@@ -110,7 +111,7 @@ describe('A1b-1 · correções do FAIL de 6bed09a', () => {
 
   it('guarda no máximo 50 status de sessões encerradas', () => {
     const exits: Array<(code: number) => void> = []
-    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: '/' }], exists: () => true, sourceEnv: {}, kill: () => {},
+    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: normalize('/') }], exists: () => true, sourceEnv: {}, kill: () => {},
       spawn: () => ({ pid: 1, write: () => {}, resize: () => {}, onData: () => {}, onExit: (l) => { exits.push(l) } }) })
     const ids = Array.from({ length: 60 }, () => { const { sessionId } = sessions.open({ worktreeId: 'w' }); exits.at(-1)!(0); return sessionId })
     expect(sessions.status(ids[0])).toBeUndefined()

@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { lstat, readFile, readlink, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
+
+const samePath = (left: string, right: string) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+const realNative = async (path: string) => realpathSync.native(path)
 import type { EventBus } from '../core/event-bus'
 import { projectEvents } from '../core/projector'
 import type { Execution } from '../shared/domain'
@@ -118,7 +121,7 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     const paths = new Set<string>()
     for (const line of output.split(/\r?\n/)) {
       if (!line.startsWith('worktree ')) continue
-      try { paths.add(await realpath(line.slice(9))) } catch { /* desapareceu antes da leitura */ }
+      try { paths.add(await realNative(line.slice(9))) } catch { /* desapareceu antes da leitura */ }
     }
     return paths
   }
@@ -126,12 +129,12 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
   async function managedPaths(execution: Execution): Promise<{ path: string; basePath: string } | undefined> {
     if (execution.kind !== 'implementation' || execution.isolation !== 'git_worktree' || !execution.workspacePath || !execution.baseWorkspacePath) return undefined
     try {
-      const path = await realpath(execution.workspacePath)
-      const basePath = await realpath(execution.baseWorkspacePath)
-      const repoRoot = await realpath(join(rootPath(), repositoryFolder(basePath)))
-      if (!inside(repoRoot, path) || dirname(path) !== repoRoot || !existsSync(path)) return undefined
+      const path = await realNative(execution.workspacePath)
+      const basePath = await realNative(execution.baseWorkspacePath)
+      const repoRoot = await realNative(join(rootPath(), repositoryFolder(basePath)))
+      if (!inside(repoRoot, path) || !samePath(dirname(path), repoRoot) || !existsSync(path)) return undefined
       const registered = await registeredWorktrees(basePath)
-      if (!registered.has(path)) return undefined
+      if (![...registered].some((item) => samePath(item, path))) return undefined
       return { path, basePath }
     } catch { return undefined }
   }
@@ -140,9 +143,9 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     const excludes: string[] = []
     const nodeModules = join(path, 'node_modules')
     try {
-      const linked = await realpath(nodeModules)
-      const source = await realpath(join(basePath, 'node_modules'))
-      if (process.platform === 'win32' ? linked.toLowerCase() === source.toLowerCase() : linked === source) {
+      const linked = await realNative(nodeModules)
+      const source = await realNative(join(basePath, 'node_modules'))
+      if (samePath(linked, source)) {
         excludes.push(':(exclude,top,literal)node_modules')
       }
     } catch { /* sem link compartilhado */ }

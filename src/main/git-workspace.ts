@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { cp, lstat, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
@@ -76,10 +76,9 @@ function isLinkedRootNodeModules(workspace: PreparedWorkspace): boolean {
   const target = join(workspace.path, 'node_modules')
   const expected = join(workspace.basePath, 'node_modules')
   try {
-    // realpath resolve symlink (macOS/Linux) e junction (Windows), cujo readlink pode vir com prefixo `\\?\\` ou barra final.
-    // No Windows a junction nem sempre aparece como symlink no lstat; o realpath igual ao da origem basta.
-    const linked = realpathSync(target)
-    const source = realpathSync(expected)
+    // realpath.native resolve symlink, junction e o nome curto 8.3 do Windows (RUNNER~1).
+    const linked = realpathSync.native(target)
+    const source = realpathSync.native(expected)
     return process.platform === 'win32' ? linked.toLowerCase() === source.toLowerCase() : linked === source
   } catch {
     return false
