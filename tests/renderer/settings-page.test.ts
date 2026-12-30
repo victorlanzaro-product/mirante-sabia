@@ -88,6 +88,7 @@ describe('Configurações · layout estilo Orca', () => {
   it('seção Verificação mostra campo de comando e estado do repositório Git', () => {
     const html = render(session(), 'verification')
     expect(html).toContain('Verificação do projeto')
+    expect(render(session(), 'verification')).toContain('Este comando roda no seu computador, fora do isolamento')
     expect(html).toContain('feat/configuracoes')
     expect(html).toContain('npm test')
   })

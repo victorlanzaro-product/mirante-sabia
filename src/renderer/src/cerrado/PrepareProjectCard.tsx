@@ -6,7 +6,7 @@ import { providerCanImplement } from '../../../shared/provider-capabilities'
 import type { PrepareProjectDraft } from '../prepare-project-model'
 import { useTexts } from '../idiomas/useTexts'
 import { PROFILE_DECLARATION_NOTICE } from '../tool-status-model'
-import { verificationFieldState } from '../VerificationCommandField'
+import { VerificationCommandNotice, verificationFieldState } from '../VerificationCommandField'
 import { Button, Field } from '../ui'
 import { GitMissingNotice } from './GitMissingNotice'
 
@@ -57,6 +57,7 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
       error={test.valid ? undefined : test.error}
       onChange={(event) => update({ verificationCommand: event.target.value })}
     />
+    <VerificationCommandNotice />
     <fieldset className="cz-prepare-autonomy" disabled={busy}>
       <legend>Como o Mirante deve agir</legend>
       {AUTONOMY_OPTIONS.map((option) => <label key={option.mode}>

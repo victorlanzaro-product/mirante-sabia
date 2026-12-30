@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { VerificationCommandField, verificationFieldState } from '../../src/renderer/src/VerificationCommandField'
+import { VERIFICATION_COMMAND_NOTICE, VERIFICATION_COMMAND_NOTICE_TITLE, VerificationCommandField, verificationFieldState } from '../../src/renderer/src/VerificationCommandField'
 
 const noop = () => {}
 
@@ -23,10 +23,11 @@ describe('VerificationCommandField (Item 6)', () => {
     expect(html).toContain('value=""')
     expect(html).toContain('npm test')
     expect(html).toContain('Usar sugestão')
-    expect(html).toContain('sem perguntar')
-    expect(html).toContain('código do projeto')
-    expect(html).toContain('próprio agente escreveu')
-    expect(html).toContain('retirar a permissão')
+    expect(html).toContain(VERIFICATION_COMMAND_NOTICE_TITLE)
+    expect(html).toContain(VERIFICATION_COMMAND_NOTICE)
+    expect(html).toContain('fora do isolamento')
+    expect(html).toContain('chaves SSH')
+    expect(html).toContain('Deixe vazio para não rodar nada')
   })
 
   it('rejeita comando inválido (encadeamento / shell) e permite vazio para retirar permissão', () => {
