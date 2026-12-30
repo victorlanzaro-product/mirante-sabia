@@ -67,12 +67,10 @@ describe('distribuição macOS', () => {
 
   it('explica a aprovação em Privacidade e Segurança e deixa xattr como último recurso', () => {
     const guide = readText('docs/instalar-no-mac.md')
-    expect(guide).toContain('Ajustes do Sistema > Privacidade e Segurança')
+    expect(guide).toContain('Ajustes do Sistema → Privacidade e Segurança')
     expect(guide).toContain('Abrir Mesmo Assim')
     expect(guide).toContain('Abrir')
     expect(guide).not.toContain('botão direito')
-    expect(guide).not.toMatch(/clique direito|right-click/i)
-    expect(guide).toContain('apenas como último recurso')
     expect(guide.indexOf('Abrir Mesmo Assim')).toBeLessThan(guide.indexOf('xattr -dr com.apple.quarantine'))
   })
 

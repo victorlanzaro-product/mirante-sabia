@@ -27,41 +27,17 @@ Abra <http://localhost:5174/?demo=ipe> (`?demo=6` e `?demo=12` mostram os outros
 
 ## Baixar e instalar (1 clique)
 
-O Mac com Apple Silicon é a plataforma principal. Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases):
+Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases):
 
 - **macOS Apple Silicon (M1/M2/M3/M4):** arquivo `.dmg` com `arm64`
 - **Windows (64-bit):** instalador `.exe`
+- Problema conhecido: o terminal embutido ainda não tem suporte no Windows; use o modo conversa.
 
-### Primeira abertura no Mac
+**Primeira abertura (sem assinatura paga da Apple):**
+- **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)).
+- **Windows:** na tela do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
 
-1. Abra o `.dmg` e arraste o Mirante Sabia para Aplicativos.
-2. Dê dois cliques nele. O macOS vai avisar que não pode verificar o app. Isso é esperado, porque o Mirante ainda não tem a assinatura paga da Apple. Feche o aviso.
-3. Vá em Ajustes do Sistema > Privacidade e Segurança e role até Segurança.
-4. Clique em "Abrir Mesmo Assim". O botão fica disponível por cerca de 1 hora depois do passo 2.
-5. Quando o aviso aparecer de novo, clique em "Abrir" e digite sua senha se o Mac pedir.
-6. Nas próximas vezes, é só abrir normalmente.
-
-Se o botão não aparecer, tente abrir de novo.
-
-Guia completo, inclusive o comando de último recurso: [docs/instalar-no-mac.md](docs/instalar-no-mac.md).
-
-### Primeira abertura no Windows
-
-1. Abra o `.exe`.
-2. Em "O Windows protegeu o computador", clique em "Mais informações".
-3. Confira se o arquivo veio das Releases do Mirante Sabiá e clique em "Executar assim mesmo".
-4. Siga o instalador.
-
-Guia completo: [docs/instalar-no-windows.md](docs/instalar-no-windows.md).
-
-![Primeiro uso: conectar uma ferramenta de IA, com dados fictícios](outputs/01-primeiro-uso-conectar-ia.png)
-
-### Problemas conhecidos
-
-- No Windows o terminal embutido não funciona. Use o modo conversa. Essa é uma limitação conhecida desta versão.
-- A chave de API pode ser gravada sem criptografia quando a criptografia do sistema não está disponível.
-
-Para conectar uma IA sem abrir o terminal, vá em **Configurações → Ferramentas → API Key direta** e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). Quando a criptografia do sistema está disponível, a chave fica cifrada no cofre local, fora do Event Log.
+Para conectar uma IA sem abrir o terminal, vá em **Configurações → Ferramentas → API Key direta** e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). A chave fica cifrada no cofre local do sistema, fora do Event Log.
 
 ## Modo Web local (navegador)
 

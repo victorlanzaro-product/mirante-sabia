@@ -1,6 +1,6 @@
 # Instalar o Mirante Sabiá no Mac
 
-O Mac com Apple Silicon é a plataforma principal. O instalador é um arquivo `.dmg` só para Macs com Apple Silicon (M1 ou mais novo) e macOS 13 ou mais novo. Você pode baixá-lo ou gerá-lo no seu Mac:
+O instalador é um arquivo `.dmg` para Macs com Apple Silicon (M1 ou mais novo) e macOS 13 ou mais novo. Você pode baixá-lo ou gerá-lo no seu Mac:
 
 - **Baixar:** pegue o `.dmg` da versão mais recente em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases). Se ainda não houver uma versão publicada, gere o seu.
 - **Gerar no seu Mac:** siga [Gerar o `.dmg` a partir do código](#gerar-o-dmg-a-partir-do-código).
@@ -11,18 +11,10 @@ O app tem assinatura ad-hoc: ela permite conferir que os arquivos não foram alt
 
 O arquivo do app se chama `Mirante Sabia.app`, sem acento.
 
-1. Abra o `.dmg` e arraste o Mirante Sabia para Aplicativos.
-2. Dê dois cliques nele. O macOS vai avisar que não pode verificar o app. Isso é esperado, porque o Mirante ainda não tem a assinatura paga da Apple. Feche o aviso.
-3. Vá em Ajustes do Sistema > Privacidade e Segurança e role até Segurança.
-4. Clique em "Abrir Mesmo Assim". O botão fica disponível por cerca de 1 hora depois do passo 2.
-5. Quando o aviso aparecer de novo, clique em "Abrir" e digite sua senha se o Mac pedir.
-6. Nas próximas vezes, é só abrir normalmente.
+1. Abra o `.dmg` e arraste **Mirante Sabia** para **Aplicativos**.
+2. Em **Aplicativos**, tente abrir **Mirante Sabia** normalmente. Se o macOS bloquear a abertura, feche o aviso. Abra **Ajustes do Sistema → Privacidade e Segurança**, role até **Segurança** e escolha **Abrir Mesmo Assim**. Confirme a escolha no aviso que aparecer novamente e clique em **Abrir**. O botão fica disponível por cerca de uma hora depois da tentativa.
 
-Se o botão não aparecer, tente abrir de novo.
-
-### Último recurso
-
-Use o comando abaixo **apenas como último recurso**, se o macOS continuar bloqueando este app por causa da marca de quarentena. Ele remove essa marca somente do Mirante Sabia:
+Use o comando abaixo apenas como último recurso, se o macOS continuar bloqueando este app por causa da marca de quarentena. Ele remove essa marca somente do Mirante Sabiá:
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/Mirante Sabia.app"

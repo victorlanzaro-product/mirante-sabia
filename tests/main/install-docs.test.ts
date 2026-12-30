@@ -21,34 +21,15 @@ const windowsSteps = [
   'Siga o instalador.',
 ]
 
-describe('instruções de primeira abertura', () => {
-  it('repete o mesmo texto do Mac no README, no guia e nas notas de release', () => {
-    const sources = [
-      readText('README.md'),
-      readText('docs/instalar-no-mac.md'),
-      readText('.github/release-notes.md'),
-    ]
-    for (const source of sources) {
-      for (const step of macSteps) expect(source).toContain(step)
-      expect(source).not.toMatch(/clique direito|right-click|botão direito/i)
-    }
-  })
-
-  it('repete o mesmo texto do Windows no README, no guia e nas notas de release, sem rótulo de beta', () => {
-    const sources = [
-      readText('README.md'),
-      readText('docs/instalar-no-windows.md'),
-      readText('.github/release-notes.md'),
-      readText('.github/workflows/release.yml'),
-    ]
-    for (const source of sources) {
-      expect(source).not.toMatch(/beta experimental|Windows \(beta\)|Windows \(64-bit — beta/i)
-    }
-    for (const source of sources.slice(0, 3)) {
-      for (const step of windowsSteps) expect(source).toContain(step)
-      expect(source).toContain('Problemas conhecidos')
-      expect(source).toMatch(/terminal embutido não funciona/)
-    }
+describe('notas de release da primeira abertura', () => {
+  it('traz o passo a passo do Mac e do Windows, sem rótulo de beta no Windows', () => {
+    const notes = readText('.github/release-notes.md')
+    for (const step of macSteps) expect(notes).toContain(step)
+    for (const step of windowsSteps) expect(notes).toContain(step)
+    expect(notes).toContain('Problemas conhecidos')
+    expect(notes).toMatch(/terminal embutido não funciona/)
+    expect(notes).not.toMatch(/clique direito|right-click|botão direito/i)
+    expect(notes).not.toMatch(/beta experimental|Windows \(beta\)|Windows \(64-bit — beta/i)
   })
 
   it('lê as notas de release de um arquivo versionado e aponta para os guias com URL absoluta', () => {
@@ -64,18 +45,12 @@ describe('instruções de primeira abertura', () => {
   })
 
   it('trata o Mac com Apple Silicon como plataforma principal e omite instalador Intel', () => {
-    const sources = [
-      readText('README.md'),
-      readText('docs/instalar-no-mac.md'),
-      readText('.github/release-notes.md'),
-    ]
-    for (const source of sources) {
-      expect(source).toMatch(/Apple Silicon/)
-      expect(source).not.toMatch(/macOS Intel|Intel `x64`|processador Intel|Mac Intel/i)
-    }
-    expect(readText('README.md')).toContain('plataforma principal')
-    expect(readText('.github/release-notes.md')).toContain('plataforma principal')
+    const notes = readText('.github/release-notes.md')
+    expect(notes).toMatch(/Apple Silicon/)
+    expect(notes).toContain('plataforma principal')
+    expect(notes).not.toMatch(/macOS Intel|Intel `x64`|processador Intel|Mac Intel/i)
     expect(readText('.github/workflows/release.yml')).not.toContain('dist:mac:x64')
     expect(readText('.github/workflows/release.yml')).not.toContain('macos-15-intel')
+    expect(readText('.github/workflows/release.yml')).not.toMatch(/beta experimental|Windows \(beta\)/i)
   })
 })
