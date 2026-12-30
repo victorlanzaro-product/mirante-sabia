@@ -75,7 +75,7 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
         tone: context.failed ? 'danger' : 'neutral',
         nextAction: context.failed ? 'Não foi possível verificar esta ferramenta. Tente de novo.' : context.checking === false ? 'Verifique para saber se a ferramenta está pronta.' : 'Aguarde a verificação.',
         actionKind: context.failed || context.checking === false ? 'recheck' : 'none',
-        ...(context.failed || context.checking === false ? { actionLabel: 'Verificar novamente' } : {}),
+        ...(context.failed || context.checking === false ? { actionLabel: 'Conferir de novo' } : {}),
         declaredProfile,
         checkedLabel: 'Ainda não verificado',
         ready: false,
@@ -88,9 +88,9 @@ export function toolStatusRows(detections: readonly ToolDetection[] | null, cont
       ? (!declaredProfile && context.workspaceReady ? 'declare_profile' : 'none')
       : 'recheck'
     const actionLabel = actionKind === 'recheck'
-      ? 'Verificar novamente'
+      ? 'Conferir de novo'
       : actionKind === 'declare_profile'
-        ? 'Declarar perfil pessoal'
+        ? 'Marcar como conta pessoal'
         : undefined
     return {
       provider,
