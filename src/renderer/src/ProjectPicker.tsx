@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Project } from '../../shared/domain'
-import { GIT_MISSING_REASON, isGitMissingError } from '../../shared/git-missing'
+import { gitMissingReason, isGitMissingError } from '../../shared/git-missing'
 import { GitMissingNotice } from './cerrado/GitMissingNotice'
 import { CloneProjectCard } from './CloneProjectCard'
 
@@ -16,7 +16,7 @@ export function projectError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
   if (message.includes('há execuções em andamento')) return 'Este projeto tem uma execução em andamento. Aguarde o término para fechá-lo.'
   if (message.includes('projeto inicial')) return 'O projeto inicial fica sempre na lista.'
-  if (isGitMissingError(error)) return GIT_MISSING_REASON
+  if (isGitMissingError(error)) return gitMissingReason()
   if (/permission|permissão|EACCES|EPERM/i.test(message)) return 'Sem acesso à pasta. Escolha uma pasta com permissão de leitura e escrita.'
   if (/commit|HEAD/i.test(message)) return 'Escolha um repositório Git com pelo menos um commit.'
   if (MENTIONS_GIT.test(message)) return 'Escolha a raiz de um repositório Git válido. Inicialização automática fica fora — o Mirante não inicia o Git.'

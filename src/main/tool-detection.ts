@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { signInHint, toolDescriptor, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
+import { signInHint, toolDescriptor, toolInstallCommand, type ToolDetection, type ToolProvider, type ToolState } from '../shared/tool-detection'
 import { CLAUDE_AUTH_ARGS, CLAUDE_COMMAND, CLAUDE_HELP_ARGS, CLAUDE_REQUIRED_FLAGS } from '../runtimes/claude/runtime'
 import { CODEX_AUTH_ARGS, CODEX_COMMAND, CODEX_HELP_ARGS, CODEX_REQUIRED_FLAGS } from '../runtimes/codex/runtime'
 import { CURSOR_AUTH_ARGS, CURSOR_COMMAND, CURSOR_HELP_ARGS, CURSOR_REQUIRED_FLAGS } from '../runtimes/cursor/runtime'
@@ -47,7 +47,8 @@ const realPathOf = (path: string) => { try { return realpathSync(path) } catch {
  * criaria uma segunda, e a antiga poderia continuar na frente.
  */
 export function updateCommandFor(provider: ToolProvider, executablePath: string, realPath: (path: string) => string = realPathOf): string {
-  const { installCommand, npmPackage } = toolDescriptor(provider)
+  const { npmPackage } = toolDescriptor(provider)
+  const installCommand = toolInstallCommand(provider)
   const real = realPath(executablePath)
   const brew = /\/(?:Caskroom|Cellar)\/([^/]+)\//.exec(real)?.[1]
   // Node, Volta e mise do Homebrew só hospedam a ferramenta: atualizar um deles não a atualiza.
@@ -66,7 +67,7 @@ function loginCommandFor(spec: ToolSpec, executablePath: string): string | undef
 }
 
 const actionFor = (spec: ToolSpec, state: ToolState, { updateCommand, loginCommand }: Pick<ToolDetection, 'updateCommand' | 'loginCommand'>): string => ({
-  missing: `Instale o ${spec.label} pelo terminal (${toolDescriptor(spec.provider).installCommand}) e verifique de novo.`,
+  missing: `Instale o ${spec.label} pelo terminal (${toolInstallCommand(spec.provider)}) e verifique de novo.`,
   signed_out: loginCommand ? spec.signInHint.replace(toolDescriptor(spec.provider).loginCommand, loginCommand) : spec.signInHint,
   incompatible: `Atualize o ${spec.label} pelo terminal${updateCommand ? ` (${updateCommand})` : ''} e verifique de novo.`,
   error: `Verifique de novo. Se persistir, abra o ${spec.label} no terminal para ver o que acontece.`,

@@ -34,7 +34,10 @@ export const en: Texts = {
   },
   git: {
     missing: 'Git is missing on this computer. It keeps every version of the project and separates the agents’ work from your folder. Run this command in the Mac Terminal:',
+    missingWindows: 'Git is missing on this computer. It keeps every version of the project and separates the agents’ work from your folder. Install Git for Windows:',
     after: 'An Apple window will ask to install it. When it finishes, come back here. You do not need to reopen Mirante.',
+    afterWindows: 'Download the installer, finish setup, and come back here. You do not need to reopen Mirante.',
+    downloadWindows: 'Open the Git for Windows page',
     recheck: 'Check again',
     checking: 'Checking…',
     still: 'I still cannot find Git. If the installation is running, wait for it to finish and check again.'
@@ -170,7 +173,7 @@ export const en: Texts = {
       intro: 'You say what you need. I organize the work, one agent does it, another reviews it, and nothing enters your project without your approval.',
       found: (tool) => `I found ${tool} on this computer.`,
       searching: 'Looking for AI tools on this computer…',
-      missing: 'You still need to connect an AI tool. Run the command in your terminal, then check here.',
+      missing: 'You still need to connect an AI tool. Copy the command, run it in the terminal, then click Check again.',
       others: 'See other tools',
       checking: 'Checking…',
       recheck: 'Check again',

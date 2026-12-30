@@ -1,4 +1,5 @@
 import type { ProviderId } from './domain'
+import { detectHostPlatform, isWindowsHost } from './host-platform'
 
 export type ToolProvider = Extract<ProviderId, 'codex-cli' | 'claude-code' | 'cursor-agent'>
 export type ToolState = 'missing' | 'signed_out' | 'incompatible' | 'error' | 'ready'
@@ -40,8 +41,10 @@ export interface ToolDescriptor {
   label: string
   /** Executável procurado no PATH. */
   command: string
-  /** Instalador oficial: não depende de Node nem de Homebrew e grava em `~/.local/bin`. */
+  /** Instalador oficial no Mac e no Linux: não depende de Node nem de Homebrew e grava em `~/.local/bin`. */
   installCommand: string
+  /** Instalador oficial no Windows, conferido na documentação do fornecedor. */
+  windowsInstallCommand: string
   /** Pacote no npm, para atualizar quem instalou por lá. */
   npmPackage?: string
   loginCommand: string
@@ -56,6 +59,7 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     label: 'Claude Code',
     command: 'claude',
     installCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
+    windowsInstallCommand: 'irm https://claude.ai/install.ps1 | iex',
     npmPackage: '@anthropic-ai/claude-code',
     loginCommand: 'claude auth login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
@@ -66,6 +70,7 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     label: 'Codex CLI',
     command: 'codex',
     installCommand: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    windowsInstallCommand: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
     npmPackage: '@openai/codex',
     loginCommand: 'codex login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
@@ -76,6 +81,7 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     label: 'Cursor CLI',
     command: 'agent',
     installCommand: 'curl https://cursor.com/install -fsSL | bash',
+    windowsInstallCommand: "irm 'https://cursor.com/install?win32=true' | iex",
     loginCommand: 'agent login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
   }
@@ -85,6 +91,12 @@ export function toolDescriptor(provider: ToolProvider): ToolDescriptor {
   const found = TOOL_CATALOG.find((tool) => tool.provider === provider)
   if (!found) throw new Error(`Ferramenta desconhecida: ${provider}`)
   return found
+}
+
+/** Comando oficial de instalação para o sistema em uso. */
+export function toolInstallCommand(provider: ToolProvider, platform = detectHostPlatform()): string {
+  const tool = toolDescriptor(provider)
+  return isWindowsHost(platform) ? tool.windowsInstallCommand : tool.installCommand
 }
 
 /** Primeira ferramenta pronta, na ordem de preferência do catálogo. */

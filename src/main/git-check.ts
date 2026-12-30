@@ -1,6 +1,6 @@
 import { execFile, type ExecFileOptions } from 'node:child_process'
 import { promisify } from 'node:util'
-import { GIT_MISSING_REASON } from '../shared/git-missing'
+import { gitMissingReason } from '../shared/git-missing'
 import { defaultExec, defaultResolveExecutable, readdUserPath, type ResolveExecutable, type ToolExec } from './executables'
 
 export const GIT_CHECK_TIMEOUT_MS = 5_000
@@ -37,7 +37,7 @@ export async function requireGit(): Promise<void> {
   if (current && current === approvedGit) return
   checking ??= isGitAvailable().then((available) => available ? defaultResolveExecutable('git') : undefined).finally(() => { checking = undefined })
   approvedGit = await checking
-  if (!approvedGit) throw new Error(GIT_MISSING_REASON)
+  if (!approvedGit) throw new Error(gitMissingReason())
 }
 
 const runFile = promisify(execFile)
@@ -49,5 +49,5 @@ export async function runGit(args: readonly string[], options: ExecFileOptions =
 }
 
 export async function assertGitAvailable(check: () => Promise<boolean> = isGitAvailable): Promise<void> {
-  if (!(await check())) throw new Error(GIT_MISSING_REASON)
+  if (!(await check())) throw new Error(gitMissingReason())
 }
