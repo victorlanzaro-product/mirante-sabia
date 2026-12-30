@@ -140,7 +140,9 @@ export function createWorkspaceCleanup(bus: EventBus, options: WorkspaceCleanupO
     const excludes: string[] = []
     const nodeModules = join(path, 'node_modules')
     try {
-      if ((await lstat(nodeModules)).isSymbolicLink() && await realpath(nodeModules) === await realpath(join(basePath, 'node_modules'))) {
+      const linked = await realpath(nodeModules)
+      const source = await realpath(join(basePath, 'node_modules'))
+      if (process.platform === 'win32' ? linked.toLowerCase() === source.toLowerCase() : linked === source) {
         excludes.push(':(exclude,top,literal)node_modules')
       }
     } catch { /* sem link compartilhado */ }

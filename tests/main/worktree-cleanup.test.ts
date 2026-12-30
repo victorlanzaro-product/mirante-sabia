@@ -92,7 +92,10 @@ describe('Limpeza das áreas isoladas · disco', () => {
     expect(existsSync(atual.path)).toBe(true)
     expect(existsSync(manual)).toBe(true)
     const listed = git(repo, 'worktree', 'list', '--porcelain')
-    expect(listed).not.toContain(sumida.path)
-    expect(listed).toContain(atual.path)
+    // O porcelain do Git no Windows lista com `/`, enquanto o caminho do Node usa `\`.
+    const listedPaths = listed.split(/\r?\n/).filter((line) => line.startsWith('worktree ')).map((line) => line.slice(9).replace(/\\/g, '/').toLowerCase())
+    const asGitPath = (path: string) => path.replace(/\\/g, '/').toLowerCase()
+    expect(listedPaths).not.toContain(asGitPath(sumida.path))
+    expect(listedPaths).toContain(asGitPath(atual.path))
   })
 })

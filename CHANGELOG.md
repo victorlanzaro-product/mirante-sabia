@@ -47,6 +47,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 ### Corrigido
 
 - A recompilação do `node-pty` usa o node-gyp 13, que encontra o Visual Studio 2026. O node-gyp 11 via essa instalação como versão desconhecida e o `npm run setup` falhava no Windows.
+- No Windows, a junction de `node_modules` volta a ser reconhecida, o rename para uma pasta já existente explica que o destino ficou intacto, e o PATH de login continua separado por `:`.
 - O Revisor e o Desenvolvedor recebem os ajustes que a pessoa pediu, e o mais novo vale sobre o plano. Antes, a revisão podia devolver exatamente o que a pessoa tinha mandado mudar.
 - **Pedir ajustes** recomeça a tarefa sem um segundo clique, e uma tarefa devolvida diz por quê.
 - A pasta escolhida na apresentação passa a ser o projeto aberto.

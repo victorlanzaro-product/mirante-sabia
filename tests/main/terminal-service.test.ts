@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
@@ -30,16 +30,17 @@ describe('A1b-1 · worktrees conhecidos vêm do Main', () => {
   it('lista a pasta do projeto e os worktrees do Git, com id estável e sem caminho relativo', async () => {
     const porcelain = 'worktree /p/main\nHEAD abc\n\nworktree /p/wt-1\nHEAD def\n\nworktree rel/x\n'
     const list = await listWorktrees('/p/main', () => porcelain)
-    expect(list.map((w) => w.path)).toEqual(['/p/main', '/p/wt-1'])
-    expect(list[1].id).toBe(worktreeId('/p/wt-1'))
+    expect(list.map((w) => w.path)).toEqual([normalize('/p/main'), normalize('/p/wt-1')])
+    expect(list[1].id).toBe(worktreeId(normalize('/p/wt-1')))
     expect(list[1].id).toMatch(/^wt-[0-9a-f]{16}$/)
   })
   it('pasta sem Git: só a própria pasta', async () => {
-    expect(await listWorktrees('/p/x', () => { throw new Error('not a git repo') })).toEqual([{ id: worktreeId('/p/x'), path: '/p/x' }])
+    expect(await listWorktrees('/p/x', () => { throw new Error('not a git repo') })).toEqual([{ id: worktreeId(normalize('/p/x')), path: normalize('/p/x') }])
   })
 })
 
-describe.runIf(ptyLoads)('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, node-pty)', () => {
+// O terminal embutido ainda não tem suporte no Windows: o shell real depende de `/bin/sh`.
+describe.runIf(ptyLoads && process.platform !== 'win32')('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, node-pty)', () => {
   it('abre só worktree listado, roda no pwd certo, publica só opened/closed e mata tudo na saída', async () => {
     const repo = tempDir()
     execFileSync('git', ['init', '-q', repo])

@@ -77,7 +77,10 @@ function isLinkedRootNodeModules(workspace: PreparedWorkspace): boolean {
   const expected = join(workspace.basePath, 'node_modules')
   try {
     // realpath resolve symlink (macOS/Linux) e junction (Windows), cujo readlink pode vir com prefixo `\\?\\` ou barra final.
-    return lstatSync(target).isSymbolicLink() && realpathSync(target) === realpathSync(expected)
+    // No Windows a junction nem sempre aparece como symlink no lstat; o realpath igual ao da origem basta.
+    const linked = realpathSync(target)
+    const source = realpathSync(expected)
+    return process.platform === 'win32' ? linked.toLowerCase() === source.toLowerCase() : linked === source
   } catch {
     return false
   }
