@@ -38,6 +38,14 @@ describe('tela do onboarding', () => {
     expect(html).toContain('<code>curl -fsSL https://claude.ai/install.sh | bash</code>')
     expect(primaries(html)[0]).toContain('Conferir de novo')
     expect(html).toContain('href="?demo=ipe"')
+    expect(html).toContain('Não quer usar o terminal? Conectar com uma chave de API')
+    expect(html).not.toContain('Salvar API Key')
+  })
+
+  it('com chave de API salva e sem CLI, a etapa Ferramenta fica pronta', () => {
+    const html = render(props('tool', { tools: { model: model('missing'), checking: false, onRecheck: nothing, apiKeyConfigured: true } }))
+    expect(html).toContain('Achei uma chave de API neste computador.')
+    expect(primaries(html)[0]).toContain('Continuar')
   })
 
   it('sem o Git no computador, pede para instalar e conferir, em vez de outra pasta', () => {

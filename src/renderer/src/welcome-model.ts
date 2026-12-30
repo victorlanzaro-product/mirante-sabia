@@ -1,5 +1,5 @@
 import { DEFAULT_LANGUAGE, TEXTS, type Texts } from './idiomas/textos'
-import { preferredReadyTool, TOOL_CATALOG, toolDescriptor, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { API_KEY_TOOL_LABEL, preferredReadyTool, TOOL_CATALOG, toolDescriptor, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
 import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export type WelcomeToolStatus = 'ready' | 'missing' | 'signed_out' | 'incompatible' | 'error' | 'checking' | 'desktop_only'
@@ -32,6 +32,8 @@ export interface WelcomeInput {
   checking: boolean
   hasProject: boolean
   desktop: boolean
+  /** Chave de API salva: conta como ferramenta pronta mesmo sem CLI. */
+  apiKeyConfigured?: boolean
 }
 
 function rowFor(provider: ToolProvider, input: WelcomeInput, t: Texts['tools']): WelcomeToolRow {
@@ -52,10 +54,12 @@ function rowFor(provider: ToolProvider, input: WelcomeInput, t: Texts['tools']):
 export function buildWelcome(input: WelcomeInput, texts: Texts = TEXTS[DEFAULT_LANGUAGE]): WelcomeModel {
   const tools = TOOL_CATALOG.map((tool) => rowFor(tool.provider, input, texts.tools))
   const ready = input.desktop && input.detections ? preferredReadyTool(input.detections) : undefined
-  const hasReadyTool = Boolean(ready)
+  const apiKeyReady = Boolean(input.desktop && input.apiKeyConfigured)
+  const hasReadyTool = Boolean(ready) || apiKeyReady
+  const miranteTool = ready ? toolDescriptor(ready).name : apiKeyReady ? API_KEY_TOOL_LABEL : undefined
   return {
     tools,
-    ...(ready ? { miranteTool: toolDescriptor(ready).name } : {}),
+    ...(miranteTool ? { miranteTool } : {}),
     hasReadyTool,
     hasProject: input.hasProject,
     setupComplete: hasReadyTool && input.hasProject,
