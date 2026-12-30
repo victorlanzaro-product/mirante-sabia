@@ -1,6 +1,4 @@
-import { constants as fsConstants } from 'node:fs'
-import { lstat, mkdir, open, readdir, readFile, realpath } from 'node:fs/promises'
-import { dirname, relative, resolve, sep } from 'node:path'
+import { relative } from 'node:path'
 import type { ApiKeyConfig } from '../../main/secret-store'
 import type { Id } from '../../shared/domain'
 import type {
@@ -11,6 +9,7 @@ import type {
   RuntimeExit,
   RuntimeRun
 } from '../domain'
+import { listWorkspaceFiles, readWorkspaceFile, resolveInsideWorkspace, writeWorkspaceFile } from './workspace-path'
 
 /**
  * Adapter nativo compatível com a API OpenAI (`/v1/chat/completions`), sem exigir
@@ -52,131 +51,6 @@ interface ChatCompletionResponse {
 
 const DEFAULT_MAX_TOOL_TURNS = 12
 const MAX_READ_BYTES = 128 * 1024
-const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'out', 'release'])
-
-function isInsideRoot(root: string, candidate: string): boolean {
-  return candidate === root || candidate.startsWith(root + sep)
-}
-
-function hasBlockedGitSegment(root: string, candidate: string): boolean {
-  const rel = relative(root, candidate)
-  if (!rel) return false
-  return rel.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git')
-}
-
-async function resolveInsideWorkspace(
-  cwd: string,
-  targetPath: string,
-  options: { forWrite?: boolean } = {}
-): Promise<{ root: string; fullPath: string }> {
-  if (targetPath.includes('\0')) {
-    throw new Error('Caminho inválido.')
-  }
-  const root = await realpath(cwd)
-  const candidate = resolve(root, targetPath || '.')
-  if (!isInsideRoot(root, candidate)) {
-    throw new Error('Caminho fora do workspace não é permitido.')
-  }
-  if (hasBlockedGitSegment(root, candidate)) {
-    throw new Error('Acesso à pasta .git não é permitido.')
-  }
-  if (options.forWrite && candidate === root) {
-    throw new Error('Informe um caminho de arquivo dentro do workspace.')
-  }
-
-  const rel = relative(root, candidate)
-  if (!rel) return { root, fullPath: root }
-
-  const segments = rel.split(/[\\/]/).filter(Boolean)
-  let cursor = root
-  for (let i = 0; i < segments.length; i++) {
-    const next = resolve(cursor, segments[i])
-    if (!isInsideRoot(root, next)) {
-      throw new Error('Caminho fora do workspace não é permitido.')
-    }
-    if (hasBlockedGitSegment(root, next)) {
-      throw new Error('Acesso à pasta .git não é permitido.')
-    }
-    let info
-    try {
-      info = await lstat(next)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        if (options.forWrite) {
-          const remaining = resolve(cursor, ...segments.slice(i))
-          if (!isInsideRoot(root, remaining)) {
-            throw new Error('Caminho fora do workspace não é permitido.')
-          }
-          if (hasBlockedGitSegment(root, remaining)) {
-            throw new Error('Acesso à pasta .git não é permitido.')
-          }
-          cursor = remaining
-          break
-        }
-        throw error
-      }
-      throw error
-    }
-    if (info.isSymbolicLink()) {
-      if (options.forWrite && i === segments.length - 1) {
-        throw new Error('Não é permitido gravar através de links simbólicos.')
-      }
-      let realTarget: string
-      try {
-        realTarget = await realpath(next)
-      } catch {
-        throw new Error('Link simbólico inválido ou fora do workspace não é permitido.')
-      }
-      if (!isInsideRoot(root, realTarget)) {
-        throw new Error('Caminho fora do workspace não é permitido.')
-      }
-      if (hasBlockedGitSegment(root, realTarget)) {
-        throw new Error('Acesso à pasta .git não é permitido.')
-      }
-      cursor = realTarget
-    } else {
-      cursor = next
-    }
-  }
-
-  if (!options.forWrite) {
-    const realFinal = await realpath(cursor)
-    if (!isInsideRoot(root, realFinal)) {
-      throw new Error('Caminho fora do workspace não é permitido.')
-    }
-    if (hasBlockedGitSegment(root, realFinal)) {
-      throw new Error('Acesso à pasta .git não é permitido.')
-    }
-    return { root, fullPath: realFinal }
-  }
-
-  return { root, fullPath: cursor }
-}
-
-async function listWorkspaceFiles(cwd: string, relDir: string, limit = 150): Promise<string[]> {
-  const { root, fullPath: start } = await resolveInsideWorkspace(cwd, relDir)
-  const found: string[] = []
-
-  const walk = async (dir: string, depth: number): Promise<void> => {
-    if (found.length >= limit || depth > 5) return
-    const entries = await readdir(dir, { withFileTypes: true })
-    for (const entry of entries) {
-      if (found.length >= limit) break
-      if (IGNORED_DIRS.has(entry.name.toLowerCase())) continue
-      if (entry.isSymbolicLink()) continue
-      const full = resolve(dir, entry.name)
-      const rel = relative(root, full)
-      if (entry.isDirectory()) {
-        await walk(full, depth + 1)
-      } else {
-        found.push(rel)
-      }
-    }
-  }
-
-  await walk(start, 0)
-  return found
-}
 
 function buildToolDefinitions(mode: RunSpec['mode']): Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }> {
   const tools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }> = [
@@ -445,20 +319,12 @@ export class OpenAiCompatibleAdapter implements RuntimeAdapter {
               const files = await listWorkspaceFiles(spec.cwd, typeof args.path === 'string' ? args.path : '.')
               toolResult = files.join('\n') || '(vazio)'
             } else if (name === 'read_file') {
-              const { fullPath } = await resolveInsideWorkspace(spec.cwd, String(args.path ?? ''))
-              const buf = await readFile(fullPath)
-              toolResult = buf.subarray(0, MAX_READ_BYTES).toString('utf8')
+              const { root, fullPath } = await resolveInsideWorkspace(spec.cwd, String(args.path ?? ''))
+              toolResult = await readWorkspaceFile(root, fullPath, MAX_READ_BYTES)
             } else if (name === 'write_file') {
               if (spec.mode !== 'workspace-write') throw new Error('Escrita bloqueada em modo somente leitura.')
               const { root, fullPath } = await resolveInsideWorkspace(spec.cwd, String(args.path ?? ''), { forWrite: true })
-              await mkdir(dirname(fullPath), { recursive: true })
-              const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW ?? 0)
-              const handle = await open(fullPath, flags, 0o666)
-              try {
-                await handle.writeFile(String(args.content ?? ''), 'utf8')
-              } finally {
-                await handle.close()
-              }
+              await writeWorkspaceFile(root, fullPath, String(args.content ?? ''))
               toolResult = `Arquivo salvo: ${relative(root, fullPath)}`
             } else {
               throw new Error(`Ferramenta desconhecida: ${name}`)

@@ -172,7 +172,10 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
       { id: 's9', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: 'link-git' }) } },
       { id: 's9b', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'link-interno/atalho/hooks/pre-commit', content: '#!/bin/sh\n' }) } },
       { id: 's10', type: 'function', function: { name: 'list_files', arguments: JSON.stringify({ path: '.' }) } },
-      { id: 's11', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'sub/novo.txt', content: 'dentro' }) } }
+      { id: 's11', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'sub/novo.txt', content: 'dentro' }) } },
+      { id: 's12', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: '.git./config', content: 'vazou' }) } },
+      { id: 's13', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: '.git /config' }) } },
+      { id: 's14', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'GIT~1/hooks/pre-commit', content: '#!/bin/sh\n' }) } }
     ]
 
     let callCount = 0
@@ -225,7 +228,10 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
       '.git/hooks/pre-commit',
       '.GIT/config',
       'link-git',
-      'link-interno/atalho/hooks/pre-commit'
+      'link-interno/atalho/hooks/pre-commit',
+      '.git./config',
+      '.git /config',
+      'GIT~1/hooks/pre-commit'
     ]
     for (const target of blockedTargets) {
       expect(activities.some((a) => a.kind === 'tool_finished' && a.target === target && a.status === 'error'), `deveria bloquear ${target}`).toBe(true)
