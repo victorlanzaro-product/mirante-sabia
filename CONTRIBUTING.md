@@ -39,7 +39,7 @@ Para rodar o app completo, com Electron e terminal embutido, use `npm run setup`
 
    O teste **Mac** instala o app em um Mac limpo do GitHub, roda o terminal e o ciclo completo e gera e confere o `.dmg`, que é descartado no fim: nada fica para baixar.
 
-   O teste **Windows** instala o app em um Windows limpo do GitHub, roda o typecheck e os testes e gera o instalador `.exe` sem assinatura. O arquivo fica disponível como artefato do workflow, sem publicar release.
+   O teste **Windows** instala o app em um Windows limpo do GitHub, roda o typecheck e os testes e gera o instalador `.exe` sem assinatura. O arquivo fica disponível como artefato do workflow, sem publicar release. Testes que dependem de scripts `#!/bin/sh` ou de sinais Unix são pulados nesse sistema, com o motivo no próprio teste.
 4. Abra o PR contra a `main` e preencha o modelo. Mudanças visíveis ganham print ou GIF.
 
 Nos PRs abertos a partir de uma branch deste repositório, o `mirante-sabia[bot]` deixa um comentário com a revisão feita por IA e o atualiza a cada commit. Ele pode errar e não decide nada. PRs de forks não recebem esse comentário.

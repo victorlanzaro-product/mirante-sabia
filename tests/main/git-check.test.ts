@@ -36,7 +36,8 @@ describe('Git no computador', () => {
   })
 })
 
-describe('projeto num computador sem Git', () => {
+// O Git falso é um script `#!/bin/sh`; no Windows o PATH só encontra `git.exe` ou `git.cmd`.
+describe.skipIf(process.platform === 'win32')('projeto num computador sem Git', () => {
   let root: string
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'mirante-sem-git-')))

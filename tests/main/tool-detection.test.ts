@@ -148,7 +148,8 @@ describe('atualizar a cópia em uso', () => {
 })
 const codexInstall = 'curl -fsSL https://chatgpt.com/codex/install.sh | sh'
 
-describe('ferramenta instalada com o app aberto', () => {
+// Shell de login, Git e CLI falsos são scripts POSIX; o Windows não os executa.
+describe.skipIf(process.platform === 'win32')('ferramenta instalada com o app aberto', () => {
   it('Conferir de novo acha a ferramenta, sem travar o app, e o terminal abre com ela', async () => {
     const root = mkdtempSync(join(tmpdir(), 'mirante-casa-'))
     const home = join(root, 'casa')
@@ -220,7 +221,8 @@ describe('IPC de detecção', () => {
 })
 
 describe('defaultExec · timeout com escalonamento para SIGKILL', () => {
-  it('escala SIGTERM para SIGKILL quando o processo filho ignora SIGTERM e sempre resolve', async () => {
+  // SIGTERM/SIGKILL e ESRCH são do Unix; no Windows o encerramento do processo é outro.
+  it.skipIf(process.platform === 'win32')('escala SIGTERM para SIGKILL quando o processo filho ignora SIGTERM e sempre resolve', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mirante-tool-detect-'))
     const pidFile = join(dir, 'child.pid')
     const script = `
@@ -259,7 +261,8 @@ describe('defaultExec · timeout com escalonamento para SIGKILL', () => {
     }
   }, 15_000)
 
-  it('detectTools com CLIs fictícias locais: classifica estados sem enviar prompt nem ler credenciais', async () => {
+  // As CLIs fictícias são scripts `#!/bin/sh`, que o Windows não executa.
+  it.skipIf(process.platform === 'win32')('detectTools com CLIs fictícias locais: classifica estados sem enviar prompt nem ler credenciais', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mirante-fake-clis-'))
     const logFile = join(dir, 'invocations.log')
     const writeCli = (name: string, body: string) => {
@@ -345,7 +348,8 @@ exit 2`)
     expect(runner).toHaveBeenCalledWith('/bin/zsh', ['-lc', "printf '%s%s' '__MIRANTE_LOGIN_PATH__' \"$PATH\""])
   })
 
-  it('preserves a custom final PATH entry when parsing output from a real shell', () => {
+  // Depende de `/bin/bash`, que não existe no Windows.
+  it.skipIf(process.platform === 'win32')('preserves a custom final PATH entry when parsing output from a real shell', () => {
     const customPath = '/opt/ficticio/cli-final'
     let shellOutput = ''
     const runner = (_shell: string, args: readonly string[]) => {

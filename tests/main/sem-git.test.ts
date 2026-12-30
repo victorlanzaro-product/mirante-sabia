@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
+// Os Git e gh falsos são scripts `#!/bin/sh`, que o Windows não executa.
+const posixFakeTools = process.platform !== 'win32'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, dialog: { showOpenDialog: vi.fn() } }))
 
 // O app também procura nas pastas do Homebrew e afins. Aqui só vale o Git de mentira, senão o teste acharia o de quem o roda.
@@ -42,7 +45,9 @@ import { cleanupWriterWorkspaces } from '../../src/main/worktree-cleanup'
 import { GIT_MISSING_REASON, isGitMissingError } from '../../src/shared/git-missing'
 
 const projectId = 'project-calculator'
-const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+const realGit = (process.platform === 'win32'
+  ? execFileSync('where', ['git'], { encoding: 'utf8' }).trim().split(/\r?\n/)[0]
+  : execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())
 let root: string, repo: string, log: string
 const cleanups: Array<() => Promise<unknown>> = []
 
@@ -94,7 +99,8 @@ async function squad(implementation: 'allow' | 'ask') {
   return { bus, service, agentId, tasks: async () => Object.values(projectEvents(await bus.list(projectId)).tasks) }
 }
 
-describe('computador sem Git: nada no app roda o Git', () => {
+// No Windows o Git falso em `bin/git` não é um executável: o sistema só abre `.exe`, `.cmd` e afins.
+describe.skipIf(!posixFakeTools)('computador sem Git: nada no app roda o Git', () => {
   it('o Terminal abre na pasta do projeto', async () => {
     const { invoke, spawned } = terminal()
     for (let i = 0; i < 3; i++) expect(await invoke(TERMINAL_CHANNELS.worktrees)).toEqual([{ id: worktreeId(repo), path: repo, sessionId: null }])
@@ -150,7 +156,7 @@ describe('computador sem Git: nada no app roda o Git', () => {
 })
 
 describe('Git no computador', () => {
-  it('o "não" nunca fica guardado e o "sim" é conferido uma vez só', async () => {
+  it.skipIf(!posixFakeTools)('o "não" nunca fica guardado e o "sim" é conferido uma vez só', async () => {
     await expect(requireGit()).rejects.toThrow(GIT_MISSING_REASON)
     putGit(true)
     const checks = allCalls().length
@@ -160,14 +166,14 @@ describe('Git no computador', () => {
     expect(allCalls().slice(checks).filter((line) => line === '--version')).toHaveLength(1)
   })
 
-  it('Git que some do computador volta a ser "não"', async () => {
+  it.skipIf(!posixFakeTools)('Git que some do computador volta a ser "não"', async () => {
     putGit(true)
     await requireGit()
     rmSync(join(root, 'bin', 'git'))
     await expect(requireGit()).rejects.toThrow(GIT_MISSING_REASON)
   })
 
-  it('com Git, o Terminal lista também as pastas de trabalho', async () => {
+  it.skipIf(!posixFakeTools)('com Git, o Terminal lista também as pastas de trabalho', async () => {
     putGit(true)
     const extra = join(root, 'extra')
     execFileSync(realGit, ['-C', repo, 'worktree', 'add', '-q', '--detach', extra])
