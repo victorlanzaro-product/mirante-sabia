@@ -11,12 +11,16 @@ import { dirname, relative, resolve, sep } from 'node:path'
  */
 
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'out', 'release'])
-/** macOS 11+: recusa symlink em qualquer componente do caminho, não só no último. */
+/**
+ * macOS 11+: recusa symlink em qualquer componente do caminho, não só no último.
+ * O kernel devolve EINVAL se O_NOFOLLOW_ANY vier junto com O_NOFOLLOW.
+ */
 const O_NOFOLLOW_ANY = 0x20000000
 
-const noFollowFlag = fsConstants.O_NOFOLLOW ?? 0
+const noFollowFlag = process.platform === 'darwin'
+  ? O_NOFOLLOW_ANY
+  : (fsConstants.O_NOFOLLOW ?? 0)
 const directoryFlag = fsConstants.O_DIRECTORY ?? 0
-const noFollowAnyFlag = process.platform === 'darwin' ? O_NOFOLLOW_ANY : 0
 
 export function isInsideRoot(root: string, candidate: string): boolean {
   if (candidate === root || candidate.startsWith(root + sep)) return true
@@ -80,15 +84,15 @@ async function assertExistingRealPath(root: string, target: string): Promise<str
 }
 
 function directoryOpenFlags(): number {
-  return fsConstants.O_RDONLY | directoryFlag | noFollowFlag | noFollowAnyFlag
+  return fsConstants.O_RDONLY | directoryFlag | noFollowFlag
 }
 
 function fileReadFlags(): number {
-  return fsConstants.O_RDONLY | noFollowFlag | noFollowAnyFlag
+  return fsConstants.O_RDONLY | noFollowFlag
 }
 
 function fileWriteFlags(): number {
-  return fsConstants.O_WRONLY | fsConstants.O_CREAT | noFollowFlag | noFollowAnyFlag
+  return fsConstants.O_WRONLY | fsConstants.O_CREAT | noFollowFlag
 }
 
 async function openDirectoryNoFollow(path: string): Promise<FileHandle | undefined> {
