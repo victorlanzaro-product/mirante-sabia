@@ -29,7 +29,7 @@ Abra <http://localhost:5174/?demo=ipe> (`?demo=6` e `?demo=12` mostram os outros
 
 ## Baixar e instalar (1 clique)
 
-A v0.1 é feita para macOS e Windows. Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases):
+A v0.1 é feita para macOS e Windows. Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases). Se ainda não houver uma versão publicada, gere o instalador pelo [guia do Mac](docs/instalar-no-mac.md) ou pelo [guia do Windows](docs/instalar-no-windows.md):
 
 - **macOS Apple Silicon (M1 ou mais novo):** arquivo `.dmg` com `arm64`, para macOS 13 ou mais novo
 - **Windows (64-bit, x64):** instalador `.exe`. O terminal embutido é uma limitação conhecida da v0.1 no Windows; use o modo conversa.
@@ -64,6 +64,13 @@ Instale a ferramenta, entre no terminal pela raiz do projeto e faça login:
 Depois, abra **Configurações → Ferramentas locais**, clique em **Verificar novamente** e confira se a ferramenta aparece como "Pronto".
 
 Claude Code e Codex atendem a todos os papéis. O Cursor CLI atua somente em conversa, leitura e revisão, e **não pode ser Dev**: para implementar tarefas, use Claude Code, Codex ou uma API Key.
+
+Para instalar o Cursor CLI:
+
+- No Mac, no Terminal: `curl -fsSL https://x.ai/cli/unified/install.sh | bash`. O instalador coloca o comando `agent` em `~/.grok/bin`.
+- No Windows, no PowerShell: `irm https://x.ai/cli/unified/install.ps1 | iex`. O instalador coloca o comando `agent` em `%USERPROFILE%\.grok\bin` e adiciona essa pasta ao `PATH`.
+
+Depois, abra um terminal novo.
 
 ### API Key
 

@@ -60,6 +60,14 @@ No app, abra **Configurações → Ferramentas locais** e escolha **Verificar no
 
 Claude Code e Codex atendem a todos os papéis. O Cursor CLI atua somente em conversa, leitura e revisão, e **não pode ser Dev**: para implementar tarefas, use Claude Code, Codex ou uma API Key.
 
+Para instalar o Cursor CLI, no PowerShell rode:
+
+```powershell
+irm https://x.ai/cli/unified/install.ps1 | iex
+```
+
+O instalador coloca o comando `agent` em `%USERPROFILE%\.grok\bin` e adiciona essa pasta ao `PATH`. Depois, abra um PowerShell novo.
+
 [A CONFIRMAR: quais CLIs de IA funcionam no Windows e qual forma de instalação de cada uma deve ser recomendada. O Mirante executa esses comandos diretamente, sem shell.]
 
 ### API Key

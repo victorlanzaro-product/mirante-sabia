@@ -24,9 +24,7 @@ O arquivo do app se chama `Mirante Sabia.app`, sem acento.
 
 Faça isso somente se você baixou o app da [release oficial](https://github.com/victorlanzaro-product/mirante-sabia/releases) ou gerou o app você mesmo.
 
-**Preferencial, no macOS 13, 14 e 15:** tente abrir o app. Se o macOS bloquear, feche o aviso. Abra **Ajustes do Sistema → Privacidade e Segurança**, vá até a seção **Segurança** e clique em **Abrir**. No diálogo, clique em **Abrir Mesmo Assim**. Digite a senha do Mac e clique em **OK**. O botão fica disponível por cerca de uma hora depois da tentativa; se ele sumir, tente abrir o app de novo.
-
-**Somente no macOS 13 e 14:** outra opção é clicar com o botão direito em **Mirante Sabia**, na pasta **Aplicativos**, escolher **Abrir** e confirmar em **Abrir**. A partir do macOS 15, isso não libera mais o app no Gatekeeper; use **Ajustes do Sistema**. Veja as [orientações da Apple](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+Tente abrir o app. Se o macOS bloquear, feche o aviso. Abra **Ajustes do Sistema → Privacidade e Segurança**, vá até a seção **Segurança** e clique em **Abrir**. No diálogo, clique em **Abrir Mesmo Assim**. Digite a senha do Mac e clique em **OK**. O botão fica disponível por cerca de uma hora depois da tentativa; se ele sumir, tente abrir o app de novo. Veja as [orientações da Apple](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 
 Use o comando abaixo apenas como último recurso, se o macOS continuar bloqueando este app por causa da marca de quarentena. Ele remove essa marca somente do Mirante Sabiá:
 
@@ -69,7 +67,13 @@ No app, abra **Configurações → Ferramentas locais** e escolha **Verificar no
 
 Claude Code e Codex atendem a todos os papéis. O Cursor CLI atua somente em conversa, leitura e revisão, e **não pode ser Dev**: para implementar tarefas, use Claude Code, Codex ou uma API Key.
 
-Para instalar o Cursor CLI, use `curl https://cursor.com/install -fsSL | bash`. O executável se chama `agent`. Veja a [apresentação oficial do CLI Cursor](https://cursor.com/blog/cli) e a [orientação da equipe Cursor sobre login e status](https://forum.cursor.com/t/cursor-cli-uses-integrations-user-api-keys-for-command-line-failed/153337).
+Para instalar o Cursor CLI, no Terminal rode:
+
+```sh
+curl -fsSL https://x.ai/cli/unified/install.sh | bash
+```
+
+O instalador coloca o comando `agent` em `~/.grok/bin`. Depois, abra um terminal novo. Veja a [apresentação oficial do CLI Cursor](https://cursor.com/blog/cli) e a [orientação da equipe Cursor sobre login e status](https://forum.cursor.com/t/cursor-cli-uses-integrations-user-api-keys-for-command-line-failed/153337).
 
 ### API Key
 
