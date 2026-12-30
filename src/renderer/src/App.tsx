@@ -76,6 +76,7 @@ import { CURSOR_WRITE_BLOCK_MESSAGE, providerCanImplement } from '../../shared/p
 import type { ConfigureAgentInput, ConfigureProjectInput, CreateAgentInput, FolderEditorId, FolderEditorOption, NotificationPreferences, ProjectInspection, WorktreeSettingsInfo } from '../../shared/bridge'
 import type { PrepareReportInput } from '../../shared/privacy'
 import { apiKeyCountsAsReadyTool, apiKeyIsReady, hasReadyImplementableTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { resolveApiKeySession } from '../../shared/api-key-check'
 
 const toolsFailure = (error: unknown): string => `A verificação falhou${error instanceof Error && error.message ? `: ${formatFailureReason(error.message) ?? error.message}` : '.'} Tente verificar de novo.`
 
@@ -185,6 +186,7 @@ export function App() {
   const [checkingTools, setCheckingTools] = useState(false)
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false)
   const [apiKeyTested, setApiKeyTested] = useState(false)
+  const [apiKeyNotice, setApiKeyNotice] = useState<string | null>(null)
   const apiKeyReady = apiKeyCountsAsReadyTool({ configured: apiKeyConfigured, tested: apiKeyTested })
   /** Estágio das boas-vindas; `null` até os dados carregarem, para não confundir quem já usa o app com instalação nova. */
   const [welcomeStage, setWelcomeStage] = useState<WelcomeStage | null>(null)
@@ -575,14 +577,22 @@ export function App() {
       void window.mirante.commands.getApiKeyStatus()
         .then(async (status) => {
           const configured = apiKeyIsReady(status)
+          const persistedTested = Boolean(status.tested)
           setApiKeyConfigured(configured)
-          if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyTested(configured); return }
+          setApiKeyTested(persistedTested)
+          if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyNotice(null); return }
           try {
             const result = await window.mirante.commands.testApiKey()
-            setApiKeyTested(Boolean(result.available))
-          } catch { setApiKeyTested(false) }
+            const session = resolveApiKeySession({ configured, persistedTested, check: result })
+            setApiKeyTested(session.tested)
+            setApiKeyNotice(session.notice ?? null)
+          } catch {
+            const session = resolveApiKeySession({ configured, persistedTested, check: { available: false, error: 'Não foi possível alcançar o endereço da API.' } })
+            setApiKeyTested(session.tested)
+            setApiKeyNotice(session.notice ?? null)
+          }
         })
-        .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false) })
+        .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false); setApiKeyNotice(null) })
     }
   }, [isDemo])
 
@@ -823,14 +833,22 @@ export function App() {
     void window.mirante.commands.getApiKeyStatus()
       .then(async (status) => {
         const configured = apiKeyIsReady(status)
+        const persistedTested = Boolean(status.tested)
         setApiKeyConfigured(configured)
-        if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyTested(configured); return }
+        setApiKeyTested(persistedTested)
+        if (!configured || !window.mirante?.commands.testApiKey) { setApiKeyNotice(null); return }
         try {
           const result = await window.mirante.commands.testApiKey()
-          setApiKeyTested(Boolean(result.available))
-        } catch { setApiKeyTested(false) }
+          const session = resolveApiKeySession({ configured, persistedTested, check: result })
+          setApiKeyTested(session.tested)
+          setApiKeyNotice(session.notice ?? null)
+        } catch {
+          const session = resolveApiKeySession({ configured, persistedTested, check: { available: false, error: 'Não foi possível alcançar o endereço da API.' } })
+          setApiKeyTested(session.tested)
+          setApiKeyNotice(session.notice ?? null)
+        }
       })
-      .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false) })
+      .catch(() => { setApiKeyConfigured(false); setApiKeyTested(false); setApiKeyNotice(null) })
   }
   const recheckTools = () => {
     if (isDemo || !window.mirante?.tools) return
@@ -1591,6 +1609,7 @@ export function App() {
       activeAgentIds: allActiveExecutions.map((execution) => execution.agentId),
       runtimeProviders: selectableRuntimeProviders,
       toolDetections,
+      apiKeyConfigured,
       declaredToolProfiles,
       checkingTools,
       toolsError,
@@ -1692,6 +1711,7 @@ export function App() {
       aria-labelledby={workMode ? tabId(selectedTab(activeView)!) : undefined}
       className="cz-panel-host"
     >
+      {apiKeyNotice && <p className="ob-resume" role="status">{apiKeyNotice}</p>}
       {workMode === 'ade' && !onboarding && !isDemo && setupSkipped && !prepared && <p className="ob-resume">Falta terminar a configuração. <button type="button" onClick={resumeOnboarding}>Continuar configuração</button></p>}
       {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}

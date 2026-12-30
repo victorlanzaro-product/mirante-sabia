@@ -54,10 +54,10 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
       const result = await window.mirante.commands.testApiKey()
       if (result.available) {
         setFeedback({ tone: 'info', text: `Conexão validada (${result.version ?? model}).` })
-        onChanged?.()
       } else {
         setFeedback({ tone: 'warning', text: result.error ?? 'Falha ao conectar com a API.' })
       }
+      onChanged?.()
     } catch (error) {
       setFeedback({ tone: 'warning', text: error instanceof Error ? error.message : 'Erro ao testar conexão.' })
     } finally {

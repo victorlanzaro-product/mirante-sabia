@@ -37,6 +37,8 @@ import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, re
 import { createIpcHub } from './ipc-hub'
 import { createLocalServer, type LocalServer } from './local-server'
 import { clearApiKeyConfig, getApiKeyConfig, getApiKeyPublicStatus, loadSecretStore, saveApiKeyConfig } from './secret-store'
+import { clearApiKeyVerification, isApiKeyVerified, loadApiKeyVerification, recordApiKeyVerified, syncApiKeyVerification } from './api-key-verification'
+import { classifyApiKeyCheck } from '../shared/api-key-check'
 import { OpenAiCompatibleAdapter } from '../runtimes/openai/runtime'
 
 let gateway: ReturnType<typeof createPermissionGateway> | undefined
@@ -132,6 +134,7 @@ app.whenReady().then(async () => {
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))
   await loadSecretStore(join(app.getPath('userData'), 'api-provider.json'), safeStorage)
+  await loadApiKeyVerification(join(app.getPath('userData'), 'api-provider-verification.json'))
   // Áreas isoladas fora da pasta temporária: o sistema não apaga uma entrega ainda não integrada.
   configureWorktreeRoot(join(app.getPath('userData'), 'tarefas'))
   const ipcHub = createIpcHub(ipcMain)
@@ -198,10 +201,24 @@ app.whenReady().then(async () => {
   ipcHub.handle('mirante:commands:preview-pull-request', (_, input) => prs.previewPullRequest(ipcScoped(input)))
   ipcHub.handle('mirante:commands:open-pull-request', (_, input) => prs.openPullRequest(ipcScoped(input)))
   ipcHub.handle('mirante:commands:refresh-pull-request', (_, input) => prs.refreshPullRequest(ipcScoped(input)))
-  ipcHub.handle('mirante:commands:get-api-key-status', () => getApiKeyPublicStatus())
-  ipcHub.handle('mirante:commands:configure-api-key', async (_event, input: { baseUrl?: string; model?: string; apiKey: string }) => saveApiKeyConfig(input))
-  ipcHub.handle('mirante:commands:clear-api-key', () => clearApiKeyConfig())
-  ipcHub.handle('mirante:commands:test-api-key', () => new OpenAiCompatibleAdapter({ cwd: process.cwd(), getConfig: getApiKeyConfig }).checkAvailability())
+  ipcHub.handle('mirante:commands:get-api-key-status', () => ({ ...getApiKeyPublicStatus(), tested: isApiKeyVerified() }))
+  ipcHub.handle('mirante:commands:configure-api-key', async (_event, input: { baseUrl?: string; model?: string; apiKey: string }) => {
+    const saved = await saveApiKeyConfig(input)
+    await syncApiKeyVerification()
+    return { ...saved, tested: isApiKeyVerified() }
+  })
+  ipcHub.handle('mirante:commands:clear-api-key', async () => {
+    const cleared = await clearApiKeyConfig()
+    await clearApiKeyVerification()
+    return { ...cleared, tested: false }
+  })
+  ipcHub.handle('mirante:commands:test-api-key', async () => {
+    const result = await new OpenAiCompatibleAdapter({ cwd: process.cwd(), getConfig: getApiKeyConfig }).checkAvailability()
+    const reason = classifyApiKeyCheck(result)
+    if (reason === 'ok') await recordApiKeyVerified()
+    else if (reason === 'invalid' || reason === 'missing') await clearApiKeyVerification()
+    return { ...result, reason }
+  })
   registerPrepareProjectIpc(eventBus, ipcHub)
   registerToolDetectionIpc(ipcHub, { refreshPath: refreshUserPath })
   // Um orquestrador por projeto aberto: execuções seguem rodando quando você troca de projeto.

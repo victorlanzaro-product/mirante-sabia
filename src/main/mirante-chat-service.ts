@@ -11,6 +11,7 @@ import { preferredReadyTool, toolDescriptor, type ToolDetection, type ToolProvid
 import type { MiranteChatEvent } from '../shared/bridge'
 import { buildMirantePrompt } from './mirante-prompt'
 import { redactBounded } from './redaction'
+import { isApiKeyVerified } from './api-key-verification'
 
 /**
  * Conversa de verdade com o Mirante.
@@ -100,7 +101,7 @@ export function createMiranteChatService(deps: MiranteChatDeps): MiranteChatServ
   const isApiKeyAvailable = (): boolean => {
     if (!registry.has('openai-compatible')) return false
     try {
-      return registry.create('openai-compatible', { cwd: '.' }).isAvailable()
+      return registry.create('openai-compatible', { cwd: '.' }).isAvailable() && isApiKeyVerified()
     } catch {
       return false
     }
