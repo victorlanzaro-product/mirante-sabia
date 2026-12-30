@@ -2,19 +2,21 @@
 
 App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa (opcional — no Modo Rápido você pode pular essa etapa) e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina (Codex CLI, Claude Code e Cursor CLI para leitura/revisão) **ou** diretamente via **API Key compatível com OpenAI** sem precisar instalar CLIs no terminal.
 
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
 ![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
 
 ![Escritório do Cerrado com o mesmo squad fictício](outputs/escritorio.png)
 
 Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo: a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o app registra o que aconteceu e quem decidiu.
 
-> Projeto em desenvolvimento (v0.1.0). Você pode rodar a partir do código ou gerar um instalador `.dmg` para macOS Apple Silicon com `npm run dist:mac` (veja [docs/instalar-no-mac.md](docs/instalar-no-mac.md)); lançamentos publicados ficam em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases).
+> Projeto em desenvolvimento (v0.1.0), com versões para macOS e Windows. Você pode baixar o instalador em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases), rodar a partir do código ou gerar seu próprio instalador. Veja os guias para [Mac](docs/instalar-no-mac.md) e [Windows](docs/instalar-no-windows.md).
 
 ## Ver a demonstração
 
 O jeito mais rápido de conhecer o app é pela [demonstração online no GitHub Pages](https://victorlanzaro-product.github.io/mirante-sabia/): abre no navegador com um clique, sem login, no squad fictício `ipe`. Os dados são fictícios — a demonstração não executa agentes, não abre pastas e não grava nada. `?demo=6` e `?demo=12` mostram outros squads.
 
-Para rodar a demonstração localmente (precisa de Node.js 22.12 ou mais novo, sem login em nenhum provider):
+Para rodar a demonstração localmente (precisa de Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante, e não exige login em nenhum provider):
 
 ```bash
 git clone https://github.com/victorlanzaro-product/mirante-sabia.git
@@ -27,17 +29,78 @@ Abra <http://localhost:5174/?demo=ipe> (`?demo=6` e `?demo=12` mostram os outros
 
 ## Baixar e instalar (1 clique)
 
-Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases):
+A v0.1 é feita para macOS e Windows. Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases). Se ainda não houver uma versão publicada, gere o instalador pelo [guia do Mac](docs/instalar-no-mac.md) ou pelo [guia do Windows](docs/instalar-no-windows.md):
 
-- **macOS Apple Silicon (M1/M2/M3/M4):** arquivo `.dmg` com `arm64`
-- **Windows (64-bit):** instalador `.exe`
-- Problema conhecido: o terminal embutido ainda não tem suporte no Windows; use o modo conversa.
+- **macOS Apple Silicon (M1 ou mais novo):** arquivo `.dmg` com `arm64`, para macOS 13 ou mais novo
+- **Windows (64-bit, x64):** instalador `.exe`. O terminal embutido é uma limitação conhecida da v0.1 no Windows; use o modo conversa.
 
-**Primeira abertura (sem assinatura paga da Apple):**
-- **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)).
-- **Windows:** na tela do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
+Guias completos: [instalar no Mac](docs/instalar-no-mac.md) e [instalar no Windows](docs/instalar-no-windows.md).
 
-Para conectar uma IA sem abrir o terminal, vá em **Configurações → Ferramentas → API Key direta** e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). A chave fica cifrada no cofre local do sistema, fora do Event Log.
+**Primeira abertura (sem assinatura de desenvolvedor):**
+- **macOS:** o arquivo se chama `Mirante Sabia.app`, sem acento. Arraste o **Mirante Sabia** para *Aplicativos*, tente abrir e, se o macOS bloquear, abra *Ajustes do Sistema → Privacidade e Segurança*, vá até *Segurança* e clique em **Abrir**. No diálogo, clique em **Abrir Mesmo Assim**, digite a senha do Mac e clique em **OK** (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)). O app tem apenas assinatura ad-hoc e não é notarizado pela Apple.
+- **Windows:** se aparecer o aviso do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+Só permita a abertura de arquivos baixados da [release oficial](https://github.com/victorlanzaro-product/mirante-sabia/releases) ou gerados por você.
+
+## Conectar uma IA
+
+Instale o [Git](https://git-scm.com/) e escolha uma das duas formas de conectar uma IA. Quem usa o app instalado não precisa instalar o Node.js para o Mirante; ele só é necessário para rodar a partir do código ou gerar instaladores, ou se a CLI de IA escolhida depender dele.
+
+| Opção | Quando usar |
+| --- | --- |
+| **CLI de IA** | Use se você já tem [Codex CLI](https://github.com/openai/codex), [Claude Code](https://code.claude.com/docs) ou [Cursor CLI](https://cursor.com/blog/cli) instalado e quer aproveitar o login dessa ferramenta. |
+| **API Key** | Use se você não quer instalar uma CLI de IA e prefere conectar diretamente uma API compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). |
+
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
+### CLI de IA
+
+Instale a ferramenta, entre no terminal pela raiz do projeto e faça login:
+
+- Claude Code: `claude auth login`; confirme com `claude auth status`.
+- Codex: `codex login`; confirme com `codex login status`.
+- Cursor CLI: `agent login`; confirme com `agent status`.
+
+Depois, abra **Configurações → Ferramentas locais**, clique em **Verificar novamente** e confira se a ferramenta aparece como "Pronto".
+
+Claude Code e Codex atendem a todos os papéis. O Cursor CLI atua somente em conversa, leitura e revisão, e **não pode ser Dev**: para implementar tarefas, use Claude Code, Codex ou uma API Key.
+
+Para instalar o Cursor CLI:
+
+- No Mac, no Terminal: `curl -fsSL https://x.ai/cli/unified/install.sh | bash`. O instalador coloca o comando `agent` em `~/.grok/bin`.
+- No Windows, no PowerShell: `irm https://x.ai/cli/unified/install.ps1 | iex`. O instalador coloca o comando `agent` em `%USERPROFILE%\.grok\bin` e adiciona essa pasta ao `PATH`.
+
+Depois, abra um terminal novo.
+
+### API Key
+
+1. Abra **Configurações → Ferramentas locais → API Key direta (sem terminal)**.
+2. Confira o **Endereço da API (Base URL)** e o **Modelo padrão**. Os padrões são `https://api.openai.com/v1` e `gpt-4o-mini`. Para outro provedor, informe o endereço e o modelo dele. APIs externas exigem HTTPS; HTTP só é aceito no próprio computador (`localhost`, `127.0.0.1` ou `[::1]`).
+3. Informe a chave e clique em **Salvar API Key**. A chave é obrigatória, mesmo para um modelo local.
+4. Clique em **Testar conexão** para verificar o acesso.
+
+A ferramenta é escolhida por agente. Para conferir ou trocar, abra um projeto e vá em **Configurações → Time e agentes**, escolha a **Ferramenta** do agente e clique em **Salvar agente**. Na seleção, a API Key aparece como **OpenAI compatível**.
+
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
+### Onde a API Key fica salva
+
+O Mirante salva a API Key no arquivo `api-provider.json`, dentro da pasta de dados do app, junto com o endereço da API e o modelo. O caminho esperado, pelo nome em `package.json`, é:
+
+- **macOS:** `~/Library/Application Support/mirante-sabia/api-provider.json`
+- **Windows:** `%APPDATA%\mirante-sabia\api-provider.json`
+
+[A CONFIRMAR: nome exato da pasta de dados no app instalado nos dois sistemas; o Electron usa o nome do `package.json` (`mirante-sabia`), mas o arquivo do app se chama `Mirante Sabia`, conforme `build.productName`.]
+
+Para abrir a pasta usada pelo seu app, abra um projeto e vá em **Configurações → Privacidade e feedback → Seus dados neste computador → Abrir a pasta**.
+
+- Quando o sistema oferece criptografia, o app cifra a chave com o `safeStorage` do Electron antes de gravar o arquivo.
+- **Quando a criptografia não está disponível, o app grava a chave em texto puro nesse arquivo.** A interface não mostra um aviso diferente nesse caso. O Mirante Dev está corrigindo essa gravação em texto puro; veja [src/main/secret-store.ts](src/main/secret-store.ts).
+- Ao abrir o app, uma chave que já estava salva em texto puro continua sendo lida e não é cifrada automaticamente.
+- A API Key não é gravada no registro de eventos do app, e a interface mostra apenas uma versão mascarada. O app envia a chave à API configurada para autenticar as solicitações.
+- Para apagar a chave, clique em **Remover chave** no mesmo painel. Isso tenta apagar o arquivo `api-provider.json`.
+
+O Mirante não copia nem guarda os logins das CLIs de IA: cada CLI usa o próprio login.
 
 ## Modo Web local (navegador)
 
@@ -51,7 +114,7 @@ O processo principal imprime a URL pronta com `?token=...` no console; ao abrir 
 
 ## Rodar a partir do código
 
-No **macOS Apple Silicon**, você pode gerar um instalador `.dmg` localmente com `npm run dist:mac`, seguindo [docs/instalar-no-mac.md](docs/instalar-no-mac.md) (lançamentos publicados ficam em [Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases)).
+Para gerar um instalador localmente, use `npm run dist:mac` em um Mac com Apple Silicon ([guia do Mac](docs/instalar-no-mac.md)) ou `npm run dist:win` no Windows ([guia do Windows](docs/instalar-no-windows.md)).
 
 Para rodar a partir do código, você precisa de:
 
@@ -61,12 +124,20 @@ Para rodar a partir do código, você precisa de:
   | --- | --- |
   | macOS | Testado em Apple Silicon |
   | Linux | Testado em Debian 12 arm64, em contêiner com tela virtual (xvfb). Outras distribuições e x64 ainda não foram testados |
-  | Windows | Ainda não foi testado. O terminal embutido ainda não tem suporte |
+  | Windows | Plataforma da v0.1 (64-bit, x64). O terminal embutido é uma limitação conhecida da v0.1; use o modo conversa. [A CONFIRMAR: teste em Windows real antes do lançamento] |
 
-- Node.js 22.12 ou mais novo e Git.
-- make, um compilador C++ e Python 3, para compilar o terminal embutido.
+- Node.js (veja [Versão do Node.js](#versão-do-nodejs)) e Git.
+- make (Mac/Linux) ou Visual Studio Build Tools (Windows), um compilador C++ e Python 3, para compilar o terminal embutido.
 - No Linux, também o `pgrep` (pacote `procps`), que o terminal usa para encerrar processos, e as bibliotecas gráficas do Electron. No Debian 12: `libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6`.
-- Uma ferramenta de IA compatível, instalada e com login feito. Hoje: [Codex CLI](https://github.com/openai/codex) (`codex login`) ou [Claude Code](https://code.claude.com/docs) (`claude auth login`) para todos os papéis (inclusive Dev), e [Cursor CLI](https://cursor.com/blog/cli) (`agent login`) apenas para conversa, leitura e revisão (bloqueado como Dev — quem instalar só o Cursor precisa de Codex CLI ou Claude Code para implementar tarefas).
+- Uma IA conectada: uma CLI de IA instalada e com login feito, ou uma API Key compatível com OpenAI (veja [Conectar uma IA](#conectar-uma-ia)).
+
+> Atenção: na versão atual, o onboarding e o preparo do projeto ainda exigem uma CLI de IA instalada. O uso só com API Key depende da correção da [issue #184](https://github.com/victorlanzaro-product/mirante-sabia/issues/184).
+
+### Versão do Node.js
+
+Para rodar a partir do código ou gerar um instalador, o [package.json](package.json) declara Node.js 22.12 ou mais novo em `engines.node`. O `node-gyp` 13.2.0 fixado no [package-lock.json](package-lock.json) exige Node.js 22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante. O [scripts/rebuild-pty.cjs](scripts/rebuild-pty.cjs) usa `node-gyp@11`. Para atender ao `engines` e ao `node-gyp` 13.2, use **22.22.2 ou mais novo na linha 22, 24.15 ou mais novo na linha 24, ou 26 em diante**. O CI usa o Node.js 22 ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
+### Executar
 
 ```bash
 npm run setup
@@ -78,8 +149,8 @@ Use `npm run setup` em vez de `npm install`: ele baixa o Electron e compila o `n
 ### Primeira tarefa
 
 1. Escolha como o Mirante deve agir: sempre pedir sua aprovação ou executar sozinho. Dá para mudar depois.
-2. Clique no ícone de pasta no topo ou em **+ Abrir projeto** para abrir a raiz de um repositório Git (ou clonar um repositório). O app não executa `git init`.
-3. Em **Configurações**, confira se a ferramenta aparece como "Pronto" e declare o perfil pessoal dela.
+2. Clique no ícone de pasta no topo ou em **+ Abrir projeto** para abrir a raiz de um repositório Git (ou clonar um repositório). O app não executa `git init`. No Windows, clone o repositório com o Git fora do app e abra a pasta no Mirante. [A CONFIRMAR: clonar pelo app no Windows depende de teste]
+3. Em **Configurações → Ferramentas locais**, confira a IA: se for uma CLI, veja se aparece como "Pronto" e declare o perfil pessoal dela; se for uma API Key, clique em **Testar conexão**.
 4. Se quiser, salve um comando de verificação, como `npm test`. O Dev poderá rodá-lo sem perguntar, e o próprio app roda o comando na cópia do Dev antes do Reviewer. Se o teste falhar, o Dev recebe a saída e tenta uma vez de novo; se falhar outra vez, a tarefa para e aparece em **Esperando você**. O app roda esse comando com as suas permissões, fora do isolamento do agente, e ele executa código escrito pelo agente.
 5. Descreva o resultado que você quer na **Sessão do Mirante** e revise o plano proposto.
 6. Quando a entrega passar pelo Reviewer, ela aparece em **Esperando você**.
