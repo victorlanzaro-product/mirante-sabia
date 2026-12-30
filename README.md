@@ -29,9 +29,8 @@ Abra <http://localhost:5174/?demo=ipe> (`?demo=6` e `?demo=12` mostram os outros
 
 A v0.1 é feita para macOS e Windows. Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanzaro-product/mirante-sabia/releases):
 
-- **macOS Apple Silicon (M1/M2/M3/M4):** arquivo `.dmg` com `arm64`, para macOS 13 ou mais novo
-- **macOS Intel:** arquivo `.dmg` com `x64`. [A CONFIRMAR: se o instalador para Mac Intel faz parte da v0.1.]
-- **Windows (64-bit, x64):** instalador `.exe` (o terminal embutido ainda não tem suporte no Windows; use o modo conversa)
+- **macOS Apple Silicon (M1 ou mais novo):** arquivo `.dmg` com `arm64`, para macOS 13 ou mais novo
+- **Windows (64-bit, x64):** instalador `.exe`. O terminal embutido é uma limitação conhecida da v0.1 no Windows; use o modo conversa.
 
 Guias completos: [instalar no Mac](docs/instalar-no-mac.md) e [instalar no Windows](docs/instalar-no-windows.md).
 
@@ -112,7 +111,7 @@ Para rodar a partir do código, você precisa de:
   | --- | --- |
   | macOS | Testado em Apple Silicon |
   | Linux | Testado em Debian 12 arm64, em contêiner com tela virtual (xvfb). Outras distribuições e x64 ainda não foram testados |
-  | Windows | Plataforma da v0.1 (64-bit, x64). O terminal embutido ainda não tem suporte. [A CONFIRMAR: teste em Windows real antes do lançamento] |
+  | Windows | Plataforma da v0.1 (64-bit, x64). O terminal embutido é uma limitação conhecida da v0.1; use o modo conversa. [A CONFIRMAR: teste em Windows real antes do lançamento] |
 
 - Node.js (veja [Versão do Node.js](#versão-do-nodejs)) e Git.
 - make, um compilador C++ e Python 3, para compilar o terminal embutido.

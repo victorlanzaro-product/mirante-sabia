@@ -2,7 +2,7 @@
 
 O Mirante Sabiá v0.1 tem suporte ao Windows 64-bit (x64). [A CONFIRMAR: versões mínimas do Windows e se o Windows em ARM é suportado.] [A CONFIRMAR: teste em Windows real antes do lançamento]
 
-O terminal embutido ainda não tem suporte no Windows; use o modo conversa. [A CONFIRMAR: como o terminal embutido ficará na v0.1 para Windows.]
+O terminal embutido é uma limitação conhecida da v0.1 no Windows; use o modo conversa.
 
 Use o Mac? Veja [instalar no Mac](instalar-no-mac.md).
 
@@ -114,7 +114,7 @@ Remover o Mirante não remove o Git nem as CLIs de IA instaladas separadamente.
 | A API Key é recusada | Confira se a chave pertence ao provedor do **Endereço da API (Base URL)**, salve-a de novo e clique em **Testar conexão**. |
 | O app não alcança o endereço da API | Confira a Base URL e a conexão com a internet. Se usa um modelo local, confira se o servidor está aberto. Use HTTPS, exceto para endereços locais. |
 | A API Key deixou de aparecer como configurada | Se o app não conseguir ler ou decifrar o arquivo salvo, ele continua como se não houvesse chave. Salve a chave novamente. |
-| O terminal embutido não funciona | O terminal embutido ainda não tem suporte no Windows. Use o modo conversa. |
+| O terminal embutido não funciona | O terminal embutido é uma limitação conhecida da v0.1 no Windows. Use o modo conversa. |
 
 Se o problema continuar, [abra uma issue](https://github.com/victorlanzaro-product/mirante-sabia/issues/new/choose). Não inclua chaves, senhas ou dados pessoais.
 

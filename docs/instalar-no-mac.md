@@ -1,6 +1,6 @@
 # Instalar o Mirante Sabiá no Mac
 
-O instalador é um arquivo `.dmg` para macOS 13 ou mais novo. Escolha o arquivo com `arm64` para Macs com Apple Silicon (M1 ou mais novo) ou com `x64` para Macs Intel. [A CONFIRMAR: se o instalador para Mac Intel faz parte da v0.1.] Para saber qual processador seu Mac usa, abra o menu Apple → **Sobre Este Mac**.
+O instalador é um arquivo `.dmg` para macOS 13 ou mais novo, em Macs com Apple Silicon (M1 ou mais novo).
 
 Você pode baixar o instalador ou gerá-lo no seu Mac:
 
