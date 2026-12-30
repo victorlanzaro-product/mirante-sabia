@@ -4,6 +4,10 @@
 
 Não abra issue pública. Use o [canal privado do GitHub](https://github.com/victorlanzaro-product/mirante-sabia/security/advisories/new) e descreva o problema, como reproduzir e o impacto. Não inclua segredos reais.
 
+## API Key direta
+
+A chave de API compatível com OpenAI fica só no processo principal, fora do Event Log. Em disco, ela é gravada cifrada com o `safeStorage` do Electron (cofre do sistema). O app nunca grava a chave em texto puro. Se o cofre não estiver disponível, a chave vale só na sessão atual, a interface avisa e pede confirmação, e qualquer cópia antiga em texto puro é apagada do disco. Na abertura, um arquivo legado em texto puro é recifrado quando o cofre está disponível.
+
 ## Terminal por worktree (A1b-1)
 
 Modelo de isolamento do terminal embutido:

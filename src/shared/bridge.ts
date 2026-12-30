@@ -287,6 +287,10 @@ export interface ApiKeyPublicStatus {
   baseUrl: string
   model: string
   maskedKey?: string
+  /** `true` quando o cofre do sistema pode cifrar a chave em disco. */
+  encryptionAvailable?: boolean
+  /** `true` quando a chave atual está gravada cifrada em disco. */
+  persisted?: boolean
 }
 
 export interface ConfigureApiKeyInput {

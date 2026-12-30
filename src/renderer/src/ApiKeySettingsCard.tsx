@@ -5,15 +5,21 @@ import { Button, Notice, Panel, PanelHeader } from './ui'
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1'
 const DEFAULT_MODEL = 'gpt-4o-mini'
 
+const SESSION_ONLY_WARNING =
+  'O cofre seguro do sistema não está disponível neste computador. A API Key não será gravada em disco e vale só enquanto o app estiver aberto.'
+
 export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {}) {
   const [status, setStatus] = useState<ApiKeyPublicStatus | null>(null)
   const [baseUrl, setBaseUrl] = useState(DEFAULT_BASE_URL)
   const [model, setModel] = useState(DEFAULT_MODEL)
   const [apiKey, setApiKey] = useState('')
   const [busy, setBusy] = useState(false)
+  const [awaitingSessionOnlyConfirm, setAwaitingSessionOnlyConfirm] = useState(false)
   const [feedback, setFeedback] = useState<{ tone: 'info' | 'warning'; text: string } | null>(null)
 
   const hasCommands = typeof window !== 'undefined' && Boolean(window.mirante?.commands.getApiKeyStatus)
+  const encryptionAvailable = status?.encryptionAvailable !== false
+  const sessionOnly = Boolean(status?.configured && status.persisted === false)
 
   useEffect(() => {
     if (!hasCommands || !window.mirante?.commands.getApiKeyStatus) return
@@ -29,7 +35,7 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
 
   if (!hasCommands) return null
 
-  const handleSave = async () => {
+  const persistKey = async () => {
     if (!window.mirante?.commands.configureApiKey) return
     setBusy(true)
     setFeedback(null)
@@ -37,13 +43,30 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
       const saved = await window.mirante.commands.configureApiKey({ baseUrl, model, apiKey })
       setStatus(saved)
       setApiKey('')
-      setFeedback({ tone: 'info', text: `API Key salva com segurança (${saved.maskedKey ?? 'configurada'}).` })
+      setAwaitingSessionOnlyConfirm(false)
+      if (saved.persisted === false) {
+        setFeedback({
+          tone: 'warning',
+          text: `API Key ativa só nesta sessão (${saved.maskedKey ?? 'configurada'}). Ela será esquecida ao fechar o app.`
+        })
+      } else {
+        setFeedback({ tone: 'info', text: `API Key salva com segurança (${saved.maskedKey ?? 'configurada'}).` })
+      }
       onChanged?.()
     } catch (error) {
       setFeedback({ tone: 'warning', text: error instanceof Error ? error.message : 'Não foi possível salvar a API Key.' })
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleSave = async () => {
+    if (!encryptionAvailable) {
+      setAwaitingSessionOnlyConfirm(true)
+      setFeedback({ tone: 'warning', text: SESSION_ONLY_WARNING })
+      return
+    }
+    await persistKey()
   }
 
   const handleTest = async () => {
@@ -72,6 +95,7 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
       const cleared = await window.mirante.commands.clearApiKey()
       setStatus(cleared)
       setApiKey('')
+      setAwaitingSessionOnlyConfirm(false)
       setFeedback({ tone: 'info', text: 'API Key removida deste computador.' })
       onChanged?.()
     } catch (error) {
@@ -91,6 +115,13 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
       <p className="tool-status-next">
         Use uma chave de API compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.) para rodar agentes sem instalar CLIs no terminal. A chave fica cifrada fora do Event Log.
       </p>
+      {(!encryptionAvailable || sessionOnly) && (
+        <Notice tone="warning" title="Armazenamento seguro indisponível">
+          {sessionOnly
+            ? 'A API Key está só na memória desta sessão. Ao fechar o app, será preciso informá-la de novo. Nada foi gravado em texto puro no disco.'
+            : SESSION_ONLY_WARNING}
+        </Notice>
+      )}
       <div className="tools-status-list">
         <label className="tool-status-card">
           <small>Endereço da API (Base URL)</small>
@@ -136,6 +167,24 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
           </Button>
         )}
       </div>
+      {awaitingSessionOnlyConfirm && (
+        <Notice
+          tone="warning"
+          title="Usar a chave só nesta sessão?"
+          actions={
+            <>
+              <Button variant="primary" size="sm" disabled={busy || !apiKey.trim()} onClick={() => void persistKey()}>
+                Usar só nesta sessão
+              </Button>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => { setAwaitingSessionOnlyConfirm(false); setFeedback(null) }}>
+                Cancelar
+              </Button>
+            </>
+          }
+        >
+          Sem o cofre do sistema, o Mirante guarda a chave apenas na memória. Confirme para continuar sem gravar nada em disco.
+        </Notice>
+      )}
       {feedback && (
         <Notice tone={feedback.tone} title={feedback.tone === 'info' ? 'API Key' : 'Atenção'}>
           {feedback.text}

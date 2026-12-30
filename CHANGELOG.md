@@ -45,6 +45,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Corrigido
 
+- A API Key deixa de ser gravada em texto puro quando o cofre seguro do sistema (`safeStorage`) não está disponível. Sem cifra, a chave fica só na memória da sessão, a interface pede confirmação e avisa, e chaves antigas em texto puro são migradas para o cofre cifrado ou apagadas do disco.
 - O Revisor e o Desenvolvedor recebem os ajustes que a pessoa pediu, e o mais novo vale sobre o plano. Antes, a revisão podia devolver exatamente o que a pessoa tinha mandado mudar.
 - **Pedir ajustes** recomeça a tarefa sem um segundo clique, e uma tarefa devolvida diz por quê.
 - A pasta escolhida na apresentação passa a ser o projeto aberto.
