@@ -10,7 +10,8 @@ it('aceita apenas endereço GitHub sem credenciais',()=>{
   expect(repositoryName('https://github.com/ficticio/app')).toBe('ficticio/app')
   expect(repositoryName('https://github.com.exemplo.invalid/ficticio/app')).toBeUndefined()
 })
-it('remoto bare fictício, base publicada e gh falso',async()=>{
+// O `gh` falso é um script `#!/bin/sh`, que o Windows não executa.
+it.skipIf(process.platform==='win32')('remoto bare fictício, base publicada e gh falso',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'mirante-pr-'))
   try {
     const git=(...args:string[])=>execFileSync('git',['-C',dir,...args],{encoding:'utf8'}).trim()
@@ -52,7 +53,7 @@ it('remoto bare fictício, base publicada e gh falso',async()=>{
     expect(readFileSync(join(dir,'corpo'),'utf8')).toBe('texto fictício')
   } finally {rmSync(dir,{recursive:true,force:true})}
 },20000)
-it('comando que termina sem ler a entrada vale pelo código de saída, não pelo EPIPE',async()=>{
+it.skipIf(process.platform==='win32')('comando que termina sem ler a entrada vale pelo código de saída, não pelo EPIPE',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'mirante-epipe-'))
   try {
     const gh=join(dir,'gh')
@@ -65,7 +66,7 @@ it('comando que termina sem ler a entrada vale pelo código de saída, não pelo
   } finally {rmSync(dir,{recursive:true,force:true})}
 },20000)
 
-it('converte CheckRun e StatusContext, mantém pendente diante de falha parcial e reconhece lista vazia', async () => {
+it.skipIf(process.platform === 'win32')('converte CheckRun e StatusContext, mantém pendente diante de falha parcial e reconhece lista vazia', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-checks-'))
   try {
     const gh = join(dir, 'gh')
@@ -89,7 +90,7 @@ it('converte CheckRun e StatusContext, mantém pendente diante de falha parcial 
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }, 20_000)
 
-it('busca log só do job Actions do mesmo repositório, remove segredos e limita linhas e tamanho', async () => {
+it.skipIf(process.platform === 'win32')('busca log só do job Actions do mesmo repositório, remove segredos e limita linhas e tamanho', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mirante-pr-log-'))
   try {
     const gh = join(dir, 'gh')

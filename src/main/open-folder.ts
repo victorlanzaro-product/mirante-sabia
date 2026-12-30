@@ -1,6 +1,6 @@
 import { execFile as nodeExecFile } from 'node:child_process'
 import { homedir } from 'node:os'
-import { isAbsolute, normalize, join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { existsSync } from 'node:fs'
 import { promisify } from 'node:util'
 import type { Projection } from '../core/projector'
@@ -53,19 +53,20 @@ function parseInput(input: unknown): OpenFolderInput {
 
 export function createOpenFolderService(deps: OpenFolderDeps) {
   const platform = deps.platform ?? process.platform
+  const paths = platform === 'win32' ? win32 : posix
   const home = deps.home ?? homedir()
   const exists = deps.exists ?? existsSync
   const run = deps.execFile ?? (async (command: string, args: string[]) => { await execFile(command, args) })
   const listEditors = (): EditorOption[] => {
     const detected: EditorOption[] = platform === 'darwin'
-      ? EDITORS.filter(({ app }) => exists(join('/Applications', app)) || exists(join(home, 'Applications', app))).map(({ id, label }) => ({ id, label }))
+      ? EDITORS.filter(({ app }) => exists(paths.join('/Applications', app)) || exists(paths.join(home, 'Applications', app))).map(({ id, label }) => ({ id, label }))
       : []
     return [...detected, { id: 'folder', label: 'Abrir pasta' }]
   }
   const open = async (raw: unknown): Promise<void> => {
     const input = parseInput(raw)
     const folder = await deps.resolveFolder({ projectId: input.projectId, executionId: input.executionId })
-    if (!isAbsolute(folder) || normalize(folder) !== folder || !exists(folder)) throw new Error('A pasta não está disponível.')
+    if (!paths.isAbsolute(folder) || paths.normalize(folder) !== folder || !exists(folder)) throw new Error('A pasta não está disponível.')
     if (input.editor === 'folder') {
       const error = await deps.openPath(folder)
       if (error) throw new Error(error)

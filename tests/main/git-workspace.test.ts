@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -133,7 +133,7 @@ describe('isolated Git writer workspace', () => {
     writeFileSync(join(repository, 'README.md'), 'base\n')
     git(repository, 'add', '-A')
     git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
-    execFileSync('mkdir', ['-p', join(repository, 'node_modules', 'pkg-ficticio')])
+    mkdirSync(join(repository, 'node_modules', 'pkg-ficticio'), { recursive: true })
     writeFileSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'), 'export const ok = true\n')
 
     const prepared = await prepareWriterWorkspace(repository, `deps-${Date.now()}`)
@@ -156,7 +156,7 @@ describe('isolated Git writer workspace', () => {
     writeFileSync(join(repository, 'README.md'), 'base\n')
     git(repository, 'add', '-A')
     git(repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'base')
-    execFileSync('mkdir', ['-p', join(repository, 'node_modules', 'pkg-ficticio')])
+    mkdirSync(join(repository, 'node_modules', 'pkg-ficticio'), { recursive: true })
     writeFileSync(join(repository, 'node_modules', 'pkg-ficticio', 'index.js'), 'export const ok = true\n')
 
     const prepared = await prepareWriterWorkspace(repository, `noignore-${Date.now()}`)
@@ -241,7 +241,8 @@ describe('isolated Git writer workspace', () => {
 })
 
 describe('integração que não consegue desfazer o conflito', () => {
-  it('não apaga edição feita por fora e não afirma que restaurou', async () => {
+  // O Git falso é um script `#!/bin/sh` no PATH; o Windows não executa esse arquivo.
+  it.skipIf(process.platform === 'win32')('não apaga edição feita por fora e não afirma que restaurou', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mirante-abort-'))
     const path = process.env.PATH
     try {

@@ -11,7 +11,7 @@ describe('ptyShellFactory · carregamento sob demanda do node-pty', () => {
     const { ptyShellFactory } = await import('../../src/main/terminal/pty-shell')
     const { TerminalRequestError } = await import('../../src/main/terminal/terminal-sessions')
     let error: unknown
-    try { ptyShellFactory({ command: '/bin/sh', args: [], cwd: '/tmp', env: {}, cols: 80, rows: 24 }) } catch (caught) { error = caught }
+    try { ptyShellFactory({ command: process.execPath, args: [], cwd: process.cwd(), env: {}, cols: 80, rows: 24 }) } catch (caught) { error = caught }
     expect(error).toBeInstanceOf(TerminalRequestError)
     expect((error as Error).message).toMatch(/node-pty.*indisponível.*NODE_MODULE_VERSION/)
   })

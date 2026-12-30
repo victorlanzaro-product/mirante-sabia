@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { accessSync, constants, existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, posix } from 'node:path'
 
 /** Achar e consultar programas do computador, sem conhecer nenhuma ferramenta em particular. */
 export const TOOL_KILL_GRACE_MS = 500
@@ -143,19 +143,21 @@ export function hydrateUserPath(
   exists: (candidate: string) => boolean = existsSync,
   loginPath: () => string | undefined = () => readLoginShellPath(loginShell(env))
 ): string {
-  const current = (env.PATH ?? '').split(delimiter).filter(Boolean)
-  if (platform === 'win32') return current.join(delimiter)
-  const fromLoginShell = platform === 'darwin' ? (loginPath() ?? '').split(delimiter).filter(Boolean) : []
+  // O separador segue o `platform` pedido, não o sistema em que o teste está rodando.
+  const sep = platform === 'win32' ? ';' : ':'
+  const current = (env.PATH ?? '').split(sep).filter(Boolean)
+  if (platform === 'win32') return current.join(sep)
+  const fromLoginShell = platform === 'darwin' ? (loginPath() ?? '').split(sep).filter(Boolean) : []
   const extras = [
     '/opt/homebrew/bin',
     '/opt/homebrew/sbin',
     '/usr/local/bin',
-    join(home, '.local', 'bin'),
-    join(home, '.npm-global', 'bin'),
-    join(home, '.volta', 'bin'),
-    join(home, '.asdf', 'shims'),
-    join(home, '.bun', 'bin'),
-    join(home, '.cargo', 'bin')
+    posix.join(home, '.local', 'bin'),
+    posix.join(home, '.npm-global', 'bin'),
+    posix.join(home, '.volta', 'bin'),
+    posix.join(home, '.asdf', 'shims'),
+    posix.join(home, '.bun', 'bin'),
+    posix.join(home, '.cargo', 'bin')
   ]
   const paths: string[] = []
   const seen = new Set<string>()
@@ -169,7 +171,7 @@ export function hydrateUserPath(
   for (const dir of extras) {
     add(dir, true)
   }
-  const merged = paths.join(delimiter)
+  const merged = paths.join(sep)
   env.PATH = merged
   return merged
 }

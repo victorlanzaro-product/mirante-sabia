@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { cp, lstat, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
@@ -47,7 +47,13 @@ export function configureWorktreeRoot(path: string) { worktreeRoot = path }
 export const worktreeRootPath = () => worktreeRoot
 
 /** Pasta do repositório dentro da raiz: nome legível + hash do caminho, para dois repos com o mesmo nome não colidirem. */
-export const repositoryFolder = (root: string) => `${basename(root)}-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`
+export const repositoryFolder = (root: string) => {
+  // O Git no Windows devolve `C:/...`; o realpath do Node devolve `C:\...`. O hash precisa do mesmo texto.
+  let canonical = root
+  try { canonical = realpathSync.native(root) } catch { /* ainda não existe: usa o caminho recebido */ }
+  const key = process.platform === 'win32' ? canonical.replace(/\//g, '\\').toLowerCase() : canonical
+  return `${basename(canonical)}-${createHash('sha256').update(key).digest('hex').slice(0, 8)}`
+}
 
 async function isGitIgnored(cwd: string, relativePath: string): Promise<boolean> {
   try {
@@ -76,8 +82,10 @@ function isLinkedRootNodeModules(workspace: PreparedWorkspace): boolean {
   const target = join(workspace.path, 'node_modules')
   const expected = join(workspace.basePath, 'node_modules')
   try {
-    // realpath resolve symlink (macOS/Linux) e junction (Windows), cujo readlink pode vir com prefixo `\\?\\` ou barra final.
-    return lstatSync(target).isSymbolicLink() && realpathSync(target) === realpathSync(expected)
+    // realpath.native resolve symlink, junction e o nome curto 8.3 do Windows (RUNNER~1).
+    const linked = realpathSync.native(target)
+    const source = realpathSync.native(expected)
+    return process.platform === 'win32' ? linked.toLowerCase() === source.toLowerCase() : linked === source
   } catch {
     return false
   }
@@ -157,7 +165,8 @@ async function copyWorktreeIncludes(root: string, path: string): Promise<string[
  * Citar caminho já ignorado é desnecessário, e só o que não é ignorado entra na lista.
  */
 async function deliveryExcludes(workspace: PreparedWorkspace): Promise<string[]> {
-  const excludes = isLinkedRootNodeModules(workspace) ? [':(exclude,top)node_modules'] : []
+  // No Windows a junction de node_modules nem sempre casa com `:(exclude,top)`; `:!node_modules` cobre os dois.
+  const excludes = isLinkedRootNodeModules(workspace) ? [':(exclude,top)node_modules', ':!node_modules'] : []
   let recorded: string[] = []
   try { recorded = (await readFile(join(await gitDir(workspace.path), INCLUDED_RECORD), 'utf8')).split('\n').filter(Boolean) } catch { /* sem registro */ }
   for (const entry of recorded) if (!(await isGitIgnored(workspace.path, entry))) excludes.push(`:(exclude,top)${entry}`)

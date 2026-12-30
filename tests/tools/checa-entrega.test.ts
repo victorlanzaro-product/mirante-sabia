@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -27,7 +27,11 @@ function repo(message: string, author = victor, committer = victor) {
   writeFileSync(join(dir, 'a.txt'), 'mudança\n'); git(['add', '.']); git(['commit', '-qm', message], author, committer)
   return dir
 }
-const checa = (dir: string) => { const run = spawnSync('bash', [script, dir, 'main'], { encoding: 'utf8' }); return { code: run.status, out: run.stdout.trim() } }
+// No Windows o `bash` do Git nem sempre está no PATH do processo; o instalador padrão fica em Program Files.
+const bash = process.platform === 'win32'
+  ? ['bash.exe', 'C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'].find((candidate) => candidate === 'bash.exe' || existsSync(candidate)) ?? 'bash.exe'
+  : 'bash'
+const checa = (dir: string) => { const run = spawnSync(bash, [script, dir, 'main'], { encoding: 'utf8' }); return { code: run.status, out: (run.stdout ?? '').trim() } }
 
 describe('checa_entrega.sh · coautoria e autoria', () => {
   it('aceita commit do Victor sem trailer', () => {

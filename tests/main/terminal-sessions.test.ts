@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { mkdtempSync, realpathSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerTerminalIpc, TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
 import { sessionMembers } from '../../src/main/terminal/terminal-service'
@@ -28,7 +28,9 @@ function fakeFactory() {
   return { factory, spawned }
 }
 
-const worktrees = [{ id: 'wt-a', path: '/projetos/ficticio/wt-a' }, { id: 'wt-b', path: '/projetos/ficticio/wt-b' }]
+// No Windows `/projetos/...` é absoluto, mas `normalize` troca as barras; o Main exige o caminho já normalizado.
+const fixturePath = (path: string) => normalize(resolve(path))
+const worktrees = [{ id: 'wt-a', path: fixturePath('/projetos/ficticio/wt-a') }, { id: 'wt-b', path: fixturePath('/projetos/ficticio/wt-b') }]
 function setup(overrides: Partial<ConstructorParameters<typeof TerminalSessions>[0]> = {}) {
   const fake = fakeFactory()
   const events: TerminalEvent[] = []
@@ -49,7 +51,7 @@ describe('A1b-1 · uma sessão por worktree (item 1)', () => {
     expect(first.reused).toBe(false)
     expect(again).toEqual({ sessionId: first.sessionId, reused: true })
     expect(fake.spawned).toHaveLength(1)
-    expect(fake.spawned[0].options.cwd).toBe('/projetos/ficticio/wt-a')
+    expect(fake.spawned[0].options.cwd).toBe(fixturePath('/projetos/ficticio/wt-a'))
   })
 })
 
@@ -78,7 +80,7 @@ describe('A1b-1 · só por ação do usuário; o app nunca escreve (item 2)', ()
 describe('A1b-1 · isolamento (item 3)', () => {
   it('o IPC recusa caminho, ../ e comando escolhidos pelo renderer', () => {
     const { sessions, fake } = setup()
-    for (const bad of [{ worktreeId: '../wt-a' }, { worktreeId: '/etc' }, { worktreeId: 'wt-a', command: '/bin/bash' }, { worktreeId: 'wt-a', cwd: '/' }, { path: '/projetos/ficticio/wt-a' }, { worktreeId: 'desconhecido' }, null, 'wt-a']) {
+    for (const bad of [{ worktreeId: '../wt-a' }, { worktreeId: '/etc' }, { worktreeId: 'wt-a', command: '/bin/bash' }, { worktreeId: 'wt-a', cwd: '/' }, { path: fixturePath('/projetos/ficticio/wt-a') }, { worktreeId: 'desconhecido' }, null, 'wt-a']) {
       expect(() => sessions.open(bad)).toThrow()
     }
     expect(fake.spawned).toHaveLength(0)
@@ -260,7 +262,8 @@ describe('A1b-1 · casos de borda', () => {
 })
 
 // Integração com shell real (child_process em grupo próprio; sem PTY até o node-pty compilar aqui).
-describe.runIf(ptyLoads)('A1b-1 · shell real (node-pty)', () => {
+// O terminal embutido ainda não tem suporte no Windows: estes casos usam `/bin/sh`, `pwd` e `stty`.
+describe.runIf(ptyLoads && process.platform !== 'win32')('A1b-1 · shell real (node-pty)', () => {
   const dirs: string[] = []
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
   const tempWorktree = (name: string) => { const dir = realpathSync(mkdtempSync(join(tmpdir(), `a1b-${name}-`))); dirs.push(dir); return { id: name, path: dir } }

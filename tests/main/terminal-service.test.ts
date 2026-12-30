@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventBus, MemoryEventRepository } from '../../src/core/event-bus'
 import { TERMINAL_CHANNELS } from '../../src/main/terminal/terminal-ipc'
@@ -30,16 +30,17 @@ describe('A1b-1 · worktrees conhecidos vêm do Main', () => {
   it('lista a pasta do projeto e os worktrees do Git, com id estável e sem caminho relativo', async () => {
     const porcelain = 'worktree /p/main\nHEAD abc\n\nworktree /p/wt-1\nHEAD def\n\nworktree rel/x\n'
     const list = await listWorktrees('/p/main', () => porcelain)
-    expect(list.map((w) => w.path)).toEqual(['/p/main', '/p/wt-1'])
-    expect(list[1].id).toBe(worktreeId('/p/wt-1'))
+    expect(list.map((w) => w.path)).toEqual([normalize('/p/main'), normalize('/p/wt-1')])
+    expect(list[1].id).toBe(worktreeId(normalize('/p/wt-1')))
     expect(list[1].id).toMatch(/^wt-[0-9a-f]{16}$/)
   })
   it('pasta sem Git: só a própria pasta', async () => {
-    expect(await listWorktrees('/p/x', () => { throw new Error('not a git repo') })).toEqual([{ id: worktreeId('/p/x'), path: '/p/x' }])
+    expect(await listWorktrees('/p/x', () => { throw new Error('not a git repo') })).toEqual([{ id: worktreeId(normalize('/p/x')), path: normalize('/p/x') }])
   })
 })
 
-describe.runIf(ptyLoads)('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, node-pty)', () => {
+// O terminal embutido ainda não tem suporte no Windows: o shell real depende de `/bin/sh`.
+describe.runIf(ptyLoads && process.platform !== 'win32')('A1b-1 · serviço ligado ao Event Log e ao IPC (shell real, node-pty)', () => {
   it('abre só worktree listado, roda no pwd certo, publica só opened/closed e mata tudo na saída', async () => {
     const repo = tempDir()
     execFileSync('git', ['init', '-q', repo])
@@ -74,7 +75,8 @@ describe.runIf(ptyLoads)('A1b-1 · serviço ligado ao Event Log e ao IPC (shell 
 })
 
 describe('A1b-1 · correções do FAIL de 6bed09a', () => {
-  it.runIf(ptyLoads)('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
+  // No Windows o node-pty carrega, mas o shell de teste não é um executável Win32 (erro 193).
+  it.runIf(ptyLoads && process.platform !== 'win32')('shell ausente ou sem permissão vira erro legível no IPC, sem derrubar o processo', async () => {
     const repo = tempDir()
     const noExec = join(repo, 'sem-permissao.sh'); writeFileSync(noExec, '#!/bin/sh\n', { mode: 0o644 })
     const unhandled: unknown[] = []; const onError = (error: unknown) => unhandled.push(error)
@@ -98,7 +100,7 @@ describe('A1b-1 · correções do FAIL de 6bed09a', () => {
 
   it('ao fechar, a tela e os assinantes somem da memória; só o status fica', async () => {
     let exit: (code: number) => void = () => {}; let emit: (d: string) => void = () => {}
-    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: '/' }], exists: () => true, sourceEnv: {}, kill: () => {},
+    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: normalize('/') }], exists: () => true, sourceEnv: {}, kill: () => {},
       spawn: () => ({ pid: 1, write: () => {}, resize: () => {}, onData: (l) => { emit = l }, onExit: (l) => { exit = l } }) })
     const { sessionId } = sessions.open({ worktreeId: 'w' })
     emit('SEGREDO_NA_TELA'); exit(0)
@@ -109,7 +111,7 @@ describe('A1b-1 · correções do FAIL de 6bed09a', () => {
 
   it('guarda no máximo 50 status de sessões encerradas', () => {
     const exits: Array<(code: number) => void> = []
-    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: '/' }], exists: () => true, sourceEnv: {}, kill: () => {},
+    const sessions = new TerminalSessions({ projectId: 'p', publish: () => {}, knownWorktrees: () => [{ id: 'w', path: normalize('/') }], exists: () => true, sourceEnv: {}, kill: () => {},
       spawn: () => ({ pid: 1, write: () => {}, resize: () => {}, onData: () => {}, onExit: (l) => { exits.push(l) } }) })
     const ids = Array.from({ length: 60 }, () => { const { sessionId } = sessions.open({ worktreeId: 'w' }); exits.at(-1)!(0); return sessionId })
     expect(sessions.status(ids[0])).toBeUndefined()

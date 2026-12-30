@@ -1,6 +1,7 @@
 // Adaptado de stablyai/orca (MIT, © 2026 Lovecast Inc.), arquivos src/main/ipc/repos/repo-clone-progress.ts e repo-clone-abort-state.ts.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { access, lstat, mkdir, mkdtemp, realpath, rename, rm, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { constants } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -232,7 +233,9 @@ export function createProjectCloneService(deps: ProjectCloneDeps): CloneProjectS
       } catch (error) {
         const cleaned = run.stagingPath ? await cleanupStaging(run) : true
         const errorText = error instanceof Error ? error.message : ''
-        if (isDestinationExists(error)) {
+        // No Windows o rename para uma pasta que já existe costuma falhar com EPERM, não com EEXIST.
+        // Só vale enquanto o staging ainda existe: depois do rename o destino também existe, por outro motivo.
+        if (isDestinationExists(error) || (process.platform === 'win32' && run.stagingPath && existsSync(run.destination))) {
           emit(run, 'failed', undefined, cleaned
             ? `Já existe uma pasta chamada "${run.targetName}" aqui. Escolha outra pasta ou apague a antiga você mesmo.`
             : 'O destino existente foi preservado, mas não consegui remover o download temporário com segurança.')
