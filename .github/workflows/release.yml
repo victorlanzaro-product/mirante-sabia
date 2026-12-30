@@ -28,10 +28,6 @@ jobs:
             os: macos-15
             artifact: mirante-macos-arm64
             script: npm run dist:mac
-          - label: macOS Intel (x64)
-            os: macos-15-intel
-            artifact: mirante-macos-x64
-            script: npm run dist:mac:x64
           - label: Windows (x64)
             os: windows-latest
             artifact: mirante-windows-x64
@@ -89,10 +85,10 @@ jobs:
 
           Escolha o instalador do seu computador:
           - **macOS (Apple Silicon M1/M2/M3/M4):** arquivo `.dmg` com `arm64`
-          - **macOS (Intel):** arquivo `.dmg` com `x64`
-          - **Windows (64-bit — beta experimental):** instalador `.exe` *(o terminal embutido ainda não tem suporte no Windows; use o modo conversa)*
+          - **Windows (64-bit):** instalador `.exe`
+          - Problema conhecido: o terminal embutido ainda não tem suporte no Windows; use o modo conversa.
 
-          ### Primeira abertura (beta sem assinatura paga)
+          ### Primeira abertura (sem assinatura paga da Apple)
           - **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e depois permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (detalhes em `docs/instalar-no-mac.md`).
           - **Windows:** na tela do Windows Defender SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
           EOF

@@ -28,7 +28,8 @@ describe('distribuição macOS', () => {
   it('gera DMG arm64 com assinatura ad-hoc e recompila dependências nativas para Electron', () => {
     expect(packageJson.devDependencies['electron-builder']).toBeTruthy()
     expect(packageJson.scripts['dist:mac']).toContain('electron-builder --mac dmg --arm64')
-    expect(packageJson.build?.mac?.target).toContainEqual({ target: 'dmg', arch: ['arm64'] })
+    expect(packageJson.scripts['dist:mac:x64']).toBeUndefined()
+    expect(packageJson.build?.mac?.target).toEqual([{ target: 'dmg', arch: ['arm64'] }])
     expect(packageJson.build?.mac?.identity).toBe('-')
     expect(packageJson.build?.mac?.hardenedRuntime).toBe(false)
     expect(packageJson.build?.npmRebuild).toBe(true)
