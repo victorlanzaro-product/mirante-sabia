@@ -2,9 +2,9 @@
 
 App desktop local para coordenar um squad de agentes de IA no seu repositório. O Mirante planeja, o Dev implementa, o Reviewer revisa (opcional — no Modo Rápido você pode pular essa etapa) e **você** decide o que entra. Os agentes rodam pelas ferramentas de IA instaladas na sua máquina (Codex CLI, Claude Code e Cursor CLI para leitura/revisão) **ou** diretamente via **API Key compatível com OpenAI** sem precisar instalar CLIs no terminal.
 
-![Tela Trabalho com um squad fictício de 12 agentes](outputs/trabalho.png)
+![Tela Trabalho com conversa do agente e dados fictícios](outputs/03-trabalho-conversa-com-agente.png)
 
-![Escritório do Cerrado com o mesmo squad fictício](outputs/escritorio.png)
+![Escritório do Cerrado com o mesmo squad fictício](outputs/04-escritorio-agentes.png)
 
 Um mirante é o lugar alto de onde se vê tudo sem estar no meio de tudo: a posição do operador. O sabiá fica no parapeito olhando. Sem acento, `sabia` é o pretérito de saber: o app registra o que aconteceu e quem decidiu.
 
