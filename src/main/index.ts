@@ -37,6 +37,7 @@ import { createPullRequestMonitor, subscribePullRequestMonitorEvents } from './p
 import { agentsWorking, countProjectWork, createKeepAwake, nextSessionExpiry, registerKeepAwakeShutdown } from './keep-awake'
 import { createIpcHub } from './ipc-hub'
 import { createLocalServer, type LocalServer } from './local-server'
+import { isAllowedAppNavigation, isAllowedSessionPermission, rendererDevOrigin, windowOpenAction } from './electron-security'
 import { clearApiKeyConfig, getApiKeyConfig, getApiKeyPublicStatus, loadSecretStore, saveApiKeyConfig } from './secret-store'
 import { OpenAiCompatibleAdapter } from '../runtimes/openai/runtime'
 
@@ -119,24 +120,17 @@ const createWindow = () => {
   if (validIcon) app.dock?.setIcon(icon)
   const rendererIndexPath = join(__dirname, '../renderer/index.html')
   const rendererIndexPathname = pathToFileURL(rendererIndexPath).pathname
-  const allowedDevOrigin = is.dev && process.env.ELECTRON_RENDERER_URL
-    ? (() => { try { return new URL(process.env.ELECTRON_RENDERER_URL).origin } catch { return undefined } })()
-    : undefined
+  const allowedDevOrigin = rendererDevOrigin(is.dev, process.env.ELECTRON_RENDERER_URL)
   const window = new BrowserWindow({
     icon: validIcon ? icon : undefined,
     width: 1440, height: 900, minWidth: 980, minHeight: 680,
     backgroundColor: '#10182B',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.setWindowOpenHandler(() => windowOpenAction())
   window.webContents.on('will-attach-webview', (event) => { event.preventDefault() })
   window.webContents.on('will-navigate', (event, targetUrl) => {
-    try {
-      const parsed = new URL(targetUrl)
-      if (allowedDevOrigin && parsed.origin === allowedDevOrigin) return
-      if (parsed.protocol === 'file:' && parsed.host === '' && parsed.pathname === rendererIndexPathname) return
-    } catch { /* URL inválida é bloqueada abaixo */ }
-    event.preventDefault()
+    if (!isAllowedAppNavigation(targetUrl, { allowedDevOrigin, rendererIndexPathname })) event.preventDefault()
   })
   window.on('focus', () => pullRequestMonitor?.nudge())
   if (is.dev && process.env.ELECTRON_RENDERER_URL) window.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -144,7 +138,15 @@ const createWindow = () => {
 }
 
 app.whenReady().then(async () => {
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
+  const allowedDevOrigin = rendererDevOrigin(is.dev, process.env.ELECTRON_RENDERER_URL)
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const requestingUrl = details.requestingUrl || webContents?.getURL()
+    callback(isAllowedSessionPermission(permission, requestingUrl, allowedDevOrigin))
+  })
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    const requestingUrl = details.requestingUrl || requestingOrigin || webContents?.getURL()
+    return isAllowedSessionPermission(permission, requestingUrl, allowedDevOrigin)
+  })
   hydrateUserPath()
   await loadProjectRegistry(join(app.getPath('userData'), 'projects.json'))
   await loadNotificationPreferences(join(app.getPath('userData'), 'preferences.json'))
