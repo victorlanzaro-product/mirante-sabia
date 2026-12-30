@@ -1,6 +1,7 @@
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { MiniDocument, MiniEvent, type MiniElement } from './support/mini-dom'
 import type { Agent, DomainEvent } from '../../src/shared/domain'
 import { projectEvents } from '../../src/core/projector'
 import { projectOperational } from '../../src/renderer/src/operational-projection'
@@ -47,6 +48,65 @@ describe('Sessão do Mirante com a escolha de revisão pendente', () => {
     expect(html).toContain('Como você quer revisar as entregas?')
     expect(html).toMatch(/aria-pressed="true"[^>]*>Quando fizer sentido/)
     expect(html).toContain('Fechar aviso de revisão')
+  })
+
+  it('ao trocar de projeto, o aviso de revisão volta a aparecer', async () => {
+    const doc = new MiniDocument()
+    const view = { document: doc, HTMLIFrameElement: class {}, event: undefined, addEventListener: () => {}, removeEventListener: () => {} }
+    doc.defaultView = view
+    vi.stubGlobal('window', view)
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('HTMLElement', class {})
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const { createRoot } = await import('react-dom/client')
+    const container = doc.createElement('div')
+    doc.body.appendChild(container)
+    const root = createRoot(container as unknown as Element)
+    const props = {
+      mode: 'ade' as const, demo: false, agents: workAgents, selectedAgentId: 'maestro', onSelectAgent: noop, onOpenSession: noop,
+      requests: [], onOpenRequest: noop, nextRequestControl: null, timeline: [], files: [], terminal: null, projection,
+      miranteMessages: [], draft: '', onDraft: noop, onSend: noop, canSend: true, busy: false, onMiranteSend: noop, onDrawer: noop, usage: [],
+      reviewPreferenceRequired: true, onChooseReviewPreference: async () => true
+    }
+    try {
+      act(() => root.render(createElement(Workspace, { ...props, key: 'projeto-a' })))
+      const dismiss = [...container.querySelectorAll('button')].find((item: MiniElement) => item.getAttribute('aria-label') === 'Fechar aviso de revisão')!
+      await act(async () => { dismiss.dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve() })
+      expect(container.textContent).not.toContain('Como você quer revisar as entregas?')
+      act(() => root.render(createElement(Workspace, { ...props, key: 'projeto-b' })))
+      expect(container.textContent).toContain('Como você quer revisar as entregas?')
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('se salvar a revisão falha, o aviso continua na tela', async () => {
+    const doc = new MiniDocument()
+    const view = { document: doc, HTMLIFrameElement: class {}, event: undefined, addEventListener: () => {}, removeEventListener: () => {} }
+    doc.defaultView = view
+    vi.stubGlobal('window', view)
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('HTMLElement', class {})
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const { createRoot } = await import('react-dom/client')
+    const container = doc.createElement('div')
+    doc.body.appendChild(container)
+    const root = createRoot(container as unknown as Element)
+    try {
+      act(() => root.render(createElement(Workspace, {
+        mode: 'ade', demo: false, agents: workAgents, selectedAgentId: 'maestro', onSelectAgent: noop, onOpenSession: noop,
+        requests: [], onOpenRequest: noop, nextRequestControl: null, timeline: [], files: [], terminal: null, projection,
+        miranteMessages: [], draft: '', onDraft: noop, onSend: noop, canSend: true, busy: false, onMiranteSend: noop, onDrawer: noop, usage: [],
+        reviewPreferenceRequired: true, onChooseReviewPreference: async () => false
+      })))
+      const dismiss = [...container.querySelectorAll('button')].find((item: MiniElement) => item.getAttribute('aria-label') === 'Fechar aviso de revisão')!
+      await act(async () => { dismiss.dispatchEvent(new MiniEvent('click', { button: 0 })); await Promise.resolve() })
+      expect(container.textContent).toContain('Como você quer revisar as entregas?')
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
   })
 
   it('não trava o campo de mensagem com "Escolha a revisão acima"', () => {

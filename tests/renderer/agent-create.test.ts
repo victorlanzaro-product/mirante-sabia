@@ -72,22 +72,22 @@ describe('gaveta Novo agente', () => {
     expect(html).not.toContain('<option value="claude-code"')
   })
 
-  it('com só Cursor pronto, explica o limite e abre Ferramentas locais', () => {
+  it('com só Cursor pronto, explica o limite e abre Ferramentas de IA', () => {
     const html = renderToStaticMarkup(createElement(AgentCreateForm, {
       usedAnimals: [], detections: [ready('cursor-agent')], busy: false, initialSuggestionId: 'desenvolvedor',
       onSubmit: noop, onCancel: noop, onOpenTools: noop
     }))
     expect(html).toContain('O Cursor está pronto para conversar e ler, mas não pode editar')
     expect(html).toContain('conecte Claude ou Codex')
-    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('Abrir ferramentas de IA')
     expect(html).not.toContain('<option value="cursor-agent"')
     expect(html).toContain('<button type="submit" class="is-primary" disabled="">Criar agente</button>')
   })
 
-  it('sem ferramenta pronta, bloqueia a criação e oferece abrir Ferramentas locais', () => {
+  it('sem ferramenta pronta, bloqueia a criação e oferece abrir Ferramentas de IA', () => {
     const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: [], busy: false, initialSuggestionId: 'desenvolvedor', onSubmit: noop, onCancel: noop, onOpenTools: noop }))
     expect(html).toContain('Conecte Claude ou Codex para criar um agente executor')
-    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('Abrir ferramentas de IA')
     expect(html).toContain('<button type="submit" class="is-primary" disabled="">Criar agente</button>')
     expect(html).toMatch(/<select disabled=""><option value="" selected="">Nenhuma ferramenta pronta<\/option><\/select>/)
   })

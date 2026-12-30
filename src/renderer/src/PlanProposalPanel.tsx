@@ -114,6 +114,7 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
         onChange={(event) => { setReason(event.target.value); setMissing(false) }}
       />
       {missing && <p role="alert">Informe o motivo para rejeitar o plano.</p>}
+      <button type="button" disabled={busy} onClick={() => { setRejecting(false); setReason(''); setMissing(false) }}>Cancelar</button>
     </div>}
     <div className="plan-actions">
       <button type="button" disabled={busy} onClick={onEdit}>Editar proposta</button>

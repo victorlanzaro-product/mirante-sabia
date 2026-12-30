@@ -57,7 +57,7 @@ export interface WorkspaceProps {
   reviewPreference?: 'always' | 'as-needed'
   reviewPreferenceRequired?: boolean
   reviewNoticeDismissed?: boolean
-  onChooseReviewPreference?: (preference: 'always' | 'as-needed') => void
+  onChooseReviewPreference?: (preference: 'always' | 'as-needed') => void | Promise<boolean>
   onDismissReviewNotice?: () => void
   agents: WorkAgent[]
   selectedAgentId: string
@@ -297,7 +297,11 @@ export function Workspace(props: WorkspaceProps) {
   useEffect(() => { if (props.terminalRequest) setTab('terminal') }, [props.terminalRequest])
   const [reviewNoticeDismissed, setReviewNoticeDismissed] = useState(false)
   const miranteChoicePending = Boolean(props.reviewPreferenceRequired && !props.reviewPreference && !reviewNoticeDismissed)
-  const reviewNoticeProps = { reviewNoticeDismissed, onDismissReviewNotice: () => { setReviewNoticeDismissed(true); props.onChooseReviewPreference?.(RECOMMENDED_REVIEW_PREFERENCE) } }
+  const reviewNoticeProps = { reviewNoticeDismissed, onDismissReviewNotice: () => {
+    void Promise.resolve(props.onChooseReviewPreference?.(RECOMMENDED_REVIEW_PREFERENCE)).then((saved) => {
+      if (saved !== false) setReviewNoticeDismissed(true)
+    })
+  } }
   useEffect(() => {
     const log = miranteLog.current
     log?.scrollTo({ top: miranteLogScrollTop({ reviewChoicePending: miranteChoicePending, scrollHeight: log.scrollHeight }) })

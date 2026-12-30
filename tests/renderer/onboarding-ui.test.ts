@@ -44,7 +44,10 @@ describe('tela do onboarding', () => {
   it('sem o Git no computador, pede para instalar e conferir, em vez de outra pasta', () => {
     for (const [language, text] of [['pt-BR', 'Falta o Git neste computador'], ['en', 'Git is missing on this computer']] as const) {
       const step = createElement(Onboarding, props('project', { project: { ready: false, issue: 'git_missing', onGitFound: nothing, busy: false, onChoose: nothing } }))
+      const previous = process.platform
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
       const html = renderToStaticMarkup(createElement(LanguageContext.Provider, { value: language }, step))
+      Object.defineProperty(process, 'platform', { value: previous })
       expect(html).toMatch(new RegExp(`role="alert"[^>]*>${text}`))
       expect(html).toContain('<code>xcode-select --install</code>')
       expect(primaries(html)).toHaveLength(1)

@@ -769,7 +769,7 @@ export function App() {
   const execute = async (action: () => Promise<unknown>) => {
     setBusy(true)
     setLaunchError(null)
-    try { await action() } catch (error) { const raw = error instanceof Error ? error.message : String(error); setLaunchError(formatFailureReason(raw) ?? raw) } finally { setBusy(false) }
+    try { await action(); return true } catch (error) { const raw = error instanceof Error ? error.message : String(error); setLaunchError(formatFailureReason(raw) ?? raw); return false } finally { setBusy(false) }
   }
   const chooseWorkspace = () => execute(async () => {
     const path = await window.mirante?.workspace.choose()
@@ -877,7 +877,7 @@ export function App() {
     if (!window.mirante) throw new Error('A configuração do projeto requer o app Electron.')
     await window.mirante.commands.configureProject(input)
   })
-  const chooseReviewPreference = (reviewPreference: 'always' | 'as-needed') => void execute(async () => {
+  const chooseReviewPreference = (reviewPreference: 'always' | 'as-needed') => execute(async () => {
     if (isDemo || !window.mirante) {
       setDemoReviewPreference(reviewPreference)
       return
@@ -1659,7 +1659,7 @@ export function App() {
       className="cz-panel-host"
     >
       {workMode === 'ade' && !onboarding && !isDemo && setupSkipped && !prepared && <p className="ob-resume">Falta terminar a configuração. <button type="button" onClick={resumeOnboarding}>Continuar configuração</button></p>}
-      {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation}
+      {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace key={project?.id ?? 'sem-projeto'} mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest} strip={strip} failureInfo={failureInfo}

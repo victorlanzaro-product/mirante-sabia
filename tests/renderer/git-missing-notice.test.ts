@@ -22,6 +22,9 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe('falta o Git no computador', () => {
   it.each(screens)('%s mostra o comando e deixa conferir de novo, em português e inglês', (_name, screen) => {
     vi.stubGlobal('window', { mirante: { projects: {} } })
+    const previous = process.platform
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    try {
     for (const language of ['pt-BR', 'en'] as const) {
       const html = renderToStaticMarkup(createElement(LanguageContext.Provider, { value: language }, screen()))
       expect(html).toContain('<code>xcode-select --install</code>')
@@ -30,6 +33,9 @@ describe('falta o Git no computador', () => {
       // Trocar de pasta não resolve a falta do Git.
       expect(html).not.toContain('Esta pasta não tem Git')
       expect(html).not.toContain('Escolha a raiz')
+    }
+    } finally {
+      Object.defineProperty(process, 'platform', { value: previous })
     }
   })
 

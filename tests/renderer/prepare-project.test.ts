@@ -62,12 +62,13 @@ describe('PrepareProjectCard', () => {
 
   it('mostra título, campos rotulados, autonomia e o botão Começar', () => {
     const html = render()
-    for (const text of ['Preparar projeto', 'Ferramenta', 'Modelo para o time (opcional)', 'Comando de teste', 'Como o Mirante deve agir', 'Sempre pedir minha aprovação', 'Executar sozinho', 'Começar',
+    for (const text of ['Preparar projeto', 'Ferramenta', 'Modelo para o time (opcional)', 'Comando de verificação', 'Como o Mirante deve agir', 'Sempre pedir minha aprovação', 'Executar sozinho', 'Começar',
       'Confira e clique em Começar. Eu crio um Desenvolvedor e um Revisor se ainda faltarem.',
-      'O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.',
       'Este comando roda no seu computador, fora do isolamento',
       'Deixe vazio para não rodar nada.',
       'Perfil é declaração do usuário']) expect(html).toContain(text)
+    expect(html).not.toContain('Comando de teste')
+    expect(html).not.toContain('O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.')
     expect(html).not.toContain('Conecte uma ferramenta')
     expect(html).not.toMatch(/<button[^>]*disabled/)
   })

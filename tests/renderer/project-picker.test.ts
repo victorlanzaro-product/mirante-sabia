@@ -60,6 +60,8 @@ describe('Projetos locais fictícios', () => {
 
   it('sem o Git no computador, mostra o comando e Conferir de novo reconhece quando ele chega', async () => {
     // O erro chega embrulhado pela ponte, como no app.
+    const previousPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
     const choose = vi.fn().mockRejectedValue(new Error(`Error invoking remote method 'mirante:projects:choose': Error: ${GIT_MISSING_REASON}`))
     const inspect = vi.fn().mockResolvedValueOnce({ hasGit: false, gitMissing: true }).mockResolvedValueOnce({ hasGit: false })
     const doc = new MiniDocument()
@@ -88,6 +90,7 @@ describe('Projetos locais fictícios', () => {
       expect(choose).toHaveBeenCalledTimes(1)
     } finally {
       act(() => root.unmount())
+      Object.defineProperty(process, 'platform', { value: previousPlatform })
       vi.unstubAllGlobals()
     }
   })

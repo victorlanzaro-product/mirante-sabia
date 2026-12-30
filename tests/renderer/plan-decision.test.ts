@@ -69,6 +69,8 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
       await act(async () => { button('Rejeitar plano').dispatchEvent(new MiniEvent('click', { button: 0 })) })
       expect(container.textContent).toContain('Informe o motivo para rejeitar o plano.')
       expect(onDecide).not.toHaveBeenCalled()
+      await act(async () => { button('Cancelar').dispatchEvent(new MiniEvent('click', { button: 0 })) })
+      expect(container.textContent).not.toContain('Motivo da rejeição')
     } finally {
       act(() => root.unmount())
       vi.unstubAllGlobals()
@@ -119,8 +121,8 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
       onCancel: () => {}, onSave: () => {}, onOpenTools: () => {}
     }))
     expect(html).toContain('O Cursor só conversa e lê por enquanto.')
-    expect(html).toContain('conecte Claude ou Codex em Ferramentas locais')
-    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('conecte Claude ou Codex em Ferramentas de IA')
+    expect(html).toContain('Abrir ferramentas de IA')
     expect(html).toContain('Cursor CLI — Só conversa e leitura por enquanto.')
     expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
     expect(html).toContain('O Cursor só conversa e lê por enquanto. Escolha Claude ou Codex prontos antes de salvar.')
@@ -141,7 +143,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 
-  it('bloqueia salvar sem nenhuma ferramenta pronta e oferece Ferramentas locais', () => {
+  it('bloqueia salvar sem nenhuma ferramenta pronta e oferece Ferramentas de IA', () => {
     const plan = makePlan('plan-1', 'Sem ferramentas')
     const detections: ToolDetection[] = [
       { provider: 'codex-cli', state: 'missing', checkedAt: '2026-12-21T10:00:00.000Z', nextAction: 'Instale o Codex para continuar.' },
@@ -149,7 +151,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     ]
     const html = renderToStaticMarkup(createElement(PlanEditor, { plan, busy: false, detections, onCancel: () => {}, onSave: () => {}, onOpenTools: () => {} }))
     expect(html).toContain('Nenhuma ferramenta pronta para editar.')
-    expect(html).toContain('Abrir ferramentas locais')
+    expect(html).toContain('Abrir ferramentas de IA')
     expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')
   })
 

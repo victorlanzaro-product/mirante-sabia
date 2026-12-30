@@ -52,8 +52,8 @@ export function PrepareProjectFields({ base, draft, readyTools, checkingTools = 
     </Field>
     <Field id={`${base}-model`} label="Modelo para o time (opcional)" value={draft.model} disabled={busy} maxLength={80} autoComplete="off" hint="Vale para todos os agentes. Vazio usa o modelo padrão da ferramenta. Dá para trocar um a um depois, em Configurações." onChange={(event) => update({ model: event.target.value })} />
     <Field
-      id={`${base}-test`} label="Comando de teste" value={draft.verificationCommand} disabled={busy} autoComplete="off" spellCheck={false}
-      hint={<>O Mirante roda este comando no seu computador, com as suas permissões, na cópia de trabalho do agente. Ele roda antes da revisão.{hasTestSuggestion && ' Sugerido a partir do projeto.'}</>}
+      id={`${base}-test`} label="Comando de verificação" value={draft.verificationCommand} disabled={busy} autoComplete="off" spellCheck={false}
+      hint={hasTestSuggestion ? 'Sugerido a partir do projeto.' : undefined}
       error={test.valid ? undefined : test.error}
       onChange={(event) => update({ verificationCommand: event.target.value })}
     />
