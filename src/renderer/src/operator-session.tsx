@@ -29,6 +29,8 @@ export interface SettingsSessionData {
   activeAgentIds: readonly string[]
   runtimeProviders: ReadonlyArray<{ provider: ProviderId; available: boolean; version?: string; error?: string }>
   toolDetections: readonly ToolDetection[] | null
+  /** Há chave salva: a opção OpenAI compatível pode aparecer em Modelos por tipo de trabalho. */
+  apiKeyConfigured?: boolean
   declaredToolProfiles: Partial<Record<ConnectableProvider, string>>
   checkingTools: boolean
   toolsError: string | null

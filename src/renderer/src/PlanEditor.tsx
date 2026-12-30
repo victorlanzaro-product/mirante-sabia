@@ -132,7 +132,7 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, apiKeyCon
       <label>Resumo<textarea rows={2} value={draft.summary} onChange={(event) => setDraft((current) => ({ ...current, summary: event.target.value }))} /></label>
     </div>
     {checkingTools && <div className="plan-impact-warning" role="status"><strong>Verificando…</strong><span>Vamos conferir quais ferramentas estão prontas para editar antes de salvar.</span></div>}
-    {!checkingTools && noReadyEditor && <div className="plan-impact-warning" role="status"><strong>{cursorOnlyReady ? 'O Cursor só conversa e lê por enquanto.' : 'Nenhuma ferramenta pronta para editar.'}</strong><span>Para editar arquivos com este plano, conecte Claude ou Codex em Ferramentas locais.</span>{onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
+    {!checkingTools && noReadyEditor && <div className="plan-impact-warning" role="status"><strong>{cursorOnlyReady ? 'O Cursor só conversa e lê por enquanto.' : 'Nenhuma ferramenta pronta para editar.'}</strong><span>Para editar arquivos com este plano, conecte Claude, Codex ou uma chave de API (OpenAI compatível) em Ferramentas locais.</span>{onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
     <section className="plan-editor-team" aria-labelledby="plan-editor-team-title">
       <div className="plan-editor-section-title"><h4 id="plan-editor-team-title">Seu time ({draft.specialists.length}/3)</h4><button type="button" disabled={busy || draft.specialists.length >= 3} onClick={addSpecialist}>Adicionar especialista</button></div>
       {draft.specialists.map((specialist) => <article key={specialist.key}>

@@ -188,6 +188,7 @@ describe('apresentação: link da chave de API', () => {
   it('o link revela os campos da ApiKeySettingsCard', async () => {
     act(() => root.render(createElement(Onboarding, onboardingProps())))
     expect(container.textContent).toContain('Não quer usar o terminal? Conectar com uma chave de API')
+    expect(container.textContent).not.toContain('Achei uma chave de API neste computador.')
     expect(container.textContent).not.toContain('Salvar API Key')
     const link = container.querySelectorAll('button').find((item) => item.textContent.includes('Conectar com uma chave de API'))
     expect(link).toBeDefined()
