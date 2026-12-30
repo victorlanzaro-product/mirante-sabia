@@ -71,14 +71,39 @@ function constantTimeEquals(expected: string, actual: string): boolean {
   return timingSafeEqual(a, b)
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase()
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+}
+
 function isLoopbackOrigin(origin: string): boolean {
   try {
     const parsed = new URL(origin)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-    return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]'
+    return isLoopbackHostname(parsed.hostname)
   } catch {
     return false
   }
+}
+
+function parseHostHeader(raw: string | undefined): URL | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined
+  try {
+    const parsed = new URL(`http://${raw.trim()}`)
+    if (!parsed.hostname || parsed.username || parsed.password) return undefined
+    if (parsed.pathname !== '/' || parsed.search || parsed.hash) return undefined
+    return parsed
+  } catch {
+    return undefined
+  }
+}
+
+function isAllowedListenHost(hostname: string, listenHost: string): boolean {
+  return isLoopbackHostname(hostname) || hostname.toLowerCase() === listenHost.toLowerCase()
+}
+
+function isAbsoluteRequestUrl(rawUrl: string): boolean {
+  return /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('//')
 }
 
 function extractToken(req: IncomingMessage, url: URL): string | undefined {
@@ -300,6 +325,13 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
     if (!isAllowedOrigin(origin)) {
       return sendJson(res, 403, { ok: false, error: 'Origem não permitida.' })
     }
+    const parsedHost = parseHostHeader(typeof req.headers.host === 'string' ? req.headers.host : undefined)
+    if (!parsedHost) {
+      return sendJson(res, 400, { ok: false, error: 'Requisição inválida.' }, origin)
+    }
+    if (!isAllowedListenHost(parsedHost.hostname, host)) {
+      return sendJson(res, 403, { ok: false, error: 'Host não permitido.' }, origin)
+    }
     if (req.method === 'OPTIONS') {
       const headers: Record<string, string> = {
         'access-control-allow-methods': 'GET, POST, OPTIONS',
@@ -319,9 +351,13 @@ export function createLocalServer(options: LocalServerOptions): LocalServer {
     const rawPathname = rawUrl.split('?')[0] ?? '/'
     let url: URL
     try {
+      // A base não usa `req.headers.host`: Host malformado não pode derrubar o parse da URL.
       url = new URL(rawUrl, `http://${host}:${requestedPort}`)
     } catch {
       return sendJson(res, 400, { ok: false, error: 'Requisição inválida.' }, origin)
+    }
+    if (isAbsoluteRequestUrl(rawUrl) && !isAllowedListenHost(url.hostname, host)) {
+      return sendJson(res, 403, { ok: false, error: 'Host não permitido.' }, origin)
     }
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
       void serveStatic(rawPathname, res)

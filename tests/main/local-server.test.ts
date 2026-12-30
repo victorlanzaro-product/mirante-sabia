@@ -241,13 +241,13 @@ describe('IpcHub e servidor local HTTP/SSE (PR 1.1)', () => {
       expect(rootRes.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
       expect(await rootRes.text()).toContain('Mirante Web')
 
-      const malformedHostStatus = await new Promise<number>((resolve, reject) => {
+      const requestStatus = (opts: { path: string; headers?: Record<string, string> }) => new Promise<number>((resolve, reject) => {
         const req = httpRequest({
           host: addr.host,
           port: addr.port,
-          path: '/api/health',
+          path: opts.path,
           method: 'GET',
-          headers: { host: 'invalid host:notaport' }
+          headers: opts.headers
         }, (res) => {
           res.resume()
           resolve(res.statusCode ?? 0)
@@ -255,7 +255,11 @@ describe('IpcHub e servidor local HTTP/SSE (PR 1.1)', () => {
         req.on('error', reject)
         req.end()
       })
-      expect(malformedHostStatus).toBe(200)
+      // Host malformado é 400: o parse da URL continua isolado, mas o Host precisa ser um endereço válido de loopback.
+      expect(await requestStatus({ path: '/api/health', headers: { host: 'invalid host:notaport' } })).toBe(400)
+      expect(await requestStatus({ path: '/api/health', headers: { host: 'evil.example' } })).toBe(403)
+      expect(await requestStatus({ path: 'http://[' })).toBe(400)
+      expect(await requestStatus({ path: 'http://evil.example/api/health' })).toBe(403)
 
       const assetRes = await fetch(`${addr.url}/app.js`)
       expect(assetRes.status).toBe(200)
