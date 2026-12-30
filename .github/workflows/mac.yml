@@ -34,7 +34,6 @@ jobs:
         run: npm run test:pty
       - name: Ciclo completo no app
         run: npm run test:e2e:fase-6
-      # O .dmg some com a máquina do teste: nada de artifact, cache ou release, que deixariam o app para baixar.
       - name: Gerar o .dmg
         run: npm run dist:mac -- --publish never
         env:
@@ -48,3 +47,13 @@ jobs:
           codesign --verify --deep --strict "$ponto/Mirante Sabia.app"
           lipo -archs "$ponto/Mirante Sabia.app/Contents/MacOS/Mirante Sabia" | grep -qx arm64
           hdiutil detach "$ponto"
+      # O QA baixa este artefato para testar o .dmg em um MacBook real. Sem cache nem release.
+      - name: Guardar o .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirante-macos-arm64
+          path: |
+            release/*.dmg
+            !release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14

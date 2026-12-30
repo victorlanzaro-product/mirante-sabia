@@ -1,0 +1,65 @@
+name: Mac retry
+
+# workflow_run usa este arquivo como está na default branch: só passa a valer depois do merge.
+# Não faz checkout nem executa código do PR. Só reexecuta o job Mac quando o GitHub
+# cancelou a espera por runner hospedado.
+on:
+  workflow_run:
+    workflows: ["Mac"]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reexecutar só se nenhum runner pegou o job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          jobs_json="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest")"
+          job_count="$(jq '.jobs | length' <<<"$jobs_json")"
+          if [ "$job_count" -ne 1 ]; then
+            echo "Ignorado: o run ${RUN_ID} não tem exatamente um job."
+            exit 0
+          fi
+
+          job_id="$(jq -r '.jobs[0].id' <<<"$jobs_json")"
+          runner_id="$(jq -r '.jobs[0].runner_id // 0' <<<"$jobs_json")"
+          steps="$(jq '.jobs[0].steps | length' <<<"$jobs_json")"
+          conclusion="$(jq -r '.jobs[0].conclusion' <<<"$jobs_json")"
+          if [ "$conclusion" != cancelled ] || [ "$runner_id" != 0 ] || [ "$steps" -ne 0 ]; then
+            echo "Ignorado: cancelamento com runner ou steps (conclusion=${conclusion}, runner_id=${runner_id}, steps=${steps})."
+            exit 0
+          fi
+
+          annotations="$(gh api "repos/${REPO}/check-runs/${job_id}/annotations")"
+          if ! jq -e 'map(.message) | index("The job was not acquired by Runner of type hosted even after multiple attempts")' <<<"$annotations" >/dev/null; then
+            echo "Ignorado: cancelamento sem a anotação de runner hospedado não adquirido."
+            exit 0
+          fi
+          if jq -e 'map(.message) | map(test("higher priority waiting request")) | any' <<<"$annotations" >/dev/null; then
+            echo "Ignorado: cancelamento por concorrência."
+            exit 0
+          fi
+
+          newer="$(gh api --method GET "repos/${REPO}/actions/workflows/mac.yml/runs" \
+            -f branch="$HEAD_BRANCH" -f per_page=5 \
+            --jq --argjson id "$RUN_ID" '[.workflow_runs[] | select(.id > $id)] | length')"
+          if [ "$newer" -gt 0 ]; then
+            echo "Ignorado: já existe um run Mac mais novo na branch ${HEAD_BRANCH}."
+            exit 0
+          fi
+
+          echo "Reexecutando Mac run ${RUN_ID} (tentativa ${RUN_ATTEMPT} de 3)."
+          gh run rerun "$RUN_ID" --failed --repo "$REPO"
