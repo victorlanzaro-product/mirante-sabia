@@ -4,32 +4,23 @@ import { describe, expect, it } from 'vitest'
 
 const readText = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8')
 
-const macSteps = [
-  'Abra o `.dmg` e arraste o Mirante Sabia para Aplicativos.',
-  'Dê dois cliques nele. O macOS vai avisar que não pode verificar o app. Isso é esperado, porque o Mirante ainda não tem a assinatura paga da Apple. Feche o aviso.',
-  'Vá em Ajustes do Sistema > Privacidade e Segurança e role até Segurança.',
-  'Clique em "Abrir Mesmo Assim". O botão fica disponível por cerca de 1 hora depois do passo 2.',
-  'Quando o aviso aparecer de novo, clique em "Abrir" e digite sua senha se o Mac pedir.',
-  'Nas próximas vezes, é só abrir normalmente.',
-  'Se o botão não aparecer, tente abrir de novo.',
-]
-
-const windowsSteps = [
-  'Abra o `.exe`.',
-  'Em "O Windows protegeu o computador", clique em "Mais informações".',
-  'Confira se o arquivo veio das Releases do Mirante Sabiá e clique em "Executar assim mesmo".',
-  'Siga o instalador.',
-]
-
 describe('notas de release da primeira abertura', () => {
-  it('traz o passo a passo do Mac e do Windows, sem rótulo de beta no Windows', () => {
+  it('usa o rascunho da v0.1 com os nomes dos instaladores e sem atalho de botão direito', () => {
     const notes = readText('.github/release-notes.md')
-    for (const step of macSteps) expect(notes).toContain(step)
-    for (const step of windowsSteps) expect(notes).toContain(step)
-    expect(notes).toContain('Problemas conhecidos')
-    expect(notes).toMatch(/terminal embutido não funciona/)
+    expect(notes).toContain('Mirante Sabia-0.1.0-arm64.dmg')
+    expect(notes).toContain('Mirante Sabia Setup 0.1.0.exe')
+    expect(notes).toContain('Windows 10 ou mais novo, 64 bits (x64)')
+    expect(notes).toContain('arraste **Mirante Sabia** para **Aplicativos**')
+    expect(notes).toContain('Abrir Mesmo Assim')
+    expect(notes).toContain('Mais informações')
+    expect(notes).toContain('Executar assim mesmo')
+    expect(notes).toContain('O terminal embutido ainda não funciona no Windows; use o modo conversa.')
+    expect(notes).toContain('[A CONFIRMAR: só vale depois da correção da issue #184')
+    expect(notes).toContain('[A CONFIRMAR: revisar esta frase depois que o Mirante Dev remover a gravação em texto puro')
     expect(notes).not.toMatch(/clique direito|right-click|botão direito/i)
     expect(notes).not.toMatch(/beta experimental|Windows \(beta\)|Windows \(64-bit — beta/i)
+    expect(notes).not.toContain('[A CONFIRMAR: nome do arquivo')
+    expect(notes).not.toContain('[A CONFIRMAR: versão mínima do Windows')
   })
 
   it('lê as notas de release de um arquivo versionado e aponta para os guias com URL absoluta', () => {
@@ -39,16 +30,14 @@ describe('notas de release da primeira abertura', () => {
     expect(workflow).not.toContain("cat <<'EOF' > release-notes.md")
     expect(notes).toContain('https://github.com/victorlanzaro-product/mirante-sabia/blob/main/docs/instalar-no-mac.md')
     expect(notes).toContain('https://github.com/victorlanzaro-product/mirante-sabia/blob/main/docs/instalar-no-windows.md')
-    expect(notes).toContain('salva a chave sem criptografia')
     expect(notes).not.toMatch(/\]\(docs\//)
     expect(notes).not.toMatch(/\]\(\.\.\//)
   })
 
-  it('trata o Mac com Apple Silicon como plataforma principal e omite instalador Intel', () => {
+  it('omite instalador Intel e rótulo de beta no Windows', () => {
     const notes = readText('.github/release-notes.md')
     expect(notes).toMatch(/Apple Silicon/)
-    expect(notes).toContain('plataforma principal')
-    expect(notes).not.toMatch(/macOS Intel|Intel `x64`|processador Intel|Mac Intel/i)
+    expect(notes).toContain('Não há versão para Mac Intel nesta versão.')
     expect(readText('.github/workflows/release.yml')).not.toContain('dist:mac:x64')
     expect(readText('.github/workflows/release.yml')).not.toContain('macos-15-intel')
     expect(readText('.github/workflows/release.yml')).not.toMatch(/beta experimental|Windows \(beta\)/i)
