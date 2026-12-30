@@ -51,6 +51,10 @@ export interface ToolDescriptor {
   capabilities: ToolCapabilities
 }
 
+/** Instalador oficial atual do Cursor CLI. Trocar aqui muda o comando mostrado no Mac e no Windows. */
+export const CURSOR_INSTALL_COMMAND = 'curl -fsSL https://x.ai/cli/unified/install.sh | bash'
+export const CURSOR_WINDOWS_INSTALL_COMMAND = 'irm https://x.ai/cli/unified/install.ps1 | iex'
+
 /** Ordem de preferência: quando mais de uma está pronta, o Mirante usa a primeira desta lista. */
 export const TOOL_CATALOG: readonly ToolDescriptor[] = [
   {
@@ -80,8 +84,8 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     name: 'Cursor',
     label: 'Cursor CLI',
     command: 'agent',
-    installCommand: 'curl https://cursor.com/install -fsSL | bash',
-    windowsInstallCommand: "irm 'https://cursor.com/install?win32=true' | iex",
+    installCommand: CURSOR_INSTALL_COMMAND,
+    windowsInstallCommand: CURSOR_WINDOWS_INSTALL_COMMAND,
     loginCommand: 'agent login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
   }
@@ -107,5 +111,5 @@ export function preferredReadyTool(detections: readonly Pick<ToolDetection, 'pro
 /** Como a pessoa entra na ferramenta, numa frase acionável. */
 export function signInHint(provider: ToolProvider): string {
   const tool = toolDescriptor(provider)
-  return `Entre pelo ${tool.name} no terminal (${tool.loginCommand}) e verifique de novo.`
+  return `Entre pelo ${tool.name} no terminal (${tool.loginCommand}) e clique em Conferir de novo.`
 }

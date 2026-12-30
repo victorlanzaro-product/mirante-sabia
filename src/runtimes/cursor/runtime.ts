@@ -15,7 +15,8 @@ type ToolKind = 'shell' | 'edit' | 'read' | 'search' | 'web' | 'other'
 export const CURSOR_COMMAND = 'agent'
 export const CURSOR_AUTH_ARGS: readonly string[] = ['status']
 export const CURSOR_HELP_ARGS: readonly string[] = ['--help']
-export const CURSOR_REQUIRED_FLAGS: readonly string[] = ['--print', '--output-format', '--model', '--resume', '--mode', '--sandbox', '--trust']
+/** O instalador unificado aceita `-p`/`--print` e `--trust`, mas o `--help` lista `-p`/`--single` e omite `--trust`. */
+export const CURSOR_REQUIRED_FLAGS: readonly string[] = ['--output-format', '--model', '--resume', '--mode', '--sandbox']
 
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const textBlocks = (value: unknown): string => Array.isArray(value)

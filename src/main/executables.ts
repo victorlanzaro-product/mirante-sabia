@@ -144,13 +144,20 @@ export function hydrateUserPath(
   loginPath: () => string | undefined = () => readLoginShellPath(loginShell(env))
 ): string {
   const current = (env.PATH ?? '').split(delimiter).filter(Boolean)
-  if (platform === 'win32') return current.join(delimiter)
+  const grokBin = join(home, '.grok', 'bin')
+  if (platform === 'win32') {
+    const paths = exists(grokBin) && !current.includes(grokBin) ? [grokBin, ...current] : current
+    const merged = paths.join(delimiter)
+    env.PATH = merged
+    return merged
+  }
   const fromLoginShell = platform === 'darwin' ? (loginPath() ?? '').split(delimiter).filter(Boolean) : []
   const extras = [
     '/opt/homebrew/bin',
     '/opt/homebrew/sbin',
     '/usr/local/bin',
     join(home, '.local', 'bin'),
+    grokBin,
     join(home, '.npm-global', 'bin'),
     join(home, '.volta', 'bin'),
     join(home, '.asdf', 'shims'),

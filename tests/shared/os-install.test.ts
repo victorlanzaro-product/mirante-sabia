@@ -15,6 +15,7 @@ describe('instalação conforme o sistema', () => {
     expect(toolInstallCommand('claude-code', 'darwin')).toBe('curl -fsSL https://claude.ai/install.sh | bash')
     expect(toolInstallCommand('claude-code', 'win32')).toBe('irm https://claude.ai/install.ps1 | iex')
     expect(toolInstallCommand('codex-cli', 'win32')).toBe('powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"')
-    expect(toolInstallCommand('cursor-agent', 'win32')).toBe("irm 'https://cursor.com/install?win32=true' | iex")
+    expect(toolInstallCommand('cursor-agent', 'darwin')).toBe('curl -fsSL https://x.ai/cli/unified/install.sh | bash')
+    expect(toolInstallCommand('cursor-agent', 'win32')).toBe('irm https://x.ai/cli/unified/install.ps1 | iex')
   })
 })

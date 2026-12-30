@@ -63,13 +63,16 @@ export function updateCommandFor(provider: ToolProvider, executablePath: string,
 
 /** Os instaladores gravam em `~/.local/bin`, que um terminal novo do Mac pode ainda não procurar: o caminho inteiro funciona sempre. */
 function loginCommandFor(spec: ToolSpec, executablePath: string): string | undefined {
-  return executablePath === join(homedir(), '.local', 'bin', spec.command) ? `~/.local/bin/${toolDescriptor(spec.provider).loginCommand}` : undefined
+  const login = toolDescriptor(spec.provider).loginCommand
+  if (executablePath === join(homedir(), '.local', 'bin', spec.command)) return `~/.local/bin/${login}`
+  if (executablePath === join(homedir(), '.grok', 'bin', spec.command)) return `~/.grok/bin/${login}`
+  return undefined
 }
 
 const actionFor = (spec: ToolSpec, state: ToolState, { updateCommand, loginCommand }: Pick<ToolDetection, 'updateCommand' | 'loginCommand'>): string => ({
-  missing: `Instale o ${spec.label} pelo terminal (${toolInstallCommand(spec.provider)}) e verifique de novo.`,
+  missing: `Instale o ${spec.label} pelo terminal (${toolInstallCommand(spec.provider)}) e clique em Conferir de novo.`,
   signed_out: loginCommand ? spec.signInHint.replace(toolDescriptor(spec.provider).loginCommand, loginCommand) : spec.signInHint,
-  incompatible: `Atualize o ${spec.label} pelo terminal${updateCommand ? ` (${updateCommand})` : ''} e verifique de novo.`,
+  incompatible: `Atualize o ${spec.label} pelo terminal${updateCommand ? ` (${updateCommand})` : ''} e clique em Conferir de novo.`,
   error: `Verifique de novo. Se persistir, abra o ${spec.label} no terminal para ver o que acontece.`,
   ready: 'Nada a fazer: pronto para usar.'
 })[state]
