@@ -5,12 +5,18 @@ import { dirname, relative, resolve, sep } from 'node:path'
 /**
  * Resolução e I/O do workspace do adapter OpenAI.
  *
- * O Windows ignora pontos e espaços no fim de cada segmento e pode expor `.git`
- * pelo nome 8.3 `GIT~1`. A escrita não trunca o arquivo até o descritor aberto
- * ser conferido, para reduzir a janela TOCTOU de symlink/junction.
+ * O Windows ignora pontos e espaços no fim de cada segmento, trata `arquivo:fluxo`
+ * como Alternate Data Stream e pode expor `.git` pelo nome 8.3 `GIT~1`.
+ * A escrita não trunca o arquivo até o descritor aberto ser conferido.
  */
 
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'out', 'release'])
+/** macOS 11+: recusa symlink em qualquer componente do caminho, não só no último. */
+const O_NOFOLLOW_ANY = 0x20000000
+
+const noFollowFlag = fsConstants.O_NOFOLLOW ?? 0
+const directoryFlag = fsConstants.O_DIRECTORY ?? 0
+const noFollowAnyFlag = process.platform === 'darwin' ? O_NOFOLLOW_ANY : 0
 
 export function isInsideRoot(root: string, candidate: string): boolean {
   if (candidate === root || candidate.startsWith(root + sep)) return true
@@ -22,9 +28,14 @@ export function isInsideRoot(root: string, candidate: string): boolean {
   return false
 }
 
-/** Remove pontos e espaços finais que o Windows descarta em cada segmento. */
+/** Remove ADS (`:fluxo`), pontos e espaços finais que o Windows descarta em cada segmento. */
 export function normalizePathSegment(segment: string): string {
   let value = segment
+  // `C:` é letra de unidade, não um fluxo NTFS.
+  if (!/^[A-Za-z]:$/.test(value)) {
+    const ads = value.indexOf(':')
+    if (ads !== -1) value = value.slice(0, ads)
+  }
   while (value.endsWith('.') || value.endsWith(' ') || value.endsWith('\u00a0')) {
     value = value.slice(0, -1)
   }
@@ -66,6 +77,24 @@ async function assertExistingRealPath(root: string, target: string): Promise<str
   const realTarget = await realpath(target)
   assertInsideWorkspace(root, realTarget)
   return realTarget
+}
+
+function directoryOpenFlags(): number {
+  return fsConstants.O_RDONLY | directoryFlag | noFollowFlag | noFollowAnyFlag
+}
+
+function fileReadFlags(): number {
+  return fsConstants.O_RDONLY | noFollowFlag | noFollowAnyFlag
+}
+
+function fileWriteFlags(): number {
+  return fsConstants.O_WRONLY | fsConstants.O_CREAT | noFollowFlag | noFollowAnyFlag
+}
+
+async function openDirectoryNoFollow(path: string): Promise<FileHandle | undefined> {
+  // No Windows, abrir diretório com fs.open costuma falhar; a conferência segue por lstat/realpath.
+  if (process.platform === 'win32') return undefined
+  return open(path, directoryOpenFlags())
 }
 
 export async function resolveInsideWorkspace(
@@ -167,47 +196,65 @@ export async function listWorkspaceFiles(cwd: string, relDir: string, limit = 15
   return found
 }
 
-async function ensureParentDirectories(root: string, parent: string): Promise<string> {
+async function closeHandle(handle: FileHandle | undefined): Promise<void> {
+  if (handle) await handle.close().catch(() => undefined)
+}
+
+async function ensureParentDirectories(root: string, parent: string): Promise<FileHandle | undefined> {
   assertInsideWorkspace(root, parent)
-  if (parent === root) return root
+  let cursorHandle = await openDirectoryNoFollow(root)
+  if (parent === root) return cursorHandle
 
   const rel = relative(root, parent)
   const segments = rel.split(/[\\/]/).filter(Boolean)
   let cursor = root
-  for (const segment of segments) {
-    const next = resolve(cursor, segment)
-    assertInsideWorkspace(root, next)
-    try {
-      const info = await lstat(next)
-      if (info.isSymbolicLink()) {
-        const realTarget = await realpath(next)
-        assertInsideWorkspace(root, realTarget)
-        const realInfo = await lstat(realTarget)
-        if (!realInfo.isDirectory()) {
-          throw new Error('Caminho fora do workspace não é permitido.')
+  try {
+    for (const segment of segments) {
+      const next = resolve(cursor, segment)
+      assertInsideWorkspace(root, next)
+      try {
+        const info = await lstat(next)
+        if (info.isSymbolicLink()) {
+          const realTarget = await realpath(next)
+          assertInsideWorkspace(root, realTarget)
+          const nextHandle = await openDirectoryNoFollow(realTarget)
+          await closeHandle(cursorHandle)
+          cursorHandle = nextHandle
+          cursor = realTarget
+          continue
         }
-        cursor = realTarget
-        continue
+        if (!info.isDirectory()) {
+          throw new Error('Informe um caminho de arquivo dentro do workspace.')
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        await mkdir(next)
       }
-      if (!info.isDirectory()) {
-        throw new Error('Informe um caminho de arquivo dentro do workspace.')
-      }
-      cursor = await assertExistingRealPath(root, next)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      await mkdir(next)
-      cursor = await assertExistingRealPath(root, next)
+      const realNext = await assertExistingRealPath(root, next)
+      const nextHandle = await openDirectoryNoFollow(realNext)
+      await closeHandle(cursorHandle)
+      cursorHandle = nextHandle
+      cursor = realNext
     }
+    return cursorHandle
+  } catch (error) {
+    await closeHandle(cursorHandle)
+    throw error
   }
-  return cursor
 }
 
 async function realpathOfHandle(handle: FileHandle, fallbackPath: string): Promise<string> {
-  if (process.platform === 'linux') {
+  const fdPaths = process.platform === 'linux'
+    ? [`/proc/self/fd/${handle.fd}`, `/dev/fd/${handle.fd}`]
+    : process.platform === 'darwin'
+      ? [`/dev/fd/${handle.fd}`]
+      : []
+  for (const fdPath of fdPaths) {
     try {
-      return await realpath(`/proc/self/fd/${handle.fd}`)
+      const resolved = await realpath(fdPath)
+      if (resolved && !resolved.startsWith('/proc/') && !resolved.startsWith('/dev/fd')) return resolved
     } catch {
-      /* cai no realpath do caminho */
+      /* tenta o próximo caminho do descritor */
     }
   }
   return realpath(fallbackPath)
@@ -216,14 +263,15 @@ async function realpathOfHandle(handle: FileHandle, fallbackPath: string): Promi
 async function assertOpenedPathInsideWorkspace(
   root: string,
   fullPath: string,
-  handle: FileHandle
+  handle: FileHandle,
+  options: { allowHardLinks?: boolean } = {}
 ): Promise<void> {
   const handleStat = await handle.stat()
   if (!handleStat.isFile()) {
     throw new Error('Informe um caminho de arquivo dentro do workspace.')
   }
-  if (handleStat.nlink > 1) {
-    throw new Error('Não é permitido acessar arquivos com hard link.')
+  if (!options.allowHardLinks && handleStat.nlink > 1) {
+    throw new Error('Não é permitido gravar em arquivos com hard link.')
   }
 
   let pathInfo
@@ -246,10 +294,11 @@ async function assertOpenedPathInsideWorkspace(
 }
 
 export async function readWorkspaceFile(root: string, fullPath: string, maxBytes: number): Promise<string> {
-  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
-  const handle = await open(fullPath, flags)
+  const handle = await open(fullPath, fileReadFlags())
   try {
-    await assertOpenedPathInsideWorkspace(root, fullPath, handle)
+    // Hard link dentro do workspace só lê o inode já alcançável por esse nome.
+    // A escrita continua bloqueada para não alterar outro nome, inclusive fora da pasta.
+    await assertOpenedPathInsideWorkspace(root, fullPath, handle, { allowHardLinks: true })
     const buf = await handle.readFile()
     return buf.subarray(0, maxBytes).toString('utf8')
   } finally {
@@ -258,19 +307,22 @@ export async function readWorkspaceFile(root: string, fullPath: string, maxBytes
 }
 
 export async function writeWorkspaceFile(root: string, fullPath: string, content: string): Promise<void> {
-  await ensureParentDirectories(root, dirname(fullPath))
-  const parentReal = await realpath(dirname(fullPath))
-  assertInsideWorkspace(root, parentReal)
-
-  // Sem O_TRUNC: o arquivo só é esvaziado depois de conferir o descritor aberto.
-  const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | (fsConstants.O_NOFOLLOW ?? 0)
-  const handle = await open(fullPath, flags, 0o666)
+  const parentHandle = await ensureParentDirectories(root, dirname(fullPath))
   try {
-    await assertOpenedPathInsideWorkspace(root, fullPath, handle)
-    await handle.truncate(0)
-    await handle.writeFile(content, 'utf8')
-    await assertOpenedPathInsideWorkspace(root, fullPath, handle)
+    const parentReal = await realpath(dirname(fullPath))
+    assertInsideWorkspace(root, parentReal)
+
+    // Sem O_TRUNC: o arquivo só é esvaziado depois de conferir o descritor aberto.
+    const handle = await open(fullPath, fileWriteFlags(), 0o666)
+    try {
+      await assertOpenedPathInsideWorkspace(root, fullPath, handle)
+      await handle.truncate(0)
+      await handle.writeFile(content, 'utf8')
+      await assertOpenedPathInsideWorkspace(root, fullPath, handle)
+    } finally {
+      await handle.close()
+    }
   } finally {
-    await handle.close()
+    await closeHandle(parentHandle)
   }
 }

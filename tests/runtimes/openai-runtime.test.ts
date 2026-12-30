@@ -175,7 +175,9 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
       { id: 's11', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'sub/novo.txt', content: 'dentro' }) } },
       { id: 's12', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: '.git./config', content: 'vazou' }) } },
       { id: 's13', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: '.git /config' }) } },
-      { id: 's14', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'GIT~1/hooks/pre-commit', content: '#!/bin/sh\n' }) } }
+      { id: 's14', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'GIT~1/hooks/pre-commit', content: '#!/bin/sh\n' }) } },
+      { id: 's15', type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: '.git::$DATA' }) } },
+      { id: 's16', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: '.git.::$DATA', content: 'vazou' }) } }
     ]
 
     let callCount = 0
@@ -231,7 +233,9 @@ describe('OpenAiCompatibleAdapter (PR 2.1)', () => {
       'link-interno/atalho/hooks/pre-commit',
       '.git./config',
       '.git /config',
-      'GIT~1/hooks/pre-commit'
+      'GIT~1/hooks/pre-commit',
+      '.git::$DATA',
+      '.git.::$DATA'
     ]
     for (const target of blockedTargets) {
       expect(activities.some((a) => a.kind === 'tool_finished' && a.target === target && a.status === 'error'), `deveria bloquear ${target}`).toBe(true)
