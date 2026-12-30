@@ -1,0 +1,48 @@
+name: Windows
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # Mesma instalação do Mac e do README: baixa o Electron e recompila o node-pty.
+      # O release.yml chama scripts/electron-install.cjs, que só exporta funções e não baixa nada.
+      - name: Instalar como no README
+        run: npm run setup
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Testes
+        run: npm test
+      # Sem certificado: o instalador sai sem assinatura, como no rascunho de release.
+      - name: Gerar o instalador
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win -- --publish never
+      - name: Enviar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirante-windows-x64
+          path: |
+            release/*.exe
+            !release/*.blockmap
+          if-no-files-found: error

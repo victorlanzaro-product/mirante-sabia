@@ -23,6 +23,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Vários projetos, criação de projeto e retomada da execução.
 - CI no GitHub Actions: typecheck, testes e `git diff --check`.
 - Teste automático em um Mac com Apple Silicon: instalação, build, terminal, ciclo completo no app e geração do `.dmg`.
+- Teste automático em um Windows: instalação, typecheck, testes e geração do instalador `.exe` sem assinatura, em PRs e na `main`.
 - Revisão automática dos PRs por IA, em um único comentário do app Mirante Sabiá. Só comenta: não altera código, não aprova e não integra.
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, modelos de issue e de PR, e Dependabot.
 - Apresentação animada do Mirante no primeiro uso, com uma decisão por etapa. Dá para pular, retomar e rever em Configurações.
