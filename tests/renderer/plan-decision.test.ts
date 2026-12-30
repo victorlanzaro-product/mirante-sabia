@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { MiniDocument, MiniEvent, type MiniElement } from './support/mini-dom'
 import type { PlanProposal } from '../../src/shared/domain'
 import type { ToolDetection } from '../../src/shared/tool-detection'
 import { PlanProposalPanel, selectPendingPlan } from '../../src/renderer/src/PlanProposalPanel'
@@ -41,9 +42,37 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
       onDecide: () => {}
     }))
     expect(html).toContain('Plano de teste')
-    expect(html).toContain('<textarea')
+    expect(html).not.toContain('Motivo da rejeição')
+    expect(html).not.toContain('<textarea')
     expect(html).toContain('Rejeitar plano')
     expect(html).toContain('Montar time e começar')
+  })
+
+  it('o campo Motivo da rejeição só aparece depois de Rejeitar plano', async () => {
+    const onDecide = vi.fn()
+    const doc = new MiniDocument()
+    const view = { document: doc, HTMLIFrameElement: class {}, event: undefined, addEventListener: () => {}, removeEventListener: () => {} }
+    doc.defaultView = view
+    vi.stubGlobal('window', view)
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const { createRoot } = await import('react-dom/client')
+    const container = doc.createElement('div')
+    doc.body.appendChild(container)
+    const root = createRoot(container as unknown as Element)
+    const button = (label: string) => container.querySelectorAll('button').find((item: MiniElement) => item.textContent === label)!
+    try {
+      act(() => root.render(createElement(PlanProposalPanel, { plan: makePlan('plan-1', 'Plano de teste'), busy: false, onEdit: () => {}, onDecide })))
+      expect(container.textContent).not.toContain('Motivo da rejeição')
+      await act(async () => { button('Rejeitar plano').dispatchEvent(new MiniEvent('click', { button: 0 })) })
+      expect(container.textContent).toContain('Motivo da rejeição')
+      await act(async () => { button('Rejeitar plano').dispatchEvent(new MiniEvent('click', { button: 0 })) })
+      expect(container.textContent).toContain('Informe o motivo para rejeitar o plano.')
+      expect(onDecide).not.toHaveBeenCalled()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
     const appSource = readFileSync('src/renderer/src/App.tsx', 'utf8')
     expect(appSource).not.toContain('O plano precisa ser reformulado.')
     expect(appSource).toContain('selectPendingPlan')
@@ -55,6 +84,8 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
     expect(html).toContain('Como você quer revisar as entregas?')
     expect(html).toContain('Sempre incluir revisor')
     expect(html).toContain('Quando fizer sentido')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('Recomendado')
     expect(reviewPreferenceUpdate({ id: 'p-1', name: 'Cerrado', goal: 'Organizar a pesquisa' }, 'always')).toEqual({ name: 'Cerrado', goal: 'Organizar a pesquisa', projectId: 'p-1', reviewPreference: 'always' })
     expect(reviewPreferenceUpdate({ id: 'p-1', name: 'Cerrado', goal: 'Organizar a pesquisa' }, 'as-needed')).toEqual({ name: 'Cerrado', goal: 'Organizar a pesquisa', projectId: 'p-1', reviewPreference: 'as-needed' })
     const appSource = readFileSync('src/renderer/src/App.tsx', 'utf8')
