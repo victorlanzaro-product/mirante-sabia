@@ -45,7 +45,10 @@ const pt = {
   },
   git: {
     missing: 'Falta o Git neste computador. É ele que guarda cada versão do projeto e separa o trabalho dos agentes da sua pasta. Rode este comando no Terminal do Mac:',
+    missingWindows: 'Falta o Git neste computador. É ele que guarda cada versão do projeto e separa o trabalho dos agentes da sua pasta. Instale o Git for Windows:',
     after: 'Uma janela da Apple vai pedir para instalar. Quando ela terminar, volte aqui. Não precisa reabrir o Mirante.',
+    afterWindows: 'Baixe o instalador, conclua a instalação e volte aqui. Não precisa reabrir o Mirante.',
+    downloadWindows: 'Abrir a página do Git for Windows',
     recheck: 'Conferir de novo',
     checking: 'Conferindo…',
     still: 'Ainda não encontrei o Git. Se a instalação estiver em andamento, espere terminar e confira de novo.'
@@ -182,7 +185,7 @@ const pt = {
       intro: 'Você diz o que precisa. Eu organizo, um agente faz, outro revisa e nada entra no projeto sem a sua aprovação.',
       found: (tool: string) => `Achei o ${tool} neste computador.`,
       searching: 'Procurando as ferramentas de IA neste computador…',
-      missing: 'Falta conectar uma ferramenta de IA. Rode o comando no seu terminal e depois confira aqui.',
+      missing: 'Falta conectar uma ferramenta de IA. Copie o comando, rode no terminal e depois clique em Conferir de novo.',
       others: 'Ver outras ferramentas',
       checking: 'Conferindo…',
       recheck: 'Conferir de novo',

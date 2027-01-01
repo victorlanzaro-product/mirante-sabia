@@ -24,10 +24,11 @@ describe('ToolsSettingsPanel (Item 2)', () => {
     expect(html).toContain('Codex CLI')
     expect(html).toContain('Sem login')
     expect(html).toContain('codex login')
-    expect(html).toContain('Verificar novamente')
+    expect(html).toContain('Conferir de novo')
+    expect(html).toContain('Ferramentas de IA')
     expect(html).toContain('Claude Code')
     expect(html).toContain('Pronto')
-    expect(html).toContain('Declarar perfil pessoal')
+    expect(html).toContain('Marcar como conta pessoal')
     expect(html).toContain('Perfil é declaração do usuário, não prova de titularidade')
     expect(html).not.toContain('token')
     expect(html).not.toContain('sk-')
@@ -49,17 +50,17 @@ describe('ToolsSettingsPanel (Item 2)', () => {
     }))
     expect(html).toContain('Não encontrado')
     expect(html).toContain('claude auth login')
-    expect(html).toContain('Verificar novamente')
+    expect(html).toContain('Conferir de novo')
   })
 
-  it('falha da detecção aparece na tela com "Verificar novamente" e não fica em "Verificando…"', () => {
+  it('falha da detecção aparece na tela com "Conferir de novo" e não fica em "Verificando…"', () => {
     const html = renderToStaticMarkup(createElement(ToolsSettingsPanel, {
       detections: null, profiles: {}, workspaceReady: true, busy: false, checking: false, error: 'A verificação falhou: tempo esgotado.',
       onRecheck: noop, onDeclareProfile: noop
     }))
     expect(html).toContain('Não foi possível verificar as ferramentas')
     expect(html).toContain('tempo esgotado')
-    expect(html).toContain('Verificar novamente')
+    expect(html).toContain('Conferir de novo')
     expect(html).not.toContain('Verificando…')
   })
 

@@ -23,10 +23,9 @@ describe('VerificationCommandField (Item 6)', () => {
     expect(html).toContain('value=""')
     expect(html).toContain('npm test')
     expect(html).toContain('Usar sugestão')
-    expect(html).toContain('sem perguntar')
-    expect(html).toContain('código do projeto')
-    expect(html).toContain('próprio agente escreveu')
-    expect(html).toContain('retirar a permissão')
+    expect(html).toContain('ui-notice--warning')
+    expect(html).toContain('Este comando roda no seu computador, fora do isolamento')
+    expect(html).toContain('O Mirante roda este comando sozinho depois de cada entrega, antes da revisão. Ele executa código do projeto, inclusive o que o agente escreveu, com as suas permissões: esse código consegue ler seus arquivos, como chaves SSH e credenciais de nuvem. Só salve um comando em projetos em que você confia. Deixe vazio para não rodar nada.')
   })
 
   it('rejeita comando inválido (encadeamento / shell) e permite vazio para retirar permissão', () => {

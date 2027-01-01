@@ -1,4 +1,5 @@
 import type { Agent, DomainEvent, Execution, Project, Task } from '../../shared/domain'
+import { OFFICE_ANIMAL_LABELS, OFFICE_ANIMALS } from '../../shared/animals'
 
 const projectId = 'project-demo-office'
 /** Pasta fictícia de todos os projetos da demonstração (o Mirante da demo já diz "pasta escolhida"). */
@@ -14,7 +15,7 @@ function demoAgent(index: number): Agent {
   const roles: Agent['role'][] = ['developer', 'reviewer', 'developer', 'reviewer', 'developer', 'developer', 'reviewer', 'developer', 'reviewer', 'developer', 'reviewer']
   const role = roles[index - 1] ?? 'developer'
   const status: Agent['status'] = index === 1 ? 'working' : index === 2 ? 'reviewing' : index === 3 ? 'blocked' : index === 4 ? 'working' : index === 5 ? 'waiting' : index === 8 || index === 9 || index === 11 ? 'working' : 'idle'
-  return { id: `demo-agent-${index}`, projectId, name: `${role === 'reviewer' ? 'Revisor' : 'Especialista'} ${index}`, role, runtime: index === 1 ? 'claude-code' : 'codex-cli', status, model: index % 2 ? 'modelo-de-exemplo' : undefined, mission: `Responsável pelo eixo ${index}` }
+  return { id: `demo-agent-${index}`, projectId, name: OFFICE_ANIMAL_LABELS[OFFICE_ANIMALS[index - 1] ?? 'capivara'], role, runtime: index === 1 ? 'claude-code' : 'codex-cli', status, model: index % 2 ? 'modelo-de-exemplo' : undefined, mission: `Responsável pelo eixo ${index}` }
 }
 
 function demoMirante(): Agent {

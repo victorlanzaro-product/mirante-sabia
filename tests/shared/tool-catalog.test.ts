@@ -24,9 +24,9 @@ describe('catálogo de ferramentas conectáveis', () => {
   })
 
   it('mantém as frases de login que a tela já mostrava', () => {
-    expect(signInHint('codex-cli')).toBe('Entre pelo Codex no terminal (codex login) e verifique de novo.')
-    expect(signInHint('claude-code')).toBe('Entre pelo Claude Code no terminal (claude auth login) e verifique de novo.')
-    expect(signInHint('cursor-agent')).toBe('Entre pelo Cursor no terminal (agent login) e verifique de novo.')
+    expect(signInHint('codex-cli')).toBe('Entre pelo Codex no terminal (codex login) e clique em Conferir de novo.')
+    expect(signInHint('claude-code')).toBe('Entre pelo Claude Code no terminal (claude auth login) e clique em Conferir de novo.')
+    expect(signInHint('cursor-agent')).toBe('Entre pelo Cursor no terminal (agent login) e clique em Conferir de novo.')
   })
 
   it('escolhe a primeira ferramenta pronta na ordem do catálogo', () => {

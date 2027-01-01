@@ -769,7 +769,7 @@ export function App() {
   const execute = async (action: () => Promise<unknown>) => {
     setBusy(true)
     setLaunchError(null)
-    try { await action() } catch (error) { const raw = error instanceof Error ? error.message : String(error); setLaunchError(formatFailureReason(raw) ?? raw) } finally { setBusy(false) }
+    try { await action(); return true } catch (error) { const raw = error instanceof Error ? error.message : String(error); setLaunchError(formatFailureReason(raw) ?? raw); return false } finally { setBusy(false) }
   }
   const chooseWorkspace = () => execute(async () => {
     const path = await window.mirante?.workspace.choose()
@@ -877,7 +877,7 @@ export function App() {
     if (!window.mirante) throw new Error('A configuração do projeto requer o app Electron.')
     await window.mirante.commands.configureProject(input)
   })
-  const chooseReviewPreference = (reviewPreference: 'always' | 'as-needed') => void execute(async () => {
+  const chooseReviewPreference = (reviewPreference: 'always' | 'as-needed') => execute(async () => {
     if (isDemo || !window.mirante) {
       setDemoReviewPreference(reviewPreference)
       return
@@ -1419,7 +1419,7 @@ export function App() {
     const nextStep = unprepared ? null : agentPrompt
     if (isDemo) return <>{isFirstUsePreview
       ? <MiranteWelcome display="open" {...welcomeProps} />
-      : <><MiranteWelcome display="demo" {...welcomeProps} />{projectIntro}{agentPrompt}</>}</>
+      : <>{projectIntro}{agentPrompt}</>}</>
     if (welcomeStage === 'open' && !welcomeModel.setupComplete) return <MiranteWelcome display="open" {...welcomeProps} />
     if (welcomeStage === 'open' || welcomeStage === 'done') return <><MiranteWelcome display="done" {...welcomeProps} />{projectIntro}{nextStep}</>
     return <>{projectIntro}{nextStep}</>
@@ -1630,6 +1630,7 @@ export function App() {
 
   return <LanguageContext.Provider value={appPreferences.language}><OperatorSessionProvider value={session}>
     <main className={'app-shell cz' + (workMode ? '' : ' is-page')}>
+    {isDemo && <p className="cz-demo-banner" role="status">Demonstração com dados fictícios. Nada é executado.</p>}
     <header className="cz-top" inert={modal || undefined}>
       <div className="cz-brand"><img className="cz-brand-logo" src={brandLogo} alt="" width={40} height={40} draggable={false} /><h1>Mirante Sabiá</h1>
         {isDemo && <span className="cz-demo">{texts.top.demo}</span>}
@@ -1658,7 +1659,7 @@ export function App() {
       className="cz-panel-host"
     >
       {workMode === 'ade' && !onboarding && !isDemo && setupSkipped && !prepared && <p className="ob-resume">Falta terminar a configuração. <button type="button" onClick={resumeOnboarding}>Continuar configuração</button></p>}
-      {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation}
+      {workMode === 'ade' && onboardingScreen ? onboardingScreen : <Workspace key={project?.id ?? 'sem-projeto'} mode={workMode ?? lastWorkMode.current} demo={isDemo} conversationMode={appPreferences.conversationMode} sessionOpenRequest={sessionOpenRequest} agentHasTask={agentHasTask} agentWorking={agentRunning} selectedTaskTitle={selectedAgent && !isMirante && agentHasTask ? task?.title : undefined} reviewPreference={project?.reviewPreference ?? demoReviewPreference} reviewPreferenceRequired={Boolean(project)} onChooseReviewPreference={chooseReviewPreference} firstRunWelcome={isFirstUsePreview || (welcomeStage === 'open' && !project && agents.length === 0)} usageNotice={usageLimitItems.length ? <UsageLimitNotice items={usageLimitItems} busyProvider={usageLimitBusy ?? undefined} error={usageLimitError?.message} errorProvider={usageLimitError?.provider} onRetry={(provider) => { void retryUsageLimit(provider) }} /> : undefined} agents={workAgents} selectedAgentId={selectedAgentId} onSelectAgent={selectAgent} onOpenSession={openSessionFromOffice} onDistance={(next) => { if (next === 'office') openOffice(false); else openSessionFromOffice(selectedAgentId) }} onStartMiranteConversation={startMiranteConversation} delegation={officeDelegation}
         onPermission={(requestId, decision) => window.mirante!.commands.decidePermission({ projectId: project?.id, requestId, decision })}
         permissions={projected.permissions} permissionFocus={permissionFocus}
         requests={operational.requests} onOpenRequest={openRequest} strip={strip} failureInfo={failureInfo}

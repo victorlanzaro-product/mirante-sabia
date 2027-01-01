@@ -3,7 +3,15 @@ import { isVerificationCommand } from '../../shared/verification-command'
 import { Button, Field, Notice } from './ui'
 
 export const VERIFICATION_COMMAND_NOTICE =
-  'O agente poderá rodar esse comando sem perguntar e ele executa código do projeto, inclusive o que o próprio agente escreveu. Deixe vazio para retirar a permissão.'
+  'O Mirante roda este comando sozinho depois de cada entrega, antes da revisão. Ele executa código do projeto, inclusive o que o agente escreveu, com as suas permissões: esse código consegue ler seus arquivos, como chaves SSH e credenciais de nuvem. Só salve um comando em projetos em que você confia. Deixe vazio para não rodar nada.'
+
+export const VERIFICATION_COMMAND_NOTICE_TITLE = 'Este comando roda no seu computador, fora do isolamento'
+
+export function VerificationCommandNotice() {
+  return <Notice tone="warning" title={VERIFICATION_COMMAND_NOTICE_TITLE}>
+    {VERIFICATION_COMMAND_NOTICE}
+  </Notice>
+}
 
 export interface VerificationFieldState {
   effectiveValue: string
@@ -96,8 +104,6 @@ export function VerificationCommandField({
         Usar sugestão
       </Button>
     </div>}
-    <Notice tone="warning" title="Permissão de execução automática">
-      {VERIFICATION_COMMAND_NOTICE}
-    </Notice>
+    <VerificationCommandNotice />
   </div>
 }

@@ -840,7 +840,7 @@ export function createOrchestrationService(bus: EventBus, defaultWorkspace: stri
     const toolName = TOOL_CATALOG.find((tool) => tool.provider === provider)?.name ?? provider
     const mirante = state.agents['maestro']?.runtime
     if (agentId === 'maestro' || mirante === undefined || mirante === provider) return `Falta preparar este projeto: confirme a conta do ${toolName} em "Preparar projeto", na conversa com o Mirante.`
-    return `Falta confirmar a conta do ${toolName} para o agente ${state.agents[agentId]?.name ?? agentId}. Abra Configurações, em "Ferramentas locais", e confirme o perfil.`
+    return `Falta confirmar a conta do ${toolName} para o agente ${state.agents[agentId]?.name ?? agentId}. Abra Configurações, em "Ferramentas de IA", e confirme o perfil.`
   }
   const providerOf = (agentId: string, state: { agents: Record<string, { runtime?: string; name?: string } | undefined> }): ProviderId => {
     const declared = state.agents[agentId]?.runtime

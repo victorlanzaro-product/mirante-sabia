@@ -1,5 +1,6 @@
 import { DEFAULT_LANGUAGE, TEXTS, type Texts } from './idiomas/textos'
-import { preferredReadyTool, TOOL_CATALOG, toolDescriptor, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { preferredReadyTool, TOOL_CATALOG, toolDescriptor, toolInstallCommand, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { detectHostPlatform } from '../../shared/host-platform'
 import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export type WelcomeToolStatus = 'ready' | 'missing' | 'signed_out' | 'incompatible' | 'error' | 'checking' | 'desktop_only'
@@ -32,6 +33,7 @@ export interface WelcomeInput {
   checking: boolean
   hasProject: boolean
   desktop: boolean
+  platform?: string
 }
 
 function rowFor(provider: ToolProvider, input: WelcomeInput, t: Texts['tools']): WelcomeToolRow {
@@ -42,9 +44,9 @@ function rowFor(provider: ToolProvider, input: WelcomeInput, t: Texts['tools']):
   if (!detection) return { ...base, status: 'checking', detail: input.checking ? t.checking : t.unchecked }
   switch (detection.state) {
     case 'ready': return { ...base, status: 'ready', detail: t.ready(detection.version) }
-    case 'missing': return { ...base, status: 'missing', detail: t.missing, command: tool.installCommand }
+    case 'missing': return { ...base, status: 'missing', detail: t.missing, command: toolInstallCommand(provider, input.platform ?? detectHostPlatform()) }
     case 'signed_out': return { ...base, status: 'signed_out', detail: t.signedOut, command: detection.loginCommand ?? tool.loginCommand }
-    case 'incompatible': return { ...base, status: 'incompatible', detail: t.outdated(detection.executablePath), command: detection.updateCommand ?? tool.installCommand }
+    case 'incompatible': return { ...base, status: 'incompatible', detail: t.outdated(detection.executablePath), command: detection.updateCommand ?? toolInstallCommand(provider, input.platform ?? detectHostPlatform()) }
     case 'error': return { ...base, status: 'error', detail: t.failed }
   }
 }

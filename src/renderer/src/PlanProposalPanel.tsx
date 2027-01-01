@@ -43,14 +43,24 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
   }
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
   const reasonField = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     setReason('')
     setMissing(false)
+    setRejecting(false)
   }, [plan.id])
 
+  useEffect(() => {
+    if (rejecting) reasonField.current?.focus()
+  }, [rejecting])
+
   const reject = () => {
+    if (!rejecting) {
+      setRejecting(true)
+      return
+    }
     const trimmed = reason.trim()
     if (!trimmed) {
       setMissing(true)
@@ -92,7 +102,7 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
         </article>)}
       </div>
     </div>
-    <div className="plan-reject-reason">
+    {rejecting && <div className="plan-reject-reason">
       <label htmlFor="plan-reject-reason">Motivo da rejeição (obrigatório para rejeitar o plano)</label>
       <textarea
         id="plan-reject-reason"
@@ -104,7 +114,8 @@ export function PlanProposalPanel({ plan, busy, agents = [], reviewPreference, m
         onChange={(event) => { setReason(event.target.value); setMissing(false) }}
       />
       {missing && <p role="alert">Informe o motivo para rejeitar o plano.</p>}
-    </div>
+      <button type="button" disabled={busy} onClick={() => { setRejecting(false); setReason(''); setMissing(false) }}>Cancelar</button>
+    </div>}
     <div className="plan-actions">
       <button type="button" disabled={busy} onClick={onEdit}>Editar proposta</button>
       <button type="button" disabled={busy} onClick={reject}>Rejeitar plano</button>

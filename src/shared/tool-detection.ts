@@ -1,4 +1,5 @@
 import type { ProviderId } from './domain'
+import { detectHostPlatform, isWindowsHost } from './host-platform'
 
 export type ToolProvider = Extract<ProviderId, 'codex-cli' | 'claude-code' | 'cursor-agent'>
 export type ToolState = 'missing' | 'signed_out' | 'incompatible' | 'error' | 'ready'
@@ -40,13 +41,19 @@ export interface ToolDescriptor {
   label: string
   /** Executável procurado no PATH. */
   command: string
-  /** Instalador oficial: não depende de Node nem de Homebrew e grava em `~/.local/bin`. */
+  /** Instalador oficial no Mac e no Linux: não depende de Node nem de Homebrew e grava em `~/.local/bin`. */
   installCommand: string
+  /** Instalador oficial no Windows, conferido na documentação do fornecedor. */
+  windowsInstallCommand: string
   /** Pacote no npm, para atualizar quem instalou por lá. */
   npmPackage?: string
   loginCommand: string
   capabilities: ToolCapabilities
 }
+
+/** Instalador oficial atual do Cursor CLI. Trocar aqui muda o comando mostrado no Mac e no Windows. */
+export const CURSOR_INSTALL_COMMAND = 'curl -fsSL https://x.ai/cli/unified/install.sh | bash'
+export const CURSOR_WINDOWS_INSTALL_COMMAND = 'irm https://x.ai/cli/unified/install.ps1 | iex'
 
 /** Ordem de preferência: quando mais de uma está pronta, o Mirante usa a primeira desta lista. */
 export const TOOL_CATALOG: readonly ToolDescriptor[] = [
@@ -56,6 +63,7 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     label: 'Claude Code',
     command: 'claude',
     installCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
+    windowsInstallCommand: 'irm https://claude.ai/install.ps1 | iex',
     npmPackage: '@anthropic-ai/claude-code',
     loginCommand: 'claude auth login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
@@ -66,6 +74,7 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     label: 'Codex CLI',
     command: 'codex',
     installCommand: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    windowsInstallCommand: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
     npmPackage: '@openai/codex',
     loginCommand: 'codex login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
@@ -75,7 +84,8 @@ export const TOOL_CATALOG: readonly ToolDescriptor[] = [
     name: 'Cursor',
     label: 'Cursor CLI',
     command: 'agent',
-    installCommand: 'curl https://cursor.com/install -fsSL | bash',
+    installCommand: CURSOR_INSTALL_COMMAND,
+    windowsInstallCommand: CURSOR_WINDOWS_INSTALL_COMMAND,
     loginCommand: 'agent login',
     capabilities: { resumeSession: true, streaming: true, readOnlyMode: true, modelSelection: true }
   }
@@ -87,6 +97,12 @@ export function toolDescriptor(provider: ToolProvider): ToolDescriptor {
   return found
 }
 
+/** Comando oficial de instalação para o sistema em uso. */
+export function toolInstallCommand(provider: ToolProvider, platform = detectHostPlatform()): string {
+  const tool = toolDescriptor(provider)
+  return isWindowsHost(platform) ? tool.windowsInstallCommand : tool.installCommand
+}
+
 /** Primeira ferramenta pronta, na ordem de preferência do catálogo. */
 export function preferredReadyTool(detections: readonly Pick<ToolDetection, 'provider' | 'state'>[]): ToolProvider | undefined {
   return TOOL_CATALOG.find((tool) => detections.some((detection) => detection.provider === tool.provider && detection.state === 'ready'))?.provider
@@ -95,5 +111,5 @@ export function preferredReadyTool(detections: readonly Pick<ToolDetection, 'pro
 /** Como a pessoa entra na ferramenta, numa frase acionável. */
 export function signInHint(provider: ToolProvider): string {
   const tool = toolDescriptor(provider)
-  return `Entre pelo ${tool.name} no terminal (${tool.loginCommand}) e verifique de novo.`
+  return `Entre pelo ${tool.name} no terminal (${tool.loginCommand}) e clique em Conferir de novo.`
 }

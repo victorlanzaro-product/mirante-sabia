@@ -37,6 +37,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Alterado
 
+- No Windows, a falta do Git aponta para o Git for Windows, e os comandos de instalação das ferramentas de IA usam o instalador oficial de cada fornecedor.
+- A pergunta de revisão aparece como aviso que dá para fechar, com a opção recomendada já marcada, sem travar o campo de mensagem.
+- A demonstração no navegador mostra a faixa **Demonstração com dados fictícios. Nada é executado.**, sem as boas-vindas de instalação, e os agentes usam os nomes dos animais.
+- Configurações: **Ferramentas de IA**, **Conferir de novo** e **Marcar como conta pessoal**. O motivo da rejeição do plano só aparece depois de **Rejeitar plano**.
+- O aviso do comando de verificação explica que o comando roda no computador, fora do isolamento, com as permissões da pessoa.
 - O **Escritório** agora fica em uma floresta do Cerrado, com Brasília ao fundo: cada agente tem uma clareira, oito por tela, e o Mirante fica no centro. O seletor de cidade saiu.
 - Textos da interface sem termos internos: "squad" virou "time", "Reviewer" virou "Revisor", e as telas de Atividade e Configurações usam palavras comuns. Um teste impede a volta desses termos.
 - Objetivo do projeto é opcional.

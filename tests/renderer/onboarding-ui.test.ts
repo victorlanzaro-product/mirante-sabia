@@ -36,6 +36,7 @@ describe('tela do onboarding', () => {
   it('sem ferramenta, mostra o comando, conferir de novo e a demonstração', () => {
     const html = render(props('tool', { tools: { model: model('missing'), checking: false, onRecheck: nothing, demoHref: '?demo=ipe' } }))
     expect(html).toContain('<code>curl -fsSL https://claude.ai/install.sh | bash</code>')
+    expect(html).toContain('Copie o comando, rode no terminal e depois clique em Conferir de novo.')
     expect(primaries(html)[0]).toContain('Conferir de novo')
     expect(html).toContain('href="?demo=ipe"')
   })
@@ -43,7 +44,10 @@ describe('tela do onboarding', () => {
   it('sem o Git no computador, pede para instalar e conferir, em vez de outra pasta', () => {
     for (const [language, text] of [['pt-BR', 'Falta o Git neste computador'], ['en', 'Git is missing on this computer']] as const) {
       const step = createElement(Onboarding, props('project', { project: { ready: false, issue: 'git_missing', onGitFound: nothing, busy: false, onChoose: nothing } }))
+      const previous = process.platform
+      Object.defineProperty(process, 'platform', { value: 'darwin' })
       const html = renderToStaticMarkup(createElement(LanguageContext.Provider, { value: language }, step))
+      Object.defineProperty(process, 'platform', { value: previous })
       expect(html).toMatch(new RegExp(`role="alert"[^>]*>${text}`))
       expect(html).toContain('<code>xcode-select --install</code>')
       expect(primaries(html)).toHaveLength(1)
@@ -61,6 +65,7 @@ describe('tela do onboarding', () => {
     const html = render(props('team'))
     expect(html.match(/Claude Code · modelo padrão do Claude Code/g)).toHaveLength(2)
     expect(html).toContain('<code>npm test</code>')
+    expect(html).toContain('Este comando roda no seu computador, fora do isolamento')
     expect(html).toMatch(/<details class="ob-more"><summary>Ajustar/)
   })
 

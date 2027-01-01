@@ -56,7 +56,9 @@ export interface WorkspaceProps {
   selectedTaskTitle?: string
   reviewPreference?: 'always' | 'as-needed'
   reviewPreferenceRequired?: boolean
-  onChooseReviewPreference?: (preference: 'always' | 'as-needed') => void
+  reviewNoticeDismissed?: boolean
+  onChooseReviewPreference?: (preference: 'always' | 'as-needed') => void | Promise<boolean>
+  onDismissReviewNotice?: () => void
   agents: WorkAgent[]
   selectedAgentId: string
   onSelectAgent: (id: string) => void
@@ -122,22 +124,32 @@ function StateText({ state }: { state: UiState }) {
   return <span className={`cz-state ui-state--${meta.tone}`}><StateIconGlyph icon={meta.icon} /><span>{meta.label}</span></span>
 }
 
-/** Cabe em uma linha no campo da coluna do Mirante; a pergunta fica no alto da conversa. */
-export const REVIEW_CHOICE_PLACEHOLDER = 'Escolha a revisão acima'
+export const RECOMMENDED_REVIEW_PREFERENCE = 'as-needed' as const
 
-/** Com a escolha de revisão pendente, a conversa abre na pergunta (no alto), não no fim. */
+/** Com o aviso de revisão à vista, a conversa abre no alto; senão, na última mensagem. */
 export function miranteLogScrollTop(input: { reviewChoicePending: boolean; scrollHeight: number }): number {
   return input.reviewChoicePending ? 0 : input.scrollHeight
 }
 
-export function ReviewPreferenceChoice({ onChoose }: { onChoose?: (preference: 'always' | 'as-needed') => void }) {
+export function ReviewPreferenceChoice({
+  selected = RECOMMENDED_REVIEW_PREFERENCE,
+  onChoose,
+  onDismiss
+}: {
+  selected?: 'always' | 'as-needed'
+  onChoose?: (preference: 'always' | 'as-needed') => void
+  onDismiss?: () => void
+}) {
   return <section className="cz-review-preference" aria-labelledby="cz-review-preference-title">
-    <span className="mirante-command-label">Antes de montar o time</span>
+    <div className="cz-review-preference-head">
+      <span className="mirante-command-label">Antes de montar o time</span>
+      {onDismiss && <button type="button" className="cz-icon-button" aria-label="Fechar aviso de revisão" onClick={onDismiss}><Icon name="cross" /></button>}
+    </div>
     <h3 id="cz-review-preference-title">Como você quer revisar as entregas?</h3>
     <p>Você continua aprovando cada entrega. Esta escolha só define se outro agente revisa antes.</p>
     <div>
-      <button type="button" onClick={() => onChoose?.('always')}>Sempre incluir revisor</button>
-      <button type="button" onClick={() => onChoose?.('as-needed')}>Quando fizer sentido <small>Recomendado</small></button>
+      <button type="button" aria-pressed={selected === 'always'} onClick={() => onChoose?.('always')}>Sempre incluir revisor</button>
+      <button type="button" aria-pressed={selected === 'as-needed'} onClick={() => onChoose?.('as-needed')}>Quando fizer sentido <small>Recomendado</small></button>
     </div>
     <small>Você pode mudar isso depois em Configurações do projeto.</small>
   </section>
@@ -197,14 +209,14 @@ function Timeline({ props, agent, onOpenFile, showPrepare }: { props: WorkspaceP
   const miranteById = new Map(props.miranteMessages.map((message) => [message.id, message]))
   const controls = props.miranteControls && { ...props.miranteControls, answering: Boolean(props.miranteLive) }
   const introContent = showPrepare ? props.miranteIntro?.(props.onDraft) : null
-  const reviewChoicePending = Boolean(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference)
+  const reviewChoicePending = Boolean(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference && !props.reviewNoticeDismissed)
   return <div className="cz-timeline">
-    {reviewChoicePending && <ReviewPreferenceChoice onChoose={props.onChooseReviewPreference} />}
-    {showPrepare && !reviewChoicePending && <div className="cz-turn cz-turn-intro">
+    {reviewChoicePending && <ReviewPreferenceChoice selected={props.reviewPreference ?? RECOMMENDED_REVIEW_PREFERENCE} onChoose={props.onChooseReviewPreference} onDismiss={props.onDismissReviewNotice} />}
+    {showPrepare && <div className="cz-turn cz-turn-intro">
       <Avatar src={agent.member.sprite} size="sm" />
       <div><strong>Mirante</strong>{introContent}{props.prepareCard}</div>
     </div>}
-    {!showPrepare && !reviewChoicePending && !props.timeline.length && !agent.requests.length && !(agent.member.mirante && props.miranteLive) && (agent.member.mirante ? (
+    {!showPrepare && !props.timeline.length && !agent.requests.length && !(agent.member.mirante && props.miranteLive) && (agent.member.mirante ? (
       <section className="cz-start-here" aria-labelledby="cz-start-here-title">
         <h3 id="cz-start-here-title">Me diga o que você precisa</h3>
         <p>Descreva o resultado esperado. O Mirante organiza o plano e coordena o time.</p>
@@ -283,7 +295,13 @@ export function Workspace(props: WorkspaceProps) {
     return () => cancelAnimationFrame(frame)
   }, [props.permissionFocus])
   useEffect(() => { if (props.terminalRequest) setTab('terminal') }, [props.terminalRequest])
-  const miranteChoicePending = Boolean(props.reviewPreferenceRequired && !props.reviewPreference)
+  const [reviewNoticeDismissed, setReviewNoticeDismissed] = useState(false)
+  const miranteChoicePending = Boolean(props.reviewPreferenceRequired && !props.reviewPreference && !reviewNoticeDismissed)
+  const reviewNoticeProps = { reviewNoticeDismissed, onDismissReviewNotice: () => {
+    void Promise.resolve(props.onChooseReviewPreference?.(RECOMMENDED_REVIEW_PREFERENCE)).then((saved) => {
+      if (saved !== false) setReviewNoticeDismissed(true)
+    })
+  } }
   useEffect(() => {
     const log = miranteLog.current
     log?.scrollTo({ top: miranteLogScrollTop({ reviewChoicePending: miranteChoicePending, scrollHeight: log.scrollHeight }) })
@@ -391,7 +409,7 @@ export function Workspace(props: WorkspaceProps) {
       <IconButton icon="more" label="Detalhes do agente" onClick={() => props.onDrawer('agent')} /></div>
     {agent && tab === 'chat' && <div className="cz-pinned">
       {props.strip && !entry.card && <ProgressStrip strip={props.strip} />}
-      {!(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) && <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />}
+      <CurrentRequest failureInfo={props.failureInfo} quiet={Boolean(props.strip)} requests={requests} focus={{ id: agent.id, name: agent.name, sprite: agent.member.sprite, state: agent.state, activity: agent.line ?? agent.reason }} agents={agents.map((item) => ({ id: item.id, name: item.name, sprite: item.member.sprite, state: item.state }))} requestAction={requestAction} requestPosition={props.requestPosition} workingCount={agents.filter((item) => item.state === 'running' || item.state === 'reviewing').length} onOpenRequest={props.onOpenRequest} />
       {Object.values(props.permissions ?? {}).filter(r => r.agentId === agent.id && r.status === 'pending')
       .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).map(r =>
         <PermissionCard key={r.id} request={r} name={agent.name} decide={decision =>
@@ -412,7 +430,7 @@ export function Workspace(props: WorkspaceProps) {
         <p>Este agente ainda não tem uma tarefa. Peça ao Mirante para criar ou atribuir uma; a sessão do terminal continua aberta.</p>
         {mirante && <div className="cz-actions"><button type="button" className="cz-outline" onClick={() => { setTab('chat'); (props.onStartMiranteConversation ?? props.onOpenSession)(mirante.id) }}>Falar com o Mirante</button></div>}
       </section>}
-      {agent && tab === 'chat' && !agentWithoutTask && <Timeline props={props} agent={agent} onOpenFile={openFile} showPrepare={entry.card} />}
+      {agent && tab === 'chat' && !agentWithoutTask && <Timeline props={{ ...props, ...reviewNoticeProps }} agent={agent} onOpenFile={openFile} showPrepare={entry.card} />}
       {(tab === 'terminal' || terminalVisited) && <div className="cz-terminal" hidden={tab !== 'terminal'} inert={tab !== 'terminal' || undefined} aria-hidden={tab !== 'terminal' || undefined} style={tab !== 'terminal' ? { display: 'none' } : undefined}>{props.terminal}</div>}
       {tab === 'code' && (file ? <section className="cz-code" aria-label={`Alterações em ${file.path}`}>
         <header><code>{file.path}</code><span className="cz-added">+{file.added}</span><span className="cz-removed">−{file.removed}</span><small>Último diff registrado · somente leitura</small></header>
@@ -425,13 +443,13 @@ export function Workspace(props: WorkspaceProps) {
         <strong>Enviar uma orientação interrompe a execução de “{props.selectedTaskTitle ?? 'esta tarefa'}”.</strong>
         <div className="cz-actions"><button type="button" className="cz-outline" onClick={() => setTab('terminal')}>Abrir terminal</button></div>
       </aside>}
-      <Composer id="agent-message" quick={quickFor(Boolean(agent.member.mirante))} label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference ? REVIEW_CHOICE_PLACEHOLDER : agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive) || Boolean(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference)} hint={props.agentWorking ? undefined : props.sendHint} attach={() => props.onDrawer('agent')} />
+      <Composer id="agent-message" quick={quickFor(Boolean(agent.member.mirante))} label={agent.member.mirante ? 'Mensagem para o Mirante' : `Mensagem para ${agent.name}`} placeholder={agent.member.mirante ? 'Me diga o que você precisa...' : undefined} value={props.draft} onChange={props.onDraft} onSend={props.onSend} disabled={props.busy || !props.canSend || Boolean(agent.member.mirante && props.miranteLive)} hint={props.agentWorking ? undefined : props.sendHint} attach={() => props.onDrawer('agent')} />
     </>}
   </section>
 
   // Os pedidos do agente aberto já estão no centro; aqui fica só o que vem depois dele.
   // Sem pedido próprio, o centro mostra o primeiro da fila: ele também não se repete.
-  const shownId = tab === 'chat' && agent && !agent.requests.length && !(agent.member.mirante && props.reviewPreferenceRequired && !props.reviewPreference) ? requests[0]?.id : undefined
+  const shownId = tab === 'chat' && agent && !agent.requests.length ? requests[0]?.id : undefined
   const after = requests.filter((request) => request.id !== shownId && !agent?.requests.some((item) => item.id === request.id))
   const queue = after.length ? <section className="cz-panel cz-after" aria-labelledby="cz-after-title">
     <header><h2 id="cz-after-title">Depois deste <span>{after.length}</span></h2>{props.nextRequestControl}</header>
@@ -457,10 +475,10 @@ export function Workspace(props: WorkspaceProps) {
     <header><button type="button" className="cz-icon-button" aria-label={miranteOpen ? 'Recolher sessão do Mirante' : 'Mostrar sessão do Mirante'} aria-expanded={miranteOpen} onClick={() => setMiranteOpen(!miranteOpen)}><Icon name={miranteOpen ? 'down' : 'right'} /></button><h2 id="cz-mirante-title">Sessão do Mirante</h2><IconButton icon="more" label="Planejar com o Mirante" onClick={() => props.onDrawer('mirante')} /></header>
     {miranteOpen && <>
       {mirante && <div className="cz-mirante-head"><Avatar src={mirante.member.sprite} size="lg" agentId={mirante.id} state={mirante.state} /><div><strong>{mirante.name}</strong><StateText state={mirante.state} /></div></div>}
-      <div ref={miranteLog} className="cz-scroll cz-mirante-log">{props.reviewPreferenceRequired && !props.reviewPreference && <ReviewPreferenceChoice onChoose={props.onChooseReviewPreference} />}{intro}{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
+      <div ref={miranteLog} className="cz-scroll cz-mirante-log">{miranteChoicePending && <ReviewPreferenceChoice selected={props.reviewPreference ?? RECOMMENDED_REVIEW_PREFERENCE} onChoose={props.onChooseReviewPreference} onDismiss={reviewNoticeProps.onDismissReviewNotice} />}{intro}{lastMirante.length ? lastMirante.map((message) => message.from === 'human' ? <p key={message.id} className="cz-bubble"><span className="sr-only">Você: </span>{message.body}</p>
         : <div key={message.id} className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong> <time dateTime={message.occurredAt}>{new Date(message.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><MiranteReplyBody message={message} controls={panelControls} /></div></div>) : !intro && !props.miranteLive && <p className="cz-empty">Descreva o resultado que você quer. O Mirante monta o plano.</p>}
         {props.miranteLive && panelControls && <div className="cz-turn">{mirante && <Avatar src={mirante.member.sprite} size="sm" />}<div><strong>Mirante</strong><MiranteLiveBody text={props.miranteLive.text} onStop={panelControls.onStop} /></div></div>}</div>
-      <Composer id="mirante-message" quick={quickFor(true)} label="Mensagem para o Mirante" placeholder={props.reviewPreferenceRequired && !props.reviewPreference ? REVIEW_CHOICE_PLACEHOLDER : 'Mensagem…'} value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy || Boolean(props.miranteLive) || Boolean(props.reviewPreferenceRequired && !props.reviewPreference)} onSend={() => { props.onMiranteSend(miranteDraft, () => setMiranteDraft('')) }} />
+      <Composer id="mirante-message" quick={quickFor(true)} label="Mensagem para o Mirante" placeholder="Mensagem…" value={miranteDraft} onChange={setMiranteDraft} disabled={props.busy || Boolean(props.miranteLive)} onSend={() => { props.onMiranteSend(miranteDraft, () => setMiranteDraft('')) }} />
     </>}
   </section>
 

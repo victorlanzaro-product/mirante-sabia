@@ -100,7 +100,7 @@ export function AgentCreateForm({ usedAnimals, detections, checking = false, too
             : cursorReadyWithoutEditor
               ? 'O Cursor está pronto para conversar e ler, mas não pode editar. Para criar um agente executor, conecte Claude ou Codex.'
               : 'Conecte Claude ou Codex para criar um agente executor. Só ferramentas prontas que podem editar aparecem aqui.'}</small>
-        {onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}
+        {onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas de IA</button>}
       </div>}
     </label>
     <fieldset className="cz-agent-field cz-agent-animals">

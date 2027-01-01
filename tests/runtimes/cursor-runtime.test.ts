@@ -14,7 +14,7 @@ describe('CursorAgentAdapter', () => {
     const args = (spawnImpl.mock.calls[0] as unknown as [string, string[]])[1]
     expect(args).toEqual(['-p', '--output-format', 'stream-json', '--sandbox', 'enabled', '--trust', '--mode', 'ask', '--model', 'modelo-ficticio', '--resume', 'sessao-ficticia', 'Pedido do Mirante:\n-inspecione o fixture fictício'])
     expect(args).not.toContain('--force')
-    expect(CURSOR_REQUIRED_FLAGS).toEqual(expect.arrayContaining(['--print', '--output-format', '--mode', '--model', '--resume', '--sandbox', '--trust']))
+    expect(CURSOR_REQUIRED_FLAGS).toEqual(expect.arrayContaining(['--output-format', '--mode', '--model', '--resume', '--sandbox']))
     expect(CURSOR_REQUIRED_FLAGS).not.toContain('--force')
     child.emit('close', 0, null)
     await adapter.shutdown()

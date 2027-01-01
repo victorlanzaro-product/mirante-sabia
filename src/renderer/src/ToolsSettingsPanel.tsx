@@ -28,11 +28,11 @@ export function ToolsSettingsPanel({
   return <Panel labelledBy="tools-settings-title" className="tools-settings-panel">
     <PanelHeader
       id="tools-settings-title"
-      title="Ferramentas locais"
+      title="Ferramentas de IA"
       meta="Detecção sem enviar prompt"
-      actions={<Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Verificar novamente'}</Button>}
+      actions={<Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Conferir de novo'}</Button>}
     />
-    {error && <Notice tone="warning" title="Não foi possível verificar as ferramentas" actions={<Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Verificar novamente'}</Button>}>
+    {error && <Notice tone="warning" title="Não foi possível verificar as ferramentas" actions={<Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>{checking ? 'Verificando…' : 'Conferir de novo'}</Button>}>
       {error}
     </Notice>}
     <div className="tools-status-list">
@@ -55,12 +55,12 @@ export function ToolsSettingsPanel({
         </div>}
         {row.actionKind === 'recheck' && <div className="tool-status-action">
           <Button variant="secondary" size="sm" disabled={busy || checking} onClick={onRecheck}>
-            {checking ? 'Verificando…' : row.actionLabel ?? 'Verificar novamente'}
+            {checking ? 'Verificando…' : row.actionLabel ?? 'Conferir de novo'}
           </Button>
         </div>}
         {row.actionKind === 'declare_profile' && <div className="tool-status-action">
           <Button variant="secondary" size="sm" disabled={busy || !workspaceReady} onClick={() => onDeclareProfile(row.provider)}>
-            {row.actionLabel ?? 'Declarar perfil pessoal'}
+            {row.actionLabel ?? 'Marcar como conta pessoal'}
           </Button>
         </div>}
       </article>)}

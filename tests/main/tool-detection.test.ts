@@ -69,7 +69,7 @@ describe('detecção de ferramentas', () => {
     const f = fake({})
     const r = await detectTool(claude, { ...f.options, resolveExecutable: () => undefined })
     expect(r.state).toBe('missing')
-    expect(r.nextAction).toBe('Instale o Claude Code pelo terminal (curl -fsSL https://claude.ai/install.sh | bash) e verifique de novo.')
+    expect(r.nextAction).toBe('Instale o Claude Code pelo terminal (curl -fsSL https://claude.ai/install.sh | bash) e clique em Conferir de novo.')
     expect(f.calls).toEqual([])
   })
   it('ausente: ENOENT na execução', async () => {
@@ -135,7 +135,7 @@ describe('atualizar a cópia em uso', () => {
     ['pnpm', 'codex-cli', `${home}/Library/pnpm/codex`, `${home}/Library/pnpm/codex`, 'pnpm add -g @openai/codex@latest'],
     ['Volta do Homebrew', 'codex-cli', `${home}/.volta/bin/codex`, '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', 'npm install -g @openai/codex@latest'],
     ['mise do Homebrew', 'codex-cli', `${home}/.local/share/mise/shims/codex`, '/opt/homebrew/Cellar/mise/2026.1.0/bin/mise', 'npm install -g @openai/codex@latest'],
-    ['Cursor', 'cursor-agent', `${home}/.local/bin/agent`, `${home}/.local/share/cursor-agent/versions/1/cursor-agent`, 'curl https://cursor.com/install -fsSL | bash']
+    ['Cursor', 'cursor-agent', `${home}/.local/bin/agent`, `${home}/.local/share/cursor-agent/versions/1/cursor-agent`, 'curl -fsSL https://x.ai/cli/unified/install.sh | bash']
   ] as const)('%s', (_name, provider, path, real, command) => {
     expect(updateCommandFor(provider, path, () => real)).toBe(command)
   })
@@ -312,6 +312,22 @@ exit 2`)
       rmSync(dir, { recursive: true, force: true })
     }
   }, 10_000)
+
+  it('inclui ~/.grok/bin quando o instalador unificado gravou o Cursor CLI ali', () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin' }
+    const existing = new Set(['/Users/ficticio/.grok/bin', '/Users/ficticio/.local/bin'])
+    const merged = hydrateUserPath(env, 'darwin', '/Users/ficticio', (dir) => existing.has(dir), () => undefined)
+    expect(merged.split(':')).toContain('/Users/ficticio/.grok/bin')
+  })
+
+  it('no Windows inclui %USERPROFILE%\\.grok\\bin quando essa pasta existe', () => {
+    const home = 'C:\\Users\\ficticio'
+    const grokBin = join(home, '.grok', 'bin')
+    const env: NodeJS.ProcessEnv = { PATH: 'C:\\Windows\\System32' }
+    const merged = hydrateUserPath(env, 'win32', home, (dir) => dir === grokBin, () => undefined)
+    expect(merged.startsWith(grokBin)).toBe(true)
+    expect(merged).toContain('C:\\Windows\\System32')
+  })
 
   it('hydrates standard macOS/POSIX user bin directories into a minimal GUI PATH without duplicates', () => {
     const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin' }

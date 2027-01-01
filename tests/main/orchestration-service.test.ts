@@ -93,7 +93,7 @@ describe('Dev -> Reviewer orchestration', () => {
     await setAgentRuntime(bus, { agentId: 'dev', provider: 'claude-code' })
     const devName = projectEvents(await bus.list(projectId)).agents['dev'].name
     const service = registerOrchestrationService(bus, '/workspace')
-    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow(`Falta confirmar a conta do Claude Code para o agente ${devName}. Abra Configurações, em "Ferramentas locais", e confirme o perfil.`)
+    await expect(service.start(taskId, 'implement calculator')).rejects.toThrow(`Falta confirmar a conta do Claude Code para o agente ${devName}. Abra Configurações, em "Ferramentas de IA", e confirme o perfil.`)
     expect(runtimeInstances[0].starts).toHaveLength(0)
     await service.shutdown()
   })
