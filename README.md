@@ -37,7 +37,7 @@ Os instaladores prontos ficam em [GitHub Releases](https://github.com/victorlanz
 - **macOS:** arraste o **Mirante Sabiá** para *Aplicativos*, tente abrir e permita em *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim* (guia completo em [docs/instalar-no-mac.md](docs/instalar-no-mac.md)).
 - **Windows:** na tela do SmartScreen, clique em **Mais informações** e depois em **Executar assim mesmo**.
 
-Para conectar uma IA sem abrir o terminal, vá em **Configurações → Ferramentas → API Key direta** e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). A chave fica cifrada no cofre local do sistema, fora do Event Log.
+Para conectar uma IA sem abrir o terminal, use o link **Não quer usar o terminal? Conectar com uma chave de API** na apresentação, ou vá em **Configurações → Ferramentas → API Key direta**, e informe sua chave compatível com OpenAI (OpenAI, OpenRouter, Ollama local etc.). A chave fica cifrada no cofre local do sistema, fora do Event Log.
 
 ## Modo Web local (navegador)
 

@@ -88,7 +88,7 @@ describe('decisão de plano com alvo e motivo explícitos', () => {
       onCancel: () => {}, onSave: () => {}, onOpenTools: () => {}
     }))
     expect(html).toContain('O Cursor só conversa e lê por enquanto.')
-    expect(html).toContain('conecte Claude ou Codex em Ferramentas locais')
+    expect(html).toContain('conecte Claude, Codex ou uma chave de API (OpenAI compatível) em Ferramentas locais')
     expect(html).toContain('Abrir ferramentas locais')
     expect(html).toContain('Cursor CLI — Só conversa e leitura por enquanto.')
     expect(html).toContain('<button type="button" class="is-primary" disabled="">Salvar ajustes e revisar impactos</button>')

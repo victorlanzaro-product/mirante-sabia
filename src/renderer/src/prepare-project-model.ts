@@ -1,11 +1,11 @@
 import type { PrepareProjectInput } from '../../shared/bridge'
 import { autonomyModeForPolicy, type AutonomyMode } from '../../shared/mirante-intent'
 import type { PolicyConfig, Project } from '../../shared/domain'
-import { preferredReadyTool, type ToolDetection, type ToolProvider } from '../../shared/tool-detection'
+import { apiKeyIsReady, isConnectableProvider, preferredImplementableProvider, type ConnectableProvider, type ToolDetection } from '../../shared/tool-detection'
 import { providerCanImplement } from '../../shared/provider-capabilities'
 
 export interface PrepareProjectDraft {
-  provider?: ToolProvider
+  provider?: ConnectableProvider
   model: string
   verificationCommand: string
   autonomy: AutonomyMode
@@ -17,21 +17,28 @@ export function needsPreparation(input: {
   hasDeveloper: boolean
   hasReviewer: boolean
   miranteProvider?: string
-  profiles: Partial<Record<ToolProvider, string>>
+  profiles: Partial<Record<ConnectableProvider, string>>
 }): boolean {
   if (!input.hasFolder) return false
   if (!input.hasDeveloper) return true
-  const provider = input.miranteProvider as ToolProvider | undefined
+  const provider = input.miranteProvider
+  if (provider === 'openai-compatible') return !input.profiles['openai-compatible']
   return provider === 'claude-code' || provider === 'codex-cli' || provider === 'cursor-agent' ? !input.profiles[provider] : true
 }
 
-export function declaredToolProfilesForProject(project?: Pick<Project, 'runtimeProfile' | 'runtimeProfiles'>): Partial<Record<ToolProvider, string>> {
+export function declaredToolProfilesForProject(project?: Pick<Project, 'runtimeProfile' | 'runtimeProfiles'>): Partial<Record<ConnectableProvider, string>> {
   return {
     ...(project?.runtimeProfile ? { 'codex-cli': project.runtimeProfile } : {}),
     ...(project?.runtimeProfiles?.['codex-cli'] ? { 'codex-cli': project.runtimeProfiles['codex-cli'] } : {}),
     ...(project?.runtimeProfiles?.['claude-code'] ? { 'claude-code': project.runtimeProfiles['claude-code'] } : {}),
-    ...(project?.runtimeProfiles?.['cursor-agent'] ? { 'cursor-agent': project.runtimeProfiles['cursor-agent'] } : {})
+    ...(project?.runtimeProfiles?.['cursor-agent'] ? { 'cursor-agent': project.runtimeProfiles['cursor-agent'] } : {}),
+    ...(project?.runtimeProfiles?.['openai-compatible'] ? { 'openai-compatible': project.runtimeProfiles['openai-compatible'] } : {})
   }
+}
+
+export function readyToolsForPrepare(detections: readonly ToolDetection[] | null, apiKeyConfigured = false): ConnectableProvider[] {
+  const ready = (detections ?? []).filter((item) => item.state === 'ready').map((item) => item.provider as ConnectableProvider)
+  return apiKeyIsReady(apiKeyConfigured) ? [...ready, 'openai-compatible'] : ready
 }
 
 export function initialPrepareDraft(input: {
@@ -39,8 +46,9 @@ export function initialPrepareDraft(input: {
   suggestedCommand?: string
   savedCommand?: string
   autonomy: AutonomyMode
+  apiKeyConfigured?: boolean
 }): PrepareProjectDraft {
-  const provider = input.detections ? preferredReadyTool(input.detections.filter((item) => providerCanImplement(item.provider))) : undefined
+  const provider = preferredImplementableProvider(input.detections, input.apiKeyConfigured)
   return {
     ...(provider ? { provider } : {}),
     model: '',
@@ -59,7 +67,7 @@ export function resolvePrepareDraft(edits: PrepareProjectEdits | undefined, defa
   if (!edits) return base
   return {
     ...base,
-    ...(edits.provider !== undefined && providerCanImplement(edits.provider) ? { provider: edits.provider } : {}),
+    ...(edits.provider !== undefined && providerCanImplement(edits.provider) && isConnectableProvider(edits.provider) ? { provider: edits.provider } : {}),
     ...(edits.model !== undefined ? { model: edits.model } : {}),
     ...(edits.verificationCommand !== undefined ? { verificationCommand: edits.verificationCommand } : {}),
     ...(edits.autonomy !== undefined ? { autonomy: edits.autonomy } : {})
@@ -82,7 +90,8 @@ export function buildPrepareInput(draft: PrepareProjectDraft, projectId: string)
 }
 
 /** 'checking': ainda não verificou; 'none': terminou (ou falhou) sem nenhuma pronta. */
-export function toolAvailability(input: { detections: readonly ToolDetection[] | null; toolsFailed: boolean }): 'checking' | 'ready' | 'none' {
+export function toolAvailability(input: { detections: readonly ToolDetection[] | null; toolsFailed: boolean; apiKeyConfigured?: boolean }): 'checking' | 'ready' | 'none' {
+  if (apiKeyIsReady(input.apiKeyConfigured)) return 'ready'
   if (input.detections === null) return input.toolsFailed ? 'none' : 'checking'
   return input.detections.some((item) => item.state === 'ready') ? 'ready' : 'none'
 }
@@ -134,7 +143,7 @@ export function readPrepareEdits(projectId: string, storage?: DraftStorage): Pre
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
     for (const [key, field] of Object.entries(value)) {
       if (typeof field !== 'string' || !['model', 'provider', 'verificationCommand', 'autonomy'].includes(key)) return
-      if (key === 'provider' && field !== 'claude-code' && field !== 'codex-cli' && field !== 'cursor-agent') return
+      if (key === 'provider' && !isConnectableProvider(field)) return
       if (key === 'autonomy' && field !== 'autonomous' && field !== 'approval') return
     }
     return value

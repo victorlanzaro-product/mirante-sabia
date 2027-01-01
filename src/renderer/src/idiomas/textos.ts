@@ -186,7 +186,9 @@ const pt = {
       others: 'Ver outras ferramentas',
       checking: 'Conferindo…',
       recheck: 'Conferir de novo',
-      demo: 'Ver demonstração'
+      demo: 'Ver demonstração',
+      apiKeyLink: 'Não quer usar o terminal? Conectar com uma chave de API',
+      foundApiKey: 'Achei uma chave de API neste computador.'
     },
     project: {
       unnamed: 'Projeto',

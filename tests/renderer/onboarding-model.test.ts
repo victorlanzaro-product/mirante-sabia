@@ -75,4 +75,5 @@ describe('quando o onboarding aparece', () => {
 it('diz ferramenta e modelo sem adivinhar o padrão', () => {
   expect(modelLabel('claude-code')).toBe('Claude Code · modelo padrão do Claude Code')
   expect(modelLabel('claude-code', ' claude-haiku-5-5 ')).toBe('Claude Code · claude-haiku-5-5')
+  expect(modelLabel('openai-compatible', 'gpt-4o-mini')).toBe('OpenAI compatível · gpt-4o-mini')
 })

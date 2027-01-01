@@ -174,7 +174,9 @@ export const en: Texts = {
       others: 'See other tools',
       checking: 'Checking…',
       recheck: 'Check again',
-      demo: 'See a demo'
+      demo: 'See a demo',
+      apiKeyLink: "Don't want to use the terminal? Connect with an API key",
+      foundApiKey: 'I found an API key on this computer.'
     },
     project: {
       unnamed: 'Project',

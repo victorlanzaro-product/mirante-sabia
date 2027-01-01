@@ -73,7 +73,7 @@ export interface MiranteBridge {
     getApiKeyStatus?(): Promise<ApiKeyPublicStatus>
     configureApiKey?(input: ConfigureApiKeyInput): Promise<ApiKeyPublicStatus>
     clearApiKey?(): Promise<ApiKeyPublicStatus>
-    testApiKey?(): Promise<CodexAvailability>
+    testApiKey?(): Promise<CodexAvailability & { reason?: 'ok' | 'missing' | 'invalid' | 'unreachable' }>
   }
   /** Projetos: só o Main escolhe pasta e valida; o renderer nunca envia caminho nem projectId arbitrário. */
   projects: {
@@ -287,6 +287,8 @@ export interface ApiKeyPublicStatus {
   baseUrl: string
   model: string
   maskedKey?: string
+  /** Último teste bem-sucedido ainda vale para a chave, o endereço e o modelo atuais. */
+  tested?: boolean
 }
 
 export interface ConfigureApiKeyInput {

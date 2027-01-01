@@ -61,6 +61,10 @@ describe('estado real das ferramentas e do projeto', () => {
     const onlyCodex = buildWelcome({ detections: [detection('codex-cli', 'ready'), detection('claude-code', 'missing')], checking: false, hasProject: false, desktop: true })
     expect(onlyCodex.miranteTool).toBe('Codex')
     expect(onlyCodex.setupComplete).toBe(false)
+    const keyOnly = buildWelcome({ detections: [detection('claude-code', 'missing'), detection('codex-cli', 'missing')], checking: false, hasProject: true, desktop: true, apiKeyConfigured: true })
+    expect(keyOnly.hasReadyTool).toBe(true)
+    expect(keyOnly.miranteTool).toBe('OpenAI compatível')
+    expect(keyOnly.setupComplete).toBe(true)
   })
 
   it('marca o Cursor como somente conversa e leitura em primeiro uso, mesmo quando pronto', () => {

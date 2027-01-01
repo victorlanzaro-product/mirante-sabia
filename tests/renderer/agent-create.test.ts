@@ -86,7 +86,7 @@ describe('gaveta Novo agente', () => {
 
   it('sem ferramenta pronta, bloqueia a criação e oferece abrir Ferramentas locais', () => {
     const html = renderToStaticMarkup(createElement(AgentCreateForm, { usedAnimals: [], detections: [], busy: false, initialSuggestionId: 'desenvolvedor', onSubmit: noop, onCancel: noop, onOpenTools: noop }))
-    expect(html).toContain('Conecte Claude ou Codex para criar um agente executor')
+    expect(html).toContain('Conecte Claude, Codex ou uma chave de API para criar um agente executor')
     expect(html).toContain('Abrir ferramentas locais')
     expect(html).toContain('<button type="submit" class="is-primary" disabled="">Criar agente</button>')
     expect(html).toMatch(/<select disabled=""><option value="" selected="">Nenhuma ferramenta pronta<\/option><\/select>/)

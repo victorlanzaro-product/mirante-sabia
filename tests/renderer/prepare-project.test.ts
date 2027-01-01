@@ -133,6 +133,7 @@ describe('ferramentas: verificando x nenhuma pronta', () => {
     expect(toolAvailability({ detections: null, toolsFailed: true })).toBe('none')
     expect(toolAvailability({ detections: [detection('codex-cli', 'missing')], toolsFailed: false })).toBe('none')
     expect(toolAvailability({ detections: [detection('codex-cli', 'ready')], toolsFailed: false })).toBe('ready')
+    expect(toolAvailability({ detections: [detection('codex-cli', 'missing')], toolsFailed: false, apiKeyConfigured: true })).toBe('ready')
   })
   it('o cartão mostra Verificando e mantém o botão desabilitado, sem pedir para conectar', () => {
     const html = renderToStaticMarkup(createElement(PrepareProjectCard, { draft: { model: '', verificationCommand: '', autonomy: 'approval' }, readyTools: [], checkingTools: true, hasTestSuggestion: false, busy: false, onChange: () => undefined, onSubmit: () => undefined }))

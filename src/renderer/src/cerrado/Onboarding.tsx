@@ -1,4 +1,5 @@
-import { useContext, useEffect, useId, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { ApiKeySettingsCard } from '../ApiKeySettingsCard'
 import { agentSuggestion } from '../agent-suggestions'
 import { LANGUAGES, type Language } from '../idiomas/textos'
 import { LanguageContext, useTexts } from '../idiomas/useTexts'
@@ -18,7 +19,7 @@ export type ReviewPreference = 'always' | 'as-needed'
 export interface OnboardingProps {
   kind: OnboardingKind
   step: OnboardingStep
-  tools: { model: WelcomeModel; checking: boolean; onRecheck: () => void; demoHref?: string }
+  tools: { model: WelcomeModel; checking: boolean; onRecheck: () => void; demoHref?: string; apiKeyConfigured?: boolean; onApiKeyChanged?: () => void }
   project: { name?: string; ready: boolean; issue?: 'not_git' | 'git_missing'; onGitFound?: (inspection: ProjectInspection) => void; busy: boolean; onChoose: () => void; clone?: ReactNode }
   prepare: PrepareProjectCardProps & { done: boolean; reviewPreference: ReviewPreference; onReviewPreference: (value: ReviewPreference) => void }
   request: { text: string; busy: boolean; onChange: (text: string) => void; onSend: () => void }
@@ -32,15 +33,23 @@ export interface OnboardingProps {
 
 function ToolStep({ tools, onContinue }: { tools: OnboardingProps['tools']; onContinue: () => void }) {
   const { next, tool: t } = useTexts().onboarding
-  const ready = tools.model.tools.find((tool) => tool.status === 'ready' && providerCanImplement(tool.provider))
+  const [apiKeyOpen, setApiKeyOpen] = useState(false)
+  const readyCli = tools.model.tools.find((tool) => tool.status === 'ready' && providerCanImplement(tool.provider))
+  const ready = Boolean(readyCli) || Boolean(tools.apiKeyConfigured)
   return <>
     <p>{t.intro}</p>
-    {ready
-      ? <p className="ob-found"><span className="ob-check" aria-hidden="true">✓</span>{t.found(ready.label)}</p>
-      : <p>{tools.checking ? t.searching : t.missing}</p>}
-    {(!ready || tools.model.tools.length > 1) && (ready
+    {readyCli
+      ? <p className="ob-found"><span className="ob-check" aria-hidden="true">✓</span>{t.found(readyCli.label)}</p>
+      : ready
+        ? <p className="ob-found"><span className="ob-check" aria-hidden="true">✓</span>{t.foundApiKey}</p>
+        : <p>{tools.checking ? t.searching : t.missing}</p>}
+    {(!readyCli || tools.model.tools.length > 1) && (readyCli
       ? <details className="ob-more"><summary>{t.others}</summary><ToolChecklist tools={tools.model.tools} /></details>
       : <ToolChecklist tools={tools.model.tools} />)}
+    <div className="ob-api-key">
+      <button type="button" className="ob-skip is-quiet" aria-expanded={apiKeyOpen} onClick={() => setApiKeyOpen((open) => !open)}>{t.apiKeyLink}</button>
+      {apiKeyOpen && <ApiKeySettingsCard onChanged={() => { if (tools.onApiKeyChanged) tools.onApiKeyChanged(); else tools.onRecheck() }} />}
+    </div>
     <div className="ob-actions">
       {ready
         ? <Button variant="primary" onClick={onContinue}>{next}</Button>

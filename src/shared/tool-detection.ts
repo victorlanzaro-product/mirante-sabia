@@ -1,6 +1,11 @@
 import type { ProviderId } from './domain'
+import { providerCanImplement } from './provider-capabilities'
 
 export type ToolProvider = Extract<ProviderId, 'codex-cli' | 'claude-code' | 'cursor-agent'>
+/** CLI do catálogo ou a chave de API direta, que dispensa terminal. */
+export type ConnectableProvider = ToolProvider | 'openai-compatible'
+export const API_KEY_PROVIDER = 'openai-compatible' as const
+export const API_KEY_TOOL_LABEL = 'OpenAI compatível'
 export type ToolState = 'missing' | 'signed_out' | 'incompatible' | 'error' | 'ready'
 
 /** Resultado da detecção de uma ferramenta; `nextAction` já vem em português e é acionável. */
@@ -90,6 +95,46 @@ export function toolDescriptor(provider: ToolProvider): ToolDescriptor {
 /** Primeira ferramenta pronta, na ordem de preferência do catálogo. */
 export function preferredReadyTool(detections: readonly Pick<ToolDetection, 'provider' | 'state'>[]): ToolProvider | undefined {
   return TOOL_CATALOG.find((tool) => detections.some((detection) => detection.provider === tool.provider && detection.state === 'ready'))?.provider
+}
+
+/** Chave salva no cofre local. */
+export function apiKeyIsReady(status: { configured?: boolean } | boolean | null | undefined): boolean {
+  return typeof status === 'boolean' ? status : Boolean(status?.configured)
+}
+
+/** A etapa Ferramenta e o uso sem CLI exigem chave salva e conexão testada. */
+export function apiKeyCountsAsReadyTool(input: { configured?: boolean; tested?: boolean } | null | undefined): boolean {
+  return Boolean(input?.configured && input?.tested)
+}
+
+/**
+ * Há ferramenta com a qual o time pode editar: CLI pronta (exceto Cursor) ou chave de API salva.
+ * Cursor sozinho não conta, porque só conversa e lê.
+ */
+export function hasReadyImplementableTool(
+  detections: readonly Pick<ToolDetection, 'provider' | 'state'>[] | null | undefined,
+  apiKeyConfigured = false
+): boolean {
+  if (apiKeyIsReady(apiKeyConfigured)) return true
+  return Boolean(detections?.some((item) => item.state === 'ready' && providerCanImplement(item.provider)))
+}
+
+/** CLI pronta que pode editar; se não houver, a chave de API. Cursor não entra nesta escolha. */
+export function preferredImplementableProvider(
+  detections: readonly Pick<ToolDetection, 'provider' | 'state'>[] | null | undefined,
+  apiKeyConfigured = false
+): ConnectableProvider | undefined {
+  const cli = detections ? preferredReadyTool(detections.filter((item) => providerCanImplement(item.provider))) : undefined
+  if (cli) return cli
+  return apiKeyIsReady(apiKeyConfigured) ? API_KEY_PROVIDER : undefined
+}
+
+export function isConnectableProvider(value: unknown): value is ConnectableProvider {
+  return value === 'claude-code' || value === 'codex-cli' || value === 'cursor-agent' || value === 'openai-compatible'
+}
+
+export function connectableToolLabel(provider: ConnectableProvider): string {
+  return provider === API_KEY_PROVIDER ? API_KEY_TOOL_LABEL : toolDescriptor(provider).name
 }
 
 /** Como a pessoa entra na ferramenta, numa frase acionável. */

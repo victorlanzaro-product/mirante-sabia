@@ -57,8 +57,10 @@ export function ApiKeySettingsCard({ onChanged }: { onChanged?: () => void } = {
       } else {
         setFeedback({ tone: 'warning', text: result.error ?? 'Falha ao conectar com a API.' })
       }
+      onChanged?.()
     } catch (error) {
       setFeedback({ tone: 'warning', text: error instanceof Error ? error.message : 'Erro ao testar conexão.' })
+      onChanged?.()
     } finally {
       setBusy(false)
     }

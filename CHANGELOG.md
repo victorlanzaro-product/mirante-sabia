@@ -6,6 +6,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Adicionado
 
+- Na apresentação, quem não quer usar o terminal pode conectar uma chave de API. A chave salva e testada conta como ferramenta pronta: dá para concluir o primeiro uso, preparar o projeto e executar o time sem CLI instalada.
+
 - Squad de agentes coordenado pelo Mirante, com papéis de Dev e Reviewer (opcional no Modo Rápido), e decisões de aprovar entrega, pedir ajustes e integrar sempre do usuário.
 - Integração na branch local por `cherry-pick`, com confirmação, sem push, recusando alterações locais sem commit e desfazendo em caso de conflito.
 - Ação **Abrir PR** para publicar uma entrega no GitHub (`git push` da branch e `gh pr create`), sempre mediante confirmação do usuário.

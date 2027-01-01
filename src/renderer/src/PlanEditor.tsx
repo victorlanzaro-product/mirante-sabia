@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { isProviderId, type Agent, type PlanProposal, type PlanSpecialist, type PlanTask, type ProviderId } from '../../shared/domain'
 import { providerCanImplement } from '../../shared/provider-capabilities'
-import { TOOL_CATALOG, type ToolDetection } from '../../shared/tool-detection'
+import { API_KEY_PROVIDER, API_KEY_TOOL_LABEL, TOOL_CATALOG, type ToolDetection } from '../../shared/tool-detection'
 import { providerLabel } from './runtime-provider-view'
 
 export interface PlanEditorProps {
@@ -9,6 +9,7 @@ export interface PlanEditorProps {
   busy: boolean
   reviewPreference?: 'always' | 'as-needed'
   detections?: readonly ToolDetection[] | null
+  apiKeyConfigured?: boolean
   checkingTools?: boolean
   projectAgents?: readonly Agent[]
   onCancel: () => void
@@ -51,33 +52,36 @@ function freeKey(specialists: PlanSpecialist[]): string {
 }
 
 /** Mirrors Main's resolvePlanSpecialistRuntime fallback for "Conforme o projeto". */
-export function projectProviderForSpecialist(specialist: PlanSpecialist, agents: readonly Agent[] = []): ProviderId {
+export function projectProviderForSpecialist(specialist: PlanSpecialist, agents: readonly Agent[] = [], fallback: ProviderId = 'codex-cli'): ProviderId {
   const preferredId = specialist.role === 'developer' ? 'dev' : specialist.role === 'reviewer' ? 'reviewer' : undefined
   const candidates = [
     ...(preferredId ? [agents.find((agent) => agent.id === preferredId)] : []),
     ...agents.filter((agent) => agent.role === specialist.role),
     agents.find((agent) => agent.id === 'maestro')
   ]
-  return candidates.find((candidate) => candidate && isProviderId(candidate.runtime))?.runtime as ProviderId | undefined ?? 'codex-cli'
+  return candidates.find((candidate) => candidate && isProviderId(candidate.runtime))?.runtime as ProviderId | undefined ?? fallback
 }
 
-function providerUnavailableReason(provider: ProviderId, detections: readonly ToolDetection[] | null | undefined, checking: boolean): string {
+function providerUnavailableReason(provider: ProviderId, detections: readonly ToolDetection[] | null | undefined, checking: boolean, apiKeyConfigured = false): string {
   if (checking) return 'Verificando…'
   if (!providerCanImplement(provider)) return 'Só conversa e leitura por enquanto.'
+  if (provider === API_KEY_PROVIDER) return apiKeyConfigured ? 'Chave de API pronta.' : 'Configure e teste uma chave de API em Ferramentas.'
   const detection = detections?.find((item) => item.provider === provider)
   return detection?.nextAction || detection?.detail || 'Não está pronta neste computador.'
 }
 
-export function PlanEditor({ plan, busy, reviewPreference, detections, checkingTools = false, projectAgents = [], onCancel, onSave, onOpenTools }: PlanEditorProps) {
+export function PlanEditor({ plan, busy, reviewPreference, detections, apiKeyConfigured = false, checkingTools = false, projectAgents = [], onCancel, onSave, onOpenTools }: PlanEditorProps) {
   const [draft, setDraft] = useState<PlanProposal>(plan)
   useEffect(() => setDraft(plan), [plan.id, plan.editedAt])
   const impacts = useMemo(() => previewImpacts(plan, draft), [plan, draft])
   const incompleteSpecialist = draft.specialists.some((specialist) => !specialist.name.trim() || !specialist.mission.trim())
   const missingRequiredReview = reviewPreference === 'always' && draft.tasks.some((task) => !task.reviewerKey)
-  const readyEditorProviders = new Set((detections ?? []).filter((item) => item.state === 'ready' && providerCanImplement(item.provider)).map((item) => item.provider))
+  const readyEditorProviders = new Set<string>((detections ?? []).filter((item) => item.state === 'ready' && providerCanImplement(item.provider)).map((item) => item.provider))
+  if (apiKeyConfigured) readyEditorProviders.add(API_KEY_PROVIDER)
   const hasCursorReady = Boolean(detections?.some((item) => item.provider === 'cursor-agent' && item.state === 'ready'))
   const cursorOnlyReady = hasCursorReady && readyEditorProviders.size === 0
-  const resolvedProvider = (specialist: PlanSpecialist) => specialist.provider ?? projectProviderForSpecialist(specialist, projectAgents)
+  const projectFallback: ProviderId = apiKeyConfigured && !(detections ?? []).some((item) => item.state === 'ready' && providerCanImplement(item.provider)) ? API_KEY_PROVIDER : 'codex-cli'
+  const resolvedProvider = (specialist: PlanSpecialist) => specialist.provider ?? projectProviderForSpecialist(specialist, projectAgents, projectFallback)
   const blockedSpecialists = draft.specialists.filter((specialist) => !providerCanImplement(resolvedProvider(specialist)) || !readyEditorProviders.has(resolvedProvider(specialist) as ToolDetection['provider']))
   const noReadyEditor = !checkingTools && readyEditorProviders.size === 0
 
@@ -128,7 +132,7 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
       <label>Resumo<textarea rows={2} value={draft.summary} onChange={(event) => setDraft((current) => ({ ...current, summary: event.target.value }))} /></label>
     </div>
     {checkingTools && <div className="plan-impact-warning" role="status"><strong>Verificando…</strong><span>Vamos conferir quais ferramentas estão prontas para editar antes de salvar.</span></div>}
-    {!checkingTools && noReadyEditor && <div className="plan-impact-warning" role="status"><strong>{cursorOnlyReady ? 'O Cursor só conversa e lê por enquanto.' : 'Nenhuma ferramenta pronta para editar.'}</strong><span>Para editar arquivos com este plano, conecte Claude ou Codex em Ferramentas locais.</span>{onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
+    {!checkingTools && noReadyEditor && <div className="plan-impact-warning" role="status"><strong>{cursorOnlyReady ? 'O Cursor só conversa e lê por enquanto.' : 'Nenhuma ferramenta pronta para editar.'}</strong><span>Para editar arquivos com este plano, conecte Claude, Codex ou uma chave de API (OpenAI compatível) em Ferramentas locais.</span>{onOpenTools && <button type="button" onClick={onOpenTools}>Abrir ferramentas locais</button>}</div>}
     <section className="plan-editor-team" aria-labelledby="plan-editor-team-title">
       <div className="plan-editor-section-title"><h4 id="plan-editor-team-title">Seu time ({draft.specialists.length}/3)</h4><button type="button" disabled={busy || draft.specialists.length >= 3} onClick={addSpecialist}>Adicionar especialista</button></div>
       {draft.specialists.map((specialist) => <article key={specialist.key}>
@@ -137,9 +141,10 @@ export function PlanEditor({ plan, busy, reviewPreference, detections, checkingT
           <label>Missão<textarea rows={2} value={specialist.mission} onChange={(event) => updateSpecialist(specialist.key, { mission: event.target.value })} /></label>
           <div className="plan-editor-selects">
             <label>Provedor<select value={specialist.provider ?? ''} onChange={(event) => updateSpecialist(specialist.key, { provider: event.target.value ? event.target.value as PlanSpecialist['provider'] : undefined })}>
-              <option value="" disabled={checkingTools || !readyEditorProviders.has(projectProviderForSpecialist(specialist, projectAgents) as ToolDetection['provider'])}>{checkingTools ? 'Verificando… · conforme o projeto' : `Conforme o projeto · ${providerLabel(projectProviderForSpecialist(specialist, projectAgents))}`}</option>
-              {specialist.provider && (!providerCanImplement(specialist.provider) || !readyEditorProviders.has(specialist.provider as ToolDetection['provider'])) && <option value={specialist.provider} disabled>{providerLabel(specialist.provider)} — {providerUnavailableReason(specialist.provider, detections, checkingTools)}</option>}
+              <option value="" disabled={checkingTools || !readyEditorProviders.has(projectProviderForSpecialist(specialist, projectAgents, projectFallback))}>{checkingTools ? 'Verificando… · conforme o projeto' : `Conforme o projeto · ${providerLabel(projectProviderForSpecialist(specialist, projectAgents, projectFallback))}`}</option>
+              {specialist.provider && (!providerCanImplement(specialist.provider) || !readyEditorProviders.has(specialist.provider)) && <option value={specialist.provider} disabled>{providerLabel(specialist.provider)} — {providerUnavailableReason(specialist.provider, detections, checkingTools, apiKeyConfigured)}</option>}
               {TOOL_CATALOG.filter((tool) => providerCanImplement(tool.provider) && readyEditorProviders.has(tool.provider)).map((tool) => <option key={tool.provider} value={tool.provider}>{providerLabel(tool.provider)}</option>)}
+              {readyEditorProviders.has(API_KEY_PROVIDER) && <option value={API_KEY_PROVIDER}>{API_KEY_TOOL_LABEL}</option>}
             </select></label>
             {!checkingTools && blockedSpecialists.some((blocked) => blocked.key === specialist.key) && <small role="alert">{providerCanImplement(resolvedProvider(specialist)) ? `${providerLabel(resolvedProvider(specialist))} não está pronta. Escolha uma ferramenta pronta para editar antes de salvar.` : 'O Cursor só conversa e lê por enquanto. Escolha Claude ou Codex prontos antes de salvar.'}</small>}
             <label>Modelo (opcional)<input value={specialist.model ?? ''} placeholder="Usar o padrão do provedor" onChange={(event) => updateSpecialist(specialist.key, { model: event.target.value.trim() || undefined })} /></label>
